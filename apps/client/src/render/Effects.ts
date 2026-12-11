@@ -1,0 +1,149 @@
+import * as THREE from 'three';
+
+/**
+ * Pooled, instanced combat effects — fixed draw-call cost no matter how much you shoot:
+ *  - tracers: 1 InstancedMesh of chunky square "bullet blocks" that fly muzzle → hit point
+ *    (purely visual — damage is still instant hitscan, so aim feel is unchanged)
+ *  - bullet holes: 1 InstancedMesh ring buffer (oldest gets reused)
+ *  - impact puffs: 1 InstancedMesh of small cubes (blocky particles)
+ */
+const MAX_TRACERS = 32;
+/** Visual bullet speed (m/s). Slow enough to see, fast enough to feel snappy. */
+const TRACER_SPEED = 420;
+/** Bullet block length and square thickness (m). */
+const TRACER_LEN = 3.2;
+const TRACER_THICK = 0.055;
+const MAX_DECALS = 128;
+const MAX_PUFFS = 96;
+
+interface Tracer { start: THREE.Vector3; dir: THREE.Vector3; dist: number; travelled: number }
+interface Puff { pos: THREE.Vector3; vel: THREE.Vector3; life: number; size: number }
+
+export class Effects {
+  readonly group = new THREE.Group();
+  private tracers: THREE.InstancedMesh;
+  private tracerData: Tracer[] = [];
+  private decals: THREE.InstancedMesh;
+  private decalIdx = 0;
+  private puffs: THREE.InstancedMesh;
+  private puffData: Puff[] = [];
+  private m = new THREE.Matrix4();
+  private q = new THREE.Quaternion();
+  private v = new THREE.Vector3();
+  private s = new THREE.Vector3();
+  private zero = new THREE.Matrix4().makeScale(0, 0, 0);
+  private up = new THREE.Vector3(0, 0, 1);
+  private back = new THREE.Vector3(0, 0, -1);
+
+  constructor() {
+    this.tracers = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(1, 1, 1).translate(0, 0, 0.5), // spans local +Z from the bullet head
+      new THREE.MeshBasicMaterial({ color: 0xffc93c, fog: false }),
+      MAX_TRACERS,
+    );
+    const holeTex = makeHoleTexture();
+    this.decals = new THREE.InstancedMesh(
+      new THREE.PlaneGeometry(0.11, 0.11),
+      new THREE.MeshBasicMaterial({ map: holeTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }),
+      MAX_DECALS,
+    );
+    this.puffs = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({ color: 0xd8d2c4 }), MAX_PUFFS);
+    for (const im of [this.tracers, this.decals, this.puffs]) {
+      im.frustumCulled = false;
+      im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      for (let i = 0; i < im.count; i++) im.setMatrixAt(i, this.zero);
+      this.group.add(im);
+    }
+  }
+
+  tracer(start: THREE.Vector3, end: THREE.Vector3) {
+    if (this.tracerData.length >= MAX_TRACERS) this.tracerData.shift();
+    const dir = new THREE.Vector3().subVectors(end, start);
+    const dist = dir.length();
+    if (dist < 0.05) return;
+    dir.divideScalar(dist);
+    this.tracerData.push({ start: start.clone(), dir, dist, travelled: 0 });
+  }
+
+  impact(point: THREE.Vector3, normal: THREE.Vector3, color = 0xd8d2c4) {
+    // Bullet hole
+    this.q.setFromUnitVectors(this.up, normal);
+    this.v.copy(point).addScaledVector(normal, 0.003);
+    const sc = 0.8 + Math.random() * 0.5;
+    this.s.set(sc, sc, sc);
+    this.m.compose(this.v, this.q, this.s);
+    this.decals.setMatrixAt(this.decalIdx, this.m);
+    this.decalIdx = (this.decalIdx + 1) % MAX_DECALS;
+    this.decals.instanceMatrix.needsUpdate = true;
+    // Puffs
+    for (let i = 0; i < 5; i++) {
+      if (this.puffData.length >= MAX_PUFFS) this.puffData.shift();
+      const vel = normal.clone().multiplyScalar(1.5 + Math.random() * 2).add(new THREE.Vector3((Math.random() - 0.5) * 2.5, Math.random() * 2, (Math.random() - 0.5) * 2.5));
+      this.puffData.push({ pos: point.clone().addScaledVector(normal, 0.05), vel, life: 0.35 + Math.random() * 0.2, size: 0.04 + Math.random() * 0.04 });
+    }
+    (this.puffs.material as THREE.MeshLambertMaterial).color.setHex(color);
+  }
+
+  update(dt: number) {
+    // Tracers
+    // Tracers: advance the head; the block's tail is clipped at the muzzle and it
+    // disappears once the whole block has reached the hit point.
+    for (const t of this.tracerData) t.travelled += TRACER_SPEED * dt;
+    this.tracerData = this.tracerData.filter((t) => t.travelled - TRACER_LEN < t.dist);
+    for (let i = 0; i < MAX_TRACERS; i++) {
+      const t = this.tracerData[i];
+      if (!t) {
+        this.tracers.setMatrixAt(i, this.zero);
+        continue;
+      }
+      const head = Math.min(t.travelled, t.dist);
+      const tail = Math.max(0, t.travelled - TRACER_LEN);
+      const len = head - tail;
+      if (len <= 0.01) {
+        this.tracers.setMatrixAt(i, this.zero);
+        continue;
+      }
+      this.v.copy(t.start).addScaledVector(t.dir, head);
+      // Map local -Z onto the travel direction, so the box (local +Z) trails behind the head.
+      this.q.setFromUnitVectors(this.back, t.dir);
+      this.s.set(TRACER_THICK, TRACER_THICK, len);
+      this.m.compose(this.v, this.q, this.s);
+      this.tracers.setMatrixAt(i, this.m);
+    }
+    this.tracers.instanceMatrix.needsUpdate = true;
+
+    // Puffs
+    this.puffData = this.puffData.filter((p) => (p.life -= dt) > 0);
+    for (let i = 0; i < MAX_PUFFS; i++) {
+      const p = this.puffData[i];
+      if (!p) {
+        this.puffs.setMatrixAt(i, this.zero);
+        continue;
+      }
+      p.vel.y -= 9 * dt;
+      p.vel.multiplyScalar(1 - dt * 3);
+      p.pos.addScaledVector(p.vel, dt);
+      const sz = p.size * Math.min(1, p.life * 4);
+      this.s.set(sz, sz, sz);
+      this.q.identity();
+      this.m.compose(p.pos, this.q, this.s);
+      this.puffs.setMatrixAt(i, this.m);
+    }
+    this.puffs.instanceMatrix.needsUpdate = true;
+  }
+}
+
+function makeHoleTexture(): THREE.Texture {
+  const c = document.createElement('canvas');
+  c.width = c.height = 16;
+  const ctx = c.getContext('2d')!;
+  // Blocky bullet hole: dark square core with a lighter chipped ring.
+  ctx.fillStyle = 'rgba(40,36,32,0.55)';
+  ctx.fillRect(3, 3, 10, 10);
+  ctx.fillStyle = 'rgba(15,12,10,0.95)';
+  ctx.fillRect(5, 5, 6, 6);
+  const t = new THREE.CanvasTexture(c);
+  t.magFilter = THREE.NearestFilter;
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}

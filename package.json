@@ -1,0 +1,21 @@
+{
+  "name": "blockops",
+  "private": true,
+  "version": "0.1.0",
+  "description": "BlockOps — a blocky browser multiplayer FPS for playing with friends.",
+  "type": "module",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev -w @blockops/client",
+    "dev:server": "npm run dev -w @blockops/server",
+    "build": "npm run build -w @blockops/client",
+    "preview": "npm run preview -w @blockops/client",
+    "typecheck": "npm run typecheck --workspaces --if-present"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

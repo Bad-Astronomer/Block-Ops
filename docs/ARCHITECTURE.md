@@ -1,0 +1,81 @@
+# Architecture
+
+## Repo layout
+
+```
+BlockOps/
+├─ apps/
+│  ├─ client/            Vite + TypeScript + Three.js + Rapier (browser game)
+│  │  └─ src/
+│  │     ├─ main.ts            boot + menu wiring
+│  │     ├─ game/              Game loop, Player, Weapon, Targets, Physics wrapper
+│  │     ├─ render/            Renderer (quality/DPR), MapBuilder, textures, Sky, Viewmodel, Effects
+│  │     ├─ input/             keyboard/mouse + pointer lock (raw input)
+│  │     ├─ audio/             procedural WebAudio SFX
+│  │     └─ ui/                HUD + settings
+│  └─ server/            Node game server (stub in M1 → Colyseus in M2)
+├─ packages/
+│  └─ shared/            Engine-agnostic code used by BOTH client and server
+│     └─ src/
+│        ├─ constants.ts       tick rate, player dimensions
+│        ├─ movement.ts        pure movement math (accel, friction, jump, slide)
+│        ├─ map.ts             MapDef / Block types
+│        └─ maps/arena.ts      the M1 map
+└─ docs/                 vision, roadmap, TRDs, ADRs, performance and art guides
+```
+
+`@blockops/shared` is consumed as TypeScript source (`exports: ./src/index.ts`). Vite compiles it
+for the client, and Node's type stripping (or a bundler later) handles it for the server. There's no build step.
+
+## Runtime model
+
+```
+requestAnimationFrame (display rate, 60 Hz on the Air)
+ ├─ mouse look applied immediately   ← lowest latency, not tied to ticks
+ ├─ fixed-step simulation @ 60 Hz    ← accumulator, max 8 catch-up steps
+ │    ├─ Player.tick: shared stepMovement() → Rapier KCC collide → manual step-up
+ │    ├─ Weapon.tick: fire / reload / recoil, Rapier ray-cast hitscan
+ │    ├─ Targets.tick: strafing dummies, respawn
+ │    └─ world.step() (updates query structures)
+ ├─ interpolate render state between the last two ticks (alpha)
+ ├─ render world scene → clear depth → render viewmodel scene
+ └─ HUD (DOM, only writes on change) + adaptive resolution
+```
+
+### Why a fixed 60 Hz tick?
+
+It's the same math on client and server, which is required for client-side prediction in M2. Rendering stays
+smooth on 120 Hz displays through interpolation.
+
+### Physics
+
+- **Rapier** (`@dimforge/rapier3d-compat`, WASM inlined as base64, so no bundler config is needed).
+- Map blocks become static cuboid colliders. Rotated blocks (ramps) are supported.
+- The player is a kinematic capsule driven by Rapier's `KinematicCharacterController` (slide and slopes).
+- **Stairs**: a manual shape-cast step-up in `Player.tryStepUp` (see ADR-0002).
+- Gravity, acceleration and friction live in `packages/shared/movement.ts`, not in Rapier.
+
+### Rendering
+
+- `MapBuilder` merges all blocks of the same surface type into one mesh, so the map costs **one draw call per
+  surface type**. It generates world-space tiling UVs and vertex colours (block tint × fake AO).
+- Textures are tiny procedural 32×32 canvases with nearest-neighbour magnification, mipmaps and anisotropy.
+- Lighting is a hemisphere light plus one shadow-casting directional sun. `MeshLambertMaterial` everywhere (cheap).
+- Targets, tracers, decals and particles are `InstancedMesh`es with a fixed draw-call cost.
+- The viewmodel (gun) has its own scene and camera, so it never clips into walls and keeps a fixed FOV.
+
+### Networking (planned for M2, see TRD-002)
+
+```
+Browser ⇄ WebSocket ⇄ Colyseus (Node)
+  LobbyRoom   room list, create/join by code
+  MatchRoom   authoritative 60 Hz sim (shared movement + Rapier), 20–30 Hz snapshots
+Client: predict own player, reconcile on server ack; interpolate others ~100 ms behind
+Hits:   server rewinds other players to the shooter's view time (lag compensation)
+```
+
+## Conventions
+
+- 1 unit = 1 metre. +Y is up. Yaw 0 looks toward −Z. Angles in maps are degrees; at runtime they're radians.
+- Hot loops must not allocate. Reuse vectors and matrices, because GC pauses show up as stutters.
+- Anything the server needs to agree on goes in `packages/shared` and stays free of three/DOM imports.
