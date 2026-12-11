@@ -1,75 +1,248 @@
 import './style.css';
+import { MAX_PLAYERS, sanitizeName } from '@blockops/shared';
 import { Game } from './game/Game.ts';
+import { Lobby, type NetSession } from './net/Net.ts';
 import { loadSettings, saveSettings, type Settings } from './ui/settings.ts';
 
-const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
-async function boot() {
-  const canvas = $<HTMLCanvasElement>('game');
-  const settings = loadSettings();
-  const game = await Game.create(canvas, settings);
+const canvas = $<HTMLCanvasElement>('game');
+const settings = loadSettings();
+const game = new Game(canvas, settings);
+const lobby = new Lobby();
 
-  // --- Menu wiring ---
-  const menu = $('menu');
-  const sens = $<HTMLInputElement>('sens');
-  const fov = $<HTMLInputElement>('fov');
-  const quality = $<HTMLSelectElement>('quality');
-  const vol = $<HTMLInputElement>('vol');
-  const showfps = $<HTMLInputElement>('showfps');
-  const outs = { sens: $('sens-out'), fov: $('fov-out'), vol: $('vol-out') };
+// ------------------------------------------------------------------ elements
+const menu = $('menu');
+const screenMain = $('screen-main');
+const screenPause = $('screen-pause');
+const nameInput = $<HTMLInputElement>('player-name');
+const roomList = $('room-list');
+const serverStatus = $('server-status');
+const newRoomName = $<HTMLInputElement>('new-room-name');
+const newRoomMax = $<HTMLSelectElement>('new-room-max');
+const createBtn = $<HTMLButtonElement>('create-room');
+const joinCode = $<HTMLInputElement>('join-code');
+const joinBtn = $<HTMLButtonElement>('join-room');
+const practiceBtn = $<HTMLButtonElement>('practice');
+const menuError = $('menu-error');
+const playBtn = $<HTMLButtonElement>('play');
+const leaveBtn = $<HTMLButtonElement>('leave');
+const pauseRoom = $('pause-room');
+const copyBtn = $<HTMLButtonElement>('copy-code');
 
-  const syncForm = (s: Settings) => {
-    sens.value = String(s.sensitivity);
-    fov.value = String(s.fov);
-    quality.value = s.quality;
-    vol.value = String(s.volume);
-    showfps.checked = s.showStats;
-    outs.sens.textContent = s.sensitivity.toFixed(2);
-    outs.fov.textContent = `${s.fov}°`;
-    outs.vol.textContent = `${Math.round(s.volume * 100)}%`;
+// ------------------------------------------------------------------ settings form
+const sens = $<HTMLInputElement>('sens');
+const fov = $<HTMLInputElement>('fov');
+const quality = $<HTMLSelectElement>('quality');
+const vol = $<HTMLInputElement>('vol');
+const showfps = $<HTMLInputElement>('showfps');
+const outs = { sens: $('sens-out'), fov: $('fov-out'), vol: $('vol-out') };
+
+function syncForm(s: Settings) {
+  sens.value = String(s.sensitivity);
+  fov.value = String(s.fov);
+  quality.value = s.quality;
+  vol.value = String(s.volume);
+  showfps.checked = s.showStats;
+  outs.sens.textContent = s.sensitivity.toFixed(2);
+  outs.fov.textContent = `${s.fov}°`;
+  outs.vol.textContent = `${Math.round(s.volume * 100)}%`;
+}
+function onSettingsChange() {
+  const s: Settings = {
+    ...game.settings,
+    sensitivity: Number(sens.value),
+    fov: Number(fov.value),
+    quality: quality.value as Settings['quality'],
+    volume: Number(vol.value),
+    showStats: showfps.checked,
   };
-  const onChange = () => {
-    const s: Settings = {
-      sensitivity: Number(sens.value),
-      fov: Number(fov.value),
-      quality: quality.value as Settings['quality'],
-      volume: Number(vol.value),
-      showStats: showfps.checked,
-    };
-    saveSettings(s);
-    syncForm(s);
-    game.applySettings(s);
-  };
-  for (const el of [sens, fov, quality, vol, showfps]) el.addEventListener('input', onChange);
-  syncForm(settings);
+  saveSettings(s);
+  syncForm(s);
+  game.applySettings(s);
+}
+for (const el of [sens, fov, quality, vol, showfps]) el.addEventListener('input', onSettingsChange);
+syncForm(settings);
 
-  const play = () => {
-    game.sfx.unlock();
-    void game.input.lock();
-  };
-  $('play').addEventListener('click', play);
-  canvas.addEventListener('click', () => {
-    if (!game.input.locked) play();
-  });
+nameInput.value = settings.playerName;
+nameInput.addEventListener('input', () => {
+  game.settings.playerName = nameInput.value;
+  saveSettings(game.settings);
+});
+const playerName = () => sanitizeName(nameInput.value, `Player${Math.floor(Math.random() * 900 + 100)}`);
 
-  game.input.onLockChange = (locked) => {
-    menu.hidden = locked;
-    game.setPaused(!locked);
-    if (!locked) {
-      syncForm(game.settings);
-      saveSettings(game.settings);
-    }
-  };
+// Invite links: ?room=CODE pre-fills the join box.
+const invite = new URLSearchParams(location.search).get('room');
+if (invite) joinCode.value = invite.toUpperCase().slice(0, 5);
 
-  $('loading').hidden = true;
+// ------------------------------------------------------------------ menu screens
+function showMenu() {
   menu.hidden = false;
-  game.start();
-
-  // Expose for debugging in the console / automated tests.
-  (window as unknown as { blockops: Game }).blockops = game;
+  const inMatch = game.inMatch;
+  screenMain.hidden = inMatch;
+  screenPause.hidden = !inMatch;
+  const net = game.session;
+  pauseRoom.hidden = !net;
+  if (net) {
+    $('pause-room-name').textContent = net.roomName;
+    $('pause-room-code').textContent = net.code;
+  }
+  playBtn.textContent = 'CLICK TO PLAY';
+  leaveBtn.textContent = net ? 'LEAVE ROOM' : 'BACK TO MENU';
 }
 
-boot().catch((err) => {
-  console.error(err);
-  $('loading').textContent = `Failed to start: ${err instanceof Error ? err.message : String(err)}`;
+function showError(msg: string) {
+  menuError.textContent = msg;
+  menuError.hidden = !msg;
+}
+
+let busy = false;
+function setBusy(b: boolean) {
+  busy = b;
+  for (const el of [createBtn, joinBtn, practiceBtn]) el.disabled = b;
+}
+
+const lock = () => {
+  game.sfx.unlock();
+  void game.input.lock();
+};
+
+game.input.onLockChange = (locked) => {
+  if (locked) {
+    menu.hidden = true;
+    game.setPaused(false);
+  } else {
+    game.setPaused(true);
+    saveSettings(game.settings);
+    syncForm(game.settings);
+    showMenu();
+  }
+};
+
+game.onDisconnected = (reason) => {
+  if (document.pointerLockElement) document.exitPointerLock();
+  showMenu();
+  showError(reason);
+};
+
+// ------------------------------------------------------------------ lobby / room list
+function renderRooms() {
+  const rooms = [...lobby.rooms.values()];
+  if (!lobby.connected) {
+    roomList.innerHTML = '<p class="empty">Game server offline — start it with <code>npm run dev</code>.</p>';
+    return;
+  }
+  if (rooms.length === 0) {
+    roomList.innerHTML = '<p class="empty">No rooms yet. Create one and share the code!</p>';
+    return;
+  }
+  roomList.replaceChildren(
+    ...rooms.map((r) => {
+      const el = document.createElement('div');
+      const full = r.clients >= r.maxClients;
+      el.className = 'room' + (full ? ' full' : '');
+      el.innerHTML = `<div><div class="name"></div><div class="meta"></div></div><span class="count"></span><button class="btn tiny">JOIN</button>`;
+      el.querySelector('.name')!.textContent = r.metadata?.roomName ?? 'Room';
+      el.querySelector('.meta')!.textContent = `${r.metadata?.map ?? ''} · ${r.roomId}`;
+      el.querySelector('.count')!.textContent = `${r.clients}/${r.maxClients}`;
+      if (!full) el.addEventListener('click', () => void enterOnline(() => lobby.join(r.roomId, { playerName: playerName() })));
+      return el;
+    }),
+  );
+}
+lobby.onChange = renderRooms;
+
+async function connectLobby() {
+  try {
+    await lobby.connect();
+    serverStatus.textContent = 'online';
+    serverStatus.className = 'status ok';
+  } catch {
+    serverStatus.textContent = 'offline — retrying';
+    serverStatus.className = 'status bad';
+    setTimeout(connectLobby, 3000);
+  }
+  renderRooms();
+}
+
+async function enterOnline(open: () => Promise<NetSession>) {
+  if (busy) return;
+  setBusy(true);
+  showError('');
+  try {
+    const net = await open();
+    await game.startOnline(net);
+    history.replaceState(null, '', `?room=${net.code}`);
+    showMenu();
+    lock();
+  } catch (err) {
+    showError(friendlyError(err));
+  } finally {
+    setBusy(false);
+  }
+}
+
+function friendlyError(err: unknown): string {
+  const msg = err instanceof Error ? err.message : String(err);
+  if (/not found|invalid|no rooms/i.test(msg)) return 'Room not found. Check the code?';
+  if (/full|locked/i.test(msg)) return 'That room is full.';
+  if (/fetch|network|connect|ECONNREFUSED|Failed/i.test(msg)) return 'Could not reach the game server.';
+  return msg;
+}
+
+createBtn.addEventListener('click', () => {
+  const name = playerName();
+  const roomName = sanitizeName(newRoomName.value, `${name}'s room`);
+  const maxPlayers = Math.min(MAX_PLAYERS, Number(newRoomMax.value) || 8);
+  void enterOnline(() => lobby.create({ roomName, maxPlayers, playerName: name }));
 });
+joinBtn.addEventListener('click', () => {
+  const code = joinCode.value.trim();
+  if (code.length < 5) return showError('Enter the 5-character room code.');
+  void enterOnline(() => lobby.join(code, { playerName: playerName() }));
+});
+joinCode.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') joinBtn.click();
+});
+practiceBtn.addEventListener('click', async () => {
+  if (busy) return;
+  setBusy(true);
+  showError('');
+  await game.startPractice();
+  history.replaceState(null, '', location.pathname);
+  setBusy(false);
+  showMenu();
+  lock();
+});
+
+playBtn.addEventListener('click', lock);
+canvas.addEventListener('click', () => {
+  if (game.inMatch && !game.input.locked) lock();
+});
+leaveBtn.addEventListener('click', async () => {
+  await game.leave();
+  history.replaceState(null, '', location.pathname);
+  showMenu();
+});
+copyBtn.addEventListener('click', async () => {
+  const code = game.session?.code;
+  if (!code) return;
+  const link = `${location.origin}${location.pathname}?room=${code}`;
+  try {
+    await navigator.clipboard.writeText(link);
+    copyBtn.textContent = 'COPIED LINK';
+  } catch {
+    copyBtn.textContent = code;
+  }
+  setTimeout(() => (copyBtn.textContent = 'COPY'), 1500);
+});
+
+// ------------------------------------------------------------------ boot
+$('loading').hidden = true;
+showMenu();
+game.start();
+void connectLobby();
+
+// Expose for debugging in the console / automated tests.
+(window as unknown as { blockops: Game; blockopsLobby: Lobby }).blockops = game;
+(window as unknown as { blockopsLobby: Lobby }).blockopsLobby = lobby;

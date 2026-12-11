@@ -13,13 +13,16 @@ BlockOps/
 │  │     ├─ input/             keyboard/mouse + pointer lock (raw input)
 │  │     ├─ audio/             procedural WebAudio SFX
 │  │     └─ ui/                HUD + settings
-│  └─ server/            Node game server (stub in M1 → Colyseus in M2)
+│  │     └─ net/               Lobby/NetSession (Colyseus SDK), RemotePlayers interpolation
+│  └─ server/            Colyseus game server: LobbyRoom + MatchRoom (authoritative)
 ├─ packages/
 │  └─ shared/            Engine-agnostic code used by BOTH client and server
 │     └─ src/
 │        ├─ constants.ts       tick rate, player dimensions
 │        ├─ movement.ts        pure movement math (accel, friction, jump, slide)
 │        ├─ map.ts             MapDef / Block types
+│        ├─ protocol.ts        network message formats
+│        ├─ physics/           Rapier map world + PlayerBody (deterministic, client + server)
 │        └─ maps/arena.ts      the M1 map
 └─ docs/                 vision, roadmap, TRDs, ADRs, performance and art guides
 ```
@@ -64,14 +67,17 @@ smooth on 120 Hz displays through interpolation.
 - Targets, tracers, decals and particles are `InstancedMesh`es with a fixed draw-call cost.
 - The viewmodel (gun) has its own scene and camera, so it never clips into walls and keeps a fixed FOV.
 
-### Networking (planned for M2, see TRD-002)
+### Networking (M2, see ADR-0004)
 
 ```
-Browser ⇄ WebSocket ⇄ Colyseus (Node)
-  LobbyRoom   room list, create/join by code
-  MatchRoom   authoritative 60 Hz sim (shared movement + Rapier), 20–30 Hz snapshots
-Client: predict own player, reconcile on server ack; interpolate others ~100 ms behind
-Hits:   server rewinds other players to the shooter's view time (lag compensation)
+Browser ⇄ WebSocket (msgpack) ⇄ Colyseus 0.18 (Node, tsx)
+  LobbyRoom   live room list (enableRealtimeListing)
+  MatchRoom   5-char code, authoritative 60 Hz PlayerBody sim per player (inputs consumed in order)
+              → 30 Hz 'snap' broadcast + per-owner 'ack' [lastSeq, BodyState]
+Client  →  'in' [seq, buttons, yaw, pitch] every tick; predict locally;
+           on ack: setState + replay unacked inputs, fade the error out
+Others  →  rendered 100 ms behind an estimated server clock, interpolated
+M3 hits →  server rewinds other players to the shooter's view time (lag compensation)
 ```
 
 ## Conventions

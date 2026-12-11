@@ -3,18 +3,22 @@
 A blocky, Krunker-style multiplayer browser FPS for playing with friends on our own server.
 **Hard requirement: a locked 60 fps on a MacBook Air M4.**
 
-> Status: **Milestone 1 — single-player sandbox** (movement, rifle, targets in a box arena).
-> Next: rooms and lobby over Colyseus. See [docs/ROADMAP.md](docs/ROADMAP.md).
+> Status: **Milestone 2: online rooms.** Create a room, share the 5-letter code, run around together.
+> Next: combat and arsenal (damage, loadouts, grenades). See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Quick start
 
 ```bash
 # Node 22+ (24 recommended)
 npm install
-npm run dev          # client on http://localhost:5173 (also exposed on your LAN)
+npm run dev          # game server on :2567 + client on http://localhost:5173
 ```
 
-Open it in **Chrome** (raw mouse input) and click to play.
+Open it in **Chrome** (raw mouse input), enter a name, then **Create** a room or **Practice offline**.
+Share the room code (or the COPY link in the Esc menu) with friends.
+
+**Playing on your LAN:** friends open `http://<your-PC-ip>:5173` (Vite prints the Network URL).
+Allow Node through the Windows firewall for ports 5173 and 2567 when prompted.
 
 | Key | Action |
 |---|---|
@@ -24,11 +28,12 @@ Open it in **Chrome** (raw mouse input) and click to play.
 | C / Ctrl | Crouch. While sprinting: **slide** |
 | LMB / RMB | Fire / Aim down sights |
 | R | Reload |
+| Tab | Player list (online) |
 | F3 | Performance overlay |
 | Esc | Menu and settings |
 
-Other scripts: `npm run build` (production client build), `npm run preview`, `npm run typecheck`,
-`npm run dev:server` (server stub).
+Other scripts: `npm run dev:client` / `npm run dev:server` (one side only), `npm run build`, `npm run preview`,
+`npm run start:server`, `npm run typecheck`.
 
 ## Stack
 
@@ -36,7 +41,7 @@ TypeScript monorepo (npm workspaces) · Vite · Three.js · Rapier (WASM physics
 
 ```
 apps/client      browser game
-apps/server      game server (stub → Colyseus)
+apps/server      Colyseus game server (authoritative rooms)
 packages/shared  movement math, constants, maps: shared by client and server
 docs/            vision, roadmap, architecture, TRDs, ADRs, performance and art guides
 ```

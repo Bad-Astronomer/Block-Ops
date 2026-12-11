@@ -4,14 +4,18 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "node --watch --experimental-strip-types src/index.ts",
+    "dev": "tsx watch src/index.ts",
+    "start": "tsx src/index.ts",
     "typecheck": "tsc -p ."
   },
   "dependencies": {
-    "@blockops/shared": "*"
+    "@blockops/shared": "*",
+    "@colyseus/schema": "^5.0.53",
+    "colyseus": "^0.18.12"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
+    "tsx": "^4.23.15",
     "typescript": "^5.9.0"
   }
 }

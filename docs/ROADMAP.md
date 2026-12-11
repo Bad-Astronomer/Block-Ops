@@ -19,14 +19,17 @@ Each milestone has a TRD in [`trd/`](trd/) that defines its scope and acceptance
 - [x] Procedural WebAudio SFX
 - [ ] **Owner to verify: 60 fps on the M4 Air in Chrome & Safari** (see PERFORMANCE.md checklist)
 
-## M2 — Rooms & lobby (multiplayer foundation) ⏳ → [TRD-002](trd/TRD-002-multiplayer-rooms.md)
+## M2 — Rooms & lobby (multiplayer foundation) ✅ → [TRD-002](trd/TRD-002-multiplayer-rooms.md)
 
-- Colyseus server: lobby list, create/join room by code, nickname
-- Authoritative server sim using the same `@blockops/shared` movement + Rapier
-- Client prediction + reconciliation, remote-player interpolation
-- Blocky player avatars with simple animation (walk / crouch / jump poses)
+- [x] Colyseus 0.18 server: live room list, create room (name, max players), join by 5-char code or invite link
+- [x] Authoritative 60 Hz server sim using the same `@blockops/shared` PlayerBody (ADR-0004)
+- [x] Client prediction + reconciliation (0 cm correction in tests), remote interpolation (100 ms)
+- [x] Blocky avatars (walk swing, crouch, slide, aim pitch) with name tags. Tab player list, ping, room badge
+- [x] Shots relayed to other players as tracers, impacts and distance-attenuated sound (visual only)
+- [x] Practice-offline mode kept (targets)
+- [ ] Owner: play a LAN session with a friend and check the feel
 
-## M3 — Combat & Arsenal over the network 💤 → [TRD-003](trd/TRD-003-arsenal-loadouts-grenades.md)
+## M3 — Combat & Arsenal over the network ⏳ → [TRD-003](trd/TRD-003-arsenal-loadouts-grenades.md)
 
 The "fundamentals" milestone: everything you need for a real match.
 - Server-side hitscan with lag compensation (rewind)

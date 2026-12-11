@@ -94,7 +94,16 @@ export const ARENA: MapDef = {
   sun: { dir: [-0.45, 1, 0.3], color: 0xfff1d6, intensity: 2.2 },
   ambient: { sky: 0xcfe6ff, ground: 0x8a7a63, intensity: 1.35 },
   blocks,
-  spawns: [{ p: [0, 0.05, 18], yaw: 0 }],
+  spawns: [
+    { p: [0, 0.05, 18], yaw: 0 },
+    { p: [-16, 0.05, 20], yaw: -30 },
+    { p: [16, 0.05, 20], yaw: 30 },
+    { p: [-18, 0.05, 0], yaw: -90 },
+    { p: [0, 0.05, -20], yaw: 180 },
+    { p: [-14, 0.05, -18], yaw: 210 },
+    { p: [8, 0.05, -18], yaw: 160 },
+    { p: [-22.5, 3.05, -10], yaw: 180 },
+  ],
   targets: [
     { p: [22, 0, -18], yaw: 90 },
     { p: [22, 0, -10], yaw: 90 },

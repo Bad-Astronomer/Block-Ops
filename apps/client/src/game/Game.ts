@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ARENA, TICK_DT, type MapDef, type MoveInput } from '@blockops/shared';
+import { ARENA, TICK_DT, encodeInput, type AckMsg, type MapDef, type MoveInput, type ShotMsg, type SnapshotMsg } from '@blockops/shared';
 import { Input } from '../input/Input.ts';
 import { Renderer } from '../render/Renderer.ts';
 import { buildMapMeshes } from '../render/MapBuilder.ts';
@@ -9,18 +9,37 @@ import { Effects } from '../render/Effects.ts';
 import { Sfx } from '../audio/Sfx.ts';
 import { Hud } from '../ui/Hud.ts';
 import type { Settings } from '../ui/settings.ts';
+import type { NetSession } from '../net/Net.ts';
+import { RemotePlayers } from '../net/RemotePlayers.ts';
 import { Physics } from './Physics.ts';
-import { Player } from './Player.ts';
+import { Player, type PendingInput } from './Player.ts';
 import { Weapon, RIFLE } from './Weapon.ts';
 import { Targets } from './Targets.ts';
 
 const MAX_PITCH = Math.PI / 2 - 0.01;
 /** Radians per mouse count at sensitivity 1.0 (≈ CS:GO/Valorant-ish scale). */
 const MOUSE_RAD = 0.0011;
+const MAX_PENDING = 180; // 3 s of unacked inputs before we stop recording
+
+const NEUTRAL: Omit<MoveInput, 'yaw'> = { forward: 0, right: 0, jump: false, crouch: false, sprint: false, ads: false };
+
+/** Per-match state. Practice = local targets; online = server-authoritative with prediction. */
+interface Session {
+  kind: 'practice' | 'online';
+  physics: Physics;
+  player: Player;
+  weapon: Weapon;
+  targets: Targets | null;
+  net: NetSession | null;
+  remotes: RemotePlayers | null;
+  pending: PendingInput[];
+  seq: number;
+}
 
 /**
- * Game loop: fixed 60 Hz simulation (deterministic, server-ready) + render every
- * animation frame with interpolation between the last two sim states.
+ * Game shell: renderer, scene, input, HUD, audio live for the whole page;
+ * a Session (practice or online) is created per match.
+ * Loop: fixed 60 Hz simulation + render every animation frame with interpolation.
  */
 export class Game {
   readonly input: Input;
@@ -31,11 +50,10 @@ export class Game {
   private camera = new THREE.PerspectiveCamera(90, 1, 0.05, 400);
   private sky: THREE.Mesh;
   private sun: THREE.DirectionalLight;
-  private player: Player;
-  private weapon: Weapon;
-  private targets: Targets;
   private effects = new Effects();
   private viewmodel: Viewmodel;
+  private map: MapDef = ARENA;
+  private s: Session | null = null;
 
   private acc = 0;
   private lastTime = performance.now();
@@ -47,19 +65,21 @@ export class Game {
   private punch = 0;
   private fovCurrent = 90;
   private showStats = false;
-  private stats = { frames: 0, accTime: 0, fps: 0, frameMs: 0, simMs: 0, worst: 0, worstShown: 0 };
+  private menuOrbit = 0;
+  private stats = { frames: 0, accTime: 0, fps: 0, frameMs: 0, simMs: 0, worst: 0, worstShown: 0, lastErr: 0 };
   private tmpEye = new THREE.Vector3();
 
-  private constructor(
+  /** Called when an online session ends unexpectedly (server closed / kicked). */
+  onDisconnected: (reason: string) => void = () => {};
+
+  constructor(
     canvas: HTMLCanvasElement,
-    private physics: Physics,
-    private map: MapDef,
     public settings: Settings,
   ) {
     this.input = new Input(canvas);
     this.renderer = new Renderer(canvas);
+    const map = this.map;
 
-    // --- World ---
     this.scene.fog = new THREE.Fog(map.fog.color, map.fog.near, map.fog.far);
     this.sky = createSky(map);
     this.scene.add(this.sky);
@@ -81,28 +101,21 @@ export class Game {
     };
 
     this.scene.add(buildMapMeshes(map, this.renderer.maxAnisotropy));
-    physics.loadMap(map);
-
-    this.targets = new Targets(physics, map.targets);
-    this.scene.add(this.targets.group);
     this.scene.add(this.effects.group);
-
-    this.player = new Player(physics);
-    this.player.spawn(map.spawns[0]!);
-    this.weapon = new Weapon(physics);
     this.viewmodel = new Viewmodel(sunDir);
     this.scene.add(this.camera);
 
     this.applySettings(settings);
     window.addEventListener('resize', () => this.onResize());
     this.onResize();
-    // Ensure the colliders exist in the query structures before the first tick.
-    physics.step();
   }
 
-  static async create(canvas: HTMLCanvasElement, settings: Settings): Promise<Game> {
-    const physics = await Physics.create();
-    return new Game(canvas, physics, ARENA, settings);
+  get inMatch() {
+    return this.s !== null;
+  }
+
+  get session(): NetSession | null {
+    return this.s?.net ?? null;
   }
 
   applySettings(s: Settings) {
@@ -113,13 +126,78 @@ export class Game {
     this.hud.showDebug(s.showStats);
   }
 
+  // ---------------------------------------------------------------- sessions
+
+  async startPractice() {
+    await this.leave();
+    const physics = await Physics.create(this.map);
+    const player = new Player(physics);
+    const sp = this.map.spawns[0]!;
+    player.spawn(...sp.p, THREE.MathUtils.degToRad(sp.yaw));
+    const targets = new Targets(physics, this.map.targets);
+    this.scene.add(targets.group);
+    physics.step();
+    this.s = { kind: 'practice', physics, player, weapon: new Weapon(physics), targets, net: null, remotes: null, pending: [], seq: 0 };
+    this.score = 0;
+    this.hud.setMode('practice');
+    this.hud.setScore(0);
+  }
+
+  async startOnline(net: NetSession) {
+    await this.leave();
+    const physics = await Physics.create(this.map);
+    const player = new Player(physics);
+    const remotes = new RemotePlayers();
+    this.scene.add(remotes.group);
+    const welcome = await net.welcome;
+    remotes.myId = welcome.id;
+    player.spawn(welcome.spawn.x, welcome.spawn.y, welcome.spawn.z, welcome.spawn.yaw);
+    const s: Session = { kind: 'online', physics, player, weapon: new Weapon(physics), targets: null, net, remotes, pending: [], seq: 0 };
+    this.s = s;
+
+    net.onSnapshot = (snap: SnapshotMsg) => remotes.onSnapshot(snap, net.roster);
+    net.onRoster = () => {
+      remotes.onRoster(net.roster);
+      this.hud.setRoster([...net.roster.values()], net.myId);
+    };
+    net.onAck = ([seq, state]: AckMsg) => {
+      while (s.pending.length && s.pending[0]!.seq <= seq) s.pending.shift();
+      this.stats.lastErr = player.reconcile(state, s.pending);
+    };
+    net.onShot = (id: number, shot: ShotMsg) => this.remoteShot(id, shot);
+    net.onRespawn = () => this.hud.flashToast('RESPAWNED');
+    net.onClosed = (code: number) => {
+      if (this.s === s) {
+        void this.leave();
+        this.onDisconnected(code === 1000 ? '' : `Disconnected from server (code ${code}).`);
+      }
+    };
+    this.hud.setMode('online');
+    this.hud.setRoom(net.roomName, net.code);
+    this.hud.setRoster([...net.roster.values()], net.myId);
+  }
+
+  async leave() {
+    const s = this.s;
+    if (!s) return;
+    this.s = null;
+    if (s.targets) this.scene.remove(s.targets.group);
+    if (s.remotes) {
+      s.remotes.clear();
+      this.scene.remove(s.remotes.group);
+    }
+    if (s.net) await s.net.leave();
+    s.physics.dispose();
+    this.hud.setMode('menu');
+  }
+
   setPaused(p: boolean) {
     this.paused = p;
-    this.hud.show(!p);
+    this.hud.show(!p && this.inMatch);
     if (!p) {
       this.sfx.unlock();
       this.lastTime = performance.now();
-      this.acc = 0;
+      if (this.s?.kind === 'practice') this.acc = 0;
     }
   }
 
@@ -138,108 +216,148 @@ export class Game {
     this.viewmodel.resize(aspect);
   }
 
+  // ---------------------------------------------------------------- frame
+
   private frame(now: number) {
     const frameDt = Math.max(0, Math.min((now - this.lastTime) / 1000, 0.25));
     this.lastTime = now;
     const gl = this.renderer.gl;
     gl.info.reset();
+    const s = this.s;
 
-    // --- Mouse look (every frame, not per tick — lowest possible latency) ---
     const [dx, dy] = this.input.consumeMouse();
-    if (!this.paused) {
-      const adsK = 1 - this.weapon.ads * (1 - RIFLE.adsFov);
+    if (s && !this.paused) {
+      const adsK = 1 - s.weapon.ads * (1 - RIFLE.adsFov);
       const k = this.settings.sensitivity * MOUSE_RAD * adsK;
-      this.player.yaw -= dx * k;
-      this.player.pitch = THREE.MathUtils.clamp(this.player.pitch - dy * k, -MAX_PITCH, MAX_PITCH);
+      s.player.yaw -= dx * k;
+      s.player.pitch = THREE.MathUtils.clamp(s.player.pitch - dy * k, -MAX_PITCH, MAX_PITCH);
       if (this.input.consumePressed('F3')) {
         this.showStats = !this.showStats;
         this.settings.showStats = this.showStats;
         this.hud.showDebug(this.showStats);
       }
+      this.hud.showScoreboard(s.kind === 'online' && this.input.down('Tab'));
     }
 
-    // --- Fixed-step simulation ---
+    // Fixed-step simulation. Online matches keep ticking while the menu is open
+    // (the world doesn't pause) — we just send neutral input.
     const simStart = performance.now();
-    if (!this.paused) {
+    const simulate = s && (!this.paused || s.kind === 'online');
+    if (s && simulate) {
       this.acc += frameDt;
       let steps = 0;
       while (this.acc >= TICK_DT && steps < 8) {
-        this.tick(TICK_DT);
+        this.tick(s, TICK_DT);
         this.acc -= TICK_DT;
         steps++;
       }
       if (steps === 8) this.acc = 0; // spiral-of-death guard
     }
     const simMs = performance.now() - simStart;
-    const alpha = this.paused ? 1 : this.acc / TICK_DT;
+    const alpha = simulate ? this.acc / TICK_DT : 1;
 
-    // --- Camera ---
-    this.player.eyePosition(alpha, this.tmpEye);
-    this.landDip = Math.max(0, this.landDip - frameDt * 0.6);
-    this.punch = Math.max(0, this.punch - frameDt * 0.25);
-    this.camera.position.copy(this.tmpEye);
-    this.camera.position.y -= Math.sin(Math.min(1, this.landDip * 6) * Math.PI) * this.landDip;
-    const sliding = this.player.move.slideTime > 0;
-    this.camRoll += ((sliding ? -0.05 : 0) - this.camRoll) * Math.min(1, frameDt * 10);
-    this.camera.rotation.set(this.player.pitch + this.punch, this.player.yaw, this.camRoll, 'YXZ');
-    const sprinting = this.player.move.sprinting && this.player.horizontalSpeed > 6;
-    const fovTarget = this.settings.fov * (1 - this.weapon.ads * (1 - RIFLE.adsFov)) * (sliding ? 1.06 : sprinting ? 1.04 : 1);
-    this.fovCurrent += (fovTarget - this.fovCurrent) * Math.min(1, frameDt * 16);
-    if (Math.abs(this.camera.fov - this.fovCurrent) > 0.01) {
-      this.camera.fov = this.fovCurrent;
-      this.camera.updateProjectionMatrix();
-    }
+    if (s) this.updateCamera(s, alpha, frameDt);
+    else this.updateMenuCamera(frameDt);
     this.sky.position.copy(this.camera.position);
 
-    // --- Animate visuals ---
-    this.targets.render(alpha);
+    s?.targets?.render(alpha);
+    s?.remotes?.update(frameDt);
     this.effects.update(frameDt);
-    this.viewmodel.update(frameDt, {
-      ads: this.weapon.ads,
-      speed: this.player.horizontalSpeed,
-      grounded: this.player.move.grounded,
-      mouseDX: dx / Math.max(frameDt * 60, 0.25),
-      mouseDY: dy / Math.max(frameDt * 60, 0.25),
-      reload: this.weapon.reloading > 0 ? 1 - this.weapon.reloading / RIFLE.reloadTime : 0,
-      sliding,
-      sprinting,
-    });
+    if (s) {
+      const sliding = s.player.move.slideTime > 0;
+      this.viewmodel.update(frameDt, {
+        ads: s.weapon.ads,
+        speed: s.player.horizontalSpeed,
+        grounded: s.player.move.grounded,
+        mouseDX: dx / Math.max(frameDt * 60, 0.25),
+        mouseDY: dy / Math.max(frameDt * 60, 0.25),
+        reload: s.weapon.reloading > 0 ? 1 - s.weapon.reloading / RIFLE.reloadTime : 0,
+        sliding,
+        sprinting: s.player.move.sprinting && s.player.horizontalSpeed > 6,
+      });
+    }
 
-    // --- Render: world, then viewmodel on top ---
     gl.clear();
     gl.render(this.scene, this.camera);
-    gl.clearDepth();
-    gl.render(this.viewmodel.scene, this.viewmodel.camera);
+    if (s) {
+      gl.clearDepth();
+      gl.render(this.viewmodel.scene, this.viewmodel.camera);
+    }
 
-    // --- HUD ---
-    if (!this.paused) {
-      this.hud.setAmmo(this.weapon.mag, RIFLE.magSize, this.weapon.reloading > 0);
-      this.hud.setSpeed(this.player.horizontalSpeed);
+    if (s && !this.paused) {
+      const p = s.player;
+      this.hud.setAmmo(s.weapon.mag, RIFLE.magSize, s.weapon.reloading > 0);
+      this.hud.setSpeed(p.horizontalSpeed);
       this.hud.setSpread(
-        this.weapon.currentSpread({ speed: this.player.horizontalSpeed, grounded: this.player.move.grounded, crouched: this.player.move.crouched }),
+        s.weapon.currentSpread({ speed: p.horizontalSpeed, grounded: p.move.grounded, crouched: p.move.crouched }),
         this.camera.fov,
-        this.weapon.ads > 0.6,
+        s.weapon.ads > 0.6,
       );
+      if (s.net) this.hud.setPing(s.net.pingMs, s.net.roster.size);
     }
     this.updateStats(frameDt, simMs);
     this.renderer.adapt(frameDt * 1000);
   }
 
-  private tick(dt: number) {
+  private updateCamera(s: Session, alpha: number, frameDt: number) {
+    const p = s.player;
+    p.eyePosition(alpha, frameDt, this.tmpEye);
+    this.landDip = Math.max(0, this.landDip - frameDt * 0.6);
+    this.punch = Math.max(0, this.punch - frameDt * 0.25);
+    this.camera.position.copy(this.tmpEye);
+    this.camera.position.y -= Math.sin(Math.min(1, this.landDip * 6) * Math.PI) * this.landDip;
+    const sliding = p.move.slideTime > 0;
+    this.camRoll += ((sliding ? -0.05 : 0) - this.camRoll) * Math.min(1, frameDt * 10);
+    this.camera.rotation.set(p.pitch + this.punch, p.yaw, this.camRoll, 'YXZ');
+    const sprinting = p.move.sprinting && p.horizontalSpeed > 6;
+    const fovTarget = this.settings.fov * (1 - s.weapon.ads * (1 - RIFLE.adsFov)) * (sliding ? 1.06 : sprinting ? 1.04 : 1);
+    this.setFov(this.fovCurrent + (fovTarget - this.fovCurrent) * Math.min(1, frameDt * 16));
+  }
+
+  /** Slow orbit over the map behind the main menu. */
+  private updateMenuCamera(frameDt: number) {
+    this.menuOrbit += frameDt * 0.05;
+    const r = 30;
+    this.camera.position.set(Math.sin(this.menuOrbit) * r, 14, Math.cos(this.menuOrbit) * r);
+    this.camera.lookAt(0, 1.5, 0);
+    this.setFov(70);
+  }
+
+  private setFov(fov: number) {
+    this.fovCurrent = fov;
+    if (Math.abs(this.camera.fov - fov) > 0.01) {
+      this.camera.fov = fov;
+      this.camera.updateProjectionMatrix();
+    }
+  }
+
+  // ---------------------------------------------------------------- tick
+
+  private tick(s: Session, dt: number) {
     const inp = this.input;
-    const move: MoveInput = {
-      forward: (inp.down('KeyW') ? 1 : 0) - (inp.down('KeyS') ? 1 : 0),
-      right: (inp.down('KeyD') ? 1 : 0) - (inp.down('KeyA') ? 1 : 0),
-      jump: inp.down('Space'),
-      crouch: inp.down('KeyC') || inp.down('ControlLeft'),
-      // Firing or reloading cancels sprint.
-      sprint: (inp.down('ShiftLeft') || inp.down('ShiftRight')) && !inp.fire && this.weapon.reloading <= 0,
-      ads: inp.ads,
-      yaw: this.player.yaw,
-    };
-    const jumpPressed = inp.consumePressed('Space');
-    const p = this.player;
+    const p = s.player;
+    const active = !this.paused;
+    const fire = active && inp.fire;
+    const move: MoveInput = active
+      ? {
+          forward: (inp.down('KeyW') ? 1 : 0) - (inp.down('KeyS') ? 1 : 0),
+          right: (inp.down('KeyD') ? 1 : 0) - (inp.down('KeyA') ? 1 : 0),
+          jump: inp.down('Space'),
+          crouch: inp.down('KeyC') || inp.down('ControlLeft'),
+          // Firing or reloading cancels sprint.
+          sprint: (inp.down('ShiftLeft') || inp.down('ShiftRight')) && !inp.fire && s.weapon.reloading <= 0,
+          ads: inp.ads,
+          yaw: p.yaw,
+        }
+      : { ...NEUTRAL, yaw: p.yaw };
+    const jumpPressed = active && inp.consumePressed('Space');
     p.tick(move, jumpPressed, dt);
+
+    if (s.net) {
+      const seq = ++s.seq;
+      if (s.pending.length < MAX_PENDING) s.pending.push({ seq, move: { ...move }, jumpPressed });
+      s.net.sendInput(encodeInput(seq, move, jumpPressed, fire, p.pitch));
+    }
 
     if (p.move.jumped) this.sfx.jump();
     if (p.move.slid) this.sfx.slide();
@@ -255,14 +373,18 @@ export class Game {
         this.sfx.step();
       }
     }
-    if (p.feet.y < -25) p.spawn(this.map.spawns[0]!);
+    // Practice: respawn locally if we fall out. Online: the server does it.
+    if (s.kind === 'practice' && p.feet.y < -25) {
+      const sp = this.map.spawns[0]!;
+      p.spawn(...sp.p, THREE.MathUtils.degToRad(sp.yaw));
+    }
 
-    // Weapon
-    if (inp.consumePressed('KeyR') && this.weapon.startReload()) this.sfx.reload();
-    const res = this.weapon.tick(
+    // Weapon (client-side in M2; server-validated damage arrives in M3)
+    if (active && inp.consumePressed('KeyR') && s.weapon.startReload()) this.sfx.reload();
+    const res = s.weapon.tick(
       dt,
-      inp.fire,
-      inp.ads,
+      fire,
+      active && inp.ads,
       {
         eye: p.eyeNow(this.tmpEye),
         yaw: p.yaw,
@@ -272,7 +394,7 @@ export class Game {
         crouched: p.move.crouched,
         exclude: p.colliderHandle,
       },
-      (id, head) => this.targets.damage(id, RIFLE.damage * (head ? RIFLE.headMul : 1)),
+      (id, head) => s.targets?.damage(id, RIFLE.damage * (head ? RIFLE.headMul : 1)) ?? false,
     );
     p.pitch = THREE.MathUtils.clamp(p.pitch + res.kickPitch, -MAX_PITCH, MAX_PITCH);
     p.yaw += res.kickYaw;
@@ -284,6 +406,10 @@ export class Game {
       const muzzle = this.muzzleWorld();
       this.effects.tracer(muzzle, shot.end);
       if (shot.normal) this.effects.impact(shot.end, shot.normal, shot.targetId !== null ? 0xe8553e : 0xd8d2c4);
+      if (s.net) {
+        const n = shot.normal;
+        s.net.sendShot([muzzle.x, muzzle.y, muzzle.z, shot.end.x, shot.end.y, shot.end.z, n?.x ?? 0, n?.y ?? 0, n?.z ?? 0]);
+      }
       if (shot.targetId !== null) {
         this.hud.hit(shot.head);
         this.sfx.hit(shot.head);
@@ -295,10 +421,24 @@ export class Game {
         }
       }
     }
-    if (!this.weapon.reloading && this.weapon.mag === 0) this.weapon.startReload();
+    if (!s.weapon.reloading && s.weapon.mag === 0) s.weapon.startReload();
 
-    this.targets.tick(dt);
-    this.physics.step();
+    s.targets?.tick(dt);
+    s.physics.step();
+  }
+
+  /** Another player's shot: tracer from their gun, impact, distance-attenuated sound. */
+  private remoteShot(shooterId: number, m: ShotMsg) {
+    const s = this.s;
+    if (!s?.remotes) return;
+    const start = new THREE.Vector3(m[0], m[1], m[2]);
+    const end = new THREE.Vector3(m[3], m[4], m[5]);
+    const from = s.remotes.positionOf(shooterId);
+    if (from) start.set(from.x, from.y + 1.35, from.z).lerp(start, 0.25); // start near their avatar's gun
+    this.effects.tracer(start, end);
+    if (m[6] !== 0 || m[7] !== 0 || m[8] !== 0) this.effects.impact(end, new THREE.Vector3(m[6], m[7], m[8]));
+    const dist = this.camera.position.distanceTo(start);
+    this.sfx.shot(Math.max(0.08, 1 - dist / 60));
   }
 
   /**
@@ -314,33 +454,38 @@ export class Game {
   }
 
   private updateStats(frameDt: number, simMs: number) {
-    const s = this.stats;
-    s.frames++;
-    s.accTime += frameDt;
-    s.simMs = Math.max(s.simMs * 0.95, simMs);
-    s.worst = Math.max(s.worst, frameDt * 1000);
-    if (s.accTime >= 0.5) {
-      s.fps = s.frames / s.accTime;
-      s.frameMs = (s.accTime / s.frames) * 1000;
-      s.worstShown = s.worst;
-      s.frames = 0;
-      s.accTime = 0;
-      s.worst = 0;
+    const st = this.stats;
+    st.frames++;
+    st.accTime += frameDt;
+    st.simMs = Math.max(st.simMs * 0.95, simMs);
+    st.worst = Math.max(st.worst, frameDt * 1000);
+    if (st.accTime >= 0.5) {
+      st.fps = st.frames / st.accTime;
+      st.frameMs = (st.accTime / st.frames) * 1000;
+      st.worstShown = st.worst;
+      st.frames = 0;
+      st.accTime = 0;
+      st.worst = 0;
       if (this.showStats) {
         const gl = this.renderer.gl;
         const i = gl.info;
         const size = gl.getDrawingBufferSize(new THREE.Vector2());
-        const f = this.player.feet;
-        this.hud.setDebug(
-          [
-            `FPS ${s.fps.toFixed(0)}  frame ${s.frameMs.toFixed(2)} ms  worst ${s.worstShown.toFixed(1)} ms`,
-            `sim ${s.simMs.toFixed(2)} ms`,
-            `draws ${i.render.calls}  tris ${(i.render.triangles / 1000).toFixed(1)}k`,
-            `geo ${i.memory.geometries}  tex ${i.memory.textures}  prog ${i.programs?.length ?? 0}`,
-            `res ${size.x}×${size.y} @ ${this.renderer.pixelRatio.toFixed(2)}x  (${this.settings.quality})`,
-            `pos ${f.x.toFixed(1)} ${f.y.toFixed(1)} ${f.z.toFixed(1)}  ${this.player.move.grounded ? 'ground' : 'air'}${this.player.move.crouched ? ' crouch' : ''}`,
-          ].join('\n'),
-        );
+        const s = this.s;
+        const lines = [
+          `FPS ${st.fps.toFixed(0)}  frame ${st.frameMs.toFixed(2)} ms  worst ${st.worstShown.toFixed(1)} ms`,
+          `sim ${st.simMs.toFixed(2)} ms`,
+          `draws ${i.render.calls}  tris ${(i.render.triangles / 1000).toFixed(1)}k`,
+          `geo ${i.memory.geometries}  tex ${i.memory.textures}  prog ${i.programs?.length ?? 0}`,
+          `res ${size.x}×${size.y} @ ${this.renderer.pixelRatio.toFixed(2)}x  (${this.settings.quality})`,
+        ];
+        if (s) {
+          const f = s.player.feet;
+          lines.push(`pos ${f.x.toFixed(1)} ${f.y.toFixed(1)} ${f.z.toFixed(1)}  ${s.player.move.grounded ? 'ground' : 'air'}${s.player.move.crouched ? ' crouch' : ''}`);
+        }
+        if (s?.net) {
+          lines.push(`net ping ${s.net.pingMs.toFixed(0)} ms  unacked ${s.pending.length}  last correction ${(st.lastErr * 100).toFixed(1)} cm`);
+        }
+        this.hud.setDebug(lines.join('\n'));
       }
     }
   }

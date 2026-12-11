@@ -63,11 +63,12 @@ export class Sfx {
     return this.ctx !== null && this.ctx.state === 'running';
   }
 
-  shot() {
+  /** `vol` < 1 for other players' shots (distance attenuation). */
+  shot(vol = 1) {
     if (!this.ok) return;
-    this.noise(0.09, 2200, 0.7, 0.55);
-    this.noise(0.22, 600, 0.5, 0.5, 'lowpass');
-    this.tone(150, 0.12, 0.55, 'triangle', 45);
+    this.noise(0.09, 2200, 0.7, 0.55 * vol);
+    this.noise(0.22, 600, 0.5, 0.5 * vol, 'lowpass');
+    this.tone(150, 0.12, 0.55 * vol, 'triangle', 45);
   }
   hit(head: boolean) {
     if (!this.ok) return;

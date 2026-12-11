@@ -6,6 +6,7 @@ export interface Settings {
   quality: Quality;
   volume: number;
   showStats: boolean;
+  playerName: string;
 }
 
 const KEY = 'blockops.settings.v1';
@@ -16,6 +17,7 @@ export const DEFAULT_SETTINGS: Settings = {
   quality: 'auto',
   volume: 0.6,
   showStats: false,
+  playerName: '',
 };
 
 export function loadSettings(): Settings {

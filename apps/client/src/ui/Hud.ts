@@ -13,6 +13,13 @@ export class Hud {
   private speed = $('speed');
   private score = $('score-val');
   private debug = $('debug');
+  private topRight = $('top-right');
+  private roomBadge = $('room-badge');
+  private roomBadgeName = $('room-badge-name');
+  private roomBadgeCode = $('room-badge-code');
+  private roomBadgePing = $('room-badge-ping');
+  private scoreboard = $('scoreboard');
+  private scoreboardList = $('scoreboard-list');
   private toastTimer = 0;
   private lastGap = -1;
   private last = new Map<string, string>();
@@ -66,6 +73,39 @@ export class Hud {
     this.toast.classList.add('show');
     clearTimeout(this.toastTimer);
     this.toastTimer = window.setTimeout(() => this.toast.classList.remove('show'), 700);
+  }
+
+  setMode(mode: 'menu' | 'practice' | 'online') {
+    this.topRight.hidden = mode !== 'practice';
+    this.roomBadge.hidden = mode !== 'online';
+    if (mode !== 'online') this.scoreboard.hidden = true;
+  }
+
+  setRoom(name: string, code: string) {
+    this.roomBadgeName.textContent = name;
+    this.roomBadgeCode.textContent = code;
+  }
+
+  setPing(ms: number, players: number) {
+    this.set(this.roomBadgePing, 'ping', `${Math.round(ms)} ms · ${players} player${players === 1 ? '' : 's'}`);
+  }
+
+  setRoster(list: { id: number; name: string; color: number }[], myId: number) {
+    this.scoreboardList.replaceChildren(
+      ...list.map((p) => {
+        const li = document.createElement('li');
+        if (p.id === myId) li.className = 'me';
+        const sw = document.createElement('i');
+        sw.style.background = '#' + p.color.toString(16).padStart(6, '0');
+        li.append(sw, document.createTextNode(p.name + (p.id === myId ? ' (you)' : '')));
+        return li;
+      }),
+    );
+  }
+
+  showScoreboard(v: boolean) {
+    if (this.scoreboard.hidden === !v) return;
+    this.scoreboard.hidden = !v;
   }
 
   showDebug(v: boolean) {
