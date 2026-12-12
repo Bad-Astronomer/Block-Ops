@@ -105,6 +105,9 @@ export class Game {
   private scoped = false;
   /** Loadout slot the player wants (0 = primary, 1 = secondary, 2 = melee). */
   private wantSlot = 0;
+  /** Z = toggle aim (trackpad players can't hold right-click). Cleared on weapon switch, death, pause. */
+  private aimToggle = false;
+  private aimToggleSlot = -1;
   /** Previous slot, for Q (last weapon). */
   private lastSlot = SLOT.melee as number;
   private tmpFwd = new THREE.Vector3();
@@ -701,9 +704,16 @@ export class Game {
     const p = s.player;
     const active = !this.paused;
     const live = active && s.alive && !this.frozen(s);
+    const holdingGun = s.weapon.loadout[this.wantSlot]?.kind === 'gun';
+    if (inp.consumePressed('KeyZ') && live && holdingGun) {
+      this.aimToggle = !this.aimToggle;
+      this.aimToggleSlot = this.wantSlot;
+    }
+    if (!live || !holdingGun || this.wantSlot !== this.aimToggleSlot) this.aimToggle = false;
+    const aim = inp.ads || this.aimToggle;
     const wInput: WeaponInput = {
       fire: live && inp.fire,
-      alt: live && inp.ads,
+      alt: live && aim,
       reload: live && inp.consumePressed('KeyR'),
       toggleMode: live && inp.consumePressed('KeyV'),
       toggleSuppressor: live && inp.consumePressed('KeyF'),
@@ -717,7 +727,7 @@ export class Game {
           crouch: inp.down('KeyC') || inp.down('ControlLeft'),
           // Firing or reloading cancels sprint.
           sprint: (inp.down('ShiftLeft') || inp.down('ShiftRight')) && !inp.fire && s.weapon.reloading <= 0,
-          ads: inp.ads && s.weapon.loadout[this.wantSlot]?.kind === 'gun',
+          ads: aim && holdingGun,
           yaw: p.yaw,
           speedMul: speedMulOf(s.weapon.def, s.weapon.ads),
         }

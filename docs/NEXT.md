@@ -327,6 +327,10 @@ Models already exist (`WeaponCatalog.ts`). Replace the `?dev` hotbar with real l
 - **Future (owner):** reticle choice per optic (like Bodycam).
 - **Next:** optic mount points for the other rifles/SMGs; colours for Holo Hood if the owner wants; laser/grip/muzzle slots.
 
+## Trackpad aim toggle (2026-12-12)
+- **Z toggles aim** (owner: Mac players on trackpads can't hold right-click). `Game.aimToggle`: guns only, cleared on
+  weapon switch, death or pause; RMB hold still works and either one aims. Start-screen controls and README list it.
+
 ## Protocol cheat sheet
 | Dir | Message | Payload |
 |---|---|---|
