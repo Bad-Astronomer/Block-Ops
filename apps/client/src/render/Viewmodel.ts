@@ -88,9 +88,14 @@ export class Viewmodel {
    */
   async setWeapon(v: WeaponVisual, suppressed = false, optic: string | null = null) {
     const token = ++this.loadToken;
+    // Picks made while the model loads (tablet) update these; the latest wins when it's ready.
+    this.opticId = optic;
+    this.suppressed = suppressed;
+    this.loading = true;
     try {
       const wm = await loadWeaponModel(v.file, v.length);
       if (token !== this.loadToken) return; // a newer switch won
+      this.loading = false;
       if (this.model) this.gun.remove(this.model);
       this.gun.remove(this.placeholder);
       this.model = new THREE.Mesh(wm.geometry, WEAPON_MATERIAL);
@@ -101,7 +106,7 @@ export class Viewmodel {
 
       // Muzzle flash just past the barrel tip, sized to the gun.
       this.flash.position.set(wm.muzzle.x, wm.muzzle.y, wm.muzzle.z - 0.02);
-      void this.setSuppressed(suppressed);
+      void this.setSuppressed(this.suppressed);
       this.flashBase = v.kind === 'pistol' ? 0.45 : v.kind === 'smg' ? 0.6 : 0.8;
       this.flash.scale.setScalar(this.flashBase);
 
@@ -141,8 +146,9 @@ export class Viewmodel {
       if (v.pose?.hip) this.hip.add(new THREE.Vector3(...v.pose.hip));
       if (v.pose?.ads) this.adsPos.add(new THREE.Vector3(...v.pose.ads));
       this.ironAds.copy(this.adsPos);
-      void this.setOptic(optic);
+      void this.setOptic(this.opticId);
     } catch (err) {
+      if (token === this.loadToken) this.loading = false;
       console.warn('[viewmodel] model failed to load', v.file, err);
     }
   }
@@ -160,6 +166,7 @@ export class Viewmodel {
    */
   async setOptic(id: string | null) {
     this.opticId = id;
+    if (this.loading) return; // applied when the weapon model is ready
     if (this.opticGroup) {
       this.gun.remove(this.opticGroup);
       this.opticGroup = null;
@@ -172,6 +179,7 @@ export class Viewmodel {
     const token = this.loadToken;
     const o = await mountOptic(id, mount, 1, true);
     if (!o || token !== this.loadToken || this.opticId !== id) return;
+    if (this.opticGroup) this.gun.remove(this.opticGroup); // a quicker pick of the same optic got here first
     this.opticGroup = o.group;
     // Optic housing on its own layer: drawn first, then the scene copy, then the gun + lenses (see Game.frame).
     o.group.traverse((obj) => {
@@ -186,6 +194,8 @@ export class Viewmodel {
     setViewmodelLens(true);
   }
   private muzzle = new THREE.Vector3();
+  /** A weapon model is loading (setWeapon); optic/suppressor picks wait for it. */
+  private loading = false;
   private suppressorMesh: THREE.Mesh | null = null;
   private suppressed = false;
 
@@ -195,6 +205,7 @@ export class Viewmodel {
    */
   async setSuppressed(on: boolean) {
     this.suppressed = on;
+    if (this.loading) return; // applied when the weapon model is ready
     const sup = this.visual?.suppressor;
     if (this.suppressorMesh) {
       this.gun.remove(this.suppressorMesh);

@@ -170,8 +170,8 @@ function fix(name, f) {
   }
 
   if (f.scaleX) {
-    // world X = local X
-    const mid = (lo[0] + hi[0]) / 2 / s;
+    // world X = local X. Scale about the authored centreline (x = 0, where the glass is), not the lopsided box centre.
+    const mid = 0;
     for (const { P, N } of prims) {
       for (let i = 0; i < P.count; i++) {
         P.set(i, 0, mid + (P.get(i, 0) - mid) * f.scaleX);

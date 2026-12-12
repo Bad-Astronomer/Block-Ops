@@ -105,7 +105,9 @@ function bake(root: THREE.Object3D, length: number, opts: BakeOptions = {}): Wea
   geo.scale(k, k, k);
   geo.computeBoundingBox();
   const c = geo.boundingBox!.getCenter(new THREE.Vector3());
-  geo.translate(-c.x, -c.y, -c.z);
+  // Native attachments are authored around their own centreline (glass at x = 0); side knobs / battery caps make the
+  // box lopsided, so keep the authored x instead of the box centre (else optics sit off to one side of the rail).
+  geo.translate(opts.native ? 0 : -c.x, -c.y, -c.z);
   geo.computeBoundingBox();
   geo.computeVertexNormals();
 

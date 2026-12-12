@@ -329,6 +329,9 @@ Models already exist (`WeaponCatalog.ts`). Replace the `?dev` hotbar with real l
 - **Optic body layer:** optic housings are on viewmodel layer `OPTIC_BODY_LAYER` (1). Frame order: world → clearDepth →
   optic bodies → `captureScene` → gun + lenses (layer 0). Lenses therefore show the optic's own housing but never its
   interior or the iron sights behind it (fixes see-through bodies).
+- **Centring:** native attachments keep their authored x (the pack centres each sight on its glass; side knobs make the
+  bounding box lopsided, which put optics up to 7 mm right of the gun's centreline). Tall Reflex's width bake scales about
+  x = 0 for the same reason. Viewmodel: optic/suppressor picks made while a gun model loads are kept and applied when ready.
 - **Fisheye (2×):** magnified lenses bulge (`1 − 0.28 r²`), add a slight colour fringe and a rim vignette.
 - **Alignment:** eye goes behind the rear glass pane (`glassRear`); `aimY` raises Box Reflex 6.5 mm.
 - **Whisper optic (owner, 2026-12-12):** Micro Dot (`reddot-b`, `PISTOL_OPTICS`) on the rear of the slide
