@@ -412,17 +412,18 @@ export class Viewmodel {
    * make the reload feel like it's happening right below the frame): a tug down as the old mag comes out, a push up
    * as the new one seats, the slap, then a twist as the charging handle is racked. Adds to the pose `rp`.
    */
-  private magJolts(u: number, rp: typeof RELOAD_MIX) {
+  private magJolts(u: number, rp: typeof RELOAD_MIX, k = 1, roll = -1) {
     const bell = (a: number, b: number) => (u <= a || u >= b ? 0 : Math.sin(((u - a) / (b - a)) * Math.PI));
     const tug = bell(0.3, 0.42);
     const seat = bell(0.58, 0.68);
     const slap = bell(0.68, 0.74);
     const rack = bell(0.8, 0.93);
-    rp.y += -0.03 * tug + 0.025 * seat + 0.012 * slap;
-    rp.rx += -0.08 * tug + 0.06 * seat;
-    rp.rz += -0.1 * tug + 0.05 * slap - 0.22 * rack; // rolls toward the left hand (owner)
-    rp.z += 0.025 * rack;
-    rp.ry += 0.08 * rack;
+    // k scales the beats (pistols: smaller gun); roll = which way the reload pose rolls (rifles toward the left hand).
+    rp.y += k * (-0.03 * tug + 0.025 * seat + 0.012 * slap);
+    rp.rx += k * (-0.08 * tug + 0.06 * seat);
+    rp.rz += k * roll * (0.1 * tug - 0.05 * slap + 0.22 * rack);
+    rp.z += k * 0.025 * rack;
+    rp.ry += k * -roll * 0.08 * rack;
   }
 
   /** 0..1 bell over a bolt / pump cycle after a shot. */
@@ -574,6 +575,8 @@ export class Viewmodel {
     const mb = this.magB;
     for (const k of POSE_KEYS) rp[k] = this.reloadPose[k] + (this.magReloadPose[k] - this.reloadPose[k]) * mb;
     if (magReload) this.magJolts(Math.min(1, opts.reload), rp);
+    // Pistols get the same beats (owner), a bit smaller; the rack is the slide snapping forward.
+    else if (kind === 'pistol' && opts.reload > 0) this.magJolts(Math.min(1, opts.reload), rp, 0.8, 1);
     base.x += rl * rp.x;
     base.y += rl * rp.y;
     base.z += rl * rp.z;
