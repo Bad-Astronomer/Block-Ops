@@ -56,7 +56,7 @@ export const BTN = {
   MODE: 2048,
   /** Bits 12–13: loadout slot (0 primary, 1 secondary, 2 melee). */
   SLOT_SHIFT: 12,
-  /** Flashlight switched on (T toggles; state sent every input). */
+  /** Rail device (laser / flashlight) switched on (T toggles; state sent every input). */
   LIGHT: 16384,
 } as const;
 
@@ -69,7 +69,7 @@ export interface InputExtras {
   toggleMode: boolean;
   slot: number;
   renderTick: number;
-  /** Flashlight on. */
+  /** Rail device (laser / flashlight) on. */
   light?: boolean;
 }
 
@@ -123,6 +123,7 @@ export function decodeInput(cmd: InputCmd): DecodedInput {
       reload: (b & BTN.RELOAD) !== 0,
       toggleMode: (b & BTN.MODE) !== 0,
       slot: (b >> BTN.SLOT_SHIFT) & 3,
+      railOn: (b & BTN.LIGHT) !== 0,
     },
     renderTick,
     light: (b & BTN.LIGHT) !== 0,
@@ -154,7 +155,7 @@ export const PF = {
   SLOT_SHIFT: 7,
   /** Held gun has its suppressor on (remote model, quiet shots, no tracer). */
   SUPPRESSED: 512,
-  /** Held gun has a laser on its rail (beam drawn for everyone). */
+  /** Held gun's laser is switched on (beam drawn for everyone). */
   LASER: 1024,
   /** Held gun's flashlight is switched on. */
   LIGHT: 2048,

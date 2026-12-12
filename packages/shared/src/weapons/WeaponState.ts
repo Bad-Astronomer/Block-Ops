@@ -20,6 +20,8 @@ export interface WeaponInput {
   alt: boolean;
   reload: boolean;
   toggleMode: boolean;
+  /** Rail device (laser / flashlight) switched on — T toggles; a laser's hip-fire bonus only counts while it's on. */
+  railOn?: boolean;
   /** Desired loadout slot (0 = primary, 1 = secondary, 2 = melee). */
   slot: number;
 }
@@ -48,6 +50,8 @@ export interface WeaponState {
   optic: string[];
   /** Rail id per loadout slot ('' = none; laser = tighter hip fire, flashlight = no stats). */
   rail: string[];
+  /** Rail device switched on (from the input; see WeaponInput.railOn). */
+  railOn: boolean;
   /** Seconds of weapon time (for time-based pistol accuracy). */
   time: number;
   /** CS m_iShotsFired. */
@@ -104,6 +108,7 @@ export function createWeaponState(loadout: WeaponDef[], mods?: WeaponMods): Weap
     cooldown: 0,
     modes: loadout.map((d) => (d.kind === 'gun' ? d.modes[0]! : 'semi')),
     ...modsFor(loadout, mods),
+    railOn: true,
     time: 0,
     shots: 0,
     accuracy: initAccuracy(loadout[0]),
@@ -139,7 +144,7 @@ export function currentSpread(def: GunDef, st: WeaponState, ctx: MoveCtx): numbe
   let spread = term[0] + term[1] * f;
   if (s.unscoped) spread += s.unscoped * (1 - st.ads);
   // Laser (rail): tighter hip fire, fading out as you aim in.
-  const hip = handlingOf([st.grip[st.slot], st.optic[st.slot], st.rail[st.slot]]).hipSpreadMul;
+  const hip = st.railOn ? handlingOf([st.grip[st.slot], st.optic[st.slot], st.rail[st.slot]]).hipSpreadMul : 1;
   if (hip !== 1) spread *= 1 - (1 - hip) * (1 - st.ads);
   return spread * (1 - st.ads * (1 - def.adsSpreadMul));
 }
@@ -189,6 +194,7 @@ export function tickWeapon(
   dt: number,
   rngFor: (k: number) => () => number,
 ): WeaponTickResult {
+  st.railOn = inp.railOn ?? true;
   const out: WeaponTickResult = { shots: [], swing: null, reloadStarted: false, reloaded: false, dry: false, switched: false, modeChanged: false };
   const firePressed = inp.fire && !st.prevFire;
   const altPressed = inp.alt && !st.prevAlt;

@@ -125,8 +125,9 @@ export class Game {
   private wantSlot = 0;
   /** Z = toggle aim (trackpad players can't hold right-click). Cleared on weapon switch, death, pause. */
   private aimToggle = false;
-  /** Flashlight on (T, when the gun in hand has one). Sent with every input so others see it. */
-  private lightOn = false;
+  /** Rail device (laser / flashlight) on — T toggles; starts on. Sent with every input (others see it; the laser's
+   *  hip-fire bonus only counts while it's on). */
+  private railOn = true;
   private beams = new Beams();
   private railRay = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: -1 });
   private railFrom = new THREE.Vector3();
@@ -843,12 +844,12 @@ export class Game {
     }
     if (!live || !holdingGun || this.wantSlot !== this.aimToggleSlot) this.aimToggle = false;
     const aim = inp.ads || this.aimToggle;
-    const hasLight = ATTACHMENTS[s.weapon.rail]?.kind === 'light';
-    if (inp.consumePressed('KeyT') && live && hasLight) {
-      this.lightOn = !this.lightOn;
+    if (inp.consumePressed('KeyT') && live && s.weapon.rail) {
+      this.railOn = !this.railOn;
       this.sfx.dry(); // click
     }
     const wInput: WeaponInput = {
+      railOn: this.railOn,
       fire: live && inp.fire,
       alt: live && aim,
       reload: live && inp.consumePressed('KeyR'),
@@ -879,7 +880,7 @@ export class Game {
           fire: wInput.fire,
           reload: wInput.reload,
           toggleMode: wInput.toggleMode,
-          light: this.lightOn && hasLight,
+          light: this.railOn,
           slot: wInput.slot,
           renderTick: s.remotes?.renderTick ?? 0,
         }),
@@ -1050,7 +1051,7 @@ export class Game {
     b.begin();
     const def = ATTACHMENTS[s.weapon.rail];
     let ownLight = false;
-    if (s.alive && def && (def.kind === 'laser' || (def.kind === 'light' && this.lightOn))) {
+    if (s.alive && def && this.railOn && (def.kind === 'laser' || def.kind === 'light')) {
       const cam = this.camera.position;
       const fwd = this.camera.getWorldDirection(this.railFwd);
       // Origin: the rail's emitter on the viewmodel, carried into the world along its screen ray (like tracers).

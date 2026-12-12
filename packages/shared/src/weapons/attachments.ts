@@ -10,7 +10,8 @@
  * cost something): Vertical Grip −20% recoil / 15% slower aim-in; Angled Grip 20% faster aim-in / +10% recoil; 2× optics
  * 10% slower aim-in (applied with the optic, at once — it can only slow you).
  * Rail (owner, 2026-12-12; R4 side rail, Whisper under the barrel): a laser OR a flashlight. Lasers: hip-fire spread −20%,
- * beam visible to everyone (the trade-off). Flashlights: T toggles a light, no stats. Spawn-grace rule like the barrel.
+ * beam visible to everyone (the trade-off). Flashlights: a light, no stats. T switches either on / off (starts on; the
+ * laser's bonus only counts while it's on). Spawn-grace rule like the barrel.
  */
 export type AttSlot = 'optic' | 'barrel' | 'underbarrel' | 'rail';
 export const ATT_SLOTS: AttSlot[] = ['optic', 'barrel', 'underbarrel', 'rail'];

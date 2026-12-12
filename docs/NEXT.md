@@ -350,7 +350,7 @@ Models already exist (`WeaponCatalog.ts`). Replace the `?dev` hotbar with real l
   what's equipped (green/red segment + %), e.g. Vertical Grip CONTROL +20% / HANDLING −15%; 1× sights "No stat change".
 - **Rail slot: lasers + flashlights (owner, 2026-12-12):** one `rail` slot (`RAIL_SLOT`) on the R4 (right side of the
   handguard) and the Whisper (under the barrel, ×0.62 size): Red / Blue Laser (`laser-a/b`, `hipSpreadMul` 0.8 — fades out
-  as you aim — beam visible to everyone) or Flashlight / Compact Light (`flashlight-a/b`, no stats, T toggles).
+  as you aim — beam visible to everyone) or Flashlight / Compact Light (`flashlight-a/b`, no stats). T switches the rail device on/off (starts on; the laser bonus only counts while on — `WeaponInput.railOn`).
   `WeaponMods.rail`, spawn-grace rule. Light state = input bit `BTN.LIGHT`; snapshots carry `PF.LASER` / `PF.LIGHT` for the
   held gun. Render (`render/Beams.ts`): laser beams + hit dots (instanced, additive) for everyone; your flashlight is the one
   real `SpotLight` (always in the scene, intensity 0 when off, so toggling never recompiles shaders); other players' lights

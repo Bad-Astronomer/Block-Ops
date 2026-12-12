@@ -116,8 +116,8 @@ interface ServerPlayer {
   pendingLoadout: LoadoutIds | null;
   /** Requested attachments for [primary, secondary]; validated against the guns in hand when shared. */
   att: [AttachmentSet, AttachmentSet];
-  /** Flashlight switched on (input bit). */
-  lightOn: boolean;
+  /** Rail device (laser / flashlight) switched on (input bit). */
+  railOn: boolean;
   spawnTick: number;
   firedSinceSpawn: boolean;
   weapon: WeaponState;
@@ -283,7 +283,7 @@ export class MatchRoom extends Room {
       pendingLoadout: isValidLoadout(options?.loadout) ? [options.loadout[0], options.loadout[1]] : null,
       att: Array.isArray(options?.att) ? [{ ...(options.att[0] ?? {}) }, { ...(options.att[1] ?? {}) }] : [{}, {}],
       spawnTick: 0,
-      lightOn: false,
+      railOn: true,
       firedSinceSpawn: false,
       queue: [],
       lastSeq: 0,
@@ -461,7 +461,7 @@ export class MatchRoom extends Room {
     p.lastSeq = cmd.seq;
     p.yaw = cmd.move.yaw;
     p.pitch = cmd.pitch;
-    p.lightOn = cmd.light;
+    p.railOn = cmd.light;
     if (!p.alive) return; // dead: inputs are acknowledged but ignored
     if (this.phase === 'results') {
       // Frozen: the same neutral input the client sends, so prediction stays exact.
@@ -717,8 +717,8 @@ export class MatchRoom extends Room {
         (this.serverTick < p.protectedUntil ? PF.PROTECTED : 0) |
         ((p.weapon.slot & 3) << PF.SLOT_SHIFT) |
         (p.weapon.suppressed[p.weapon.slot] ? PF.SUPPRESSED : 0) |
-        (ATTACHMENTS[p.weapon.rail[p.weapon.slot] ?? '']?.kind === 'laser' ? PF.LASER : 0) |
-        (p.lightOn && ATTACHMENTS[p.weapon.rail[p.weapon.slot] ?? '']?.kind === 'light' ? PF.LIGHT : 0);
+        (p.railOn && ATTACHMENTS[p.weapon.rail[p.weapon.slot] ?? '']?.kind === 'laser' ? PF.LASER : 0) |
+        (p.railOn && ATTACHMENTS[p.weapon.rail[p.weapon.slot] ?? '']?.kind === 'light' ? PF.LIGHT : 0);
       const f = p.body.feet;
       list.push([p.id, round(f.x), round(f.y), round(f.z), round(p.yaw, 1e4), round(p.pitch, 1e4), flags, round(Math.hypot(m.vel.x, m.vel.z), 100)]);
     }

@@ -129,7 +129,7 @@ by itself. Esc menu: **Switch team**, and **Restart match** for the host (whoeve
 
 | Key | Action | | Key | Action |
 |---|---|---|---|---|
-| `WASD` | Move | | `LMB` / `RMB` | Fire / aim down sights (`Z` toggles aim, for trackpads) · `T` flashlight |
+| `WASD` | Move | | `LMB` / `RMB` | Fire / aim down sights (`Z` toggles aim, for trackpads) · `T` laser / flashlight on-off |
 | `Space` | Jump | | `R` | Reload |
 | `Shift` | Sprint (forward) | | `1` / `2` / `3` / `Q` | Primary / secondary / knife / last weapon |
 | `B` | Loadout (pick your guns) | | | |
