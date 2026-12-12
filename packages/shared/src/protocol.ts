@@ -2,6 +2,7 @@ import type { MoveInput } from './movement.ts';
 import type { BodyState } from './physics/PlayerBody.ts';
 import type { WeaponInput } from './weapons/WeaponState.ts';
 import type { LoadoutIds } from './weapons/defs.ts';
+import type { AttachmentSet } from './weapons/attachments.ts';
 
 /**
  * Network protocol (Colyseus messages, msgpack-encoded). Hot-path messages use
@@ -14,6 +15,7 @@ import type { LoadoutIds } from './weapons/defs.ts';
  *   'team'    (no payload)                   ask to switch team (allowed if teams stay within ±1)
  *   'restart' (no payload)                   host only: restart the match
  *   'loadout' LoadoutIds                     choose [primary, secondary]; applied now if just spawned (≤10 s, not fired), else on respawn
+ *   'attach'  [AttachmentSet, AttachmentSet] attachments for [primary, secondary] (cosmetic + own zoom → applied at once)
  *   'tune'    { path, value } | { reset }   DEV ONLY (F4 panel): change a tunable; ignored on production servers
  * Server → client
  *   'welcome' WelcomeMsg                    once after joining
@@ -206,6 +208,8 @@ export interface RosterEntry {
   assists: number;
   /** Current [primary, secondary] (other players' weapon models + shot sounds). */
   loadout: LoadoutIds;
+  /** Attachments on [primary, secondary] (validated for those guns). */
+  att: [AttachmentSet, AttachmentSet];
 }
 
 /** [ox, oy, oz, ex, ey, ez, nx, ny, nz] — normal is 0,0,0 when the shot hit nothing. */
@@ -228,6 +232,8 @@ export interface JoinRoomOptions {
   playerName: string;
   /** Saved loadout to spawn with. */
   loadout?: LoadoutIds;
+  /** Saved attachments for that loadout's [primary, secondary]. */
+  att?: [AttachmentSet, AttachmentSet];
 }
 
 export interface RoomMetadata {

@@ -60,7 +60,7 @@ export class Hud {
   }
 
   /** Spread (radians) → crosshair gap in px for the current FOV. */
-  setSpread(spread: number, fovDeg: number, ads: boolean) {
+  setSpread(spread: number, fovDeg: number, ads: boolean, optic = false) {
     const px = (Math.tan(spread) / Math.tan((fovDeg * Math.PI) / 360)) * (window.innerHeight / 2);
     const gap = Math.round(4 + Math.min(px, 60));
     if (gap !== this.lastGap) {
@@ -68,6 +68,7 @@ export class Hud {
       this.crosshair.style.setProperty('--gap', `${gap}px`);
     }
     this.crosshair.classList.toggle('ads', ads);
+    this.crosshair.classList.toggle('optic', ads && optic); // the optic's reticle replaces the dot
   }
 
   hit(head: boolean) {

@@ -21,7 +21,34 @@ export interface WeaponVisual {
    * `thick` = extra girth so it matches our chunkified guns.
    */
   suppressor?: { file: string; length: number; thick?: number };
+  /** Attachment mount points (model space at `length`): optic = top of the receiver rail. */
+  mounts?: { optic?: [number, number, number] };
 }
+
+/** How an attachment looks (shared defs in @blockops/shared/attachments.ts hold the gameplay side). */
+export interface AttachmentVisual {
+  file: string;
+  /** Length in metres on a rifle. */
+  length: number;
+  /** Model faces backwards after baking: turn it around. */
+  flip?: boolean;
+  reticle: 'dot' | 'holo' | 'chevron' | 'cross';
+  /** Distance from the eye to the sight window while aiming (m). Scopes use the full-screen scope overlay instead. */
+  eyeRelief: number;
+}
+
+export const ATT_VISUALS: Record<string, AttachmentVisual> = {
+  'reflex-a': { file: 'attachments/reflex-a', length: 0.09, reticle: 'dot', eyeRelief: 0.17 },
+  'reflex-b': { file: 'attachments/reflex-b', length: 0.09, reticle: 'dot', eyeRelief: 0.17 },
+  'reddot-a': { file: 'attachments/reddot-a', length: 0.09, reticle: 'dot', eyeRelief: 0.22 },
+  'reddot-b': { file: 'attachments/reddot-b', length: 0.08, reticle: 'dot', eyeRelief: 0.19 },
+  'holo-a': { file: 'attachments/holo-a', length: 0.09, reticle: 'holo', eyeRelief: 0.17 },
+  'holo-b': { file: 'attachments/holo-b', length: 0.09, reticle: 'holo', eyeRelief: 0.17 },
+  'magnified-a': { file: 'attachments/magnified-a', length: 0.13, reticle: 'chevron', eyeRelief: 0.26 },
+  'magnified-b': { file: 'attachments/magnified-b', length: 0.13, reticle: 'chevron', eyeRelief: 0.26 },
+  'scope-a': { file: 'attachments/scope-a', length: 0.22, reticle: 'cross', eyeRelief: 0.1 },
+  'scope-b': { file: 'attachments/scope-b', length: 0.22, reticle: 'cross', eyeRelief: 0.1, flip: true },
+};
 
 /** Snipers sit further out so the scope isn't clipped by the screen edge / near plane. */
 const SNIPER_POSE: WeaponVisual['pose'] = { hip: [0, 0, -0.12], ads: [0, 0, -0.1] };
@@ -33,7 +60,7 @@ const PISTOL_CLOSE_SMALL: WeaponVisual['pose'] = { hip: [-0.03, 0.022, 0.14], ad
 export const CATALOG: WeaponVisual[] = [
   // Rifles
   { id: 'kv47', name: 'KV-47', file: 'assault-rifle-a', length: 0.78, kind: 'rifle' },
-  { id: 'r4', name: 'R4 Carbine', file: 'assault-rifle-c', length: 0.76, kind: 'rifle', pose: { hip: [0, 0.01, -0.1] }, suppressor: { file: 'attachments/suppressor-a', length: 0.22, thick: 1.2 } },
+  { id: 'r4', name: 'R4 Carbine', file: 'assault-rifle-c', length: 0.76, kind: 'rifle', pose: { hip: [0, 0.01, -0.1] }, mounts: { optic: [0, 0.098, 0.035] }, suppressor: { file: 'attachments/suppressor-a', length: 0.22, thick: 1.2 } },
   { id: 'kv47s', name: 'KV-47 Folder', file: 'assault-rifle-b', length: 0.74, kind: 'rifle' },
   { id: 'bx', name: 'BX Bullpup', file: 'bullpup', length: 0.68, kind: 'rifle' },
   // Snipers

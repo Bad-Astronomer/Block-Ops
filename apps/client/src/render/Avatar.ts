@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { PLAYER } from '@blockops/shared';
 import { WEAPON_MATERIAL, loadWeaponModel } from './WeaponModels.ts';
 import { visualFor } from '../game/WeaponCatalog.ts';
+import { mountOptic } from './Optics.ts';
 
 /** How each weapon class sits in an avatar's hands (third person: a bit bigger than the viewmodel for readability). */
 const HOLD: Record<string, { length: number; pos: [number, number, number] }> = {
@@ -46,6 +47,8 @@ export class Avatar {
   private weaponId = '';
   private suppressor: THREE.Mesh | null = null;
   private suppressedOn = false;
+  private opticId: string | null = null;
+  private opticGroup: THREE.Group | null = null;
   private muzzle = new THREE.Vector3();
   private shirt: THREE.MeshLambertMaterial;
   private walkPhase = 0;
@@ -106,9 +109,34 @@ export class Avatar {
       if (this.weaponId !== id) return; // switched again while loading
       this.muzzle.copy(wm.muzzle);
       this.applySuppressor();
+      this.applyOptic();
       this.gun.geometry = wm.geometry;
       this.gun.material = WEAPON_MATERIAL;
       this.gun.position.set(...hold.pos);
+    });
+  }
+
+  /** The optic on this player's current gun (roster attachments), or null for iron sights. */
+  setOptic(id: string | null) {
+    if (id === this.opticId) return;
+    this.opticId = id;
+    this.applyOptic();
+  }
+
+  private applyOptic() {
+    if (this.opticGroup) {
+      this.gun.remove(this.opticGroup);
+      this.opticGroup = null;
+    }
+    const v = visualFor(this.weaponId);
+    const mount = v.mounts?.optic;
+    if (!this.opticId || !mount) return;
+    const hold = HOLD[v.kind] ?? HOLD.rifle!;
+    const id = this.opticId, weapon = this.weaponId;
+    void mountOptic(id, mount, hold.length / v.length, false).then((o) => {
+      if (!o || this.opticId !== id || this.weaponId !== weapon || this.opticGroup) return;
+      this.opticGroup = o.group;
+      this.gun.add(o.group);
     });
   }
 

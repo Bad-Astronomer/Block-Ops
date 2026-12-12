@@ -1,4 +1,5 @@
 import {
+  ATTACHMENTS,
   KARAMBIT,
   ONE_HIT_KILL,
   PRIMARIES,
@@ -7,11 +8,13 @@ import {
   bulletDamage,
   meleeDamage,
   type GunDef,
+  type AttSlot,
+  type AttachmentSet,
   type LoadoutIds,
   type MeleeDef,
   type WeaponDef,
 } from '@blockops/shared';
-import { weaponIcon } from './WeaponIcons.ts';
+import { attachmentIcon, weaponIcon, weaponPreview } from './WeaponIcons.ts';
 
 /**
  * Loadout "tablet" (B / Esc menu / death screen), styled after Bodycam's handheld screen in our
@@ -28,6 +31,10 @@ export interface LoadoutHost {
   unlock(): void;
   relock(): void;
   enabled(): boolean;
+  /** Saved attachments for a gun. */
+  attachments(gunId: string): AttachmentSet;
+  /** Set (or clear) a gun's attachment in a slot. */
+  pickAttachment(gunId: string, slot: AttSlot, attId: string | null): void;
 }
 
 // ------------------------------------------------------------------ icons (inline SVG, 24×24, stroke = currentColor)
@@ -45,6 +52,9 @@ const ICON = {
   body: svg('<rect x="9" y="2" width="6" height="5"/><rect x="6" y="9" width="12" height="13"/>'),
   clock: svg('<circle cx="12" cy="12" r="8"/><path d="M12 7v5l3 2"/>'),
   check: svg('<path d="M5 12l4 4 10-10"/>'),
+  swap: svg('<path d="M4 8h13l-3-3M20 16H7l3 3"/>'),
+  optic: svg('<rect x="4" y="8" width="16" height="8"/><circle cx="12" cy="12" r="2"/><path d="M8 16v3M16 16v3"/>'),
+  iron: svg('<path d="M6 17V9l2-2 2 2v8M14 17V9h4v8"/>'),
   battery: svg('<rect x="2" y="8" width="17" height="8"/><path d="M21 11v2"/><rect x="4" y="10" width="11" height="4" fill="currentColor" stroke="none"/>'),
   signal: svg('<path d="M4 20v-3M9 20v-7M14 20v-11M19 20V5"/>'),
   kevlar: svg('<path d="M7 3h3l2 2 2-2h3l3 4-2 3v11H6V10L4 7z"/><path d="M9 13h6"/>'),
@@ -91,6 +101,19 @@ export class LoadoutPanel {
   private kitSpeed!: HTMLElement;
   private cards = new Map<string, HTMLElement>();
   private pickingSlot: 0 | 1 | 2 | null = null;
+  // customization view
+  private custom!: HTMLElement;
+  private customSlot: 0 | 1 | 2 | null = null;
+  private customTitle!: HTMLElement;
+  private customSub!: HTMLElement;
+  private previewImg!: HTMLImageElement;
+  private previewWrap!: HTMLElement;
+  private slotList!: HTMLElement;
+  private optionGrid!: HTMLElement;
+  private optionInfo!: HTMLElement;
+  private activeAttSlot: AttSlot = 'optic';
+  /** Home tile under the mouse (F swaps it). */
+  private hoverTile: 0 | 1 | 2 | null = null;
   open = false;
 
   constructor(private host: LoadoutHost) {
@@ -101,8 +124,13 @@ export class LoadoutPanel {
         if (e.code === 'KeyB' && (this.open || this.host.enabled())) {
           e.preventDefault();
           this.toggle();
+        } else if (e.code === 'KeyF' && this.open) {
+          // Bodycam: F swaps the weapon (from its customization screen, or the hovered home slot).
+          e.preventDefault();
+          const slot = this.customSlot ?? (this.home.hidden ? null : this.hoverTile);
+          if (slot !== null) this.showPicker(slot);
         } else if (e.code === 'Escape' && this.open) {
-          if (this.pickingSlot !== null) this.showHome();
+          if (this.pickingSlot !== null || this.customSlot !== null) this.showHome();
           else this.toggle();
         }
       },
@@ -166,8 +194,14 @@ export class LoadoutPanel {
       const tile = document.createElement('button');
       tile.type = 'button';
       tile.className = 'tab-slot';
-      tile.innerHTML = `<span class="tab-slot-k">${i + 1}</span><span class="tab-slot-n">${SLOT_NAMES[i]}</span><div class="tab-plate"><img alt=""></div><b></b><small></small>`;
-      tile.addEventListener('click', () => this.showPicker(i as 0 | 1 | 2));
+      tile.innerHTML = `<span class="tab-slot-k">${i + 1}</span><span class="tab-slot-n">${SLOT_NAMES[i]}</span><span class="tab-swap" title="Swap weapon (F)">${ICON.swap}</span><div class="tab-plate"><img alt=""></div><b></b><small></small>`;
+      // Click = customize this weapon; the swap icon (or F) = pick a different weapon.
+      tile.addEventListener('click', (e) => {
+        if ((e.target as HTMLElement).closest('.tab-swap')) this.showPicker(i as 0 | 1 | 2);
+        else this.showCustomize(i as 0 | 1 | 2);
+      });
+      tile.addEventListener('mouseenter', () => (this.hoverTile = i as 0 | 1 | 2));
+      tile.addEventListener('mouseleave', () => this.hoverTile === i && (this.hoverTile = null));
       this.slotTiles.push(tile);
       slots.append(tile);
     }
@@ -203,7 +237,40 @@ export class LoadoutPanel {
     body.append(this.grid, this.detail);
     this.picker.append(head, body);
 
-    this.screen.append(bar, this.home, this.picker);
+    // Customization: preview with slot markers, slot list, options for the active slot.
+    this.custom = document.createElement('div');
+    this.custom.className = 'tab-custom';
+    this.custom.hidden = true;
+    const ch = document.createElement('div');
+    ch.className = 'tab-pick-head';
+    ch.innerHTML = `<button class="tab-back" title="Back">${ICON.back}</button><b></b><small class="tab-cust-sub"></small><button class="tab-swapbtn" title="Swap weapon">${ICON.swap}<span>SWAP</span><kbd>F</kbd></button>`;
+    ch.querySelector('.tab-back')!.addEventListener('click', () => this.showHome());
+    ch.querySelector('.tab-swapbtn')!.addEventListener('click', () => this.customSlot !== null && this.showPicker(this.customSlot));
+    this.customTitle = ch.querySelector('b')!;
+    this.customSub = ch.querySelector('.tab-cust-sub')!;
+    const cb = document.createElement('div');
+    cb.className = 'tab-cust-body';
+    const left = document.createElement('div');
+    left.className = 'tab-cust-left';
+    this.previewWrap = document.createElement('div');
+    this.previewWrap.className = 'tab-plate tab-preview';
+    this.previewImg = document.createElement('img');
+    this.previewImg.alt = '';
+    this.previewWrap.append(this.previewImg);
+    this.optionGrid = document.createElement('div');
+    this.optionGrid.className = 'tab-opt-grid';
+    left.append(this.previewWrap, this.optionGrid);
+    const right = document.createElement('div');
+    right.className = 'tab-cust-right';
+    this.slotList = document.createElement('div');
+    this.slotList.className = 'tab-att-slots';
+    this.optionInfo = document.createElement('div');
+    this.optionInfo.className = 'tab-opt-info';
+    right.append(this.slotList, this.optionInfo);
+    cb.append(left, right);
+    this.custom.append(ch, cb);
+
+    this.screen.append(bar, this.home, this.picker, this.custom);
     tablet.append(this.screen);
     this.root.append(tablet);
   }
@@ -221,14 +288,119 @@ export class LoadoutPanel {
 
   private showHome() {
     this.pickingSlot = null;
+    this.customSlot = null;
     this.home.hidden = false;
     this.picker.hidden = true;
+    this.custom.hidden = true;
     this.refresh();
+  }
+
+  private gunInSlot(slot: 0 | 1 | 2): WeaponDef {
+    const ids = this.host.current();
+    return WEAPONS[slot === 2 ? KARAMBIT.id : ids[slot]]!;
+  }
+
+  /** Weapon customization (Bodycam): the gun with its attachments and its fixed attachment slots. */
+  private showCustomize(slot: 0 | 1 | 2) {
+    this.customSlot = slot;
+    this.pickingSlot = null;
+    this.home.hidden = true;
+    this.picker.hidden = true;
+    this.custom.hidden = false;
+    const w = this.gunInSlot(slot);
+    this.customTitle.textContent = w.name;
+    this.customSub.textContent = w.cs;
+    this.renderCustom();
+  }
+
+  private renderCustom() {
+    if (this.customSlot === null) return;
+    const w = this.gunInSlot(this.customSlot);
+    const slots = w.kind === 'gun' ? w.slots ?? {} : {};
+    const att = this.host.attachments(w.id);
+    // Preview (+ slot markers on the gun).
+    const key = `${w.id}:${att.optic ?? ''}`;
+    this.previewWrap.dataset.key = key;
+    void weaponPreview(w.id, att).then((p) => {
+      if (this.previewWrap.dataset.key !== key) return;
+      this.previewImg.src = p.url;
+      this.previewWrap.querySelectorAll('.tab-marker').forEach((m) => m.remove());
+      if (slots.optic && p.markers.optic) {
+        const m = document.createElement('button');
+        m.className = 'tab-marker' + (this.activeAttSlot === 'optic' ? ' on' : '');
+        m.title = 'Optic';
+        m.style.left = `${(p.markers.optic[0] * 100).toFixed(1)}%`;
+        m.style.top = `${(p.markers.optic[1] * 100).toFixed(1)}%`;
+        m.innerHTML = ICON.optic;
+        m.addEventListener('click', () => {
+          this.activeAttSlot = 'optic';
+          this.renderCustom();
+        });
+        this.previewWrap.append(m);
+      }
+    });
+    // Slot list (fixed slots for this gun).
+    this.slotList.replaceChildren();
+    const slotIds = Object.keys(slots) as AttSlot[];
+    if (!slotIds.length) {
+      this.slotList.innerHTML = `<div class="tab-att-none">${ICON.iron}<span>NO ATTACHMENT SLOTS</span></div>`;
+      this.optionGrid.replaceChildren();
+      this.optionInfo.replaceChildren();
+      return;
+    }
+    if (!slots[this.activeAttSlot]) this.activeAttSlot = slotIds[0]!;
+    for (const sl of slotIds) {
+      const b = document.createElement('button');
+      b.className = 'tab-att-slot' + (sl === this.activeAttSlot ? ' on' : '');
+      const cur = att[sl] ? ATTACHMENTS[att[sl]!]?.name : 'Iron sights';
+      b.innerHTML = `${ICON.optic}<div><small>${sl.toUpperCase()}</small><b></b></div>`;
+      b.querySelector('b')!.textContent = cur ?? '';
+      b.addEventListener('click', () => {
+        this.activeAttSlot = sl;
+        this.renderCustom();
+      });
+      this.slotList.append(b);
+    }
+    // Options for the active slot: none + every attachment that fits.
+    this.optionGrid.replaceChildren();
+    const choose = (id: string | null) => {
+      this.host.pickAttachment(w.id, this.activeAttSlot, id);
+      this.renderCustom();
+    };
+    const opts: (string | null)[] = [null, ...(slots[this.activeAttSlot] ?? [])];
+    for (const id of opts) {
+      const c = document.createElement('button');
+      c.className = 'tab-opt' + ((att[this.activeAttSlot] ?? null) === id ? ' selected' : '');
+      const def = id ? ATTACHMENTS[id] : null;
+      c.innerHTML = `<div class="tab-plate"></div><b></b>${def ? `<em>${def.zoom}</em>` : ''}`;
+      c.querySelector('b')!.textContent = def?.name ?? 'Iron sights';
+      const plate = c.querySelector('.tab-plate')!;
+      if (id) {
+        const img = document.createElement('img');
+        img.alt = '';
+        void attachmentIcon(id).then((u) => (img.src = u));
+        plate.append(img);
+      } else plate.innerHTML = ICON.iron;
+      c.addEventListener('mouseenter', () => this.showOptionInfo(id));
+      c.addEventListener('click', () => choose(id));
+      this.optionGrid.append(c);
+    }
+    this.showOptionInfo(att[this.activeAttSlot] ?? null);
+  }
+
+  private showOptionInfo(id: string | null) {
+    const def = id ? ATTACHMENTS[id] : null;
+    const kind = def ? (def.kind === 'dot' ? 'Red dot' : def.kind === 'holo' ? 'Holographic' : def.kind === 'magnified' ? 'Magnified' : 'Scope') : 'Iron sights';
+    this.optionInfo.innerHTML = `<b></b><small></small><div class="tab-zoom">${ICON.accuracy}<span>${def?.zoom ?? '1×'}</span><small>AIM ZOOM</small></div>`;
+    this.optionInfo.querySelector('b')!.textContent = def?.name ?? 'Iron sights';
+    this.optionInfo.querySelector('small')!.textContent = kind;
   }
 
   private showPicker(slot: 0 | 1 | 2) {
     this.pickingSlot = slot;
+    this.customSlot = null;
     this.home.hidden = true;
+    this.custom.hidden = true;
     this.picker.hidden = false;
     this.pickerTitle.textContent = SLOT_NAMES[slot];
     this.grid.replaceChildren();

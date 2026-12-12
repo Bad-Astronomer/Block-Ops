@@ -125,6 +125,8 @@ const loadoutPanel = new LoadoutPanel({
   onPick: (ids) => game.pickLoadout(ids),
   state: () => game.loadoutState(),
   maxHp: () => game.roomMaxHp,
+  attachments: (gunId) => game.attachmentsFor(gunId),
+  pickAttachment: (gunId, slot, attId) => game.pickAttachment(gunId, slot, attId),
   enabled: () => game.inMatch,
   unlock: () => {
     menu.hidden = true;
@@ -193,7 +195,7 @@ function renderRooms() {
         ? `TDM · ${m.map} · ${m.timeLimit} min · ${m.killLimit} kills${m.maxHp && m.maxHp !== 100 ? ` · ${m.maxHp} HP` : ''} · ${r.roomId}`
         : `${m?.map ?? ''} · ${r.roomId}`;
       el.querySelector('.count')!.textContent = `${r.clients}/${r.maxClients}`;
-      if (!full) el.addEventListener('click', () => void enterOnline(() => lobby.join(r.roomId, { playerName: playerName(), loadout: game.settings.loadout })));
+      if (!full) el.addEventListener('click', () => void enterOnline(() => lobby.join(r.roomId, { playerName: playerName(), loadout: game.settings.loadout, att: game.loadoutAtt() })));
       return el;
     }),
   );
@@ -246,12 +248,12 @@ createBtn.addEventListener('click', () => {
   const killLimit = Number(newRoomKills.value) || MATCH.defaultKillLimit;
   const matchSeconds = Number(new URLSearchParams(location.search).get('matchsecs')) || undefined; // testing
   const maxHp = Number(newRoomHp.value) || MATCH.defaultHp;
-  void enterOnline(() => lobby.create({ roomName, maxPlayers, playerName: name, timeLimit, killLimit, maxHp, matchSeconds, loadout: game.settings.loadout }));
+  void enterOnline(() => lobby.create({ roomName, maxPlayers, playerName: name, timeLimit, killLimit, maxHp, matchSeconds, loadout: game.settings.loadout, att: game.loadoutAtt() }));
 });
 joinBtn.addEventListener('click', () => {
   const code = joinCode.value.trim();
   if (code.length < 5) return showError('Enter the 5-character room code.');
-  void enterOnline(() => lobby.join(code, { playerName: playerName(), loadout: game.settings.loadout }));
+  void enterOnline(() => lobby.join(code, { playerName: playerName(), loadout: game.settings.loadout, att: game.loadoutAtt() }));
 });
 joinCode.addEventListener('keydown', (e) => {
   if (e.key === 'Enter') joinBtn.click();

@@ -4,6 +4,7 @@ import {
   COMBAT,
   DEFAULT_LOADOUT,
   isValidLoadout,
+  sanitizeAttachments,
   makeLoadout,
   MATCH,
   MAX_PLAYERS,
@@ -45,6 +46,7 @@ import {
   type RoomMetadata,
   type JoinRoomOptions,
   type LoadoutIds,
+  type AttachmentSet,
   type WeaponDef,
   type MatchAwards,
   type MatchMsg,
@@ -106,6 +108,8 @@ interface ServerPlayer {
   loadout: WeaponDef[];
   loadoutIds: LoadoutIds;
   pendingLoadout: LoadoutIds | null;
+  /** Requested attachments for [primary, secondary]; validated against the guns in hand when shared. */
+  att: [AttachmentSet, AttachmentSet];
   spawnTick: number;
   firedSinceSpawn: boolean;
   weapon: WeaponState;
@@ -222,6 +226,13 @@ export class MatchRoom extends Room {
       } else p.pendingLoadout = [ids[0], ids[1]];
     });
 
+    this.onMessage('attach', (client, att: unknown) => {
+      const p = this.players.get(client.sessionId);
+      if (!p || !Array.isArray(att)) return;
+      p.att = [{ ...(att[0] ?? {}) }, { ...(att[1] ?? {}) }];
+      this.broadcastRoster();
+    });
+
     this.onMessage('ping', (client, t: unknown) => {
       if (Number.isFinite(t)) client.send('pong', t);
     });
@@ -248,6 +259,7 @@ export class MatchRoom extends Room {
       loadout: makeLoadout(DEFAULT_LOADOUT),
       loadoutIds: [...DEFAULT_LOADOUT],
       pendingLoadout: isValidLoadout(options?.loadout) ? [options.loadout[0], options.loadout[1]] : null,
+      att: Array.isArray(options?.att) ? [{ ...(options.att[0] ?? {}) }, { ...(options.att[1] ?? {}) }] : [{}, {}],
       spawnTick: 0,
       firedSinceSpawn: false,
       queue: [],
@@ -354,6 +366,12 @@ export class MatchRoom extends Room {
     };
     if (notify) p.client.send('spawn', msg);
     return msg;
+  }
+
+  /** A player's attachments for loadout slot 0/1, keeping only what fits the gun in that slot. */
+  private attFor(p: ServerPlayer, slot: 0 | 1): AttachmentSet {
+    const d = p.loadout[slot];
+    return d?.kind === 'gun' ? sanitizeAttachments(d.slots, p.att[slot]) : {};
   }
 
   /** Swap weapons right now (fresh weapon state, same slot) — client does the same when it gets 'loadout'. */
@@ -686,6 +704,7 @@ export class MatchRoom extends Room {
       deaths: p.deaths,
       assists: p.assists,
       loadout: [p.loadoutIds[0], p.loadoutIds[1]],
+      att: [this.attFor(p, 0), this.attFor(p, 1)],
     }));
     this.broadcast('roster', roster);
   }

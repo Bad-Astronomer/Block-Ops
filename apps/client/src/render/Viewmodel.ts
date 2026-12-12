@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { WEAPON_MATERIAL, loadWeaponModel } from './WeaponModels.ts';
+import { mountOptic } from './Optics.ts';
 import type { WeaponVisual } from '../game/WeaponCatalog.ts';
 
 /**
@@ -85,7 +86,7 @@ export class Viewmodel {
    * Show a catalog weapon: swap the mesh, put the muzzle flash on its barrel tip and
    * derive hip/ADS poses from the measured model (front sight / scope height).
    */
-  async setWeapon(v: WeaponVisual, suppressed = false) {
+  async setWeapon(v: WeaponVisual, suppressed = false, optic: string | null = null) {
     const token = ++this.loadToken;
     try {
       const wm = await loadWeaponModel(v.file, v.length);
@@ -139,12 +140,42 @@ export class Viewmodel {
       // Per-weapon nudges from the catalog.
       if (v.pose?.hip) this.hip.add(new THREE.Vector3(...v.pose.hip));
       if (v.pose?.ads) this.adsPos.add(new THREE.Vector3(...v.pose.ads));
+      this.ironAds.copy(this.adsPos);
+      void this.setOptic(optic);
     } catch (err) {
       console.warn('[viewmodel] model failed to load', v.file, err);
     }
   }
 
   private visual: WeaponVisual | null = null;
+  private ironAds = new THREE.Vector3();
+  private opticGroup: THREE.Group | null = null;
+  private opticId: string | null = null;
+  /** True while an optic with a reticle is mounted (the HUD hides its centre dot when aiming). */
+  hasOptic = false;
+
+  /**
+   * Mount an optic on the rail (or remove it). Aiming then puts the eye behind its sight window
+   * at the optic's eye relief, so the reticle sits exactly on the crosshair point.
+   */
+  async setOptic(id: string | null) {
+    this.opticId = id;
+    if (this.opticGroup) {
+      this.gun.remove(this.opticGroup);
+      this.opticGroup = null;
+    }
+    this.hasOptic = false;
+    this.adsPos.copy(this.ironAds);
+    const mount = this.visual?.mounts?.optic;
+    if (!id || !mount) return;
+    const token = this.loadToken;
+    const o = await mountOptic(id, mount, 1, true);
+    if (!o || token !== this.loadToken || this.opticId !== id) return;
+    this.opticGroup = o.group;
+    this.gun.add(o.group);
+    this.adsPos.set(-o.window.x, -o.window.y, -o.window.z - o.eyeRelief);
+    this.hasOptic = true;
+  }
   private muzzle = new THREE.Vector3();
   private suppressorMesh: THREE.Mesh | null = null;
   private suppressed = false;

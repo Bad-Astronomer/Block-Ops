@@ -1,20 +1,25 @@
 import * as THREE from 'three';
-import { visualFor } from '../game/WeaponCatalog.ts';
+import { ATT_VISUALS, visualFor } from '../game/WeaponCatalog.ts';
 import { WEAPON_MATERIAL, loadWeaponModel } from '../render/WeaponModels.ts';
-
-const cache = new Map<string, Promise<string>>();
-let queue: Promise<unknown> = Promise.resolve();
+import { mountOptic } from '../render/Optics.ts';
 
 /**
- * Side-view thumbnail (PNG data URL) of a weapon, rendered once from its real 3D model with a
- * throwaway renderer and cached. Renders are queued so only one WebGL context exists at a time.
+ * Thumbnails rendered once from the real 3D models with a throwaway renderer and cached:
+ *   weaponIcon(id)        side view of a gun (loadout cards)
+ *   attachmentIcon(id)    side view of an attachment (customization options)
+ *   weaponPreview(id,att) a gun with its attachments mounted, plus where each slot sits in the
+ *                         image (0..1) so the tablet can put slot markers on it (Bodycam-style)
+ * Renders are queued so only one WebGL context exists at a time.
  */
-export function weaponIcon(id: string): Promise<string> {
-  let p = cache.get(id);
+const cache = new Map<string, Promise<unknown>>();
+let queue: Promise<unknown> = Promise.resolve();
+
+function queued<T>(key: string, job: () => Promise<T>): Promise<T> {
+  let p = cache.get(key) as Promise<T> | undefined;
   if (!p) {
-    p = queue.then(() => render(id));
+    p = queue.then(job);
     queue = p.catch(() => {});
-    cache.set(id, p);
+    cache.set(key, p);
   }
   return p;
 }
@@ -22,44 +27,120 @@ export function weaponIcon(id: string): Promise<string> {
 let renderer: THREE.WebGLRenderer | null = null;
 let disposeTimer = 0;
 
-async function render(id: string): Promise<string> {
-  const W = 200, H = 100;
+function getRenderer(w: number, h: number) {
   clearTimeout(disposeTimer);
   if (!renderer) {
     renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true });
-    renderer.setSize(W, H, false);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
   }
-  const scene = new THREE.Scene();
+  renderer.setSize(w, h, false);
+  return renderer;
+}
+
+function releaseSoon() {
+  // Free the context shortly after the last render.
+  disposeTimer = window.setTimeout(() => {
+    renderer?.dispose();
+    renderer?.forceContextLoss();
+    renderer = null;
+  }, 2000);
+}
+
+function lit(): THREE.Scene {
   // Bright, even lighting + a rim light so dark gun parts keep their edges on any background.
+  const scene = new THREE.Scene();
   scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8a99, 2.8));
   const key = new THREE.DirectionalLight(0xffffff, 1.8);
   key.position.set(2, 3, 1);
   const rim = new THREE.DirectionalLight(0xffffff, 1.2);
   rim.position.set(-1, 1.5, -2);
   scene.add(key, rim);
-  const v = visualFor(id);
-  const wm = await loadWeaponModel(v.file, v.length);
-  const mesh = new THREE.Mesh(wm.geometry, WEAPON_MATERIAL);
-  mesh.rotation.x = -0.12;
-  scene.add(mesh);
-  // Look from the gun's right side (+X): barrel (−Z) points to the right of the icon.
-  // Frame the model's real bounding box (pistols are tall for their length) in the 2:1 icon, with a margin.
-  mesh.updateMatrixWorld(true);
-  const box = new THREE.Box3().setFromObject(mesh);
+  return scene;
+}
+
+/** Side view (from +X) framing `obj`'s bounding box in a w×h image with a margin. */
+function frame(obj: THREE.Object3D, w: number, h: number, margin = 1.08): THREE.OrthographicCamera {
+  obj.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(obj);
   const size = box.getSize(new THREE.Vector3());
   const center = box.getCenter(new THREE.Vector3());
-  const halfW = Math.max(size.z / 2, size.y) * 1.08; // icon is 2:1 → height half = halfW / 2 must cover size.y / 2
-  const cam = new THREE.OrthographicCamera(-halfW, halfW, halfW / 2, -halfW / 2, 0.01, 10);
+  const aspect = w / h;
+  const halfW = Math.max(size.z / 2, (size.y / 2) * aspect) * margin;
+  const cam = new THREE.OrthographicCamera(-halfW, halfW, halfW / aspect, -halfW / aspect, 0.01, 10);
   cam.position.set(center.x + 3, center.y, center.z);
   cam.lookAt(center);
-  renderer.render(scene, cam);
-  const url = renderer.domElement.toDataURL('image/png');
-  // Free the context shortly after the last icon.
-  disposeTimer = window.setTimeout(() => {
-    renderer?.dispose();
-    renderer?.forceContextLoss();
-    renderer = null;
-  }, 2000);
-  return url;
+  cam.updateMatrixWorld(true);
+  return cam;
+}
+
+export function weaponIcon(id: string): Promise<string> {
+  return queued(`w:${id}`, async () => {
+    const W = 200, H = 100;
+    const r = getRenderer(W, H);
+    const scene = lit();
+    const v = visualFor(id);
+    const wm = await loadWeaponModel(v.file, v.length);
+    const mesh = new THREE.Mesh(wm.geometry, WEAPON_MATERIAL);
+    mesh.rotation.x = -0.12;
+    scene.add(mesh);
+    r.render(scene, frame(mesh, W, H));
+    const url = r.domElement.toDataURL('image/png');
+    releaseSoon();
+    return url;
+  });
+}
+
+export function attachmentIcon(id: string): Promise<string> {
+  return queued(`a:${id}`, async () => {
+    const W = 160, H = 100;
+    const r = getRenderer(W, H);
+    const scene = lit();
+    const v = ATT_VISUALS[id]!;
+    const m = await loadWeaponModel(v.file, v.length);
+    const mesh = new THREE.Mesh(m.geometry, WEAPON_MATERIAL);
+    if (v.flip) mesh.rotation.y = Math.PI;
+    scene.add(mesh);
+    r.render(scene, frame(mesh, W, H, 1.6));
+    const url = r.domElement.toDataURL('image/png');
+    releaseSoon();
+    return url;
+  });
+}
+
+export interface WeaponPreview {
+  url: string;
+  /** Slot marker positions in the image, 0..1 (x right, y down). */
+  markers: { optic?: [number, number] };
+}
+
+export function weaponPreview(id: string, att: { optic?: string }): Promise<WeaponPreview> {
+  return queued(`p:${id}:${att.optic ?? ''}`, async () => {
+    const W = 640, H = 270;
+    const r = getRenderer(W, H);
+    const scene = lit();
+    const v = visualFor(id);
+    const wm = await loadWeaponModel(v.file, v.length);
+    const group = new THREE.Group();
+    group.add(new THREE.Mesh(wm.geometry, WEAPON_MATERIAL));
+    const mount = v.mounts?.optic;
+    let opticAt: THREE.Vector3 | null = mount ? new THREE.Vector3(mount[0], mount[1] + 0.03, mount[2]) : null;
+    if (mount && att.optic) {
+      const o = await mountOptic(att.optic, mount, 1, false);
+      if (o) {
+        group.add(o.group);
+        opticAt = o.window.clone();
+      }
+    }
+    scene.add(group);
+    const cam = frame(group, W, H);
+    r.render(scene, cam);
+    const url = r.domElement.toDataURL('image/png');
+    releaseSoon();
+    const markers: WeaponPreview['markers'] = {};
+    if (opticAt) {
+      const p = opticAt.project(cam);
+      markers.optic = [(p.x + 1) / 2, (1 - p.y) / 2];
+    }
+    return { url, markers };
+  });
 }

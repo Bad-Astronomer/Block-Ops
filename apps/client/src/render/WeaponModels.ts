@@ -16,6 +16,8 @@ export interface WeaponModel {
   /** Height of the front sight (highest point in the front third), for ADS alignment. */
   sightY: number;
   box: THREE.Box3;
+  /** Bounds of the faces whose material is glass (optics: where the reticle goes), if any. */
+  glass: THREE.Box3 | null;
 }
 
 const BASE = '/models/weapons/quaternius/';
@@ -27,17 +29,18 @@ const cache = new Map<string, Promise<WeaponModel>>();
 /** Shared material for all baked weapon meshes (colours live in the vertices). */
 export const WEAPON_MATERIAL = new THREE.MeshLambertMaterial({ vertexColors: true });
 
-export function loadWeaponModel(file: string, length: number): Promise<WeaponModel> {
-  const key = `${file}@${length}`;
+/** `stripGlass`: drop glass faces (see-through optics); the glass bounds are still measured. */
+export function loadWeaponModel(file: string, length: number, stripGlass = false): Promise<WeaponModel> {
+  const key = `${file}@${length}${stripGlass ? '#noglass' : ''}`;
   let p = cache.get(key);
   if (!p) {
-    p = loader.loadAsync(url(file)).then((gltf) => bake(gltf.scene, length));
+    p = loader.loadAsync(url(file)).then((gltf) => bake(gltf.scene, length, stripGlass));
     cache.set(key, p);
   }
   return p;
 }
 
-function bake(root: THREE.Object3D, length: number): WeaponModel {
+function bake(root: THREE.Object3D, length: number, stripGlass = false): WeaponModel {
   root.updateMatrixWorld(true);
   const parts: THREE.BufferGeometry[] = [];
   root.traverse((o) => {
@@ -56,6 +59,9 @@ function bake(root: THREE.Object3D, length: number): WeaponModel {
       const cols = new Float32Array(g.count * 3);
       for (let i = 0; i < g.count; i++) cols.set([color.r, color.g, color.b], i * 3);
       part.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+      // Flag glass faces (attachment pack: material "M_PCL_Flat_Glass") so optics can be made see-through.
+      const isGlass = /glass/i.test(mat.name ?? '') ? 1 : 0;
+      part.setAttribute('glass', new THREE.BufferAttribute(new Float32Array(g.count).fill(isGlass), 1));
       part.applyMatrix4(mesh.matrixWorld);
       parts.push(part);
     }
@@ -100,5 +106,29 @@ function bake(root: THREE.Object3D, length: number): WeaponModel {
   }
   if (n) muzzle.divideScalar(n);
   muzzle.z = box.min.z;
-  return { geometry: geo, length, muzzle, sightY, box };
+
+  // Glass bounds (for reticles), then optionally drop the glass triangles.
+  const flag = geo.attributes.glass as THREE.BufferAttribute;
+  let glass: THREE.Box3 | null = null;
+  const v = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    if (flag.getX(i) < 0.5) continue;
+    glass ??= new THREE.Box3();
+    glass.expandByPoint(v.set(pos.getX(i), pos.getY(i), pos.getZ(i)));
+  }
+  let out = geo;
+  if (stripGlass && glass) {
+    const keep: number[] = [];
+    for (let t = 0; t < pos.count; t += 3) if (flag.getX(t) < 0.5) keep.push(t);
+    out = new THREE.BufferGeometry();
+    for (const name of ['position', 'normal', 'color'] as const) {
+      const src = geo.attributes[name] as THREE.BufferAttribute;
+      const arr = new Float32Array(keep.length * 9);
+      keep.forEach((t, k) => arr.set((src.array as Float32Array).subarray(t * 3, t * 3 + 9), k * 9));
+      out.setAttribute(name, new THREE.BufferAttribute(arr, 3));
+    }
+    out.computeBoundingBox();
+  }
+  out.deleteAttribute('glass');
+  return { geometry: out, length, muzzle, sightY, box, glass };
 }

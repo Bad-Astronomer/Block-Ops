@@ -3,8 +3,10 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import {
   ARENA,
   COMBAT,
+  ATTACHMENTS,
   SLOT,
   WEAPONS,
+  sanitizeAttachments,
   PLAYER,
   TICK_DT,
   applyTuning,
@@ -16,6 +18,7 @@ import {
   type DeathMsg,
   type HitMsg,
   type LoadoutIds,
+  type AttachmentSet,
   type MatchMsg,
   type MapDef,
   type MoveInput,
@@ -494,6 +497,7 @@ export class Game {
         s.weapon.currentSpread({ speed: p.horizontalSpeed, grounded: p.move.grounded, crouched: p.move.crouched }),
         this.camera.fov,
         s.weapon.ads > 0.6,
+        this.viewmodel.hasOptic,
       );
       if (s.net) {
         this.hud.setPing(s.net.pingMs, s.net.roster.size);
@@ -547,7 +551,10 @@ export class Game {
     this.camera.rotation.set(p.pitch + kick.pitch + this.punch, p.yaw + kick.yaw, this.camRoll, 'YXZ');
     const sprinting = p.move.sprinting && p.horizontalSpeed > 6;
     // Scoped snipers: overlay + strong zoom once fully aimed; everything else: mild ADS zoom.
-    const scoped = !!this.weaponDef.scope && s.weapon.ads > 0.85 && !this.paused;
+    // Sniper scopes and scope attachments: full-screen scope overlay + strong zoom once fully aimed.
+    const optic = this.opticInSlot(this.wantSlot);
+    const opticScope = !!optic && ATTACHMENTS[optic]?.kind === 'scope';
+    const scoped = (!!this.weaponDef.scope || opticScope) && s.weapon.ads > 0.85 && !this.paused;
     if (scoped !== this.scoped) {
       this.scoped = scoped;
       this.viewmodel.setHidden(scoped);
@@ -584,7 +591,10 @@ export class Game {
   private fovMul(s: Session): number {
     const scope = this.weaponDef.scope;
     if (scope && this.scoped) return scope.zoom;
-    return 1 - s.weapon.ads * (1 - (s.weapon.gun?.adsFov ?? 1));
+    // An optic sets the aim zoom (dots 1×, magnified 2×, scopes 4–6×); otherwise the gun's own.
+    const optic = this.opticInSlot(this.wantSlot);
+    const adsFov = optic ? (ATTACHMENTS[optic]?.adsFov ?? 1) : (s.weapon.gun?.adsFov ?? 1);
+    return 1 - s.weapon.ads * (1 - adsFov);
   }
 
   /** Switch to a loadout slot (0 primary, 1 secondary, 2 melee): viewmodel + HUD; the sim switches via the input. */
@@ -593,7 +603,7 @@ export class Game {
     this.wantSlot = slot;
     const s = this.s;
     const id = s ? s.weapon.loadout[slot]!.id : 'kv47';
-    void this.viewmodel.setWeapon(visualFor(id), !!s?.weapon.st.suppressed[slot]);
+    void this.viewmodel.setWeapon(visualFor(id), !!s?.weapon.st.suppressed[slot], this.opticInSlot(slot));
     this.hud.setWeaponName(WEAPONS[id]?.name ?? id);
     if (!silent) this.sfx.dry();
   }
@@ -611,13 +621,48 @@ export class Game {
     if (s.kind === 'practice') {
       s.weapon.setLoadout(ids);
       this.selectSlot(this.wantSlot, true);
-    } else s.net?.sendLoadout(ids);
+    } else {
+      s.net?.sendLoadout(ids);
+      s.net?.sendAttach(this.loadoutAtt()); // the new guns' saved attachments
+    }
     this.onLoadoutChanged();
   }
 
   /** Health per player here (room setting online, 100 in practice). */
   get roomMaxHp(): number {
     return this.s?.maxHp ?? COMBAT.maxHp;
+  }
+
+  /** Saved attachments for a gun (validated against its slots). */
+  attachmentsFor(gunId: string): AttachmentSet {
+    const d = WEAPONS[gunId];
+    return d?.kind === 'gun' ? sanitizeAttachments(d.slots, this.settings.attachments[gunId]) : {};
+  }
+
+  /** Attachments for the saved loadout's [primary, secondary] (sent to the server). */
+  loadoutAtt(): [AttachmentSet, AttachmentSet] {
+    return [this.attachmentsFor(this.settings.loadout[0]), this.attachmentsFor(this.settings.loadout[1])];
+  }
+
+  /** Optic on the gun in a loadout slot of the weapons in hand. */
+  private opticInSlot(slot: number): string | null {
+    const s = this.s;
+    if (!s || slot > 1) return null;
+    return this.attachmentsFor(s.weapon.loadout[slot]!.id).optic ?? null;
+  }
+
+  /** Tablet customization: set (or clear) a gun's attachment. Optics apply at once (cosmetic + your zoom). */
+  pickAttachment(gunId: string, slot: 'optic', attId: string | null) {
+    const cur = { ...(this.settings.attachments[gunId] ?? {}) };
+    if (attId) cur[slot] = attId;
+    else delete cur[slot];
+    this.settings.attachments = { ...this.settings.attachments, [gunId]: cur };
+    const s = this.s;
+    if (s) {
+      if (s.weapon.loadout[this.wantSlot]?.id === gunId) void this.viewmodel.setOptic(this.opticInSlot(this.wantSlot));
+      s.net?.sendAttach([this.attachmentsFor(s.weapon.loadoutIds[0]), this.attachmentsFor(s.weapon.loadoutIds[1])]);
+    }
+    this.onLoadoutChanged();
   }
 
   /** Loadout screen chip: in hand, waiting for the server, or on next respawn. */

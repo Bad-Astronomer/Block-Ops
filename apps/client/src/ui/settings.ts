@@ -1,4 +1,4 @@
-import { DEFAULT_LOADOUT, isValidLoadout, type LoadoutIds } from '@blockops/shared';
+import { DEFAULT_LOADOUT, isValidLoadout, type AttachmentSet, type LoadoutIds } from '@blockops/shared';
 
 export type Quality = 'auto' | 'high' | 'medium' | 'low';
 
@@ -11,6 +11,8 @@ export interface Settings {
   playerName: string;
   /** Chosen [primary, secondary] (remembered between matches). */
   loadout: LoadoutIds;
+  /** Attachments per gun id (each gun remembers its own customization, like Bodycam). */
+  attachments: Record<string, AttachmentSet>;
 }
 
 const KEY = 'blockops.settings.v1';
@@ -23,6 +25,7 @@ export const DEFAULT_SETTINGS: Settings = {
   showStats: false,
   playerName: '',
   loadout: [...DEFAULT_LOADOUT],
+  attachments: {},
 };
 
 export function loadSettings(): Settings {
@@ -31,6 +34,7 @@ export function loadSettings(): Settings {
     if (raw) {
       const s = { ...DEFAULT_SETTINGS, ...JSON.parse(raw) } as Settings;
       if (!isValidLoadout(s.loadout)) s.loadout = [...DEFAULT_LOADOUT];
+      if (!s.attachments || typeof s.attachments !== 'object') s.attachments = {};
       return s;
     }
   } catch {

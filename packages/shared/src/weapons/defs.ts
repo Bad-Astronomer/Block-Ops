@@ -14,6 +14,8 @@
  * 500 units (range-modifier step) = 12.5 m, 140 u/s = 3.5 m/s, 250 u/s = 6.25 m/s.
  */
 
+import { ALL_OPTICS, type AttSlot } from './attachments.ts';
+
 export type FireMode = 'auto' | 'semi' | 'burst';
 export type GunClass = 'rifle' | 'sniper' | 'shotgun' | 'smg' | 'pistol';
 
@@ -115,6 +117,8 @@ export interface GunDef {
    * Suppressed shots are quiet, have no tracer or muzzle flash.
    */
   suppressor?: { damage: number; rangeMod: number; spread: GunDef['spread']; attachTime: number };
+  /** Fixed attachment slots (Bodycam-style customization) and which attachments fit each. */
+  slots?: Partial<Record<AttSlot, string[]>>;
 }
 
 export interface MeleeDef {
@@ -169,6 +173,7 @@ export const R4: GunDef = {
   // Owner rule (2026-12-12): suppressed = a bit less damage, better accuracy (CS's silenced M4A1 was the opposite).
   // 30 dmg (vs 32), same falloff, standing spread 0.016·acc (vs 0.02); attach 2 s (CS).
   suppressor: { damage: 30, rangeMod: 0.97, spread: { air: [0.035, 0.4], move: [0.035, 0.07], moveSpeed: 3.5, stand: [0, 0.016] }, attachTime: 2.0 },
+  slots: { optic: ALL_OPTICS },
 };
 /** CS Galil (wpn_galil.cpp). */
 export const KV47S: GunDef = {

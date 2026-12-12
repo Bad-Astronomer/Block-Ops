@@ -281,7 +281,25 @@ Models already exist (`WeaponCatalog.ts`). Replace the `?dev` hotbar with real l
 - **Verified:** practice: R4 attach 2 s → AUTO · SUPPRESSED, 0 tracers; Whisper 3 s; each slot keeps its own state. Online: the
   other player sees the flag + the suppressor on the avatar, hears only "suppressed" shots, 0 tracers; server damage 16/20 at
   12 m (suppressed Whisper, chest/stomach). Screenshots in the session scratchpad.
-- **Next:** sights (reflex / red dot / holo / magnified) — which guns get which, and whether they change zoom/accuracy.
+- **Weapon customization (owner, Bodycam-style):** on the tablet home, **clicking a weapon opens its customization**; **F**
+  (or the small swap icon on the tile, or SWAP in the customization header) opens the weapon picker. Customization = big
+  preview of the gun with its attachments (`WeaponIcons.weaponPreview`, re-rendered per choice) + slot markers on the gun +
+  the gun's fixed slot list + option cards (icon, name, zoom badge) + info panel. Guns without slots show "NO ATTACHMENT SLOTS".
+- **Shared:** `weapons/attachments.ts` (`ATTACHMENTS` 10 optics with `kind` dot/holo/magnified/scope, `adsFov`, `zoom`;
+  `ALL_OPTICS`; `AttachmentSet`; `sanitizeAttachments`). `GunDef.slots` (only **R4: `{ optic: ALL_OPTICS }`** for now).
+  Protocol: C→S `attach` `[AttachmentSet, AttachmentSet]` (applied at once: optics only change your zoom + looks);
+  `RosterEntry.att` (validated vs the guns in hand); `JoinRoomOptions.att`. Server `p.att` + `attFor()`.
+- **Client:** `WeaponCatalog` `ATT_VISUALS` (file, length, `flip` (scope-b), reticle style, eye relief) + per-gun `mounts.optic`
+  (R4 `[0, 0.098, 0.035]` = top of the upper-receiver rail, over the mag well — moved back after the owner compared to a real
+  M4). `render/Optics.ts` `mountOptic()` (glass stripped via `loadWeaponModel(file, len, stripGlass)` which also measures the
+  glass bounds; red dot / holo ring+dot / magnified chevron / scope crosshair reticle at the window). `Viewmodel.setOptic`
+  aims through the window at the optic's eye relief; **scopes switch to the full-screen sniper overlay** when fully aimed;
+  `Game.fovMul` uses the optic's `adsFov`; HUD hides the centre dot while aiming through an optic. Avatars mount the optic too.
+  Settings keep attachments **per gun id** (`settings.attachments`), so each gun remembers its setup.
+- **Fixed on the way:** other players' avatars only switched to their real weapon after a slot change — now set on first sight.
+- **Verified:** customization view (preview + marker + 11 options), F → picker; aiming through holo / red dot / 2× (screens in
+  scratchpad); scope overlay on; online the other player sees the optic on the avatar.
+- **Next:** optic slots (mount points) for the other rifles/SMGs; laser / grip / muzzle slots if wanted.
 
 ## Protocol cheat sheet
 | Dir | Message | Payload |
@@ -299,6 +317,7 @@ Models already exist (`WeaponCatalog.ts`). Replace the `?dev` hotbar with real l
 | S→C | `match` | `{ phase, scores: [o, t], remaining (s), timeLimit, killLimit, hostId, winner?, awards? }` |
 | S→C | `notice` | string toast (team switch refused, match restarted) |
 | C→S / S→C | `loadout` | `[primaryId, secondaryId]`; S→C only when applied immediately |
+| C→S | `attach` | `[AttachmentSet, AttachmentSet]` attachments for [primary, secondary] |
 | C→S / S→C | `tune` (dev only) | C→S `{ path, value }` or `{ reset: true }`; S→C full override map `{ path: value }` |
 
 ## Key files

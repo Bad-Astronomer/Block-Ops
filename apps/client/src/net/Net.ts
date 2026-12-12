@@ -12,6 +12,7 @@ import {
   type InputCmd,
   type JoinRoomOptions,
   type LoadoutIds,
+  type AttachmentSet,
   type MatchMsg,
   type RoomMetadata,
   type RosterEntry,
@@ -207,6 +208,11 @@ export class NetSession {
 
   restartMatch() {
     if (!this.closed) this.send('restart');
+  }
+
+  /** Attachments for [primary, secondary] (shared so others see your optic). */
+  sendAttach(att: [AttachmentSet, AttachmentSet]) {
+    if (!this.closed) this.send('attach', att);
   }
 
   /** Choose [primary, secondary]: applied now if just spawned, otherwise on the next respawn. */

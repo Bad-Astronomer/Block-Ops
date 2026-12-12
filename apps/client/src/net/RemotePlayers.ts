@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { DEFAULT_LOADOUT, PF, TICK_RATE, rayHitPlayer, snapSlot, type HitZone, type LoadoutIds, type RosterEntry, type SnapshotMsg } from '@blockops/shared';
+import { DEFAULT_LOADOUT, PF, TICK_RATE, rayHitPlayer, snapSlot, type AttachmentSet, type HitZone, type LoadoutIds, type RosterEntry, type SnapshotMsg } from '@blockops/shared';
 import { Avatar } from '../render/Avatar.ts';
 import { NameTags, TAG_FAR_DIST } from '../ui/NameTags.ts';
 
@@ -34,6 +34,7 @@ interface Remote {
   slot: number;
   loadout: LoadoutIds;
   suppressed: boolean;
+  att: [AttachmentSet, AttachmentSet];
 }
 
 /**
@@ -75,8 +76,11 @@ export class RemotePlayers {
       let r = this.remotes.get(id);
       if (!r) {
         const info = roster.get(id);
-        r = { id, avatar: new Avatar(info?.color ?? 0xcccccc), buf: [], team: info?.team ?? 0, pos: new THREE.Vector3(x, y, z), crouched: false, dead: false, slot: 0, loadout: info?.loadout ?? [...DEFAULT_LOADOUT], suppressed: false };
+        r = { id, avatar: new Avatar(info?.color ?? 0xcccccc), buf: [], team: info?.team ?? 0, pos: new THREE.Vector3(x, y, z), crouched: false, dead: false, slot: 0, loadout: info?.loadout ?? [...DEFAULT_LOADOUT], suppressed: false, att: info?.att ?? [{}, {}] };
         this.tags.setIdentity(id, info?.name ?? `Player ${id}`, r.team);
+        // Show their real weapon + optic straight away (not only after their first slot switch).
+        r.avatar.setWeapon(this.weaponIdOf(r));
+        r.avatar.setOptic(this.opticOf(r));
         this.remotes.set(id, r);
         this.group.add(r.avatar.root);
       }
@@ -95,7 +99,9 @@ export class RemotePlayers {
         if (r.team !== info.team) r.team = info.team;
         r.avatar.setColor(info.color);
         if (info.loadout) r.loadout = info.loadout;
+        if (info.att) r.att = info.att;
         r.avatar.setWeapon(this.weaponIdOf(r));
+        r.avatar.setOptic(this.opticOf(r));
         this.tags.setIdentity(id, info.name, info.team);
       }
     }
@@ -155,6 +161,7 @@ export class RemotePlayers {
       if (slot !== r.slot) {
         r.slot = slot;
         r.avatar.setWeapon(this.weaponIdOf(r));
+        r.avatar.setOptic(this.opticOf(r));
       }
 
       this.updateTag(r, dt, camera, los);
@@ -185,6 +192,10 @@ export class RemotePlayers {
     const x = (ndc.x * 0.5 + 0.5) * window.innerWidth;
     const y = (0.5 - ndc.y * 0.5) * window.innerHeight;
     this.tags.update(r.id, dt, onScreen, x, y, target, far, !mate);
+  }
+
+  private opticOf(r: Remote): string | null {
+    return r.slot < 2 ? (r.att[r.slot]?.optic ?? null) : null;
   }
 
   private weaponIdOf(r: Remote): string {
