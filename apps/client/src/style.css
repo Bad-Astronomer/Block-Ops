@@ -151,3 +151,23 @@ kbd { background: #2b3240; border-radius: 3px; padding: 1px 5px; font: 11px ui-m
 #scope i { position: absolute; background: rgba(0, 0, 0, 0.9); }
 #scope .h { left: 50%; top: 50%; width: 80vmin; height: 2px; transform: translate(-50%, -1px); }
 #scope .v { left: 50%; top: 50%; width: 2px; height: 80vmin; transform: translate(-1px, -50%); }
+
+/* ---------- Combat feedback (M3) ---------- */
+#dmg-glow { position: absolute; inset: 0; opacity: 0; transition: opacity 0.9s ease-out; }
+#dmg-glow.show { opacity: 1; transition: none; }
+#lowhp { position: absolute; inset: 0; opacity: 0; background: radial-gradient(ellipse at center, transparent 55%, rgba(170, 20, 20, 0.45) 100%); transition: opacity 0.4s; }
+#fire-mode { font-size: 11px; font-weight: 800; letter-spacing: 0.15em; opacity: 0.7; margin-top: 2px; }
+#killfeed { position: absolute; right: 22px; top: 56px; display: grid; gap: 4px; justify-items: end; }
+#killfeed .kf { background: rgba(14, 17, 23, 0.6); padding: 4px 10px; border-radius: 4px; font-size: 13px; font-weight: 700; text-shadow: none; animation: kfin 0.15s ease-out; }
+#killfeed .kf.me { box-shadow: inset 0 0 0 2px rgba(240, 194, 75, 0.8); }
+#killfeed .kf .w { opacity: 0.75; font-weight: 600; margin: 0 6px; }
+#killfeed .kf .hs { color: #ff6b5a; margin-left: 4px; }
+@keyframes kfin { from { transform: translateX(20px); opacity: 0; } }
+#death-card { position: absolute; left: 50%; top: 64%; transform: translateX(-50%); display: grid; justify-items: center; gap: 2px; padding: 12px 26px;
+  background: rgba(14, 17, 23, 0.78); border: 2px solid rgba(255, 107, 90, 0.6); border-radius: 8px; text-shadow: none; }
+#death-card small { font-size: 11px; letter-spacing: 0.2em; opacity: 0.7; }
+#death-card b { font-size: 24px; letter-spacing: 0.04em; }
+#death-card span { font-size: 13px; opacity: 0.8; }
+#death-card em { font-style: normal; font-size: 12px; color: var(--accent); margin-top: 4px; font-weight: 700; letter-spacing: 0.1em; }
+#scoreboard .team { margin-top: 8px; font-size: 12px; font-weight: 800; letter-spacing: 0.15em; }
+#scoreboard li .kda { margin-left: auto; font-variant-numeric: tabular-nums; opacity: 0.85; font-weight: 600; }

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { PF, TICK_RATE, type RosterEntry, type SnapshotMsg } from '@blockops/shared';
+import { PF, TICK_RATE, rayHitPlayer, type RosterEntry, type SnapshotMsg } from '@blockops/shared';
 import { Avatar } from '../render/Avatar.ts';
 
 /** Render other players this many ticks in the past so we always have two snapshots to blend. */
@@ -21,6 +21,11 @@ interface Remote {
   id: number;
   avatar: Avatar;
   buf: Sample[];
+  team: number;
+  /** Last rendered pose (for predicted hit tests). */
+  pos: THREE.Vector3;
+  crouched: boolean;
+  dead: boolean;
 }
 
 /**
@@ -33,7 +38,15 @@ export class RemotePlayers {
   private remotes = new Map<number, Remote>();
   private tickOffset: number | null = null;
   private pos = new THREE.Vector3();
+  private clock = 0;
   myId = 0;
+  myTeam = 0;
+
+  /** The server tick currently being rendered for remote players (sent with inputs for lag compensation). */
+  get renderTick(): number {
+    if (this.tickOffset === null) return 0;
+    return performance.now() / MS_PER_TICK + this.tickOffset - INTERP_DELAY_TICKS;
+  }
 
   /** Feed a server snapshot. */
   onSnapshot([tick, players]: SnapshotMsg, roster: Map<number, RosterEntry>) {
@@ -50,7 +63,7 @@ export class RemotePlayers {
       let r = this.remotes.get(id);
       if (!r) {
         const info = roster.get(id);
-        r = { id, avatar: new Avatar(info?.name ?? `Player ${id}`, info?.color ?? 0xcccccc), buf: [] };
+        r = { id, avatar: new Avatar(info?.name ?? `Player ${id}`, info?.color ?? 0xcccccc), buf: [], team: info?.team ?? 0, pos: new THREE.Vector3(x, y, z), crouched: false, dead: false };
         this.remotes.set(id, r);
         this.group.add(r.avatar.root);
       }
@@ -65,7 +78,10 @@ export class RemotePlayers {
     for (const [id, r] of this.remotes) {
       const info = roster.get(id);
       if (!info) this.remove(id, r);
-      else r.avatar.setIdentity(info.name, info.color);
+      else {
+        if (r.team !== info.team) r.team = info.team;
+        r.avatar.setIdentity(info.name, info.color);
+      }
     }
   }
 
@@ -77,6 +93,7 @@ export class RemotePlayers {
 
   update(dt: number) {
     if (this.tickOffset === null) return;
+    this.clock += dt;
     const renderTick = performance.now() / MS_PER_TICK + this.tickOffset - INTERP_DELAY_TICKS;
     for (const r of this.remotes.values()) {
       const b = r.buf;
@@ -98,8 +115,28 @@ export class RemotePlayers {
       const yaw = a.yaw + shortestAngle(a.yaw, c.yaw) * t;
       const pitch = a.pitch + (c.pitch - a.pitch) * t;
       const s = t < 0.5 ? a : c;
-      r.avatar.update(dt, this.pos, yaw, pitch, a.speed + (c.speed - a.speed) * t, (s.flags & PF.CROUCHED) !== 0, (s.flags & PF.GROUNDED) !== 0, (s.flags & PF.SLIDING) !== 0);
+      r.pos.copy(this.pos);
+      r.crouched = (s.flags & PF.CROUCHED) !== 0;
+      r.dead = (s.flags & PF.DEAD) !== 0;
+      // Dead players vanish (the cube burst plays instead); spawn-protected players shimmer.
+      const protectedNow = (s.flags & PF.PROTECTED) !== 0;
+      r.avatar.root.visible = !r.dead && (!protectedNow || Math.sin(this.clock * 30) > -0.3);
+      r.avatar.update(dt, this.pos, yaw, pitch, a.speed + (c.speed - a.speed) * t, r.crouched, (s.flags & PF.GROUNDED) !== 0, (s.flags & PF.SLIDING) !== 0);
     }
+  }
+
+  /**
+   * Predicted hit test against enemies at their rendered positions — the same poses the server
+   * rewinds to (renderTick), so instant hitmarkers almost always match the server's verdict.
+   */
+  hitTest(o: THREE.Vector3, d: THREE.Vector3, maxT: number, pad: number): { id: number; t: number; head: boolean } | null {
+    let best: { id: number; t: number; head: boolean } | null = null;
+    for (const r of this.remotes.values()) {
+      if (r.dead || r.team === this.myTeam) continue;
+      const hit = rayHitPlayer(o, d, maxT, { x: r.pos.x, y: r.pos.y, z: r.pos.z, crouched: r.crouched }, pad);
+      if (hit && (!best || hit.t < best.t)) best = { id: r.id, t: hit.t, head: hit.head };
+    }
+    return best;
   }
 
   /** Render-position of a player (for spatial audio of their shots). */

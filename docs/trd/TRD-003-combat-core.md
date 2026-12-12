@@ -64,7 +64,25 @@ Ships with a **live tuning panel (F4)** so the owner can tune the feel personall
   `death` (killer, victim, weapon, headshot), `spawn`, `match` (state/scores/timer), `settings`.
 - Match state: Colyseus messages (consistent with ADR-0004), broadcast on change plus a 1 Hz timer sync.
 
-## 5. Acceptance criteria
+## 5. Progress (2026-12-12)
+- [x] Step 1: shared combat core (`combat.ts`, `weapons/defs.ts`, `weapons/rng.ts`, `weapons/WeaponState.ts`).
+  Learnable AK pattern plus seeded jitter, auto/semi, reload, slot switching, Karambit
+- [x] Step 2: server simulates weapons from input bits and does lag-compensated hitscan (64-tick pose history, ≤ 12-tick rewind,
+  AABB head/body hitboxes, teammates skipped). `hit` / `dmg` / `death` / `spawn` messages. Predicted client hitmarkers
+- [x] Step 3: health + regen, death → cube burst, killcam + death card, 3 s respawn away from enemies, 2 s spawn protection
+  (cancelled on fire, shimmer)
+- [~] Step 5 (partial): HP readout, directional red edge glow, low-HP vignette, kill feed with headshot ◆, skill pop-ups
+  (double/triple kill, headshot, knifed, revenge, longshot, assist), team scoreboard with K/D/A
+- [x] Step 6: Karambit slash/stab + backstab, `1`/`3`/`Q`/wheel slots, `V` fire mode. Dev showcase hotbar only on `?dev` practice
+- [ ] Step 4: TDM match flow (room settings at creation, timer + kill limit, results screen, auto-restart, team switch)
+- [ ] Step 5 rest: team scores + timer HUD, team-coloured name tags (enemy tags only when aimed at)
+- [ ] Step 7: F4 tuning panel
+- Verified (two-tab, localhost): 4 body shots kill (31/31/31/7), headshot kill feed ◆, victim HP 69→38→7→0, killcam frames the killer,
+  death card "Alice · with KV-47 · RESPAWNING IN 2", respawn at 3 s with protection. Offline: knife kills a dummy in 3 slashes,
+  semi = 1 shot per click, auto ≈ 10 shots/s, reload refills to 30.
+- Not yet verified: high-latency lag compensation (needs a simulated-delay test), 8-player perf.
+
+## 6. Acceptance criteria
 - [ ] Two players can kill each other; damage only happens when the server agrees; the hitmarker shows instantly
 - [ ] With 150 ms simulated latency, shots that were on target on the shooter's screen register
 - [ ] Death → cube burst → killcam → respawn at 3 s → protection drops when firing
@@ -72,7 +90,7 @@ Ships with a **live tuning panel (F4)** so the owner can tune the feel personall
 - [ ] F4 panel changes damage live, and Copy JSON round-trips
 - [ ] Perf checklist passes with 8 players
 
-## 6. Decisions (owner, 2026-12-12)
+## 7. Decisions (owner, 2026-12-12)
 - **Assists:** dealt ≥ 30 damage to the victim within the 5 s before the kill (not the killer).
 - **No "custom rules" badge.** The host's F4 tuning applies silently. It's a casual game.
 - **Showcase hotbar stays while we test**, but only in a **dev-only practice route** (`?dev`). Normal Practice and

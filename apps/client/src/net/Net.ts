@@ -5,6 +5,10 @@ import {
   ROOM_MATCH,
   type AckMsg,
   type CreateRoomOptions,
+  type DamageMsg,
+  type DeathMsg,
+  type HitMsg,
+  type SpawnMsg,
   type InputCmd,
   type JoinRoomOptions,
   type RoomMetadata,
@@ -79,7 +83,10 @@ export class NetSession {
   onSnapshot: (s: SnapshotMsg) => void = () => {};
   onAck: (a: AckMsg) => void = () => {};
   onShot: (shooterId: number, shot: ShotMsg) => void = () => {};
-  onRespawn: (sp: WelcomeMsg['spawn']) => void = () => {};
+  onHit: (m: HitMsg) => void = () => {};
+  onDamage: (m: DamageMsg) => void = () => {};
+  onDeath: (m: DeathMsg) => void = () => {};
+  onSpawn: (m: SpawnMsg) => void = () => {};
   onRoster: () => void = () => {};
   onClosed: (code: number) => void = () => {};
 
@@ -101,7 +108,10 @@ export class NetSession {
     room.onMessage('snap', (s: SnapshotMsg) => this.onSnapshot(s));
     room.onMessage('ack', (a: AckMsg) => this.onAck(a));
     room.onMessage('shot', (m: [number, ...ShotMsg]) => this.onShot(m[0], m.slice(1) as ShotMsg));
-    room.onMessage('respawn', (sp: WelcomeMsg['spawn']) => this.onRespawn(sp));
+    room.onMessage('hit', (m: HitMsg) => this.onHit(m));
+    room.onMessage('dmg', (m: DamageMsg) => this.onDamage(m));
+    room.onMessage('death', (m: DeathMsg) => this.onDeath(m));
+    room.onMessage('spawn', (m: SpawnMsg) => this.onSpawn(m));
     room.onMessage('pong', (t: number) => {
       const rtt = performance.now() - t;
       this.pingMs = this.pingMs ? this.pingMs * 0.7 + rtt * 0.3 : rtt;
@@ -120,10 +130,6 @@ export class NetSession {
 
   sendInput(cmd: InputCmd) {
     if (!this.closed) this.room.send('in', cmd);
-  }
-
-  sendShot(shot: ShotMsg) {
-    if (!this.closed) this.room.send('shot', shot);
   }
 
   async leave() {

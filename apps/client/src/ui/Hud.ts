@@ -1,3 +1,7 @@
+import { TEAMS } from '@blockops/shared';
+
+const hex = (c: number) => '#' + c.toString(16).padStart(6, '0');
+
 /** DOM HUD. Only touches the DOM when a value actually changes (cheap per frame). */
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -22,6 +26,7 @@ export class Hud {
   private scoreboardList = $('scoreboard-list');
   private toastTimer = 0;
   private lastGap = -1;
+  private glowTimer = 0;
   private last = new Map<string, string>();
 
   show(v: boolean) {
@@ -90,17 +95,85 @@ export class Hud {
     this.set(this.roomBadgePing, 'ping', `${Math.round(ms)} ms · ${players} player${players === 1 ? '' : 's'}`);
   }
 
-  setRoster(list: { id: number; name: string; color: number }[], myId: number) {
-    this.scoreboardList.replaceChildren(
-      ...list.map((p) => {
+  setRoster(list: { id: number; name: string; color: number; team: number; kills: number; deaths: number; assists: number }[], myId: number) {
+    const nodes: HTMLElement[] = [];
+    for (const team of TEAMS) {
+      const members = list.filter((p) => p.team === team.id).sort((a, b) => b.kills - a.kills || a.deaths - b.deaths);
+      const kills = members.reduce((n, p) => n + p.kills, 0);
+      const head = document.createElement('div');
+      head.className = 'team';
+      head.style.color = hex(team.color);
+      head.textContent = `${team.name.toUpperCase()} · ${kills}`;
+      nodes.push(head);
+      for (const p of members) {
         const li = document.createElement('li');
         if (p.id === myId) li.className = 'me';
         const sw = document.createElement('i');
-        sw.style.background = '#' + p.color.toString(16).padStart(6, '0');
-        li.append(sw, document.createTextNode(p.name + (p.id === myId ? ' (you)' : '')));
-        return li;
-      }),
-    );
+        sw.style.background = hex(p.color);
+        const kda = document.createElement('span');
+        kda.className = 'kda';
+        kda.textContent = `${p.kills} / ${p.deaths} / ${p.assists}`;
+        li.append(sw, document.createTextNode(p.name + (p.id === myId ? ' (you)' : '')), kda);
+        nodes.push(li);
+      }
+    }
+    this.scoreboardList.replaceChildren(...nodes);
+  }
+
+  setHealth(hp: number) {
+    this.set($('health-val'), 'hp', String(Math.max(0, Math.round(hp))));
+    const low = Math.max(0, Math.min(1, (45 - hp) / 45));
+    $('lowhp').style.opacity = low.toFixed(2);
+  }
+
+  setFireMode(mode: string) {
+    this.set($('fire-mode'), 'mode', mode.toUpperCase());
+  }
+
+  /** Subtle red glow on the screen edge toward the attacker (`angle` 0 = straight ahead, + = to the right). */
+  damageFrom(angle: number) {
+    const el = $('dmg-glow');
+    const x = 50 + Math.sin(angle) * 50, y = 50 - Math.cos(angle) * 50;
+    el.style.background = `radial-gradient(circle at ${x.toFixed(1)}% ${y.toFixed(1)}%, rgba(255,45,30,0.38) 0%, rgba(255,45,30,0.12) 22%, transparent 42%)`;
+    el.classList.remove('show');
+    void el.offsetWidth;
+    el.classList.add('show');
+    clearTimeout(this.glowTimer);
+    this.glowTimer = window.setTimeout(() => el.classList.remove('show'), 60);
+  }
+
+  killFeed(killer: string, victim: string, weapon: string, head: boolean, mine: boolean) {
+    const feed = $('killfeed');
+    const row = document.createElement('div');
+    row.className = 'kf' + (mine ? ' me' : '');
+    row.append(document.createTextNode(killer));
+    const w = document.createElement('span');
+    w.className = 'w';
+    w.textContent = `[${weapon}]`;
+    row.append(w, document.createTextNode(victim));
+    if (head) {
+      const hs = document.createElement('span');
+      hs.className = 'hs';
+      hs.textContent = '◆';
+      row.append(hs);
+    }
+    feed.prepend(row);
+    while (feed.children.length > 5) feed.lastElementChild!.remove();
+    window.setTimeout(() => row.remove(), 6000);
+  }
+
+  showDeathCard(killer: string, weapon: string) {
+    $('death-killer').textContent = killer;
+    $('death-weapon').textContent = weapon ? `with ${weapon}` : '';
+    $('death-card').hidden = false;
+  }
+
+  setDeathTimer(seconds: number) {
+    this.set($('death-timer'), 'deathT', seconds > 0 ? `RESPAWNING IN ${Math.ceil(seconds)}` : 'RESPAWNING…');
+  }
+
+  hideDeathCard() {
+    $('death-card').hidden = true;
   }
 
   showScoreboard(v: boolean) {

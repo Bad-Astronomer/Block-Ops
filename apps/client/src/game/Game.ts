@@ -1,5 +1,21 @@
 import * as THREE from 'three';
-import { ARENA, TICK_DT, encodeInput, type AckMsg, type MapDef, type MoveInput, type ShotMsg, type SnapshotMsg } from '@blockops/shared';
+import {
+  ARENA,
+  COMBAT,
+  PLAYER,
+  TICK_DT,
+  encodeInput,
+  type AckMsg,
+  type DamageMsg,
+  type DeathMsg,
+  type HitMsg,
+  type MapDef,
+  type MoveInput,
+  type ShotMsg,
+  type SnapshotMsg,
+  type SpawnMsg,
+  type WeaponInput,
+} from '@blockops/shared';
 import { Input } from '../input/Input.ts';
 import { Renderer } from '../render/Renderer.ts';
 import { buildMapMeshes } from '../render/MapBuilder.ts';
@@ -36,7 +52,17 @@ interface Session {
   remotes: RemotePlayers | null;
   pending: PendingInput[];
   seq: number;
+  /** Online combat state (practice: always alive, 100 HP). */
+  alive: boolean;
+  hp: number;
+  death: { killer: number; at: THREE.Vector3; respawnAt: number } | null;
+  lastKiller: number;
+  kills: { t: number }[];
 }
+
+const WEAPON_NAMES: Record<string, string> = { kv47: 'KV-47', karambit: 'Karambit', fall: 'the void' };
+/** Catalog index of the knife visual. */
+const KNIFE_VISUAL = CATALOG.findIndex((w) => w.kind === 'knife');
 
 /**
  * Game shell: renderer, scene, input, HUD, audio live for the whole page;
@@ -56,6 +82,13 @@ export class Game {
   private viewmodel: Viewmodel;
   private hotbar = new Hotbar(CATALOG);
   private scoped = false;
+  /** `?dev` route: practice with the showcase hotbar (every model, KV-47 profile). */
+  readonly dev = new URLSearchParams(location.search).has('dev');
+  /** Loadout slot the player wants (0 = KV-47, 1 = Karambit). */
+  private wantSlot = 0;
+  private lastPredictedHit = 0;
+  private killcamYaw = 0;
+  private killcamPitch = 0;
   private map: MapDef = ARENA;
   private s: Session | null = null;
 
@@ -142,11 +175,13 @@ export class Game {
     const targets = new Targets(physics, this.map.targets);
     this.scene.add(targets.group);
     physics.step();
-    this.s = { kind: 'practice', physics, player, weapon: new Weapon(physics), targets, net: null, remotes: null, pending: [], seq: 0 };
+    this.s = { kind: 'practice', physics, player, weapon: new Weapon(physics), targets, net: null, remotes: null, pending: [], seq: 0, alive: true, hp: COMBAT.maxHp, death: null, lastKiller: 0, kills: [] };
     this.score = 0;
     this.hud.setMode('practice');
-    this.selectWeapon(this.hotbar.index, true);
+    this.hotbar.el.hidden = !this.dev;
+    this.selectWeapon(this.dev ? this.hotbar.index : 0, true);
     this.hud.setScore(0);
+    this.hud.setHealth(COMBAT.maxHp);
   }
 
   async startOnline(net: NetSession) {
@@ -158,20 +193,55 @@ export class Game {
     const welcome = await net.welcome;
     remotes.myId = welcome.id;
     player.spawn(welcome.spawn.x, welcome.spawn.y, welcome.spawn.z, welcome.spawn.yaw);
-    const s: Session = { kind: 'online', physics, player, weapon: new Weapon(physics), targets: null, net, remotes, pending: [], seq: 0 };
+    const s: Session = { kind: 'online', physics, player, weapon: new Weapon(physics), targets: null, net, remotes, pending: [], seq: 0, alive: true, hp: COMBAT.maxHp, death: null, lastKiller: 0, kills: [] };
     this.s = s;
+    this.hotbar.el.hidden = true;
+    this.hud.setHealth(COMBAT.maxHp);
+    const nameOf = (id: number) => net.roster.get(id)?.name ?? (id === 0 ? 'the void' : `Player ${id}`);
 
     net.onSnapshot = (snap: SnapshotMsg) => remotes.onSnapshot(snap, net.roster);
     net.onRoster = () => {
+      remotes.myTeam = net.roster.get(net.myId)?.team ?? 0;
       remotes.onRoster(net.roster);
       this.hud.setRoster([...net.roster.values()], net.myId);
     };
-    net.onAck = ([seq, state]: AckMsg) => {
+    net.onAck = ([seq, state, hp]: AckMsg) => {
       while (s.pending.length && s.pending[0]!.seq <= seq) s.pending.shift();
       this.stats.lastErr = player.reconcile(state, s.pending);
+      if (s.alive) {
+        s.hp = hp;
+        this.hud.setHealth(hp);
+      }
     };
     net.onShot = (id: number, shot: ShotMsg) => this.remoteShot(id, shot);
-    net.onRespawn = () => this.hud.flashToast('RESPAWNED');
+    net.onHit = ([, , head]: HitMsg) => {
+      // Server-confirmed hit: show the marker only if prediction didn't already.
+      if (performance.now() - this.lastPredictedHit > 150) {
+        this.hud.hit(head === 1);
+        this.sfx.hit(head === 1);
+      }
+    };
+    net.onDamage = ([, , ax, az, hpAfter]: DamageMsg) => {
+      s.hp = hpAfter;
+      this.hud.setHealth(hpAfter);
+      const f = player.feet;
+      const attackerYaw = Math.atan2(-(ax - f.x), -(az - f.z));
+      let rel = attackerYaw - player.yaw;
+      rel = Math.atan2(Math.sin(rel), Math.cos(rel));
+      this.hud.damageFrom(-rel); // + = to the right on screen
+      this.sfx.land(5);
+    };
+    net.onDeath = (m: DeathMsg) => this.onDeath(s, m, nameOf);
+    net.onSpawn = (m: SpawnMsg) => {
+      player.spawn(m.x, m.y, m.z, m.yaw);
+      s.alive = true;
+      s.death = null;
+      s.hp = COMBAT.maxHp;
+      s.weapon.reset();
+      this.hud.setHealth(COMBAT.maxHp);
+      this.hud.hideDeathCard();
+      this.viewmodel.setHidden(false);
+    };
     net.onClosed = (code: number) => {
       if (this.s === s) {
         void this.leave();
@@ -244,15 +314,22 @@ export class Game {
         this.hud.showDebug(this.showStats);
       }
       this.hud.showScoreboard(s.kind === 'online' && this.input.down('Tab'));
-      // Hotbar: 1–9 picks a slot on the current page, the wheel cycles through everything.
-      for (let k = 1; k <= 9; k++) {
-        if (this.input.consumePressed(`Digit${k}`)) {
-          const i = this.hotbar.slotIndex(k - 1);
-          if (i !== null && i !== this.hotbar.index) this.selectWeapon(i);
-        }
-      }
       const wheel = this.input.consumeWheel();
-      if (wheel !== 0) this.selectWeapon(this.hotbar.step(wheel));
+      if (this.dev && s.kind === 'practice') {
+        // Dev showcase hotbar: 1–9 picks a slot on the current page, the wheel cycles through everything.
+        for (let k = 1; k <= 9; k++) {
+          if (this.input.consumePressed(`Digit${k}`)) {
+            const i = this.hotbar.slotIndex(k - 1);
+            if (i !== null && i !== this.hotbar.index) this.selectWeapon(i);
+          }
+        }
+        if (wheel !== 0) this.selectWeapon(this.hotbar.step(wheel));
+      } else {
+        // M3 loadout: 1 = KV-47, 3 = Karambit, Q / wheel = swap.
+        if (this.input.consumePressed('Digit1') && this.wantSlot !== 0) this.selectWeapon(0);
+        if (this.input.consumePressed('Digit3') && this.wantSlot !== 1) this.selectWeapon(KNIFE_VISUAL);
+        if (this.input.consumePressed('KeyQ') || wheel !== 0) this.selectWeapon(this.wantSlot === 0 ? KNIFE_VISUAL : 0);
+      }
     }
 
     // Fixed-step simulation. Online matches keep ticking while the menu is open
@@ -295,14 +372,18 @@ export class Game {
 
     gl.clear();
     gl.render(this.scene, this.camera);
-    if (s) {
+    if (s && s.alive) {
       gl.clearDepth();
       gl.render(this.viewmodel.scene, this.viewmodel.camera);
     }
 
     if (s && !this.paused) {
       const p = s.player;
-      this.hud.setAmmo(s.weapon.mag, RIFLE.magSize, s.weapon.reloading > 0);
+      const gun = s.weapon.gun;
+      if (gun) this.hud.setAmmo(s.weapon.mag, gun.magSize, s.weapon.reloading > 0);
+      else this.hud.setAmmo(0, 0, false);
+      this.hud.setFireMode(gun ? s.weapon.st.mode : 'melee');
+      if (s.death) this.hud.setDeathTimer((s.death.respawnAt - performance.now()) / 1000);
       this.hud.setSpeed(p.horizontalSpeed);
       this.hud.setSpread(
         s.weapon.currentSpread({ speed: p.horizontalSpeed, grounded: p.move.grounded, crouched: p.move.crouched }),
@@ -317,6 +398,30 @@ export class Game {
 
   private updateCamera(s: Session, alpha: number, frameDt: number) {
     const p = s.player;
+    if (!s.alive && s.death) {
+      // Killcam: from where you died, turn to look at your killer (live).
+      const d = s.death;
+      const eyeY = d.at.y + PLAYER.standEye + 0.3;
+      this.camera.position.set(d.at.x, eyeY, d.at.z);
+      const k = s.remotes?.positionOf(d.killer);
+      if (k) {
+        const dx = k.x - d.at.x, dz = k.z - d.at.z, dy = k.y + 1.2 - eyeY;
+        const yaw = Math.atan2(-dx, -dz);
+        const pitch = Math.atan2(dy, Math.hypot(dx, dz));
+        let dyaw = yaw - this.killcamYaw;
+        dyaw = Math.atan2(Math.sin(dyaw), Math.cos(dyaw));
+        const t = Math.min(1, frameDt * 4);
+        this.killcamYaw += dyaw * t;
+        this.killcamPitch += (pitch - this.killcamPitch) * t;
+      }
+      this.camera.rotation.set(this.killcamPitch, this.killcamYaw, 0, 'YXZ');
+      this.setFov(this.fovCurrent + (this.settings.fov * 0.8 - this.fovCurrent) * Math.min(1, frameDt * 3));
+      if (this.scoped) {
+        this.scoped = false;
+        this.hud.setScoped(false);
+      }
+      return;
+    }
     p.eyePosition(alpha, frameDt, this.tmpEye);
     this.landDip = Math.max(0, this.landDip - frameDt * 0.6);
     this.punch = Math.max(0, this.punch - frameDt * 0.25);
@@ -365,10 +470,14 @@ export class Game {
     return 1 - s.weapon.ads * (1 - RIFLE.adsFov);
   }
 
-  /** Hotbar showcase: switch the visible weapon (every gun still fires the KV-47 profile for now). */
+  /**
+   * Switch weapon. Visual = catalog model; gameplay slot = KV-47 (0) or Karambit (1).
+   * In the dev showcase every gun model fires the KV-47 profile.
+   */
   selectWeapon(i: number, silent = false) {
     this.hotbar.select(i);
     const def = CATALOG[i]!;
+    this.wantSlot = def.kind === 'knife' ? 1 : 0;
     void this.viewmodel.setWeapon(def);
     this.hud.setWeaponName(def.name);
     if (!silent) this.sfx.dry();
@@ -380,9 +489,15 @@ export class Game {
     const inp = this.input;
     const p = s.player;
     const active = !this.paused;
-    const canFire = this.weaponDef.kind !== 'knife'; // melee arrives with M3
-    const fire = active && inp.fire && canFire;
-    const move: MoveInput = active
+    const live = active && s.alive;
+    const wInput: WeaponInput = {
+      fire: live && inp.fire,
+      alt: live && inp.ads,
+      reload: live && inp.consumePressed('KeyR'),
+      toggleMode: live && inp.consumePressed('KeyV'),
+      slot: this.wantSlot,
+    };
+    const move: MoveInput = live
       ? {
           forward: (inp.down('KeyW') ? 1 : 0) - (inp.down('KeyS') ? 1 : 0),
           right: (inp.down('KeyD') ? 1 : 0) - (inp.down('KeyA') ? 1 : 0),
@@ -390,17 +505,25 @@ export class Game {
           crouch: inp.down('KeyC') || inp.down('ControlLeft'),
           // Firing or reloading cancels sprint.
           sprint: (inp.down('ShiftLeft') || inp.down('ShiftRight')) && !inp.fire && s.weapon.reloading <= 0,
-          ads: inp.ads,
+          ads: inp.ads && this.wantSlot === 0,
           yaw: p.yaw,
         }
       : { ...NEUTRAL, yaw: p.yaw };
-    const jumpPressed = active && inp.consumePressed('Space');
+    const jumpPressed = live && inp.consumePressed('Space');
     p.tick(move, jumpPressed, dt);
 
+    const seq = ++s.seq;
     if (s.net) {
-      const seq = ++s.seq;
       if (s.pending.length < MAX_PENDING) s.pending.push({ seq, move: { ...move }, jumpPressed });
-      s.net.sendInput(encodeInput(seq, move, jumpPressed, fire, p.pitch));
+      s.net.sendInput(
+        encodeInput(seq, move, jumpPressed, p.pitch, {
+          fire: wInput.fire,
+          reload: wInput.reload,
+          toggleMode: wInput.toggleMode,
+          slot: wInput.slot,
+          renderTick: s.remotes?.renderTick ?? 0,
+        }),
+      );
     }
 
     if (p.move.jumped) this.sfx.jump();
@@ -423,12 +546,10 @@ export class Game {
       p.spawn(...sp.p, THREE.MathUtils.degToRad(sp.yaw));
     }
 
-    // Weapon (client-side in M2; server-validated damage arrives in M3)
-    if (active && inp.consumePressed('KeyR') && s.weapon.startReload()) this.sfx.reload();
+    // Weapon: shared deterministic sim (same seed as the server) + local feedback.
     const res = s.weapon.tick(
       dt,
-      fire,
-      active && inp.ads && canFire,
+      wInput,
       {
         eye: p.eyeNow(this.tmpEye),
         yaw: p.yaw,
@@ -437,22 +558,33 @@ export class Game {
         grounded: p.move.grounded,
         crouched: p.move.crouched,
         exclude: p.colliderHandle,
+        playerId: s.net?.myId ?? 1,
+        seq,
       },
-      (id, head) => s.targets?.damage(id, RIFLE.damage * (head ? RIFLE.headMul : 1)) ?? false,
+      (id, _head, dmg) => s.targets?.damage(id, dmg) ?? false,
+      s.remotes ? (o, d, maxT, pad) => s.remotes!.hitTest(o, d, maxT, pad) : null,
     );
     p.pitch = THREE.MathUtils.clamp(p.pitch + res.kickPitch, -MAX_PITCH, MAX_PITCH);
     p.yaw += res.kickYaw;
     if (res.dry) this.sfx.dry();
-    for (const shot of res.shots) {
-      this.sfx.shot();
+    if (res.reloadStarted) this.sfx.reload();
+    if (res.modeChanged) this.hud.flashToast(s.weapon.st.mode.toUpperCase());
+    for (const shot of res.results) {
       this.viewmodel.onShot();
-      this.punch = Math.min(0.02, this.punch + 0.006);
-      const muzzle = this.muzzleWorld();
-      this.effects.tracer(muzzle, shot.end);
+      if (shot.melee) {
+        this.sfx.slide();
+      } else {
+        this.sfx.shot();
+        this.punch = Math.min(0.02, this.punch + 0.006);
+        this.effects.tracer(this.muzzleWorld(), shot.end);
+      }
       if (shot.normal) this.effects.impact(shot.end, shot.normal, shot.targetId !== null ? 0xe8553e : 0xd8d2c4);
-      if (s.net) {
-        const n = shot.normal;
-        s.net.sendShot([muzzle.x, muzzle.y, muzzle.z, shot.end.x, shot.end.y, shot.end.z, n?.x ?? 0, n?.y ?? 0, n?.z ?? 0]);
+      if (shot.playerId !== null) {
+        // Predicted hit on another player: instant feedback, the server confirms damage.
+        this.lastPredictedHit = performance.now();
+        this.hud.hit(shot.head);
+        this.sfx.hit(shot.head);
+        this.effects.impact(shot.end, shot.dir.clone().negate(), 0xe8553e);
       }
       if (shot.targetId !== null) {
         this.hud.hit(shot.head);
@@ -461,14 +593,56 @@ export class Game {
           this.score++;
           this.hud.setScore(this.score);
           this.sfx.kill();
-          this.hud.flashToast(shot.head ? 'HEADSHOT ELIMINATION' : 'ELIMINATED', shot.head);
+          this.hud.flashToast(shot.head ? 'HEADSHOT' : shot.melee ? 'KNIFED' : 'ELIMINATED', shot.head);
         }
       }
     }
-    if (!s.weapon.reloading && s.weapon.mag === 0) s.weapon.startReload();
 
     s.targets?.tick(dt);
     s.physics.step();
+  }
+
+  /** Kill feed, cube burst, my death (killcam + card) or my kill (skill pop-ups). */
+  private onDeath(s: Session, m: DeathMsg, nameOf: (id: number) => string) {
+    const net = s.net!;
+    const me = net.myId;
+    const weapon = WEAPON_NAMES[m.weapon] ?? m.weapon;
+    const victimColor = net.roster.get(m.victim)?.color ?? 0xcccccc;
+    this.hud.killFeed(m.killer ? nameOf(m.killer) : '', nameOf(m.victim), m.killer ? weapon : 'fell', m.head, m.killer === me || m.victim === me);
+    this.effects.cubeBurst(new THREE.Vector3(m.x, m.y, m.z), victimColor);
+
+    if (m.victim === me) {
+      s.alive = false;
+      s.hp = 0;
+      s.lastKiller = m.killer;
+      s.death = { killer: m.killer, at: new THREE.Vector3(m.x, m.y, m.z), respawnAt: performance.now() + COMBAT.respawnTime * 1000 };
+      this.killcamYaw = s.player.yaw;
+      this.killcamPitch = 0;
+      this.hud.setHealth(0);
+      this.hud.showDeathCard(m.killer ? nameOf(m.killer) : 'the void', m.killer ? weapon : '');
+      this.sfx.land(12);
+      return;
+    }
+    if (m.killer === me) {
+      const now = performance.now();
+      s.kills = s.kills.filter((k) => now - k.t < 4000);
+      s.kills.push({ t: now });
+      const tags: string[] = [];
+      if (s.kills.length === 2) tags.push('DOUBLE KILL');
+      else if (s.kills.length >= 3) tags.push(s.kills.length === 3 ? 'TRIPLE KILL' : 'RAMPAGE');
+      if (m.weapon === 'karambit') tags.push('KNIFED');
+      else if (m.head) tags.push('HEADSHOT');
+      if (s.lastKiller === m.victim) {
+        tags.push('REVENGE');
+        s.lastKiller = 0;
+      }
+      const f = s.player.feet;
+      if (Math.hypot(m.x - f.x, m.z - f.z) > 35) tags.push('LONGSHOT');
+      this.hud.flashToast(tags.length ? tags.join(' · ') : 'ELIMINATED', m.head);
+      this.sfx.kill();
+    } else if (m.assist === me) {
+      this.hud.flashToast('ASSIST');
+    }
   }
 
   /** Another player's shot: tracer from their gun, impact, distance-attenuated sound. */

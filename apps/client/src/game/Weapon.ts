@@ -1,30 +1,35 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import * as THREE from 'three';
+import {
+  KV47,
+  LOADOUT,
+  aimDir,
+  createWeaponState,
+  currentSpread,
+  shotRng,
+  tickWeapon,
+  type GunDef,
+  type MeleeDef,
+  type WeaponInput,
+  type WeaponState,
+} from '@blockops/shared';
 import type { Physics } from './Physics.ts';
 
-/** Weapon stats — will move to packages/shared once the server validates shots. */
-export const RIFLE = {
-  name: 'BLK-7 RIFLE',
-  rpm: 650,
-  magSize: 30,
-  reloadTime: 1.7,
-  damage: 26,
-  headMul: 2.2,
-  range: 250,
-  /** Spread values in radians. */
-  spread: { base: 0.004, move: 0.028, air: 0.07, adsMul: 0.25, crouchMul: 0.7, perShot: 0.0035, maxBloom: 0.03, bloomDecay: 0.09 },
-  recoil: { pitch: 0.011, yawJitter: 0.0045, recover: 0.22 },
-  adsFov: 0.72,
-} as const;
+/** @deprecated kept for existing imports — the KV-47 definition lives in @blockops/shared. */
+export const RIFLE = KV47;
 
 export interface ShotResult {
   origin: THREE.Vector3;
   dir: THREE.Vector3;
   end: THREE.Vector3;
   normal: THREE.Vector3 | null;
+  /** Practice dummy hit (offline). */
   targetId: number | null;
+  /** Remote player hit (online, predicted — the server confirms damage). */
+  playerId: number | null;
   head: boolean;
   killed: boolean;
+  melee: boolean;
 }
 
 export interface WeaponContext {
@@ -35,118 +40,132 @@ export interface WeaponContext {
   grounded: boolean;
   crouched: boolean;
   exclude: RAPIER.Collider;
+  playerId: number;
+  seq: number;
 }
 
+/** Ray test against remote players (rendered positions) → nearest hit. */
+export type RemoteHitTest = (o: THREE.Vector3, d: THREE.Vector3, maxT: number, pad: number) => { id: number; t: number; head: boolean } | null;
+
+/**
+ * Client weapon: the shared deterministic WeaponState (identical to the server's) plus
+ * local presentation — raycasts for instant feedback, recoil recovery, practice dummies.
+ */
 export class Weapon {
-  mag: number = RIFLE.magSize;
-  reloading = 0;
-  private cooldown = 0;
-  private bloom = 0;
-  /** Recoil accumulated into the view that will auto-recover. */
+  st: WeaponState = createWeaponState(LOADOUT);
+  /** Recoil accumulated into the view that auto-recovers once you stop firing. */
   private recoilDebt = 0;
-  ads = 0; // 0..1 blend
-  shotsFired = 0;
 
   constructor(private readonly physics: Physics) {}
 
-  get interval() {
-    return 60 / RIFLE.rpm;
+  get def(): GunDef | MeleeDef {
+    return LOADOUT[this.st.slot]!;
+  }
+  get gun(): GunDef | null {
+    const d = this.def;
+    return d.kind === 'gun' ? d : null;
+  }
+  get ads() {
+    return this.st.ads;
+  }
+  get mag() {
+    return this.st.mag;
+  }
+  get reloading() {
+    return this.st.reloading;
+  }
+  get slot() {
+    return this.st.slot;
   }
 
-  currentSpread(ctx: Pick<WeaponContext, 'speed' | 'grounded' | 'crouched'>): number {
-    const s = RIFLE.spread;
-    let spread = s.base + this.bloom;
-    spread += Math.min(1, ctx.speed / 7) * s.move;
-    if (!ctx.grounded) spread += s.air;
-    if (ctx.crouched && ctx.grounded) spread *= s.crouchMul;
-    spread *= 1 - this.ads * (1 - s.adsMul);
-    return spread;
+  /** Authoritative ammo from the server ack (keeps the counter honest). */
+  syncMag(mag: number) {
+    if (this.st.reloading <= 0 && this.gun) this.st.mag = mag;
   }
 
-  startReload(): boolean {
-    if (this.reloading > 0 || this.mag === RIFLE.magSize) return false;
-    this.reloading = RIFLE.reloadTime;
-    return true;
+  reset() {
+    const slot = this.st.slot;
+    this.st = createWeaponState(LOADOUT);
+    this.st.slot = slot;
+    this.recoilDebt = 0;
   }
 
-  /**
-   * One sim tick. Returns shots fired this tick (0..n) and the view kick to apply.
-   * `onHit` resolves damage so Weapon stays agnostic of what it hit.
-   */
+  currentSpread(ctx: { speed: number; grounded: boolean; crouched: boolean }): number {
+    const g = this.gun;
+    return g ? currentSpread(g, this.st, ctx) : 0;
+  }
+
   tick(
     dt: number,
-    trigger: boolean,
-    wantAds: boolean,
+    inp: WeaponInput,
     ctx: WeaponContext,
-    onHit: (targetId: number, head: boolean) => boolean,
-  ): { shots: ShotResult[]; kickPitch: number; kickYaw: number; reloaded: boolean; dry: boolean } {
-    const out = { shots: [] as ShotResult[], kickPitch: 0, kickYaw: 0, reloaded: false, dry: false };
-    this.cooldown = Math.max(0, this.cooldown - dt);
-    this.bloom = Math.max(0, this.bloom - RIFLE.spread.bloomDecay * dt);
-    this.ads += ((wantAds && this.reloading <= 0 ? 1 : 0) - this.ads) * Math.min(1, dt * 14);
+    onTargetHit: (targetId: number, head: boolean, damage: number) => boolean,
+    remoteHit: RemoteHitTest | null,
+  ) {
+    const res = tickWeapon(LOADOUT, this.st, inp, { speed: ctx.speed, grounded: ctx.grounded, crouched: ctx.crouched }, dt, (k) => shotRng(ctx.playerId, ctx.seq, k));
+    const out = { ...res, results: [] as ShotResult[], kickPitch: 0, kickYaw: 0 };
 
-    // Recoil recovery (pull the view back down when not firing).
-    if (!trigger && this.recoilDebt > 0) {
-      const r = Math.min(this.recoilDebt, RIFLE.recoil.recover * dt);
+    // Recoil recovery (client-only feel): pull the view back down when not firing.
+    if (!inp.fire && this.recoilDebt > 0) {
+      const g = this.gun ?? KV47;
+      const r = Math.min(this.recoilDebt, g.recoil.recover * dt);
       this.recoilDebt -= r;
       out.kickPitch -= r;
     }
-    if (!trigger) this.shotsFired = 0;
 
-    if (this.reloading > 0) {
-      this.reloading -= dt;
-      if (this.reloading <= 0) {
-        this.reloading = 0;
-        this.mag = RIFLE.magSize;
-        out.reloaded = true;
-      }
-      return out;
+    for (const s of res.shots) {
+      const d = aimDir(ctx.yaw, ctx.pitch, s.spreadX, s.spreadY);
+      const g = this.gun!;
+      out.results.push(this.trace(ctx, new THREE.Vector3(d.x, d.y, d.z), g.range, 0, (head) => g.damage * (head ? g.headMul : 1), onTargetHit, remoteHit, false));
+      out.kickPitch += s.kickPitch;
+      out.kickYaw += s.kickYaw;
+      this.recoilDebt = Math.min(0.15, this.recoilDebt + s.kickPitch);
     }
-
-    if (trigger && this.cooldown <= 0) {
-      if (this.mag <= 0) {
-        out.dry = true;
-        this.cooldown = 0.25;
-        return out;
-      }
-      this.mag--;
-      this.cooldown += this.interval;
-      const shot = this.fire(ctx, onHit);
-      out.shots.push(shot);
-      this.shotsFired++;
-      this.bloom = Math.min(RIFLE.spread.maxBloom, this.bloom + RIFLE.spread.perShot);
-      const kick = RIFLE.recoil.pitch * (this.shotsFired < 4 ? 0.7 : 1) * (1 - this.ads * 0.35);
-      out.kickPitch += kick;
-      out.kickYaw += (Math.random() - 0.5) * 2 * RIFLE.recoil.yawJitter;
-      this.recoilDebt = Math.min(0.12, this.recoilDebt + kick);
-      if (this.mag === 0) this.startReload();
+    if (res.swing) {
+      const knife = this.def as MeleeDef;
+      const spec = res.swing === 'stab' ? knife.stab : knife.slash;
+      const d = aimDir(ctx.yaw, ctx.pitch);
+      out.results.push(this.trace(ctx, new THREE.Vector3(d.x, d.y, d.z), spec.range, 0.15, () => spec.damage, onTargetHit, remoteHit, true));
     }
     return out;
   }
 
-  private fire(ctx: WeaponContext, onHit: (id: number, head: boolean) => boolean): ShotResult {
-    const spread = this.shotsFired === 0 && ctx.speed < 0.5 && ctx.grounded ? RIFLE.spread.base * (1 - this.ads) : this.currentSpread(ctx);
-    // Random direction in a cone around the view direction.
-    const a = Math.random() * Math.PI * 2;
-    const r = Math.sqrt(Math.random()) * spread;
-    const dir = new THREE.Vector3(Math.cos(a) * r, Math.sin(a) * r, -1)
-      .normalize()
-      .applyEuler(new THREE.Euler(ctx.pitch, ctx.yaw, 0, 'YXZ'));
-
+  private trace(
+    ctx: WeaponContext,
+    dir: THREE.Vector3,
+    range: number,
+    pad: number,
+    damageFor: (head: boolean) => number,
+    onTargetHit: (targetId: number, head: boolean, damage: number) => boolean,
+    remoteHit: RemoteHitTest | null,
+    melee: boolean,
+  ): ShotResult {
     const origin = ctx.eye.clone();
     const ray = new RAPIER.Ray(origin, dir);
-    const hit = this.physics.world.castRayAndGetNormal(ray, RIFLE.range, true, undefined, undefined, ctx.exclude);
-    const result: ShotResult = { origin, dir, end: origin.clone().addScaledVector(dir, RIFLE.range), normal: null, targetId: null, head: false, killed: false };
+    const hit = this.physics.world.castRayAndGetNormal(ray, range, true, undefined, undefined, ctx.exclude);
+    const r: ShotResult = { origin, dir, end: origin.clone().addScaledVector(dir, range), normal: null, targetId: null, playerId: null, head: false, killed: false, melee };
+    let mapT = range;
     if (hit) {
-      result.end.copy(origin).addScaledVector(dir, hit.timeOfImpact);
-      result.normal = new THREE.Vector3(hit.normal.x, hit.normal.y, hit.normal.z);
+      mapT = hit.timeOfImpact;
+      r.end.copy(origin).addScaledVector(dir, mapT);
+      r.normal = new THREE.Vector3(hit.normal.x, hit.normal.y, hit.normal.z);
       const tag = this.physics.tags.get(hit.collider.handle);
       if (tag?.kind === 'target') {
-        result.targetId = tag.id;
-        result.head = tag.part === 'head';
-        result.killed = onHit(tag.id, result.head);
+        r.targetId = tag.id;
+        r.head = tag.part === 'head';
+        r.killed = onTargetHit(tag.id, r.head, damageFor(r.head));
       }
     }
-    return result;
+    if (remoteHit && r.targetId === null) {
+      const p = remoteHit(origin, dir, mapT, pad);
+      if (p) {
+        r.playerId = p.id;
+        r.head = p.head;
+        r.end.copy(origin).addScaledVector(dir, p.t);
+        r.normal = null;
+      }
+    }
+    if (melee && r.targetId === null && r.playerId === null) r.normal = null; // knife whiffs leave no bullet hole
+    return r;
   }
 }

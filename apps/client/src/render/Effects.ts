@@ -18,6 +18,9 @@ const MAX_PUFFS = 96;
 
 interface Tracer { start: THREE.Vector3; dir: THREE.Vector3; dist: number; travelled: number }
 interface Puff { pos: THREE.Vector3; vel: THREE.Vector3; life: number; size: number }
+interface Gib { pos: THREE.Vector3; vel: THREE.Vector3; rot: THREE.Euler; spin: THREE.Vector3; life: number; size: number; floor: number }
+const MAX_GIBS = 200;
+const GIB_LIFE = 1.8;
 
 export class Effects {
   readonly group = new THREE.Group();
@@ -27,6 +30,9 @@ export class Effects {
   private decalIdx = 0;
   private puffs: THREE.InstancedMesh;
   private puffData: Puff[] = [];
+  private gibs: THREE.InstancedMesh;
+  private gibData: Gib[] = [];
+  private gibCursor = 0;
   private m = new THREE.Matrix4();
   private q = new THREE.Quaternion();
   private v = new THREE.Vector3();
@@ -48,7 +54,11 @@ export class Effects {
       MAX_DECALS,
     );
     this.puffs = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({ color: 0xd8d2c4 }), MAX_PUFFS);
-    for (const im of [this.tracers, this.decals, this.puffs]) {
+    // Death "cube burst" in the player's colour (per-instance colours, one draw call).
+    this.gibs = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({ color: 0xffffff }), MAX_GIBS);
+    this.gibs.castShadow = true;
+    this.gibs.setColorAt(0, new THREE.Color(0xffffff));
+    for (const im of [this.tracers, this.decals, this.puffs, this.gibs]) {
       im.frustumCulled = false;
       im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       for (let i = 0; i < im.count; i++) im.setMatrixAt(i, this.zero);
@@ -84,7 +94,60 @@ export class Effects {
     (this.puffs.material as THREE.MeshLambertMaterial).color.setHex(color);
   }
 
+  /** A player bursts into cubes of their colour (plus a few skin/dark cubes). */
+  cubeBurst(at: THREE.Vector3, color: number) {
+    const c = new THREE.Color();
+    for (let i = 0; i < 46; i++) {
+      const slot = this.gibCursor;
+      this.gibCursor = (this.gibCursor + 1) % MAX_GIBS;
+      const h = Math.random() * 1.7;
+      const gib: Gib = {
+        pos: new THREE.Vector3(at.x + (Math.random() - 0.5) * 0.5, at.y + h, at.z + (Math.random() - 0.5) * 0.5),
+        vel: new THREE.Vector3((Math.random() - 0.5) * 6, 2 + Math.random() * 5, (Math.random() - 0.5) * 6),
+        rot: new THREE.Euler(Math.random() * 3, Math.random() * 3, 0),
+        spin: new THREE.Vector3((Math.random() - 0.5) * 12, (Math.random() - 0.5) * 12, 0),
+        life: GIB_LIFE * (0.75 + Math.random() * 0.35),
+        size: 0.09 + Math.random() * 0.12,
+        floor: at.y,
+      };
+      this.gibData[slot] = gib;
+      const r = Math.random();
+      c.setHex(r < 0.7 ? color : r < 0.85 ? 0xf1c27d : 0x2f3542);
+      this.gibs.setColorAt(slot, c);
+    }
+    if (this.gibs.instanceColor) this.gibs.instanceColor.needsUpdate = true;
+  }
+
   update(dt: number) {
+    // Gibs: gravity, bounce on the floor they spawned on, spin, shrink out.
+    for (let i = 0; i < MAX_GIBS; i++) {
+      const g = this.gibData[i];
+      if (!g || g.life <= 0) {
+        if (g) this.gibData[i] = undefined as unknown as Gib;
+        this.gibs.setMatrixAt(i, this.zero);
+        continue;
+      }
+      g.life -= dt;
+      g.vel.y -= 14 * dt;
+      g.pos.addScaledVector(g.vel, dt);
+      const half = g.size / 2;
+      if (g.pos.y < g.floor + half) {
+        g.pos.y = g.floor + half;
+        g.vel.y = Math.abs(g.vel.y) * 0.35;
+        g.vel.x *= 0.7;
+        g.vel.z *= 0.7;
+        g.spin.multiplyScalar(0.6);
+      }
+      g.rot.x += g.spin.x * dt;
+      g.rot.y += g.spin.y * dt;
+      const sz = g.size * Math.min(1, g.life / 0.4);
+      this.s.set(sz, sz, sz);
+      this.q.setFromEuler(g.rot);
+      this.m.compose(g.pos, this.q, this.s);
+      this.gibs.setMatrixAt(i, this.m);
+    }
+    this.gibs.instanceMatrix.needsUpdate = true;
+
     // Tracers
     // Tracers: advance the head; the block's tail is clipped at the muzzle and it
     // disappears once the whole block has reached the hit point.

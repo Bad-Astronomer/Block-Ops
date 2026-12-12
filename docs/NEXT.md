@@ -9,7 +9,7 @@ _Last updated 2026-12-12. Read this first, then `docs/ROADMAP.md`, `docs/trd/TRD
 | **M1** single-player sandbox | ✅ done |
 | **M2** online rooms (Colyseus 0.18, prediction/reconciliation, avatars) | ✅ done |
 | **Arsenal prep** (design docs, Quaternius models, chunkify pipeline, showcase hotbar, README) | ✅ done |
-| **M3 Combat core** | 🚧 **in progress**. TRD-003 approved |
+| **M3 Combat core** | 🚧 **in progress**. Steps 1–3 and 6 done, step 5 partly. **Next: step 4 (TDM match flow) → rest of step 5 → step 7 (F4 panel)**. See TRD-003 §5 |
 | Repo | https://github.com/Bad-Astronomer/Block-Ops (public, branch `main`) |
 
 Run it: `npm run dev` (game server :2567 + client :5173). Practice offline or create a room.

@@ -40,12 +40,12 @@ Each milestone has a TRD in [`trd/`](trd/) that defines its scope and acceptance
 ## M3 — Combat core 🚧 → [TRD-003](trd/TRD-003-combat-core.md)
 
 Design: [COMBAT_FEEL](design/COMBAT_FEEL.md) · [GAME_MODES](design/GAME_MODES.md)
-- Health 100 with COD-style regen (forgiving), server hitscan with lag compensation
-- KV-47 (current rifle) with a learnable spray pattern, auto/semi toggle, plus the Karambit
-- Death: cube burst, killcam, death card (killer + weapon), 3 s respawn, 2 s spawn protection (cancelled when you fire)
-- Team Deathmatch, room settings screen (15 min / 75 kills default, whichever comes first), no friendly fire
-- Kill feed, scoreboard, results screen, subtle directional damage glow, skill pop-ups
-- **F4 live tuning panel** so the owner can tune the feel
+- [x] Health 100 with COD-style regen (forgiving), server hitscan with lag compensation
+- [x] KV-47 with a learnable spray pattern (seeded jitter), auto/semi toggle, plus the Karambit
+- [x] Death: cube burst, killcam, death card (killer + weapon), 3 s respawn, 2 s spawn protection (cancelled when you fire)
+- [~] Teams + no friendly fire done. **Still to do:** match flow, room settings screen (15 min / 75 kills), results screen
+- [~] Kill feed, team scoreboard, directional damage glow, skill pop-ups done. **Still to do:** team scores/timer HUD, team name tags
+- [ ] **F4 live tuning panel** so the owner can tune the feel
 
 ## M4 — Arsenal I 💤 → [TRD-004](trd/TRD-004-arsenal-1.md)
 

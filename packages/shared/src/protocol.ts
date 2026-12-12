@@ -1,20 +1,25 @@
 import type { MoveInput } from './movement.ts';
 import type { BodyState } from './physics/PlayerBody.ts';
+import type { WeaponInput } from './weapons/WeaponState.ts';
 
 /**
  * Network protocol (Colyseus messages, msgpack-encoded). Hot-path messages use
  * compact arrays instead of objects to keep packets small.
  *
  * Client → server
- *   'in'   InputCmd                         every tick (60 Hz)
- *   'shot' ShotMsg                          visual-only in M2 (damage arrives in M3)
+ *   'in'   InputCmd                         every tick (60 Hz); includes fire/reload/slot bits — the server
+ *                                            simulates the weapon itself (shared WeaponState) and does lag-compensated hits
  *   'ping' number (client timestamp)
  * Server → client
  *   'welcome' WelcomeMsg                    once after joining
  *   'roster'  RosterEntry[]                 on join/leave/rename
  *   'snap'    SnapshotMsg                   30 Hz, everyone's transforms
  *   'ack'     AckMsg                        30 Hz, only to the owner: authoritative state for reconciliation
- *   'shot'    [shooterId, ...ShotMsg]       relayed to the other players
+ *   'shot'    [shooterId, ...ShotMsg]       server-computed shot visuals, to everyone but the shooter
+ *   'hit'     HitMsg                        to the shooter: confirmed damage
+ *   'dmg'     DamageMsg                     to the victim: damage taken + attacker position
+ *   'death'   DeathMsg                      broadcast: kill feed / effects
+ *   'spawn'   SpawnMsg                      to the player: (re)spawned
  *   'pong'    number (echo)
  */
 
@@ -36,12 +41,23 @@ export const BTN = {
   SPRINT: 128,
   ADS: 256,
   FIRE: 512,
+  RELOAD: 1024,
+  MODE: 2048,
+  SLOT_MELEE: 4096,
 } as const;
 
-/** [seq, buttons, yaw, pitch] */
-export type InputCmd = [number, number, number, number];
+/** [seq, buttons, yaw, pitch, renderTick] — renderTick = the server tick the client was seeing (lag compensation). */
+export type InputCmd = [number, number, number, number, number];
 
-export function encodeInput(seq: number, m: MoveInput, jumpPressed: boolean, fire: boolean, pitch: number): InputCmd {
+export interface InputExtras {
+  fire: boolean;
+  reload: boolean;
+  toggleMode: boolean;
+  slot: number;
+  renderTick: number;
+}
+
+export function encodeInput(seq: number, m: MoveInput, jumpPressed: boolean, pitch: number, x: InputExtras): InputCmd {
   let b = 0;
   if (m.forward > 0) b |= BTN.FWD;
   if (m.forward < 0) b |= BTN.BACK;
@@ -52,12 +68,24 @@ export function encodeInput(seq: number, m: MoveInput, jumpPressed: boolean, fir
   if (m.crouch) b |= BTN.CROUCH;
   if (m.sprint) b |= BTN.SPRINT;
   if (m.ads) b |= BTN.ADS;
-  if (fire) b |= BTN.FIRE;
-  return [seq, b, m.yaw, pitch];
+  if (x.fire) b |= BTN.FIRE;
+  if (x.reload) b |= BTN.RELOAD;
+  if (x.toggleMode) b |= BTN.MODE;
+  if (x.slot === 1) b |= BTN.SLOT_MELEE;
+  return [seq, b, m.yaw, pitch, x.renderTick];
 }
 
-export function decodeInput(cmd: InputCmd): { seq: number; move: MoveInput; jumpPressed: boolean; fire: boolean; pitch: number } {
-  const [seq, b, yaw, pitch] = cmd;
+export interface DecodedInput {
+  seq: number;
+  move: MoveInput;
+  jumpPressed: boolean;
+  pitch: number;
+  weapon: WeaponInput;
+  renderTick: number;
+}
+
+export function decodeInput(cmd: InputCmd): DecodedInput {
+  const [seq, b, yaw, pitch, renderTick] = cmd;
   return {
     seq,
     move: {
@@ -70,19 +98,27 @@ export function decodeInput(cmd: InputCmd): { seq: number; move: MoveInput; jump
       yaw,
     },
     jumpPressed: (b & BTN.JUMP_PRESSED) !== 0,
-    fire: (b & BTN.FIRE) !== 0,
     pitch,
+    weapon: {
+      fire: (b & BTN.FIRE) !== 0,
+      alt: (b & BTN.ADS) !== 0,
+      reload: (b & BTN.RELOAD) !== 0,
+      toggleMode: (b & BTN.MODE) !== 0,
+      slot: b & BTN.SLOT_MELEE ? 1 : 0,
+    },
+    renderTick,
   };
 }
 
 export function isValidInput(cmd: unknown): cmd is InputCmd {
   return (
     Array.isArray(cmd) &&
-    cmd.length === 4 &&
+    cmd.length === 5 &&
     Number.isInteger(cmd[0]) &&
     Number.isInteger(cmd[1]) &&
     Number.isFinite(cmd[2]) &&
-    Number.isFinite(cmd[3])
+    Number.isFinite(cmd[3]) &&
+    Number.isFinite(cmd[4])
   );
 }
 
@@ -93,6 +129,9 @@ export const PF = {
   SLIDING: 4,
   SPRINTING: 8,
   ADS: 16,
+  DEAD: 32,
+  PROTECTED: 64,
+  MELEE: 128,
 } as const;
 
 /** [id, x, y, z, yaw, pitch, flags, horizontalSpeed] */
@@ -100,8 +139,31 @@ export type SnapPlayer = [number, number, number, number, number, number, number
 /** [serverTick, players] */
 export type SnapshotMsg = [number, SnapPlayer[]];
 
-/** [lastProcessedSeq, state] */
-export type AckMsg = [number, BodyState];
+/** [lastProcessedSeq, state, hp, mag] */
+export type AckMsg = [number, BodyState, number, number];
+
+/** To the shooter: [victimId, damage, head (0/1), killed (0/1)] */
+export type HitMsg = [number, number, number, number];
+/** To the victim: [attackerId, damage, attackerX, attackerZ, hpAfter] */
+export type DamageMsg = [number, number, number, number, number];
+export interface DeathMsg {
+  killer: number;
+  victim: number;
+  weapon: string;
+  head: boolean;
+  assist: number;
+  /** Victim's position (cube burst) */
+  x: number;
+  y: number;
+  z: number;
+}
+export interface SpawnMsg {
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  protectedFor: number;
+}
 
 export interface WelcomeMsg {
   id: number;
@@ -114,6 +176,10 @@ export interface RosterEntry {
   id: number;
   name: string;
   color: number;
+  team: number;
+  kills: number;
+  deaths: number;
+  assists: number;
 }
 
 /** [ox, oy, oz, ex, ey, ez, nx, ny, nz] — normal is 0,0,0 when the shot hit nothing. */
