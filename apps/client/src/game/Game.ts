@@ -32,6 +32,7 @@ import { Renderer } from '../render/Renderer.ts';
 import { buildMapMeshes } from '../render/MapBuilder.ts';
 import { createSky } from '../render/Sky.ts';
 import { Viewmodel } from '../render/Viewmodel.ts';
+import { captureScene, lensActive } from '../render/Optics.ts';
 import { Effects } from '../render/Effects.ts';
 import { Sfx, type ShotKind } from '../audio/Sfx.ts';
 import { Hud } from '../ui/Hud.ts';
@@ -42,7 +43,7 @@ import { Physics } from './Physics.ts';
 import { Player, type PendingInput } from './Player.ts';
 import { Weapon } from './Weapon.ts';
 import { Targets } from './Targets.ts';
-import { visualFor, type WeaponVisual } from './WeaponCatalog.ts';
+import { ATT_VISUALS, visualFor, type WeaponVisual } from './WeaponCatalog.ts';
 
 const MAX_PITCH = Math.PI / 2 - 0.01;
 /** Radians per mouse count at sensitivity 1.0 (≈ CS:GO/Valorant-ish scale). */
@@ -102,7 +103,6 @@ export class Game {
   private effects = new Effects();
   private viewmodel: Viewmodel;
   private scoped = false;
-  private lensed = false;
   /** Loadout slot the player wants (0 = primary, 1 = secondary, 2 = melee). */
   private wantSlot = 0;
   /** Previous slot, for Q (last weapon). */
@@ -480,6 +480,8 @@ export class Game {
     gl.clear();
     gl.render(this.scene, this.camera);
     if (s && s.alive) {
+      // Optic lenses show this world frame (zoomed for 2×): one framebuffer copy, no second scene render.
+      if (lensActive() && !this.scoped) captureScene(gl);
       gl.clearDepth();
       gl.render(this.viewmodel.scene, this.viewmodel.camera);
     }
@@ -500,6 +502,10 @@ export class Game {
         s.weapon.ads > 0.6,
         this.viewmodel.hasOptic,
       );
+      // 1× optics: crisp reticle at the aim point once fully aimed (magnified lenses draw their own).
+      const optic = this.opticInSlot(this.wantSlot);
+      const ov = optic ? ATT_VISUALS[optic] : null;
+      this.hud.setReticle(ov && this.viewmodel.hasOptic && s.weapon.ads > 0.85 && (ov.lensZoom ?? 1) <= 1 && ov.reticle !== 'none' && ov.reticle !== 'chevron' ? ov.reticle : null);
       if (s.net) {
         this.hud.setPing(s.net.pingMs, s.net.roster.size);
         const m = s.net.match;
@@ -554,14 +560,7 @@ export class Game {
     // Scoped snipers: overlay + strong zoom once fully aimed; everything else: mild ADS zoom.
     // Sniper scopes: full-screen scope overlay + strong zoom once fully aimed.
     const scoped = !!this.weaponDef.scope && s.weapon.ads > 0.85 && !this.paused;
-    // Magnified optics: lens overlay (clear zoomed circle, dimmed surroundings) instead of looking down the 3D tube.
-    const optic = this.opticInSlot(this.wantSlot);
-    const lensed = !scoped && !!optic && ATTACHMENTS[optic]?.kind === 'magnified' && s.weapon.ads > 0.85 && !this.paused;
-    if (lensed !== this.lensed) {
-      this.lensed = lensed;
-      this.hud.setLens(lensed);
-      if (!scoped) this.viewmodel.setHidden(lensed);
-    }
+
     if (scoped !== this.scoped) {
       this.scoped = scoped;
       this.viewmodel.setHidden(scoped);

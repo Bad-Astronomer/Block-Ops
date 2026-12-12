@@ -263,12 +263,14 @@ export class Hud {
     this.crosshair.style.visibility = scoped ? 'hidden' : '';
   }
 
-  /** Magnified-optic lens overlay (2×): clear centre with a chevron, dimmed surroundings. */
-  setLens(on: boolean) {
-    const el = $('lens');
-    if (el.hidden === !on) return;
-    el.hidden = !on;
-    this.crosshair.style.visibility = on ? 'hidden' : '';
+  /** 1× optic reticle at the aim point while aiming through it (null = hidden). */
+  setReticle(style: 'dot' | 'holo' | null) {
+    const el = $('reticle');
+    const cls = style ?? '';
+    if (this.last.get('reticle') === cls) return;
+    this.last.set('reticle', cls);
+    el.className = cls;
+    el.hidden = !style;
   }
 
   showDebug(v: boolean) {

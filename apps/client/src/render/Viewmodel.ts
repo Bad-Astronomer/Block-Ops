@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { WEAPON_MATERIAL, loadWeaponModel } from './WeaponModels.ts';
-import { mountOptic } from './Optics.ts';
+import { mountOptic, setViewmodelLens } from './Optics.ts';
 import type { WeaponVisual } from '../game/WeaponCatalog.ts';
 
 /**
@@ -165,6 +165,7 @@ export class Viewmodel {
       this.opticGroup = null;
     }
     this.hasOptic = false;
+    setViewmodelLens(false);
     this.adsPos.copy(this.ironAds);
     const mount = this.visual?.mounts?.optic;
     if (!id || !mount) return;
@@ -175,6 +176,7 @@ export class Viewmodel {
     this.gun.add(o.group);
     this.adsPos.set(-o.window.x, -o.window.y, -o.window.z - o.eyeRelief);
     this.hasOptic = true;
+    setViewmodelLens(true);
   }
   private muzzle = new THREE.Vector3();
   private suppressorMesh: THREE.Mesh | null = null;

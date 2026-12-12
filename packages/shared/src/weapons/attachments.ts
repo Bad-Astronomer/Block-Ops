@@ -13,7 +13,7 @@ export interface AttachmentDef {
   id: string;
   name: string;
   slot: AttSlot;
-  /** dot / holo = 1× with a reticle; magnified = 2× (lens overlay when fully aimed). */
+  /** dot / holo = 1× with a reticle; magnified = 2× inside the lens. */
   kind: 'dot' | 'holo' | 'magnified';
   /** FOV multiplier while aiming (replaces the gun's own adsFov). */
   adsFov: number;
@@ -31,8 +31,9 @@ export const ATTACHMENTS: Record<string, AttachmentDef> = Object.fromEntries(
     A('reddot-b', 'Micro Dot', 'dot', 0.72, '1×'),
     A('holo-a', 'Holo Square', 'holo', 0.72, '1×'),
     A('holo-b', 'Holo Hood', 'holo', 0.72, '1×'),
-    A('magnified-a', 'Prism 2×', 'magnified', 0.5, '2×'),
-    A('magnified-b', 'Combat 2×', 'magnified', 0.5, '2×'),
+    // 2× happens inside the lens (client shader); the view around it keeps the normal aim zoom.
+    A('magnified-a', 'Prism 2×', 'magnified', 0.72, '2×'),
+    A('magnified-b', 'Combat 2×', 'magnified', 0.72, '2×'),
   ].map((a) => [a.id, a]),
 );
 

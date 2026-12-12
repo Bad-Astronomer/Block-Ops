@@ -305,8 +305,17 @@ Models already exist (`WeaponCatalog.ts`). Replace the `?dev` hotbar with real l
   with `loadWeaponModel(file, len, { native: true })`: the pack authors them upright with the window facing +Z (the shooter).
   This also fixed Holo Square (it has its own red ring → our reticle is 'none').
 - **Colours:** `ATT_VISUALS[id].recolor` (material-name substring → hex) recolours parts at bake time; no recolours set yet.
-- **2× lens overlay:** when fully aimed through a magnified optic, the 3D tube is hidden and `#lens` shows a clear zoomed
-  circle with a red chevron and dimmed (not blacked-out) surroundings — the standard game trick instead of a real PiP lens.
+- **Lens shader (replaces the 2× overlay the owner disliked):** after the WORLD render and before the viewmodel, the frame is
+  copied into a `FramebufferTexture` (`Optics.captureScene`, one GPU copy, only while an optic is mounted). Optic glass is
+  drawn with a `ShaderMaterial` that samples it at its own screen position, zoomed around the centre (`lensZoom` 1 or 2). The
+  copy has no viewmodel, so you never see the inside of a tube; 2× magnifies only inside the lens — the gun and the rest of
+  the view stay normal (the view itself keeps the gun's normal aim zoom). Cost: one framebuffer copy per frame.
+- **Reticles:** models' own reticle parts are removed (`stripInWindow: Blue/Red` inside the glass volume; Holo Square
+  `stripAll: Red`). 1× sights show a crisp HUD reticle (`#reticle`, dot or holo ring) at the aim point when fully aimed;
+  magnified lenses draw a chevron in the shader. Both sit at the exact screen centre = where bullets go.
+- **Alignment:** eye goes behind the rear glass pane (`glassRear`); `aimY` fixes sights whose glass isn't at their opening
+  (Holo Square +24 mm, Box Reflex +6.5 mm). Tall Reflex narrowed to 72% width for the M4 rail.
+- **Future (owner):** reticle choice per optic (like Bodycam).
 - **Next:** optic mount points for the other rifles/SMGs; colours for Holo Hood if the owner wants; laser/grip/muzzle slots.
 
 ## Protocol cheat sheet
