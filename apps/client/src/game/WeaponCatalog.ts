@@ -87,29 +87,29 @@ const PISTOL_CLOSE_SMALL: WeaponVisual['pose'] = { hip: [-0.03, 0.022, 0.14], ad
 
 export const CATALOG: WeaponVisual[] = [
   // Rifles
-  { id: 'kv47', name: 'KV-47', file: 'assault-rifle-a', length: 0.78, kind: 'rifle', attTheme: 'kv47', mounts: { optic: [0, 0.112, 0.05], underbarrel: [0, 0.048, -0.15], rail: { at: [0.022, 0.08, -0.16], side: 'right', laserInset: 0.012, lightInset: 0.004 } }, suppressor: { file: 'attachments/suppressor-a', length: 0.22 } },
+  { id: 'kv47', name: 'KV-47', file: 'assault-rifle-a', length: 0.78, kind: 'rifle', attTheme: 'grey', mounts: { optic: [0, 0.112, 0.05], underbarrel: [0, 0.048, -0.15], rail: { at: [0.022, 0.08, -0.16], side: 'right', laserInset: 0.012, lightInset: 0.004 } }, suppressor: { file: 'attachments/suppressor-a', length: 0.22 } },
   { id: 'r4', name: 'R4 Carbine', file: 'assault-rifle-c', length: 0.76, kind: 'rifle', pose: { hip: [0, 0.01, -0.1] }, mounts: { optic: [0, 0.098, 0.035], underbarrel: [0, 0.04, -0.13], rail: { at: [0.038, 0.068, -0.15], side: 'right', laserInset: 0.022, lightInset: 0.006 } }, suppressor: { file: 'attachments/suppressor-a', length: 0.22 } },
   { id: 'bx', name: 'BX Bullpup', file: 'bullpup', length: 0.68, kind: 'rifle', mounts: { optic: [0, 0.1, 0.0], rail: { at: [0.027, 0.066, -0.17], side: 'right', laserInset: 0.014, lightInset: 0.004 } }, suppressor: { file: 'attachments/suppressor-a', length: 0.2 } },
   // Snipers
-  { id: 'longbow', name: 'Longbow', file: 'sniper-c', length: 1.0, kind: 'sniper', scope: { zoom: 0.25 }, pose: SNIPER_POSE },
-  { id: 'sparrow', name: 'Sparrow', file: 'sniper-a', length: 0.95, kind: 'sniper', scope: { zoom: 0.4 }, pose: SNIPER_POSE },
+  { id: 'longbow', name: 'Longbow', file: 'sniper-c', length: 1.0, kind: 'sniper', scope: { zoom: 0.25 }, pose: SNIPER_POSE, attTheme: 'grey', mounts: { rail: { at: [0.004, 0.006, -0.13], side: 'right', laserInset: 0.01, lightInset: 0.004 } } },
+  { id: 'sparrow', name: 'Sparrow', file: 'sniper-a', length: 0.95, kind: 'sniper', scope: { zoom: 0.4 }, pose: SNIPER_POSE, attTheme: 'grey', mounts: { rail: { at: [0.007, 0.012, -0.12], side: 'right', laserInset: 0.01, lightInset: 0.004 } } },
   // Shotguns
-  { id: 'breacher', name: 'Breacher', file: 'shotgun-b', length: 0.9, kind: 'shotgun' },
-  { id: 'auto12', name: 'Auto-12', file: 'shotgun-short-stock', length: 0.8, kind: 'shotgun' },
+  { id: 'breacher', name: 'Breacher', file: 'shotgun-b', length: 0.9, kind: 'shotgun', attTheme: 'grey', mounts: { optic: [0, 0.068, 0.07], rail: { at: [0.025, 0.035, -0.3], side: 'right', lightInset: 0.004 } } },
+  { id: 'auto12', name: 'Auto-12', file: 'shotgun-short-stock', length: 0.8, kind: 'shotgun', attTheme: 'grey', mounts: { optic: [0, 0.082, 0.09], rail: { at: [0.034, 0.02, -0.25], side: 'right', lightInset: 0.004 } } },
   { id: 'longpump', name: 'Long Pump', file: 'shotgun-a', length: 0.92, kind: 'shotgun' },
   { id: 'sawn', name: 'Sawn-Off', file: 'shotgun-sawed-off', length: 0.55, kind: 'shotgun', pose: { hip: [0, 0, -0.06] } },
   // SMGs
-  { id: 'buzz5', name: 'Buzz-5', file: 'smg-a', length: 0.52, kind: 'smg' },
-  { id: 'hornet', name: 'Hornet', file: 'smg-b', length: 0.55, kind: 'smg' },
+  { id: 'buzz5', name: 'Buzz-5', file: 'smg-a', length: 0.52, kind: 'smg', attTheme: 'grey', mounts: { optic: [0, 0.108, -0.04], underbarrel: [0, 0.046, -0.175], rail: { at: [0.026, 0.075, -0.18], side: 'right', laserInset: 0.012, lightInset: 0.004 } }, suppressor: { file: 'attachments/suppressor-a', length: 0.16 } },
+  { id: 'hornet', name: 'Hornet', file: 'smg-b', length: 0.55, kind: 'smg', attTheme: 'grey', mounts: { optic: [0, 0.086, -0.08], rail: { at: [0.028, 0.065, -0.19], side: 'right', laserInset: 0.012, lightInset: 0.004 } }, suppressor: { file: 'attachments/suppressor-a', length: 0.16 } },
   // Pistols
-  { id: 'handcannon', name: 'Hand Cannon', file: 'pistol-c', length: 0.25, kind: 'pistol' },
+  { id: 'handcannon', name: 'Hand Cannon', file: 'pistol-c', length: 0.25, kind: 'pistol', attTheme: 'grey', mounts: { optic: [0, 0.067, 0.06], rail: { at: [0, 0.006, -0.07], side: 'under', scale: 0.7, laserInset: 0.014, lightInset: 0.004 } }, opticEyeRelief: 0.27 },
   // G-18 / Service: close pose like the Whisper, ~20% smaller (owner tuning).
-  { id: 'g18', name: 'G-18', file: 'pistol-b', length: 0.18, kind: 'pistol', pose: PISTOL_CLOSE_SMALL },
+  { id: 'g18', name: 'G-18', file: 'pistol-b', length: 0.18, kind: 'pistol', pose: PISTOL_CLOSE_SMALL, attTheme: 'grey', mounts: { optic: [0, 0.041, 0.035], rail: { at: [0, 0.027, -0.05], side: 'under', scale: 0.55, laserInset: 0.012, lightInset: 0.004 } }, opticEyeRelief: 0.27, suppressor: { file: 'attachments/suppressor-b', length: 0.15 } },
   // Whisper already looked right: keep its previous on-screen size (closer than the other pistols).
   { id: 'whisper', name: 'Whisper', file: 'pistol-d', length: 0.22, kind: 'pistol', pose: PISTOL_CLOSE, mounts: { optic: [0, 0.034, 0.05], rail: { at: [0, 0.003, -0.05], side: 'under', scale: 0.62, laserInset: 0.014, lightInset: 0.004 } }, opticEyeRelief: 0.27, suppressor: { file: 'attachments/suppressor-b', length: 0.17 } },
-  { id: 'service', name: 'Service', file: 'pistol-a', length: 0.18, kind: 'pistol', pose: PISTOL_CLOSE_SMALL },
+  { id: 'service', name: 'Service', file: 'pistol-a', length: 0.18, kind: 'pistol', pose: PISTOL_CLOSE_SMALL, attTheme: 'grey', mounts: { optic: [0, 0.04, 0.035], rail: { at: [0, 0.014, -0.05], side: 'under', scale: 0.55, laserInset: 0.012, lightInset: 0.004 } }, opticEyeRelief: 0.27, suppressor: { file: 'attachments/suppressor-b', length: 0.15 } },
   // Revolvers
-  { id: 'sixer', name: 'Sixer', file: 'revolver-c', length: 0.28, kind: 'pistol' },
+  { id: 'sixer', name: 'Sixer', file: 'revolver-c', length: 0.28, kind: 'pistol', attTheme: 'grey', mounts: { optic: [0, 0.058, 0.02], rail: { at: [0, 0.021, -0.08], side: 'under', scale: 0.7, laserInset: 0.014, lightInset: 0.004 } }, opticEyeRelief: 0.27 },
   { id: 'rev-a', name: 'Classic', file: 'revolver-a', length: 0.26, kind: 'pistol' },
   { id: 'rev-b', name: 'Snub', file: 'revolver-b', length: 0.24, kind: 'pistol' },
   // Melee

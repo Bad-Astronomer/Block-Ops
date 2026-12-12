@@ -14,7 +14,7 @@
  * 500 units (range-modifier step) = 12.5 m, 140 u/s = 3.5 m/s, 250 u/s = 6.25 m/s.
  */
 
-import { GRIP_SLOT, PISTOL_OPTICS, RAIL_SLOT, RIFLE_OPTICS, SUPPRESSOR_SLOT, type AttSlot } from './attachments.ts';
+import { GRIP_SLOT, LIGHT_SLOT, PISTOL_OPTICS, RAIL_SLOT, RIFLE_OPTICS, SHOTGUN_OPTICS, SUPPRESSOR_SLOT, type AttSlot } from './attachments.ts';
 
 export type FireMode = 'auto' | 'semi' | 'burst';
 export type GunClass = 'rifle' | 'sniper' | 'shotgun' | 'smg' | 'pistol';
@@ -113,10 +113,11 @@ export interface GunDef {
   /** Per-gun hit-zone multipliers overriding COMBAT. */
   zones?: Partial<Record<'head' | 'chest' | 'stomach' | 'legs', number>>;
   /**
-   * Suppressor (barrel attachment): CS M4A1 / USP silenced stats. Suppressed shots are quiet, have no tracer or
-   * muzzle flash. Guns with one get the barrel slot (`slots.barrel`).
+   * Suppressor (barrel attachment): CS M4A1 / USP silenced stats; other guns (owner, 2026-12-12) only lose damage, with
+   * range modifier and spread left out = the gun's own. Suppressed shots are quiet, have no tracer or muzzle flash.
+   * Guns with one get the barrel slot (`slots.barrel`).
    */
-  suppressor?: { damage: number; rangeMod: number; spread: GunDef['spread'] };
+  suppressor?: { damage: number; rangeMod?: number; spread?: GunDef['spread'] };
   /** Fixed attachment slots (Bodycam-style customization) and which attachments fit each. */
   slots?: Partial<Record<AttSlot, string[]>>;
 }
@@ -322,6 +323,30 @@ export const KARAMBIT: MeleeDef = {
   backstabMul: 3, armorRatio: 1.7, drawTime: 0.3, maxSpeed: 250,
 };
 
+// ------------------------------------------------------------------ attachments for the rest of the cast
+/*
+ * Owner, 2026-12-12 (rifles + Whisper are set on their defs above). Suppressors: about −12% damage, nothing else.
+ *   Snipers   rail only (scopes built in; no suppressors: the AWP's crack is the price of its one-hit kill, and it
+ *             keeps the Scout's one-headshot rule simple)
+ *   Shotguns  1× sights + flashlights (no lasers, see LIGHT_SLOT)
+ *   SMGs      optics + suppressor + rail; Buzz-5 also grips (the Hornet has a built-in one)
+ *   Pistols   Micro Dot + rail under the barrel; suppressor on the Service and G-18 (not the Deagle or the revolver)
+ */
+LONGBOW.slots = { rail: RAIL_SLOT };
+SPARROW.slots = { rail: RAIL_SLOT };
+BREACHER.slots = { optic: SHOTGUN_OPTICS, rail: LIGHT_SLOT };
+AUTO12.slots = { optic: SHOTGUN_OPTICS, rail: LIGHT_SLOT };
+BUZZ5.suppressor = { damage: 23 };
+BUZZ5.slots = { optic: RIFLE_OPTICS, barrel: SUPPRESSOR_SLOT, underbarrel: GRIP_SLOT, rail: RAIL_SLOT };
+HORNET.suppressor = { damage: 18 };
+HORNET.slots = { optic: RIFLE_OPTICS, barrel: SUPPRESSOR_SLOT, rail: RAIL_SLOT };
+SERVICE.suppressor = { damage: 28 };
+SERVICE.slots = { optic: PISTOL_OPTICS, barrel: SUPPRESSOR_SLOT, rail: RAIL_SLOT };
+G18.suppressor = { damage: 22 };
+G18.slots = { optic: PISTOL_OPTICS, barrel: SUPPRESSOR_SLOT, rail: RAIL_SLOT };
+HANDCANNON.slots = { optic: PISTOL_OPTICS, rail: RAIL_SLOT };
+SIXER.slots = { optic: PISTOL_OPTICS, rail: RAIL_SLOT };
+
 // ------------------------------------------------------------------ suppressed variants
 const suppressedCache = new WeakMap<GunDef, GunDef>();
 
@@ -336,8 +361,8 @@ export function effectiveGun(def: GunDef, suppressed: boolean): GunDef {
     g = Object.create(def) as GunDef;
     Object.defineProperties(g, {
       damage: { get: () => def.suppressor!.damage, enumerable: true },
-      rangeMod: { get: () => def.suppressor!.rangeMod, enumerable: true },
-      spread: { get: () => def.suppressor!.spread, enumerable: true },
+      rangeMod: { get: () => def.suppressor!.rangeMod ?? def.rangeMod, enumerable: true },
+      spread: { get: () => def.suppressor!.spread ?? def.spread, enumerable: true },
     });
     suppressedCache.set(def, g);
   }

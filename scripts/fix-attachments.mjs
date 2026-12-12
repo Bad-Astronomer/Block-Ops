@@ -46,10 +46,11 @@ const R4_COLOURS = gunColours(THEME_GUN, 'MainDark', 'Main');
 
 // Per-gun attachment sets: output folder → the gun's model, which of its materials the pack's Black / Black_Lighter
 // take, and which attachments (only those that fit the gun's slots).
-const RIFLE_SET = ['holo-b', 'holo-a', 'reflex-a', 'reflex-b', 'magnified-a', 'magnified-b', 'foregrip-a', 'foregrip-b', 'laser-a', 'laser-b', 'flashlight-a', 'flashlight-b'];
+const ALL_SET = ['holo-b', 'holo-a', 'reflex-a', 'reflex-b', 'magnified-a', 'magnified-b', 'reddot-b', 'foregrip-a', 'foregrip-b', 'laser-a', 'laser-b', 'flashlight-a', 'flashlight-b'];
 const THEMES = {
-  // KV-47 (owner, 2026-12-12): wood furniture + grey metal — attachments take its darkest metal, not the R4's blue-grey.
-  kv47: { gun: 'assault-rifle-a', dark: 'Black', light: 'DarkMetal', files: RIFLE_SET },
+  // Grey (owner, 2026-12-12, first for the KV-47): most Quaternius guns share the same neutral Black / DarkMetal (KV-47,
+  // snipers, shotguns, SMGs, pistols), so they share one set in those colours instead of the R4's blue-grey.
+  grey: { gun: 'assault-rifle-a', dark: 'Black', light: 'DarkMetal', files: ALL_SET },
 };
 
 // Extra outputs built from another source model: output path -> { src, fixes }. Suppressors stay black.

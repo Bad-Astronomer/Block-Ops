@@ -77,6 +77,10 @@ export function handlingOf(ids: readonly (string | undefined)[]): { recoilMul: n
 /** Rail slot: lasers and flashlights (one at a time). */
 export const RAIL_SLOT = ['laser-a', 'laser-b', 'flashlight-a', 'flashlight-b'];
 
+/** Shotgun rail (owner, 2026-12-12): flashlights only. A laser's hip-spread bonus would tighten the pellet spread, and
+ *  shotguns are fired from the hip, so it would amount to a permanent range boost. */
+export const LIGHT_SLOT = ['flashlight-a', 'flashlight-b'];
+
 /** Underbarrel slot (foregrips). */
 export const GRIP_SLOT = ['foregrip-a', 'foregrip-b'];
 
@@ -85,6 +89,9 @@ export const GRIP_SLOT = ['foregrip-a', 'foregrip-b'];
  * rifles — kept for pistols later; Tube Red Dot removed, its mesh was too complex). Holo Hood first: the owner's favourite.
  */
 export const RIFLE_OPTICS = ['holo-b', 'holo-a', 'reflex-a', 'reflex-b', 'magnified-a', 'magnified-b'];
+
+/** Shotgun optics (2026-12-12): the 1× sights only. */
+export const SHOTGUN_OPTICS = ['holo-b', 'holo-a', 'reflex-a', 'reflex-b'];
 
 /** Optics that fit pistols (owner, 2026-12-12: Micro Dot on the Whisper). */
 export const PISTOL_OPTICS = ['reddot-b'];

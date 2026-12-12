@@ -72,7 +72,7 @@ Design: [WEAPONS](design/WEAPONS.md) · [CS16_REFERENCE](design/CS16_REFERENCE.m
       soft beams for others). `Z` toggles aim (trackpad players)
 - [x] KV-47 attachments (R4's set in its own colours, R4 suppressor model, damage only)
 - [x] BX Bullpup attachments (optic, R4 suppressor model: damage only, rail; no grip: built-in foregrip)
-- [ ] Attachment slots on the snipers / shotguns / SMGs / other pistols
+- [x] Attachments on the whole cast: snipers (rail), shotguns (1× sights + lights, no lasers), SMGs, all pistols
 - [x] Real weapon models from the chosen asset pack
 
 ## M5 — Deploy & play with the office 💤

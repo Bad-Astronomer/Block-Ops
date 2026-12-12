@@ -132,19 +132,25 @@ green/red changes on the gun's stat bars (Damage, Fire rate, Accuracy, Control, 
 
 | Slot | Guns | Options | Effect |
 |---|---|---|---|
-| Optic | R4, KV-47, BX | Holo Hood, Holo Square, Box Reflex, Tall Reflex (1×); Prism 2×, Combat 2× | 1×: no stat change. 2×: zoom inside the lens, aim-in 10% slower |
-| Optic | Whisper | Micro Dot (1×) | — |
+| Optic | R4, KV-47, BX, Buzz-5, Hornet | Holo Hood, Holo Square, Box Reflex, Tall Reflex (1×); Prism 2×, Combat 2× | 1×: no stat change. 2×: zoom inside the lens, aim-in 10% slower |
+| Optic | Breacher, Auto-12 | The four 1× sights | — |
+| Optic | Whisper, Service, G-18, Hand Cannon, Sixer | Micro Dot (1×) | — |
+| Optic | Longbow, Sparrow | — (built-in scopes, ADR-0005 overlay) | — |
 | Barrel | R4, Whisper | Suppressor | Damage −6%, accuracy +20%, quiet, no tracer / flash |
-| Barrel | KV-47, BX | Suppressor (same model as the R4) | Damage 36 → 31 (KV-47), 32 → 28 (BX), **no accuracy change** (keeps them distinct from the R4), quiet, no tracer / flash |
-| Underbarrel | R4, KV-47 | Vertical Grip / Angled Grip | Vertical: recoil −20%, aim-in 15% slower. Angled: aim-in 20% faster, recoil +10%. (BX: none, it has a built-in foregrip) |
-| Rail | R4, KV-47, BX (side), Whisper (under the barrel) | Red / Blue Laser, Flashlight / Compact Light | Laser: hip-fire spread −20%, beam visible to everyone. Light: no stats |
+| Barrel | KV-47, BX, Buzz-5, Hornet, Service, G-18 | Suppressor (R4 model; the Whisper's on pistols) | About −12% damage: 36 → 31 (KV-47), 32 → 28 (BX), 26 → 23 (Buzz-5), 21 → 18 (Hornet), 32 → 28 (Service), 25 → 22 (G-18), **no accuracy change** (keeps them distinct from the R4), quiet, no tracer / flash |
+| Underbarrel | R4, KV-47, Buzz-5 | Vertical Grip / Angled Grip | Vertical: recoil −20%, aim-in 15% slower. Angled: aim-in 20% faster, recoil +10%. (BX and Hornet: none, they have built-in foregrips) |
+| Rail | R4, KV-47, BX, Buzz-5, Hornet, Longbow, Sparrow (side); pistols (under the barrel) | Red / Blue Laser, Flashlight / Compact Light | Laser: hip-fire spread −20%, beam visible to everyone. Light: no stats |
+| Rail | Breacher, Auto-12 (side) | Flashlight / Compact Light only | No lasers on shotguns (owner): the hip-spread bonus would tighten the pellets, a permanent range boost |
+
+No suppressor on the Longbow / Sparrow (the AWP's crack is the price of its one-hit kill; keeps the Scout's one-headshot
+rule simple), the Hand Cannon or the Sixer. No optics slot on snipers.
 
 - **When changes apply:** optics apply at once (looks + aim speed). Barrel, underbarrel and rail change the simulation, so
   like a gun swap they apply within 10 s of spawning if you haven't fired, otherwise on your next respawn.
 - **T** switches the rail device (laser or flashlight) on/off; it starts on, and the laser's bonus only counts while on.
 - **Reticles:** per optic, purely cosmetic: Dot, Circle Dot, Cross, X, > <, T-Dot, Chevron in red / blue / purple / green.
-- **Looks:** attachments take the gun's own colours: the R4's blue-grey by default, the KV-47's dark grey metal on the
-  KV-47 (it has wood furniture). Suppressors stay black; sight accents are muted. Lasers sit close to
+- **Looks:** attachments take the gun's own colours: the R4's blue-grey on the R4, BX and Whisper; a neutral dark grey
+  set on every other gun (the shared Quaternius metal). Suppressors stay black; sight accents are muted. Lasers sit close to
   the bore (less divergence); flashlights overlap the gun slightly so they read as one model.
 - **Removed:** 4× / 6× scopes, Tube Red Dot (mesh too complex), the in-game F suppressor toggle.
 
@@ -155,4 +161,4 @@ green/red changes on the gun's stat bars (Damage, Fire rate, Accuracy, Control, 
 | **M3 Combat core** | Health and damage loop with the existing rifle (becomes the KV-47) plus the Karambit |
 | **M4 Arsenal I** | Weapon framework (data-driven defs, fire modes, patterns, pellets, scope overlay, dot sights) + R4, Longbow, Sparrow, Breacher, Buzz-5, Hand Cannon, G-18 + frag and smoke + loadout screen |
 | **Arsenal II** | BX Bullpup, Auto-12, Hornet, Sixer, Whisper, knife variant (most shipped early in M4) |
-| **Customization** | Attachments: R4, KV-47, BX + Whisper done in M4 (see Attachments); more guns, mags, colours/camos later |
+| **Customization** | Attachments: every gun done in M4 (see Attachments); more guns, mags, colours/camos later |
