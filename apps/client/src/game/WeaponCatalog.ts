@@ -36,6 +36,8 @@ export interface WeaponVisual {
    * scripts/fix-attachments.mjs, THEMES) instead of the default R4-coloured attachments/.
    */
   attTheme?: string;
+  /** Optic size on this gun (× the optic's own length), e.g. a bigger Micro Dot on the Hand Cannon. */
+  opticScale?: number;
   /** Eye distance behind the optic window when aiming, overriding the optic's own (pistols are held further out). */
   opticEyeRelief?: number;
 }
@@ -102,7 +104,7 @@ export const CATALOG: WeaponVisual[] = [
   { id: 'buzz5', name: 'Buzz-5', file: 'smg-a', length: 0.52, kind: 'smg', attTheme: 'grey', mounts: { optic: [0, 0.108, -0.04], underbarrel: [0, 0.046, -0.175], rail: { at: [0.026, 0.075, -0.18], side: 'right', laserInset: 0.012, lightInset: 0.004 } }, suppressor: { file: 'attachments/suppressor-a', length: 0.16 } },
   { id: 'hornet', name: 'Hornet', file: 'smg-b', length: 0.55, kind: 'smg', attTheme: 'grey', mounts: { optic: [0, 0.086, -0.08], rail: { at: [0.028, 0.065, -0.19], side: 'right', laserInset: 0.012, lightInset: 0.004 } }, suppressor: { file: 'attachments/suppressor-a', length: 0.16 } },
   // Pistols
-  { id: 'handcannon', name: 'Hand Cannon', file: 'pistol-c', length: 0.25, kind: 'pistol', attTheme: 'grey', mounts: { optic: [0, 0.067, 0.06], rail: { at: [0, 0.006, -0.07], side: 'under', scale: 0.7, laserInset: 0.014, lightInset: 0.004 } }, opticEyeRelief: 0.27 },
+  { id: 'handcannon', name: 'Hand Cannon', file: 'pistol-c', length: 0.25, kind: 'pistol', attTheme: 'grey', mounts: { optic: [0, 0.067, 0.06], rail: { at: [0, 0.006, -0.07], side: 'under', scale: 0.7, laserInset: 0.014, lightInset: 0.004 } }, opticScale: 1.6, opticEyeRelief: 0.27 }, // owner: Micro Dot 60% bigger
   // G-18 / Service: close pose like the Whisper, ~20% smaller (owner tuning).
   { id: 'g18', name: 'G-18', file: 'pistol-b', length: 0.18, kind: 'pistol', pose: PISTOL_CLOSE_SMALL, attTheme: 'grey', mounts: { optic: [0, 0.041, 0.035], rail: { at: [0, 0.027, -0.05], side: 'under', scale: 0.55, laserInset: 0.012, lightInset: 0.004 } }, opticEyeRelief: 0.27, suppressor: { file: 'attachments/suppressor-b', length: 0.15 } },
   // Whisper already looked right: keep its previous on-screen size (closer than the other pistols).

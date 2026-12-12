@@ -135,7 +135,7 @@ export class Avatar {
     if (!this.opticId || !mount) return;
     const hold = HOLD[v.kind] ?? HOLD.rifle!;
     const id = this.opticId, weapon = this.weaponId;
-    void mountOptic(id, mount, hold.length / v.length, false, v.attTheme).then((o) => {
+    void mountOptic(id, mount, hold.length / v.length, false, v.attTheme, v.opticScale).then((o) => {
       if (!o || this.opticId !== id || this.weaponId !== weapon || this.opticGroup) return;
       this.opticGroup = o.group;
       this.gun.add(o.group);

@@ -134,7 +134,7 @@ green/red changes on the gun's stat bars (Damage, Fire rate, Accuracy, Control, 
 |---|---|---|---|
 | Optic | R4, KV-47, BX, Buzz-5, Hornet | Holo Hood, Holo Square, Box Reflex, Tall Reflex (1×); Prism 2×, Combat 2× | 1×: no stat change. 2×: zoom inside the lens, aim-in 10% slower |
 | Optic | Breacher, Auto-12 | The four 1× sights | — |
-| Optic | Whisper, Service, G-18, Hand Cannon, Sixer | Micro Dot (1×) | — |
+| Optic | Whisper, Service, G-18, Hand Cannon, Sixer | Micro Dot (1×; 60% bigger on the Hand Cannon) | — |
 | Optic | Longbow, Sparrow | — (built-in scopes, ADR-0005 overlay) | — |
 | Barrel | R4, Whisper | Suppressor | Damage −6%, accuracy +20%, quiet, no tracer / flash |
 | Barrel | KV-47, BX, Buzz-5, Hornet, Service, G-18 | Suppressor (R4 model; the Whisper's on pistols) | About −12% damage: 36 → 31 (KV-47), 32 → 28 (BX), 26 → 23 (Buzz-5), 21 → 18 (Hornet), 32 → 28 (Service), 25 → 22 (G-18), **no accuracy change** (keeps them distinct from the R4), quiet, no tracer / flash |

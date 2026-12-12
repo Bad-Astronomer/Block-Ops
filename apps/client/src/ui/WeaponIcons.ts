@@ -129,7 +129,7 @@ export function weaponPreview(id: string, att: AttachmentSet): Promise<WeaponPre
     const mount = v.mounts?.optic;
     let opticAt: THREE.Vector3 | null = mount ? new THREE.Vector3(mount[0], mount[1] + 0.03, mount[2]) : null;
     if (mount && att.optic) {
-      const o = await mountOptic(att.optic, mount, 1, false, v.attTheme);
+      const o = await mountOptic(att.optic, mount, 1, false, v.attTheme, v.opticScale);
       if (o) {
         group.add(o.group);
         opticAt = o.window.clone();

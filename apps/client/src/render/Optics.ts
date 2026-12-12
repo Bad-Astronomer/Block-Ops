@@ -144,10 +144,10 @@ function lensMaterial(zoom: number, style: ReticleShape | 'none', glass: THREE.B
   });
 }
 
-export async function mountOptic(id: string, mount: [number, number, number], k: number, seeThrough: boolean, theme?: string): Promise<MountedOptic | null> {
+export async function mountOptic(id: string, mount: [number, number, number], k: number, seeThrough: boolean, theme?: string, scale = 1): Promise<MountedOptic | null> {
   const v = ATT_VISUALS[id];
   if (!v) return null;
-  const len = v.length * k;
+  const len = v.length * k * scale;
   // Native orientation: the pack's optics are authored upright with the window facing +Z (the shooter).
   const m = await loadWeaponModel(attFile(id, theme)!, len, { native: true, stripGlass: seeThrough, recolor: v.recolor });
   const group = new THREE.Group();

@@ -15,6 +15,8 @@ export class Viewmodel {
   readonly camera = new THREE.PerspectiveCamera(55, 1, 0.01, 10);
   private root = new THREE.Group();
   private gun = new THREE.Group();
+  private fill: THREE.HemisphereLight;
+  private key: THREE.DirectionalLight;
   private flash: THREE.Group;
   private flashTime = 0;
   private kick = 0;
@@ -78,10 +80,21 @@ export class Viewmodel {
     this.camera.add(this.root);
     this.scene.add(this.camera);
 
-    this.scene.add(new THREE.HemisphereLight(0xcfe6ff, 0x5a4a3a, 1.6));
-    const sun = new THREE.DirectionalLight(0xfff1d6, 1.6);
-    sun.position.copy(sunDir).multiplyScalar(5);
-    this.scene.add(sun);
+    this.fill = new THREE.HemisphereLight(0xcfe6ff, 0x5a4a3a, 1.6);
+    this.scene.add(this.fill);
+    this.key = new THREE.DirectionalLight(0xfff1d6, 1.6);
+    this.key.position.copy(sunDir).multiplyScalar(5);
+    this.scene.add(this.key);
+  }
+
+  /**
+   * Light on the gun, as colours that already include brightness (white = the usual daylight).
+   * The game sets this from the map's time of day plus any lamps near the player.
+   */
+  setLight(sky: THREE.Color, ground: THREE.Color, key: THREE.Color) {
+    this.fill.color.copy(sky);
+    this.fill.groundColor.copy(ground);
+    this.key.color.copy(key);
   }
 
   /**
@@ -192,7 +205,7 @@ export class Viewmodel {
     const mount = this.visual?.mounts?.optic;
     if (!id || !mount) return;
     const token = this.loadToken;
-    const o = await mountOptic(id, mount, 1, true, this.visual?.attTheme);
+    const o = await mountOptic(id, mount, 1, true, this.visual?.attTheme, this.visual?.opticScale);
     if (!o || token !== this.loadToken || this.opticId !== id) return;
     if (this.opticGroup) this.gun.remove(this.opticGroup); // a quicker pick of the same optic got here first
     this.opticGroup = o.group;
