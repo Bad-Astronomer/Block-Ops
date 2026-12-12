@@ -111,7 +111,7 @@ export const CATALOG: WeaponVisual[] = [
   { id: 'whisper', name: 'Whisper', file: 'pistol-d', length: 0.22, kind: 'pistol', pose: PISTOL_CLOSE, mounts: { optic: [0, 0.034, 0.05], rail: { at: [0, 0.003, -0.05], side: 'under', scale: 0.62, laserInset: 0.014, lightInset: 0.004 } }, opticEyeRelief: 0.27, suppressor: { file: 'attachments/suppressor-b', length: 0.17 } },
   { id: 'service', name: 'Service', file: 'pistol-a', length: 0.18, kind: 'pistol', pose: PISTOL_CLOSE_SMALL, attTheme: 'grey', mounts: { optic: [0, 0.04, 0.035], rail: { at: [0, 0.014, -0.05], side: 'under', scale: 0.55, laserInset: 0.012, lightInset: 0.004 } }, opticEyeRelief: 0.27, suppressor: { file: 'attachments/suppressor-b', length: 0.15 } },
   // Revolvers
-  { id: 'sixer', name: 'Sixer', file: 'revolver-c', length: 0.28, kind: 'pistol', attTheme: 'grey', mounts: { optic: [0, 0.058, 0.02], rail: { at: [0, 0.021, -0.08], side: 'under', scale: 0.7, laserInset: 0.014, lightInset: 0.004 } }, opticEyeRelief: 0.27 },
+  { id: 'sixer', name: 'Sixer', file: 'revolver-c', length: 0.28, kind: 'pistol', attTheme: 'grey', mounts: { optic: [0, 0.036, 0.02], rail: { at: [0, 0.021, -0.08], side: 'under', scale: 0.7, laserInset: 0.014, lightInset: 0.004 } }, opticScale: 1.6, opticEyeRelief: 0.27 }, // owner: Micro Dot 60% bigger, sunk into the frame
   { id: 'rev-a', name: 'Classic', file: 'revolver-a', length: 0.26, kind: 'pistol' },
   { id: 'rev-b', name: 'Snub', file: 'revolver-b', length: 0.24, kind: 'pistol' },
   // Melee
