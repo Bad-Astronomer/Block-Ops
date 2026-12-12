@@ -41,6 +41,7 @@ import { Viewmodel } from '../render/Viewmodel.ts';
 import { OPTIC_BODY_LAYER, captureScene, lensActive } from '../render/Optics.ts';
 import { Effects } from '../render/Effects.ts';
 import { Beams } from '../render/Beams.ts';
+import type { ReticleChoice } from '../render/Reticles.ts';
 import { MAX_LIGHTS, clearFlashlights, enableFlashlights, setFlashlight } from '../render/Flashlights.ts';
 import { Sfx, type ShotKind } from '../audio/Sfx.ts';
 import { Hud } from '../ui/Hud.ts';
@@ -624,7 +625,7 @@ export class Game {
       // 1× optics: crisp reticle at the aim point once fully aimed (magnified lenses draw their own).
       const optic = this.opticInSlot(this.wantSlot);
       const ov = optic ? ATT_VISUALS[optic] : null;
-      this.hud.setReticle(ov && this.viewmodel.hasOptic && s.weapon.ads > 0.85 && (ov.lensZoom ?? 1) <= 1 && ov.reticle !== 'none' && ov.reticle !== 'chevron' ? ov.reticle : null);
+      this.hud.setReticle(optic && ov && this.viewmodel.hasOptic && s.weapon.ads > 0.85 && (ov.lensZoom ?? 1) <= 1 && ov.reticle !== 'none' ? this.reticleFor(optic) : null);
       if (s.net) {
         this.hud.setPing(s.net.pingMs, s.net.roster.size);
         const m = s.net.match;
@@ -728,7 +729,9 @@ export class Game {
     this.wantSlot = slot;
     const s = this.s;
     const id = s ? s.weapon.loadout[slot]!.id : 'kv47';
-    void this.viewmodel.setWeapon(visualFor(id), !!s?.weapon.st.suppressed[slot], this.opticInSlot(slot), s?.weapon.st.grip[slot] || null, s?.weapon.st.rail[slot] || null);
+    const optic = this.opticInSlot(slot);
+    this.viewmodel.setReticle(optic ? this.reticleFor(optic) : null);
+    void this.viewmodel.setWeapon(visualFor(id), !!s?.weapon.st.suppressed[slot], optic, s?.weapon.st.grip[slot] || null, s?.weapon.st.rail[slot] || null);
     this.hud.setWeaponName(WEAPONS[id]?.name ?? id);
     if (!silent) this.sfx.dry();
   }
@@ -776,6 +779,22 @@ export class Game {
     return this.attachmentsFor(s.weapon.loadout[slot]!.id).optic ?? null;
   }
 
+  /** The reticle chosen for an optic (or its default: the optic's own style, red). Null for optics without one. */
+  reticleFor(opticId: string): ReticleChoice | null {
+    const v = ATT_VISUALS[opticId];
+    if (!v || v.reticle === 'none') return null;
+    return this.settings.reticles[opticId] ?? { shape: v.reticle, color: 'red' };
+  }
+
+  /** Tablet: change an optic's reticle shape and/or colour (cosmetic, applies at once). */
+  pickReticle(opticId: string, r: Partial<ReticleChoice>) {
+    const cur = this.reticleFor(opticId);
+    if (!cur) return;
+    this.settings.reticles = { ...this.settings.reticles, [opticId]: { ...cur, ...r } };
+    if (this.opticInSlot(this.wantSlot) === opticId) this.viewmodel.setReticle(this.reticleFor(opticId));
+    this.onLoadoutChanged();
+  }
+
   /** Show the stat attachments of the gun in hand after a change (suppressor, foregrip); click + toast if they changed. */
   private applyMods(before: WeaponMods) {
     const s = this.s;
@@ -804,7 +823,11 @@ export class Game {
     this.settings.attachments = { ...this.settings.attachments, [gunId]: cur };
     const s = this.s;
     if (s) {
-      if (s.weapon.loadout[this.wantSlot]?.id === gunId) void this.viewmodel.setOptic(this.opticInSlot(this.wantSlot));
+      if (s.weapon.loadout[this.wantSlot]?.id === gunId) {
+        const optic = this.opticInSlot(this.wantSlot);
+        this.viewmodel.setReticle(optic ? this.reticleFor(optic) : null);
+        void this.viewmodel.setOptic(optic);
+      }
       const att: [AttachmentSet, AttachmentSet] = [this.attachmentsFor(s.weapon.loadoutIds[0]), this.attachmentsFor(s.weapon.loadoutIds[1])];
       if (slot === 'optic') s.weapon.st.optic = modsFor(s.weapon.loadout, modsFrom(att)).optic; // handling applies at once
       else if (s.kind === 'practice') {

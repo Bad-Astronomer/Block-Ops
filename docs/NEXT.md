@@ -369,7 +369,11 @@ Models already exist (`WeaponCatalog.ts`). Replace the `?dev` hotbar with real l
   gone; other players' lights show a soft camera-facing light shaft in the air (`Beams.cone`: fades across + along,
   cut at the first wall).
 - **Micro Dot accent:** the red top strip is baked to a lighter R4 blue-grey (bake `recolor`, owner).
-- **Future (owner):** reticle choice per optic (like Bodycam).
+- **Reticle customization (owner, 2026-12-12):** per optic (`settings.reticles[opticId]`), cosmetic/local. Shapes: Dot,
+  Circle Dot, Cross, X, > <, T-Dot (owner's favourite), Chevron; colours red / blue / purple / green
+  (`render/Reticles.ts`). 1× sights: HUD SVG at the aim point (`Hud.setReticle`); 2×: lens shader styles (`uStyle` 0–7,
+  `setLensReticle`). Defaults = the optic's own style, red. Tablet: a RETICLE row under the optic options (shape tiles drawn
+  with the same SVG + colour swatches), shown when the equipped optic has a reticle.
 - **Next:** optic mount points for the other rifles/SMGs; colours for Holo Hood if the owner wants; laser/grip/muzzle slots.
 
 ## Maps: Saffron + map selection (2026-12-12, built by a second session)

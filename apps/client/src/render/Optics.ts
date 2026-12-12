@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { ATTACHMENTS } from '@blockops/shared';
 import { ATT_VISUALS, type WeaponVisual } from '../game/WeaponCatalog.ts';
 import { WEAPON_MATERIAL, loadWeaponModel } from './WeaponModels.ts';
+import { RETICLE_STYLE_INDEX, colorHex, type ReticleChoice, type ReticleShape } from './Reticles.ts';
 
 /**
  * Mounted optics + the "lens" trick (cheap, no second scene render):
@@ -20,6 +21,14 @@ export interface MountedOptic {
   /** Centre of the rear lens / window in gun space (the eye looks through this when aiming). */
   window: THREE.Vector3;
   eyeRelief: number;
+  /** The lens material (magnified optics draw their reticle in it; see setLensReticle). */
+  lens: THREE.ShaderMaterial | null;
+}
+
+/** Restyle a magnified lens's reticle (shape + colour). */
+export function setLensReticle(lens: THREE.ShaderMaterial, r: ReticleChoice) {
+  lens.uniforms.uStyle!.value = RETICLE_STYLE_INDEX[r.shape];
+  (lens.uniforms.uColor!.value as THREE.Color).setHex(colorHex(r.color));
 }
 
 // ------------------------------------------------------------------ scene capture
@@ -52,17 +61,17 @@ export function captureScene(renderer: THREE.WebGLRenderer) {
   renderer.copyFramebufferToTexture(sceneTex);
 }
 
-const STYLE = { dot: 0, holo: 1, chevron: 2, none: 3 } as const;
+
 
 /** Lens surface: shows the captured world (zoomed) + a screen-centre reticle. */
-function lensMaterial(zoom: number, style: keyof typeof STYLE, glass: THREE.Box3): THREE.ShaderMaterial {
+function lensMaterial(zoom: number, style: ReticleShape | 'none', glass: THREE.Box3): THREE.ShaderMaterial {
   const center = glass.getCenter(new THREE.Vector3());
   const half = glass.getSize(new THREE.Vector3()).multiplyScalar(0.5);
   return new THREE.ShaderMaterial({
     uniforms: {
       ...shared,
       uZoom: { value: zoom },
-      uStyle: { value: STYLE[style] },
+      uStyle: { value: RETICLE_STYLE_INDEX[style] },
       uColor: { value: new THREE.Color(0xff2a1f) },
       uCenter: { value: center },
       uHalf: { value: new THREE.Vector2(Math.max(half.x, 1e-4), Math.max(half.y, 1e-4)) },
@@ -120,9 +129,15 @@ function lensMaterial(zoom: number, style: keyof typeof STYLE, glass: THREE.Box3
         }
         vec2 p = (gl_FragCoord.xy - 0.5 * uRes) / uPx;      // pixels from the aim point (1080p scale)
         float d = length(p), a = 0.0;
-        if (uStyle == 0) a = 1.0 - smoothstep(2.0, 3.2, d);                                         // dot
-        else if (uStyle == 1) a = max(1.0 - smoothstep(1.4, 2.4, d), 1.0 - smoothstep(0.9, 1.9, abs(d - 15.0))); // holo ring + dot
-        else if (uStyle == 2) a = 1.0 - smoothstep(1.0, 2.0, seg(vec2(abs(p.x), p.y), vec2(0.0), vec2(9.0, -9.0)));  // chevron
+        // Reticle shapes (see Reticles.ts; same geometry as the HUD's SVG). Lines ~2 px wide.
+        vec2 q = abs(p);
+        if (uStyle == 0) a = 1.0 - smoothstep(2.0, 3.2, d);                                                   // dot
+        else if (uStyle == 1) a = max(1.0 - smoothstep(1.4, 2.4, d), 1.0 - smoothstep(0.9, 1.9, abs(d - 15.0))); // circle dot
+        else if (uStyle == 2) a = 1.0 - smoothstep(1.0, 2.0, seg(vec2(q.x, p.y), vec2(0.0), vec2(9.0, -9.0)));   // chevron
+        else if (uStyle == 4) a = 1.0 - smoothstep(1.0, 2.0, min(seg(q, vec2(3.0, 0.0), vec2(12.0, 0.0)), seg(q, vec2(0.0, 3.0), vec2(0.0, 12.0)))); // cross
+        else if (uStyle == 5) a = 1.0 - smoothstep(1.0, 2.0, seg(q, vec2(2.1), vec2(8.5)));                  // X
+        else if (uStyle == 6) a = 1.0 - smoothstep(1.0, 2.0, seg(q, vec2(5.0, 0.0), vec2(14.0, 6.0)));       // > <
+        else if (uStyle == 7) a = max(1.0 - smoothstep(1.4, 2.4, d), 1.0 - smoothstep(1.0, 2.0, min(seg(vec2(q.x, p.y), vec2(4.0, 0.0), vec2(13.0, 0.0)), seg(p, vec2(0.0, -4.0), vec2(0.0, -13.0))))); // T-dot
         gl_FragColor = vec4(mix(col, uColor, a), 1.0);
       }`,
     toneMapped: false,
@@ -140,10 +155,12 @@ export async function mountOptic(id: string, mount: [number, number, number], k:
   const bodyMesh = new THREE.Mesh(m.geometry, WEAPON_MATERIAL);
   bodyMesh.userData.opticBody = true; // drawn before the scene copy, so lenses show the optic's own housing
   body.add(bodyMesh);
+  let lens: THREE.ShaderMaterial | null = null;
   if (seeThrough && m.glassGeometry) {
     // Magnified lenses draw their reticle in the shader; 1× sights use the HUD reticle (see Hud.setReticle).
     const zoom = v.lensZoom ?? 1;
-    body.add(new THREE.Mesh(m.glassGeometry, lensMaterial(zoom, zoom > 1 ? v.reticle : 'none', m.glassRear ?? m.glass ?? m.box)));
+    lens = lensMaterial(zoom, zoom > 1 ? v.reticle : 'none', m.glassRear ?? m.glass ?? m.box);
+    body.add(new THREE.Mesh(m.glassGeometry, lens));
   }
   group.add(body);
   // Base on the rail: bottom of the model at the mount height.
@@ -154,7 +171,7 @@ export async function mountOptic(id: string, mount: [number, number, number], k:
   if (rear) win.z = rear.max.z;
   win.y += (v.aimY ?? 0) * k;
   const window = win.add(group.position);
-  return { group, window, eyeRelief: v.eyeRelief };
+  return { group, window, eyeRelief: v.eyeRelief, lens };
 }
 
 /** Hang a foregrip under the handguard: top of the grip at the mount point. */

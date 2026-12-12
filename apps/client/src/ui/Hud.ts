@@ -1,3 +1,4 @@
+import { reticleSvg, type ReticleChoice } from '../render/Reticles.ts';
 import { TEAMS } from '@blockops/shared';
 
 const hex = (c: number) => '#' + c.toString(16).padStart(6, '0');
@@ -264,13 +265,14 @@ export class Hud {
   }
 
   /** 1× optic reticle at the aim point while aiming through it (null = hidden). */
-  setReticle(style: 'dot' | 'holo' | null) {
+  /** 1× optic reticle at the aim point (shape + colour; see Reticles.ts), or null to hide. */
+  setReticle(r: ReticleChoice | null) {
     const el = $('reticle');
-    const cls = style ?? '';
-    if (this.last.get('reticle') === cls) return;
-    this.last.set('reticle', cls);
-    el.className = cls;
-    el.hidden = !style;
+    const key = r ? `${r.shape}:${r.color}` : '';
+    if (this.last.get('reticle') === key) return;
+    this.last.set('reticle', key);
+    el.innerHTML = r ? reticleSvg(r.shape, r.color, 64) : '';
+    el.hidden = !r;
   }
 
   showDebug(v: boolean) {

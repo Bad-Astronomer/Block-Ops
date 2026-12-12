@@ -1,3 +1,4 @@
+import type { ReticleShape } from '../render/Reticles.ts';
 /**
  * Visual weapon catalog: which model, how long it is in-game, which class (for viewmodel pose),
  * and whether it has a magnified scope (overlay, ADR-0005). Ids match the shared weapon defs
@@ -43,7 +44,7 @@ export interface AttachmentVisual {
    * Reticle (the models' own reticle parts are removed in the files by scripts/fix-attachments.mjs). 1× sights: crisp HUD reticle at the aim point while fully aimed;
    * magnified: drawn by the lens shader inside the zoomed lens.
    */
-  reticle: 'dot' | 'holo' | 'chevron' | 'none';
+  reticle: ReticleShape | 'none';
   /** Magnification inside the lens (1 = see-through, 2 = 2×). The rest of the view isn't zoomed. */
   lensZoom?: number;
   /** Distance from the eye to the rear lens while aiming (m). */
@@ -55,8 +56,8 @@ export interface AttachmentVisual {
 }
 
 export const ATT_VISUALS: Record<string, AttachmentVisual> = {
-  'holo-b': { file: 'attachments/holo-b', length: 0.075, reticle: 'holo', eyeRelief: 0.16 },
-  'holo-a': { file: 'attachments/holo-a', length: 0.075, reticle: 'holo', eyeRelief: 0.16 },
+  'holo-b': { file: 'attachments/holo-b', length: 0.075, reticle: 'circle', eyeRelief: 0.16 },
+  'holo-a': { file: 'attachments/holo-a', length: 0.075, reticle: 'circle', eyeRelief: 0.16 },
   'reflex-a': { file: 'attachments/reflex-a', length: 0.065, reticle: 'dot', eyeRelief: 0.16, aimY: 0.0065 },
   'reflex-b': { file: 'attachments/reflex-b', length: 0.065, reticle: 'dot', eyeRelief: 0.16 },
   'reddot-b': { file: 'attachments/reddot-b', length: 0.07, reticle: 'dot', eyeRelief: 0.16 },

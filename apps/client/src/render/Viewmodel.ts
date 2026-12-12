@@ -1,6 +1,8 @@
+import { ATT_VISUALS } from '../game/WeaponCatalog.ts';
 import * as THREE from 'three';
 import { WEAPON_MATERIAL, loadWeaponModel } from './WeaponModels.ts';
-import { OPTIC_BODY_LAYER, mountGrip, mountOptic, mountRail, setViewmodelLens } from './Optics.ts';
+import { OPTIC_BODY_LAYER, mountGrip, mountOptic, mountRail, setLensReticle, setViewmodelLens } from './Optics.ts';
+import type { ReticleChoice } from './Reticles.ts';
 import type { WeaponVisual } from '../game/WeaponCatalog.ts';
 
 /**
@@ -161,6 +163,15 @@ export class Viewmodel {
   private ironAds = new THREE.Vector3();
   private opticGroup: THREE.Group | null = null;
   private opticId: string | null = null;
+  private lens: THREE.ShaderMaterial | null = null;
+  private reticle: ReticleChoice | null = null;
+
+  /** Reticle style for magnified lenses (1× sights use the HUD reticle). Applies now and to later optics. */
+  setReticle(r: ReticleChoice | null) {
+    this.reticle = r;
+    if (this.lens && r) setLensReticle(this.lens, r);
+  }
+
   /** True while an optic with a reticle is mounted (the HUD hides its centre dot when aiming). */
   hasOptic = false;
 
@@ -185,6 +196,8 @@ export class Viewmodel {
     if (!o || token !== this.loadToken || this.opticId !== id) return;
     if (this.opticGroup) this.gun.remove(this.opticGroup); // a quicker pick of the same optic got here first
     this.opticGroup = o.group;
+    this.lens = (ATT_VISUALS[id]?.lensZoom ?? 1) > 1 ? o.lens : null;
+    if (this.lens && this.reticle) setLensReticle(this.lens, this.reticle);
     // Optic housing on its own layer: drawn first, then the scene copy, then the gun + lenses (see Game.frame).
     o.group.traverse((obj) => {
       if (obj.userData.opticBody) obj.layers.set(OPTIC_BODY_LAYER);

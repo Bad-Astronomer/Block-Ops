@@ -18,6 +18,7 @@ import {
 } from '@blockops/shared';
 import { attachmentIcon, weaponIcon, weaponPreview } from './WeaponIcons.ts';
 import { gunStats, statDelta, type GunStat, type StatKey } from './gunStats.ts';
+import { RETICLE_COLORS, RETICLE_SHAPES, colorHex, reticleSvg, type ReticleChoice } from '../render/Reticles.ts';
 
 /**
  * Loadout "tablet" (B / Esc menu / death screen), styled after Bodycam's handheld screen in our
@@ -38,6 +39,9 @@ export interface LoadoutHost {
   attachments(gunId: string): AttachmentSet;
   /** Set (or clear) a gun's attachment in a slot. */
   pickAttachment(gunId: string, slot: AttSlot, attId: string | null): void;
+  /** The reticle for an optic (null = the optic has none). */
+  reticle(opticId: string): ReticleChoice | null;
+  pickReticle(opticId: string, r: Partial<ReticleChoice>): void;
 }
 
 const SLOT_LABEL: Record<AttSlot, string> = { optic: 'Optic', barrel: 'Barrel', underbarrel: 'Underbarrel', rail: 'Rail' };
@@ -138,6 +142,7 @@ export class LoadoutPanel {
   private optionGrid!: HTMLElement;
   private optionInfo!: HTMLElement;
   private activeAttSlot: AttSlot = 'optic';
+  private reticleRow!: HTMLElement;
   /** Home tile under the mouse (F swaps it). */
   private hoverTile: 0 | 1 | 2 | null = null;
   open = false;
@@ -285,7 +290,10 @@ export class LoadoutPanel {
     this.previewWrap.append(this.previewImg);
     this.optionGrid = document.createElement('div');
     this.optionGrid.className = 'tab-opt-grid';
-    left.append(this.previewWrap, this.optionGrid);
+    this.reticleRow = document.createElement('div');
+    this.reticleRow.className = 'tab-reticle';
+    this.reticleRow.hidden = true;
+    left.append(this.previewWrap, this.optionGrid, this.reticleRow);
     const right = document.createElement('div');
     right.className = 'tab-cust-right';
     this.slotList = document.createElement('div');
@@ -414,6 +422,45 @@ export class LoadoutPanel {
       this.optionGrid.append(c);
     }
     this.showOptionInfo(att[this.activeAttSlot] ?? null, w);
+    this.renderReticle(this.activeAttSlot === 'optic' ? (att.optic ?? null) : null);
+  }
+
+  /** Reticle shape + colour for the equipped optic (Bodycam-style), shown under the optic options. */
+  private renderReticle(opticId: string | null) {
+    const row = this.reticleRow;
+    const cur = opticId ? this.host.reticle(opticId) : null;
+    row.hidden = !cur;
+    row.replaceChildren();
+    if (!opticId || !cur) return;
+    const head = document.createElement('small');
+    head.textContent = 'RETICLE';
+    const shapes = document.createElement('div');
+    shapes.className = 'tab-ret-shapes';
+    for (const sh of RETICLE_SHAPES) {
+      const b = document.createElement('button');
+      b.className = 'tab-ret-shape' + (sh.id === cur.shape ? ' on' : '');
+      b.title = sh.name;
+      b.innerHTML = reticleSvg(sh.id, cur.color, 40, 1.15, false);
+      b.addEventListener('click', () => {
+        this.host.pickReticle(opticId, { shape: sh.id });
+        this.renderReticle(opticId);
+      });
+      shapes.append(b);
+    }
+    const colors = document.createElement('div');
+    colors.className = 'tab-ret-colors';
+    for (const c of RETICLE_COLORS) {
+      const b = document.createElement('button');
+      b.className = 'tab-ret-color' + (c.id === cur.color ? ' on' : '');
+      b.title = c.name;
+      b.style.setProperty('--c', '#' + colorHex(c.id).toString(16).padStart(6, '0'));
+      b.addEventListener('click', () => {
+        this.host.pickReticle(opticId, { color: c.id });
+        this.renderReticle(opticId);
+      });
+      colors.append(b);
+    }
+    row.append(head, shapes, colors);
   }
 
   private showOptionInfo(id: string | null, w: WeaponDef) {

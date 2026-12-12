@@ -1,4 +1,5 @@
 import { DEFAULT_LOADOUT, isValidLoadout, type AttachmentSet, type LoadoutIds } from '@blockops/shared';
+import { isReticleColor, isReticleShape, type ReticleChoice } from '../render/Reticles.ts';
 
 export type Quality = 'auto' | 'high' | 'medium' | 'low';
 
@@ -13,6 +14,8 @@ export interface Settings {
   loadout: LoadoutIds;
   /** Attachments per gun id (each gun remembers its own customization, like Bodycam). */
   attachments: Record<string, AttachmentSet>;
+  /** Reticle per optic id (shape + colour; cosmetic). */
+  reticles: Record<string, ReticleChoice>;
 }
 
 const KEY = 'blockops.settings.v1';
@@ -26,6 +29,7 @@ export const DEFAULT_SETTINGS: Settings = {
   playerName: '',
   loadout: [...DEFAULT_LOADOUT],
   attachments: {},
+  reticles: {},
 };
 
 export function loadSettings(): Settings {
@@ -35,6 +39,8 @@ export function loadSettings(): Settings {
       const s = { ...DEFAULT_SETTINGS, ...JSON.parse(raw) } as Settings;
       if (!isValidLoadout(s.loadout)) s.loadout = [...DEFAULT_LOADOUT];
       if (!s.attachments || typeof s.attachments !== 'object') s.attachments = {};
+      if (!s.reticles || typeof s.reticles !== 'object') s.reticles = {};
+      for (const [k, r] of Object.entries(s.reticles)) if (!isReticleShape(r?.shape) || !isReticleColor(r?.color)) delete s.reticles[k];
       return s;
     }
   } catch {
