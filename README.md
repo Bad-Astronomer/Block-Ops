@@ -38,6 +38,7 @@ hard technical rule: **a locked 60 fps on a MacBook Air M4.**
 | 🧍 **Blocky avatars** | Walk/crouch/slide/aim poses, name tags, player colours, holding the real gun model |
 | 💥 **Server-authoritative combat** | Lag-compensated hitscan, 100 HP with forgiving regen, KV-47 with a learnable spray pattern, Karambit with backstabs, Orange vs Teal |
 | 💀 **Deaths that feel good** | Cube-burst deaths, killcam toward your killer, death card, 3 s respawn with spawn protection, kill feed, skill pop-ups |
+| 🏆 **Team deathmatch** | Pick time and kill limits when you create a room; live team score + clock, results screen with awards (top fragger, best K/D, headhunter), auto-restart |
 | 🧪 **Practice mode** | Offline range with head/body hitbox dummies, including strafing ones (`?dev` adds the 22-gun showcase hotbar) |
 | 📈 **Built for 60 fps** | ~28 draw calls for the whole map, instanced effects, adaptive resolution, F3 perf overlay |
 
@@ -96,8 +97,13 @@ npm run dev          # game server on :2567 + client on http://localhost:5173
 Open **http://localhost:5173** in **Chrome** (it supports raw mouse input), enter a name, then **Create** a room or
 **Practice offline**. Share the room code, or the **COPY** link from the Esc menu.
 
-**Playing on your LAN:** friends open `http://<your-PC-ip>:5173` (Vite prints the Network URL). Allow Node through the
-firewall for ports **5173** and **2567** when prompted.
+**Playing on your LAN:** the ports are fixed (**5173** client, **2567** game server) and listen on every network
+interface. On start the server prints `LAN: play at http://<your-PC-ip>:5173`. Open that on any other machine on the
+same network (Chrome or Safari on a Mac both work). Allow Node through the firewall for those two ports when prompted.
+
+**Creating a room:** pick Time (5–30 min, default 15) and Kills (25–150, default 75). Orange vs Teal; the first team to
+the kill limit, or the leading team when time runs out, wins. A 10 s results screen follows, then the next match starts
+by itself. Esc menu: **Switch team**, and **Restart match** for the host (whoever created the room).
 
 | Key | Action | | Key | Action |
 |---|---|---|---|---|
@@ -182,7 +188,7 @@ docs/             vision, roadmap, design docs, TRDs, ADRs, performance & art gu
 |---|---|---|
 | ✅ | **M1 Single-player sandbox** | Movement, rifle, targets, perf tooling |
 | ✅ | **M2 Online rooms** | Lobby, codes, prediction/reconciliation, avatars |
-| 🚧 | **M3 Combat core** | ✅ health/regen, lag-compensated hits, deaths/killcam/respawn, kill feed · ⏳ TDM match flow, team HUD, F4 tuning panel |
+| 🚧 | **M3 Combat core** | ✅ health/regen, lag-compensated hits, deaths/killcam/respawn, kill feed, TDM match flow + results · ⏳ name tags, F4 tuning panel |
 | 💤 | **M4 Arsenal I** | Real per-weapon stats, fire modes, loadouts, frag + smoke |
 | 💤 | **M5 Deploy** | VPS / office LAN hosting with Docker + Caddy |
 | 💤 | **M6 Arsenal II & customization** | Attachments, more guns, blocky character customization |

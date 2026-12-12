@@ -14,6 +14,16 @@ export const COMBAT = {
   maxRewindTicks: 12,
 };
 
+/** Team deathmatch rules (docs/design/GAME_MODES.md). The host picks limits when creating a room. */
+export const MATCH = {
+  timeLimits: [5, 10, 15, 20, 30] as const,
+  killLimits: [25, 50, 75, 100, 150] as const,
+  defaultTimeLimit: 15,
+  defaultKillLimit: 75,
+  /** Seconds the results screen stays up before the next match starts. */
+  resultsTime: 10,
+};
+
 export const TEAMS = [
   { id: 0, name: 'Orange', color: 0xf08a3c },
   { id: 1, name: 'Teal', color: 0x2ec4c4 },

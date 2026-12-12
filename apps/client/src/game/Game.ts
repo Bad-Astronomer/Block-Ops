@@ -9,6 +9,7 @@ import {
   type DamageMsg,
   type DeathMsg,
   type HitMsg,
+  type MatchMsg,
   type MapDef,
   type MoveInput,
   type ShotMsg,
@@ -87,6 +88,7 @@ export class Game {
   /** Loadout slot the player wants (0 = KV-47, 1 = Karambit). */
   private wantSlot = 0;
   private lastPredictedHit = 0;
+  private matchPhase: MatchMsg['phase'] | null = null;
   private killcamYaw = 0;
   private killcamPitch = 0;
   private map: MapDef = ARENA;
@@ -232,6 +234,8 @@ export class Game {
       this.sfx.land(5);
     };
     net.onDeath = (m: DeathMsg) => this.onDeath(s, m, nameOf);
+    net.onMatch = (m: MatchMsg) => this.onMatch(s, m, nameOf);
+    net.onNotice = (text: string) => this.hud.flashToast(text.toUpperCase());
     net.onSpawn = (m: SpawnMsg) => {
       player.spawn(m.x, m.y, m.z, m.yaw);
       s.alive = true;
@@ -252,12 +256,40 @@ export class Game {
     this.selectWeapon(this.hotbar.index, true);
     this.hud.setRoom(net.roomName, net.code);
     this.hud.setRoster([...net.roster.values()], net.myId);
+    if (net.match) this.onMatch(s, net.match, nameOf);
+  }
+
+  /** True while the results screen is up (everyone frozen). */
+  private frozen(s: Session): boolean {
+    return s.net?.match?.phase === 'results';
+  }
+
+  /** Match phase changes: results card on match end, cleanup when the next match starts. */
+  private onMatch(s: Session, m: MatchMsg, nameOf: (id: number) => string) {
+    const prev = this.matchPhase;
+    this.matchPhase = m.phase;
+    if (m.phase === 'results' && prev !== 'results') {
+      const myTeam = s.net!.roster.get(s.net!.myId)?.team ?? 0;
+      const a = m.awards;
+      const awards: { label: string; name: string; value: string }[] = [];
+      if (a?.topFragger) awards.push({ label: 'TOP FRAGGER', name: nameOf(a.topFragger), value: `${a.topKills} kill${a.topKills === 1 ? "" : "s"}` });
+      if (a?.bestKd) awards.push({ label: 'BEST K/D', name: nameOf(a.bestKd), value: a.kd.toFixed(2) });
+      if (a?.headhunter) awards.push({ label: 'HEADHUNTER', name: nameOf(a.headhunter), value: `${a.headshots} headshot${a.headshots === 1 ? "" : "s"}` });
+      this.hud.showResults(m.winner ?? -1, m.scores, myTeam, awards);
+      if (m.winner === myTeam) this.sfx.kill();
+    } else if (m.phase === 'playing' && prev === 'results') {
+      this.hud.hideResults();
+      s.kills = [];
+      s.lastKiller = 0;
+      this.hud.flashToast('NEW MATCH');
+    }
   }
 
   async leave() {
     const s = this.s;
     if (!s) return;
     this.s = null;
+    this.matchPhase = null;
     if (s.targets) this.scene.remove(s.targets.group);
     if (s.remotes) {
       s.remotes.clear();
@@ -324,7 +356,7 @@ export class Game {
           }
         }
         if (wheel !== 0) this.selectWeapon(this.hotbar.step(wheel));
-      } else {
+      } else if (!this.frozen(s)) {
         // M3 loadout: 1 = KV-47, 3 = Karambit, Q / wheel = swap.
         if (this.input.consumePressed('Digit1') && this.wantSlot !== 0) this.selectWeapon(0);
         if (this.input.consumePressed('Digit3') && this.wantSlot !== 1) this.selectWeapon(KNIFE_VISUAL);
@@ -390,7 +422,15 @@ export class Game {
         this.camera.fov,
         s.weapon.ads > 0.6,
       );
-      if (s.net) this.hud.setPing(s.net.pingMs, s.net.roster.size);
+      if (s.net) {
+        this.hud.setPing(s.net.pingMs, s.net.roster.size);
+        const m = s.net.match;
+        if (m) {
+          const results = m.phase === 'results';
+          this.hud.setMatch(m.scores, s.net.remaining, m.killLimit, s.net.roster.get(s.net.myId)?.team ?? 0, results);
+          if (results) this.hud.setResultsTimer(s.net.remaining);
+        }
+      }
     }
     this.updateStats(frameDt, simMs);
     this.renderer.adapt(frameDt * 1000);
@@ -489,7 +529,7 @@ export class Game {
     const inp = this.input;
     const p = s.player;
     const active = !this.paused;
-    const live = active && s.alive;
+    const live = active && s.alive && !this.frozen(s);
     const wInput: WeaponInput = {
       fire: live && inp.fire,
       alt: live && inp.ads,

@@ -1,18 +1,23 @@
 # NEXT: handoff for the next session
 
-_Last updated 2026-12-12 (after M3 steps 1–3 + 6). Read this first, then `docs/trd/TRD-003-combat-core.md` (§5 progress,
+_Last updated 2026-12-12 (after M3 steps 1–4 + 6: TDM match flow done). Read this first, then `docs/trd/TRD-003-combat-core.md` (§5 progress,
 §7 decisions), `docs/design/*` and `docs/ARCHITECTURE.md`._
 
 ## TL;DR
 
 - **Where we are:** M1 ✅, M2 ✅, Arsenal prep ✅. **M3 Combat core 🚧**: players can kill each other through the server
   (lag-compensated hitscan, health/regen, deaths, killcam, respawn, kill feed, Orange vs Teal teams, KV-47 + Karambit).
-- **What's next:** finish M3: **(A) TDM match flow**, **(B) team HUD and name tags**, **(C) F4 tuning panel**,
-  **(D) latency test**, **(E) close-out**. Detailed designs are below. Then **M4 Arsenal I** (TRD-004).
-- **Owner instruction for this handoff:** document, don't implement. The current code is accepted as-is.
+- **Done since the handoff:** **(A) TDM match flow** (room settings, match clock + kill limit, results screen with awards,
+  auto-restart, team switch, host restart) and the top-centre score/timer bar from B. Plus **LAN play on fixed ports**.
+- **What's next:** finish M3: **(B) name tags + remote knife visual**, **(C) F4 tuning panel**, **(D) latency test**,
+  **(E) close-out**. Detailed designs are below. Then **M4 Arsenal I** (TRD-004).
 - Repo: https://github.com/Bad-Astronomer/Block-Ops (public, `main`, last pushed commit `6b973bd`).
 - Run: `npm run dev` (server :2567 + client :5173). Dev showcase hotbar: `http://localhost:5173/?dev` → Practice.
   Model viewer: `/armory.html`.
+- **LAN play (owner plays from the M4 Air + this PC):** ports are fixed (Vite `strictPort` 5173, server 2567, both on all
+  interfaces). The server prints `LAN: play at http://<ip>:5173` on start; this PC is currently `http://192.168.1.201:5173`
+  (DHCP, so it can change). The client finds the server on the same host as the page. Windows Firewall already allows
+  `node.exe` on the Public profile. `navigator.clipboard` doesn't work on plain-http LAN addresses, so COPY falls back to `execCommand`.
 
 ## Working agreement with the owner (important)
 
@@ -83,7 +88,7 @@ auto ≈ 10/s, reload → 30.
 
 ## Remaining M3 work (designs ready to implement)
 
-### A. TDM match flow (TRD-003 FR-10/11/13, GAME_MODES.md)
+### A. TDM match flow ✅ (built 2026-12-12, see "How match flow works" below; original design kept for reference)
 - **Room settings at creation** (client `main.ts` + `index.html`): extend the Create row into a small settings panel: time limit
   (5/10/**15**/20/30 min), kill limit (25/50/**75**/100/150), max players (existing), mode = TDM (only option for now), map = Arena.
   Add `timeLimit` and `killLimit` to `CreateRoomOptions` (`shared/protocol.ts`), and store them in room metadata so the lobby list can show them.
@@ -99,7 +104,7 @@ auto ≈ 10/s, reload → 30.
 - **Host:** the first player in the room is host (`hostId` in `match`). Host-only "Restart match" and later "Change settings" in the Esc menu.
 
 ### B. Rest of the HUD (TRD-003 FR-12, COMBAT_FEEL.md)
-- **Top centre:** `ORANGE 12 · 14:32 · 9 TEAL` in team colours (from the `match` message).
+- ✅ **Top centre:** `ORANGE 12 · 14:32 · 9 TEAL` in team colours, my team underlined, clock turns red under 30 s.
 - **Name tags:** team-coloured tag frame. **Enemy tags only show while aimed at** (ray from the camera hits that avatar's box, using
   `rayHitPlayer` with a small pad; fade in and out). Teammate tags always show. Never show tags through walls: keep `depthTest`.
 - **Remote weapon visual:** use the snapshot `PF.MELEE` flag to swap the avatar's gun to the knife model (`att-bayonet`) for melee players.
@@ -133,6 +138,29 @@ Fire modes incl. burst. Loadout screen (primary/secondary/melee/grenade). Frag +
 The `WeaponState` machine already handles auto/semi and slots; add `burst`, `pellets`, falloff, pump/shell reloads, scope zoom.
 Models already exist (`WeaponCatalog.ts`). Replace the `?dev` hotbar with real loadouts.
 
+## How match flow works (step A)
+- **Shared:** `MATCH` in `combat.ts` (allowed time/kill limits, defaults 15 min / 75, `resultsTime` 10 s). `CreateRoomOptions`
+  gains `timeLimit`, `killLimit` (+ test-only `matchSeconds`). `RoomMetadata` gains `mode`, `timeLimit`, `killLimit` (lobby list
+  shows `TDM · Arena · 15 min · 75 kills · CODE`). New `MatchMsg { phase, scores, remaining, timeLimit, killLimit, hostId, winner?, awards? }`.
+- **Server (`MatchRoom`):** `phase` `'playing' | 'results'`, `phaseEndsTick`, `scores`, `hostId`, per-player `headshots`.
+  A kill by another player gives their team +1 (void/suicide: nothing). Time up or kill limit → `endMatch()` picks the winner
+  (−1 = draw) and awards (top fragger, best K/D, headhunter; needs ≥ 1 to qualify). During results, inputs are replaced with
+  neutral input (gravity still applies, matches what the client sends), damage is off and respawns wait. After 10 s
+  `startMatch()` resets scores/K/D/A and respawns everyone. `match` goes out on join, every change, and every 5 s.
+  Limits from the client are only accepted if they're in the allowed lists (`pick()`).
+- **Host:** first player; when the host leaves, the longest-staying player takes over. `restart` (host only) → `startMatch()` +
+  a `notice` to everyone. **Team switch:** `team` message, refused with a `notice` if teams would differ by more than 1;
+  otherwise the player respawns on the new team (no death counted).
+- **Client:** `NetSession.match` + `remaining` (counts down locally from the last sync), `isHost`, `switchTeam()`, `restartMatch()`.
+  `Game.onMatch` shows/hides the results card (VICTORY / ORANGE WINS / DRAW, final score, awards, "NEXT MATCH IN n")
+  and toasts NEW MATCH. While frozen, movement/fire/slot keys are ignored (mouse look still works). Esc menu: SWITCH TEAM
+  for everyone, RESTART MATCH for the host. Create panel: Mode (TDM · Arena, fixed), Time, Kills, Players.
+- **Verified (two tabs over the LAN address, 2026-12-12):** settings reach the server and lobby list; 1v1 team switch is refused
+  ("TEAMS WOULD BE UNBALANCED"); a kill gives Orange 1–0 and the bar/clock update; the clock running out shows results
+  (DRAW at 0–0; ORANGE WINS 1–0 for Teal, VICTORY for Orange, with Top fragger + Best K/D awards) and the next match starts
+  10 s later with everyone respawned; host restart resets the clock and scores and toasts everyone. Not yet seen by the owner on a real screen.
+- Not done (later): host "Change settings" mid-room, kick, a host crown on the scoreboard.
+
 ## Protocol cheat sheet
 | Dir | Message | Payload |
 |---|---|---|
@@ -145,7 +173,10 @@ Models already exist (`WeaponCatalog.ts`). Replace the `?dev` hotbar with real l
 | S→C | `shot` | `[shooterId, ox, oy, oz, ex, ey, ez, nx, ny, nz]` (visual) |
 | S→C | `hit` / `dmg` | `[victimId, dmg, head, killed]` / `[attackerId, dmg, ax, az, hpAfter]` |
 | S→C | `death` / `spawn` | `{ killer, victim, weapon, head, assist, x, y, z }` / `{ x, y, z, yaw, protectedFor }` |
-| _planned_ | `match`, `team`, `tune` | see A and C above |
+| C→S | `team` / `restart` | no payload (switch team / host restarts the match) |
+| S→C | `match` | `{ phase, scores: [o, t], remaining (s), timeLimit, killLimit, hostId, winner?, awards? }` |
+| S→C | `notice` | string toast (team switch refused, match restarted) |
+| _planned_ | `tune` | see C above |
 
 ## Key files
 | Area | Files |
@@ -175,6 +206,9 @@ Models already exist (`WeaponCatalog.ts`). Replace the `?dev` hotbar with real l
 - Background dev servers die at their time limit, but **Vite/tsx children can survive as orphans** or die silently.
   Check `Get-NetTCPConnection -LocalPort 5173,2567` and stop the stale PIDs before restarting. If the lobby says "offline",
   the server process is gone.
+- **Short matches for testing:** add `?matchsecs=20` to the URL of the tab that **creates** the room (10–3600 s). The bot helper
+  used for the two-tab test (walkTo / aimAt / shoot, real-time rAF stub) is in the session scratchpad as `driver.js`; it's short
+  enough to retype: hold `KeyW` with `player.yaw = atan2(-dx, -dz)` every 50 ms.
 - Bash heredocs with long inline Python sometimes fail on quotes on this machine. Write the patch to a scratchpad `.py` file and run that instead.
 - Extra players in a test room may be the owner playing live, so don't disturb them.
 

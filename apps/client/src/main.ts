@@ -1,5 +1,5 @@
 import './style.css';
-import { MAX_PLAYERS, sanitizeName } from '@blockops/shared';
+import { MATCH, MAX_PLAYERS, sanitizeName } from '@blockops/shared';
 import { Game } from './game/Game.ts';
 import { Lobby, type NetSession } from './net/Net.ts';
 import { loadSettings, saveSettings, type Settings } from './ui/settings.ts';
@@ -20,6 +20,11 @@ const roomList = $('room-list');
 const serverStatus = $('server-status');
 const newRoomName = $<HTMLInputElement>('new-room-name');
 const newRoomMax = $<HTMLSelectElement>('new-room-max');
+const newRoomTime = $<HTMLSelectElement>('new-room-time');
+const newRoomKills = $<HTMLSelectElement>('new-room-kills');
+const matchActions = $('match-actions');
+const switchTeamBtn = $<HTMLButtonElement>('switch-team');
+const restartBtn = $<HTMLButtonElement>('restart-match');
 const createBtn = $<HTMLButtonElement>('create-room');
 const joinCode = $<HTMLInputElement>('join-code');
 const joinBtn = $<HTMLButtonElement>('join-room');
@@ -83,9 +88,11 @@ function showMenu() {
   screenPause.hidden = !inMatch;
   const net = game.session;
   pauseRoom.hidden = !net;
+  matchActions.hidden = !net;
   if (net) {
     $('pause-room-name').textContent = net.roomName;
     $('pause-room-code').textContent = net.code;
+    restartBtn.hidden = !net.isHost;
   }
   playBtn.textContent = 'CLICK TO PLAY';
   leaveBtn.textContent = net ? 'LEAVE ROOM' : 'BACK TO MENU';
@@ -143,7 +150,10 @@ function renderRooms() {
       el.className = 'room' + (full ? ' full' : '');
       el.innerHTML = `<div><div class="name"></div><div class="meta"></div></div><span class="count"></span><button class="btn tiny">JOIN</button>`;
       el.querySelector('.name')!.textContent = r.metadata?.roomName ?? 'Room';
-      el.querySelector('.meta')!.textContent = `${r.metadata?.map ?? ''} · ${r.roomId}`;
+      const m = r.metadata;
+      el.querySelector('.meta')!.textContent = m?.timeLimit
+        ? `TDM · ${m.map} · ${m.timeLimit} min · ${m.killLimit} kills · ${r.roomId}`
+        : `${m?.map ?? ''} · ${r.roomId}`;
       el.querySelector('.count')!.textContent = `${r.clients}/${r.maxClients}`;
       if (!full) el.addEventListener('click', () => void enterOnline(() => lobby.join(r.roomId, { playerName: playerName() })));
       return el;
@@ -194,7 +204,10 @@ createBtn.addEventListener('click', () => {
   const name = playerName();
   const roomName = sanitizeName(newRoomName.value, `${name}'s room`);
   const maxPlayers = Math.min(MAX_PLAYERS, Number(newRoomMax.value) || 8);
-  void enterOnline(() => lobby.create({ roomName, maxPlayers, playerName: name }));
+  const timeLimit = Number(newRoomTime.value) || MATCH.defaultTimeLimit;
+  const killLimit = Number(newRoomKills.value) || MATCH.defaultKillLimit;
+  const matchSeconds = Number(new URLSearchParams(location.search).get('matchsecs')) || undefined; // testing
+  void enterOnline(() => lobby.create({ roomName, maxPlayers, playerName: name, timeLimit, killLimit, matchSeconds }));
 });
 joinBtn.addEventListener('click', () => {
   const code = joinCode.value.trim();
@@ -228,14 +241,46 @@ copyBtn.addEventListener('click', async () => {
   const code = game.session?.code;
   if (!code) return;
   const link = `${location.origin}${location.pathname}?room=${code}`;
-  try {
-    await navigator.clipboard.writeText(link);
-    copyBtn.textContent = 'COPIED LINK';
-  } catch {
-    copyBtn.textContent = code;
-  }
+  copyBtn.textContent = (await copyText(link)) ? 'COPIED LINK' : code;
   setTimeout(() => (copyBtn.textContent = 'COPY'), 1500);
 });
+
+switchTeamBtn.addEventListener('click', () => {
+  game.session?.switchTeam();
+  lock();
+});
+restartBtn.addEventListener('click', () => {
+  game.session?.restartMatch();
+  lock();
+});
+
+/**
+ * Clipboard that also works on plain-http LAN addresses (navigator.clipboard needs a secure
+ * context, so http://192.168.x.x falls back to the old execCommand path).
+ */
+async function copyText(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    /* fall through */
+  }
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.style.cssText = 'position:fixed;opacity:0;left:0;top:0';
+  document.body.append(ta);
+  ta.select();
+  let ok = false;
+  try {
+    ok = document.execCommand('copy');
+  } catch {
+    ok = false;
+  }
+  ta.remove();
+  return ok;
+}
 
 // ------------------------------------------------------------------ boot
 $('loading').hidden = true;

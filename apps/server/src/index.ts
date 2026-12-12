@@ -1,5 +1,6 @@
 // BlockOps game server — Colyseus lobby + authoritative match rooms.
 // See docs/ARCHITECTURE.md and docs/trd/TRD-002-multiplayer-rooms.md.
+import { networkInterfaces } from 'node:os';
 import { defineRoom, defineServer, LobbyRoom, WebSocketTransport } from 'colyseus';
 import { DEFAULT_PORT, ROOM_LOBBY, ROOM_MATCH } from '@blockops/shared';
 import { MatchRoom } from './rooms/MatchRoom.ts';
@@ -17,3 +18,9 @@ const server = defineServer({
 
 await server.listen(PORT);
 console.log(`[blockops] game server listening on :${PORT}`);
+// LAN play: other machines open the client on this PC's address (the client finds the server on the same host).
+const lan = Object.values(networkInterfaces())
+  .flat()
+  .filter((i) => i && i.family === 'IPv4' && !i.internal)
+  .map((i) => i!.address);
+for (const ip of lan) console.log(`[blockops] LAN: play at http://${ip}:5173  (game server ${ip}:${PORT})`);

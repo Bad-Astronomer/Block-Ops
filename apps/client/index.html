@@ -32,6 +32,18 @@
       </div>
       <div id="hotbar"></div>
       <div id="top-right"><div id="score">TARGETS <b id="score-val">0</b></div></div>
+      <div id="match-bar" hidden>
+        <span class="mb-team" id="mb-team-0"><small>ORANGE</small><b id="mb-score-0">0</b></span>
+        <span class="mb-clock"><b id="mb-time">15:00</b><small id="mb-limit">FIRST TO 75</small></span>
+        <span class="mb-team" id="mb-team-1"><b id="mb-score-1">0</b><small>TEAL</small></span>
+      </div>
+      <div id="results" hidden>
+        <small>MATCH OVER</small>
+        <h2 id="res-title">ORANGE WINS</h2>
+        <div id="res-score"></div>
+        <ul id="res-awards"></ul>
+        <em id="res-next"></em>
+      </div>
       <div id="killfeed"></div>
       <div id="death-card" hidden><small>ELIMINATED BY</small><b id="death-killer"></b><span id="death-weapon"></span><em id="death-timer"></em></div>
       <div id="scoreboard" hidden>
@@ -54,12 +66,23 @@
             <div id="room-list" class="room-list"><p class="empty">Looking for rooms…</p></div>
           </div>
 
-          <div class="row">
-            <input id="new-room-name" maxlength="16" placeholder="Room name" autocomplete="off" />
-            <select id="new-room-max" title="Max players">
-              <option value="4">4</option><option value="8" selected>8</option><option value="12">12</option><option value="16">16</option>
-            </select>
-            <button id="create-room" class="btn">CREATE</button>
+          <div class="create-box">
+            <div class="row">
+              <input id="new-room-name" maxlength="16" placeholder="Room name" autocomplete="off" />
+              <button id="create-room" class="btn">CREATE</button>
+            </div>
+            <div class="create-opts">
+              <label>Mode<select disabled><option>Team DM · Arena</option></select></label>
+              <label>Time<select id="new-room-time">
+                <option value="5">5 min</option><option value="10">10 min</option><option value="15" selected>15 min</option><option value="20">20 min</option><option value="30">30 min</option>
+              </select></label>
+              <label>Kills<select id="new-room-kills">
+                <option value="25">25</option><option value="50">50</option><option value="75" selected>75</option><option value="100">100</option><option value="150">150</option>
+              </select></label>
+              <label>Players<select id="new-room-max">
+                <option value="4">4</option><option value="8" selected>8</option><option value="12">12</option><option value="16">16</option>
+              </select></label>
+            </div>
           </div>
           <div class="row">
             <input id="join-code" maxlength="5" placeholder="ROOM CODE" autocomplete="off" class="code" />
@@ -76,6 +99,10 @@
             <div><small>CODE</small><b id="pause-room-code" class="code"></b><button id="copy-code" class="btn tiny">COPY</button></div>
           </div>
           <button id="play" class="btn wide">CLICK TO PLAY</button>
+          <div id="match-actions" class="row" hidden>
+            <button id="switch-team" class="btn secondary">SWITCH TEAM</button>
+            <button id="restart-match" class="btn secondary" hidden>RESTART MATCH</button>
+          </div>
           <button id="leave" class="btn secondary wide">LEAVE</button>
         </section>
 

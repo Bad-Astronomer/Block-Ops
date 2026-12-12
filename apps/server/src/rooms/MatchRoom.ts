@@ -4,6 +4,7 @@ import {
   COMBAT,
   KV47,
   LOADOUT,
+  MATCH,
   MAX_PLAYERS,
   PF,
   PLAYER_COLORS,
@@ -33,7 +34,11 @@ import {
   type HitMsg,
   type HitboxPose,
   type InputCmd,
+  type RoomMetadata,
   type JoinRoomOptions,
+  type MatchAwards,
+  type MatchMsg,
+  type MatchPhase,
   type MapDef,
   type RosterEntry,
   type SnapPlayer,
@@ -92,19 +97,34 @@ interface ServerPlayer {
   kills: number;
   deaths: number;
   assists: number;
+  headshots: number;
   history: HistoryEntry[];
 }
+
+/** Neutral weapon input used while the results screen is up (players frozen, gravity still applies). */
+const FROZEN_WEAPON = { fire: false, alt: false, reload: false, toggleMode: false, slot: 0 };
 
 /**
  * Authoritative match room (M3 combat core, see docs/trd/TRD-003): shared player physics +
  * shared weapon simulation at 60 Hz from client inputs, lag-compensated hitscan, health/regen,
- * deaths, respawns with spawn protection, Orange vs Teal teams.
+ * deaths, respawns with spawn protection, Orange vs Teal team deathmatch with a match clock,
+ * kill limit, results screen and auto-restart.
  */
 export class MatchRoom extends Room {
   private map: MapDef = ARENA;
   private world!: RAPIER.World;
   private players = new Map<string, ServerPlayer>();
   private serverTick = 0;
+  // match flow (TDM)
+  private phase: MatchPhase = 'playing';
+  private phaseEndsTick = 0;
+  private scores: [number, number] = [0, 0];
+  private timeLimit = MATCH.defaultTimeLimit;
+  private killLimit = MATCH.defaultKillLimit;
+  private matchSeconds = MATCH.defaultTimeLimit * 60;
+  private hostId = 0;
+  private winner = -1;
+  private awards: MatchAwards | null = null;
 
   async onCreate(options: Partial<CreateRoomOptions>) {
     this.roomId = makeRoomCode();
@@ -113,7 +133,19 @@ export class MatchRoom extends Room {
 
     const max = Number(options?.maxPlayers);
     this.maxClients = Number.isFinite(max) ? Math.max(2, Math.min(MAX_PLAYERS, Math.round(max))) : 8;
-    await this.setMetadata({ roomName: sanitizeName(options?.roomName, 'BlockOps room'), map: this.map.name });
+    this.timeLimit = pick(MATCH.timeLimits, options?.timeLimit, MATCH.defaultTimeLimit);
+    this.killLimit = pick(MATCH.killLimits, options?.killLimit, MATCH.defaultKillLimit);
+    const meta: RoomMetadata = {
+      roomName: sanitizeName(options?.roomName, 'BlockOps room'),
+      map: this.map.name,
+      mode: 'TDM',
+      timeLimit: this.timeLimit,
+      killLimit: this.killLimit,
+    };
+    await this.setMetadata(meta);
+    const secs = Number(options?.matchSeconds);
+    this.matchSeconds = Number.isFinite(secs) && secs >= 10 && secs <= 3600 ? Math.round(secs) : this.timeLimit * 60;
+    this.phaseEndsTick = this.matchSeconds * TICK_RATE;
 
     this.onMessage('in', (client, cmd: unknown) => {
       const p = this.players.get(client.sessionId);
@@ -122,12 +154,24 @@ export class MatchRoom extends Room {
       if (p.queue.length > MAX_INPUT_BACKLOG) p.queue.splice(0, p.queue.length - MAX_INPUT_BACKLOG);
     });
 
+    this.onMessage('team', (client) => {
+      const p = this.players.get(client.sessionId);
+      if (p) this.switchTeam(p);
+    });
+
+    this.onMessage('restart', (client) => {
+      const p = this.players.get(client.sessionId);
+      if (!p || p.id !== this.hostId) return;
+      this.startMatch();
+      this.broadcast('notice', `${p.name} restarted the match`);
+    });
+
     this.onMessage('ping', (client, t: unknown) => {
       if (Number.isFinite(t)) client.send('pong', t);
     });
 
     this.setSimulationInterval(() => this.update(), 1000 / TICK_RATE);
-    console.log(`[room ${this.roomId}] created "${this.metadata.roomName}" (max ${this.maxClients})`);
+    console.log(`[room ${this.roomId}] created "${this.metadata.roomName}" (max ${this.maxClients}, TDM ${this.timeLimit} min / ${this.killLimit} kills)`);
   }
 
   onJoin(client: Client, options?: Partial<JoinRoomOptions & CreateRoomOptions>) {
@@ -158,13 +202,16 @@ export class MatchRoom extends Room {
       kills: 0,
       deaths: 0,
       assists: 0,
+      headshots: 0,
       history: [],
     };
+    if (!this.hostId) this.hostId = id;
     this.players.set(client.sessionId, p);
     const spawn = this.respawn(p, false);
     const welcome: WelcomeMsg = { id, tick: this.serverTick, roomName: this.metadata.roomName, spawn };
     client.send('welcome', welcome);
     this.broadcastRoster();
+    this.sendMatch(client);
     console.log(`[room ${this.roomId}] ${p.name} joined ${TEAMS[p.team]!.name} (${this.players.size}/${this.maxClients})`);
   }
 
@@ -173,6 +220,11 @@ export class MatchRoom extends Room {
     if (!p) return;
     p.body.dispose();
     this.players.delete(client.sessionId);
+    if (p.id === this.hostId) {
+      // Host leaves: the longest-staying player takes over (Map keeps join order).
+      this.hostId = this.players.values().next().value?.id ?? 0;
+      this.sendMatch();
+    }
     this.broadcastRoster();
     console.log(`[room ${this.roomId}] ${p.name} left (${this.players.size}/${this.maxClients})`);
   }
@@ -223,6 +275,12 @@ export class MatchRoom extends Room {
     this.serverTick++;
     const tick = this.serverTick;
 
+    if (tick >= this.phaseEndsTick) {
+      if (this.phase === 'playing') this.endMatch();
+      else this.startMatch();
+    }
+    if (tick % (5 * TICK_RATE) === 0) this.sendMatch(); // keep clocks in sync
+
     for (const p of this.players.values()) {
       const n = Math.min(MAX_INPUTS_PER_TICK, p.queue.length);
       for (let i = 0; i < n; i++) this.processInput(p, decodeInput(p.queue.shift()!));
@@ -233,7 +291,7 @@ export class MatchRoom extends Room {
           p.hp = Math.min(COMBAT.maxHp, p.hp + COMBAT.regenRate * TICK_DT);
         }
         if (p.body.feet.y < -25) this.kill(p, null, 'fall', false);
-      } else if (tick >= p.respawnTick) {
+      } else if (tick >= p.respawnTick && this.phase === 'playing') {
         this.respawn(p);
       }
     }
@@ -254,6 +312,13 @@ export class MatchRoom extends Room {
     p.yaw = cmd.move.yaw;
     p.pitch = cmd.pitch;
     if (!p.alive) return; // dead: inputs are acknowledged but ignored
+    if (this.phase === 'results') {
+      // Frozen: the same neutral input the client sends, so prediction stays exact.
+      cmd.move.forward = cmd.move.right = 0;
+      cmd.move.jump = cmd.move.crouch = cmd.move.sprint = cmd.move.ads = false;
+      cmd.jumpPressed = false;
+      cmd.weapon = { ...FROZEN_WEAPON, slot: p.weapon.slot };
+    }
 
     p.ads = cmd.move.ads;
     p.body.tick(cmd.move, cmd.jumpPressed, TICK_DT);
@@ -353,7 +418,7 @@ export class MatchRoom extends Room {
   }
 
   private damage(v: ServerPlayer, attacker: ServerPlayer, amount: number, head: boolean, weapon: string) {
-    if (!v.alive || this.serverTick < v.protectedUntil) return;
+    if (!v.alive || this.serverTick < v.protectedUntil || this.phase !== 'playing') return;
     const dealt = Math.min(v.hp, amount);
     v.hp -= amount;
     v.lastDamageTick = this.serverTick;
@@ -373,7 +438,11 @@ export class MatchRoom extends Room {
     v.hp = 0;
     v.deaths++;
     v.respawnTick = this.serverTick + Math.round(COMBAT.respawnTime * TICK_RATE);
-    if (killer && killer !== v) killer.kills++;
+    if (killer && killer !== v) {
+      killer.kills++;
+      if (head) killer.headshots++;
+      this.scores[killer.team as 0 | 1]++;
+    }
     // Assist: someone else who dealt ≥ assistDamage within the window.
     let assist = 0;
     for (const [id, e] of v.damageLog) {
@@ -392,6 +461,88 @@ export class MatchRoom extends Room {
     const msg: DeathMsg = { killer: killer?.id ?? 0, victim: v.id, weapon, head, assist, x: round(f.x), y: round(f.y), z: round(f.z) };
     this.broadcast('death', msg);
     this.broadcastRoster();
+    if (killer && killer !== v) {
+      if (this.scores[killer.team as 0 | 1] >= this.killLimit) this.endMatch();
+      else this.sendMatch();
+    }
+  }
+
+  // ------------------------------------------------------------------ match flow
+
+  /** Time or kill limit reached: freeze everyone, pick the winner and awards, show results. */
+  private endMatch() {
+    if (this.phase !== 'playing') return;
+    this.phase = 'results';
+    this.phaseEndsTick = this.serverTick + MATCH.resultsTime * TICK_RATE;
+    const [o, t] = this.scores;
+    this.winner = o === t ? -1 : o > t ? 0 : 1;
+    const all = [...this.players.values()];
+    const best = (score: (p: ServerPlayer) => number) => {
+      let top: ServerPlayer | null = null;
+      for (const p of all) if (score(p) > 0 && (!top || score(p) > score(top))) top = p;
+      return top;
+    };
+    const kd = (p: ServerPlayer) => (p.kills ? p.kills / Math.max(1, p.deaths) : 0);
+    const frag = best((p) => p.kills);
+    const kdp = best(kd);
+    const hs = best((p) => p.headshots);
+    this.awards = {
+      topFragger: frag?.id ?? 0,
+      topKills: frag?.kills ?? 0,
+      bestKd: kdp?.id ?? 0,
+      kd: kdp ? Math.round(kd(kdp) * 100) / 100 : 0,
+      headhunter: hs?.id ?? 0,
+      headshots: hs?.headshots ?? 0,
+    };
+    this.sendMatch();
+    console.log(`[room ${this.roomId}] match over: Orange ${o} - ${t} Teal`);
+  }
+
+  /** New match: reset scores and stats, respawn everyone. */
+  private startMatch() {
+    this.phase = 'playing';
+    this.phaseEndsTick = this.serverTick + this.matchSeconds * TICK_RATE;
+    this.scores = [0, 0];
+    this.winner = -1;
+    this.awards = null;
+    for (const p of this.players.values()) {
+      p.kills = p.deaths = p.assists = p.headshots = 0;
+      this.respawn(p);
+    }
+    this.broadcastRoster();
+    this.sendMatch();
+  }
+
+  /** Switch to the other team if that keeps the teams within one player of each other; respawn there. */
+  private switchTeam(p: ServerPlayer) {
+    const counts = [0, 0];
+    for (const o of this.players.values()) counts[o.team]!++;
+    const to = 1 - p.team;
+    if (counts[to]! + 1 - (counts[p.team]! - 1) > 1) {
+      p.client.send('notice', 'Teams would be unbalanced');
+      return;
+    }
+    p.team = to;
+    if (this.phase === 'playing') this.respawn(p);
+    this.broadcastRoster();
+    console.log(`[room ${this.roomId}] ${p.name} switched to ${TEAMS[to]!.name}`);
+  }
+
+  private sendMatch(to?: Client) {
+    const msg: MatchMsg = {
+      phase: this.phase,
+      scores: [this.scores[0], this.scores[1]],
+      remaining: Math.max(0, (this.phaseEndsTick - this.serverTick) / TICK_RATE),
+      timeLimit: this.timeLimit,
+      killLimit: this.killLimit,
+      hostId: this.hostId,
+    };
+    if (this.phase === 'results') {
+      msg.winner = this.winner;
+      if (this.awards) msg.awards = this.awards;
+    }
+    if (to) to.send('match', msg);
+    else this.broadcast('match', msg);
   }
 
   // ------------------------------------------------------------------ networking
@@ -437,4 +588,10 @@ export class MatchRoom extends Room {
 /** Round for the wire (remote-player positions only; owner acks stay full precision). */
 function round(v: number, k = 1000) {
   return Math.round(v * k) / k;
+}
+
+/** Accept a host-chosen limit only if it's one of the allowed options. */
+function pick(allowed: readonly number[], v: unknown, fallback: number): number {
+  const n = Number(v);
+  return allowed.includes(n) ? n : fallback;
 }

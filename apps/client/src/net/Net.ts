@@ -11,6 +11,7 @@ import {
   type SpawnMsg,
   type InputCmd,
   type JoinRoomOptions,
+  type MatchMsg,
   type RoomMetadata,
   type RosterEntry,
   type ShotMsg,
@@ -87,6 +88,12 @@ export class NetSession {
   onDamage: (m: DamageMsg) => void = () => {};
   onDeath: (m: DeathMsg) => void = () => {};
   onSpawn: (m: SpawnMsg) => void = () => {};
+  onMatch: (m: MatchMsg) => void = () => {};
+  onNotice: (text: string) => void = () => {};
+  /** Latest match state (arrives right after welcome). */
+  match: MatchMsg | null = null;
+  /** performance.now() when `match` arrived (its `remaining` counts down from here). */
+  matchAt = 0;
   onRoster: () => void = () => {};
   onClosed: (code: number) => void = () => {};
 
@@ -112,6 +119,12 @@ export class NetSession {
     room.onMessage('dmg', (m: DamageMsg) => this.onDamage(m));
     room.onMessage('death', (m: DeathMsg) => this.onDeath(m));
     room.onMessage('spawn', (m: SpawnMsg) => this.onSpawn(m));
+    room.onMessage('match', (m: MatchMsg) => {
+      this.match = m;
+      this.matchAt = performance.now();
+      this.onMatch(m);
+    });
+    room.onMessage('notice', (t: string) => this.onNotice(String(t)));
     room.onMessage('pong', (t: number) => {
       const rtt = performance.now() - t;
       this.pingMs = this.pingMs ? this.pingMs * 0.7 + rtt * 0.3 : rtt;
@@ -130,6 +143,24 @@ export class NetSession {
 
   sendInput(cmd: InputCmd) {
     if (!this.closed) this.room.send('in', cmd);
+  }
+
+  /** Seconds left in the current match phase, counted down locally between server syncs. */
+  get remaining(): number {
+    if (!this.match) return 0;
+    return Math.max(0, this.match.remaining - (performance.now() - this.matchAt) / 1000);
+  }
+
+  get isHost() {
+    return this.match !== null && this.match.hostId === this.myId;
+  }
+
+  switchTeam() {
+    if (!this.closed) this.room.send('team');
+  }
+
+  restartMatch() {
+    if (!this.closed) this.room.send('restart');
   }
 
   async leave() {

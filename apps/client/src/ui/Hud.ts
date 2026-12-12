@@ -1,6 +1,11 @@
 import { TEAMS } from '@blockops/shared';
 
 const hex = (c: number) => '#' + c.toString(16).padStart(6, '0');
+/** 754 → "12:34" */
+const clock = (sec: number) => {
+  const s = Math.max(0, Math.ceil(sec));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+};
 
 /** DOM HUD. Only touches the DOM when a value actually changes (cheap per frame). */
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -83,7 +88,70 @@ export class Hud {
   setMode(mode: 'menu' | 'practice' | 'online') {
     this.topRight.hidden = mode !== 'practice';
     this.roomBadge.hidden = mode !== 'online';
-    if (mode !== 'online') this.scoreboard.hidden = true;
+    $('match-bar').hidden = mode !== 'online';
+    if (mode !== 'online') {
+      this.scoreboard.hidden = true;
+      this.hideResults();
+    }
+  }
+
+  /** Top-centre bar: ORANGE 12 · 14:32 · 9 TEAL, my team underlined. */
+  setMatch(scores: [number, number], remaining: number, killLimit: number, myTeam: number, results: boolean) {
+    this.set($('mb-score-0'), 'mb0', String(scores[0]));
+    this.set($('mb-score-1'), 'mb1', String(scores[1]));
+    this.set($('mb-time'), 'mbt', results ? 'END' : clock(remaining));
+    this.set($('mb-limit'), 'mbl', `FIRST TO ${killLimit}`);
+    const mine = String(myTeam);
+    if (this.last.get('mbm') !== mine) {
+      this.last.set('mbm', mine);
+      $('mb-team-0').classList.toggle('mine', myTeam === 0);
+      $('mb-team-1').classList.toggle('mine', myTeam === 1);
+    }
+    const low = !results && remaining <= 30;
+    if (this.last.get('mblow') !== String(low)) {
+      this.last.set('mblow', String(low));
+      $('mb-time').parentElement!.classList.toggle('low', low);
+    }
+  }
+
+  /** End-of-match card: winner banner, final score, awards. */
+  showResults(winner: number, scores: [number, number], myTeam: number, awards: { label: string; name: string; value: string }[]) {
+    const title = $('res-title');
+    if (winner < 0) {
+      title.textContent = 'DRAW';
+      title.style.color = '';
+    } else {
+      const team = TEAMS[winner]!;
+      title.textContent = winner === myTeam ? 'VICTORY' : `${team.name.toUpperCase()} WINS`;
+      title.style.color = hex(team.color);
+    }
+    const score = $('res-score');
+    score.innerHTML = '<span class="o"></span> – <span class="t"></span>';
+    score.querySelector('.o')!.textContent = `ORANGE ${scores[0]}`;
+    score.querySelector('.t')!.textContent = `${scores[1]} TEAL`;
+    $('res-awards').replaceChildren(
+      ...awards.map((a) => {
+        const li = document.createElement('li');
+        const label = document.createElement('small');
+        label.textContent = a.label;
+        const who = document.createElement('b');
+        who.textContent = a.name;
+        const v = document.createElement('span');
+        v.textContent = a.value;
+        who.append(v);
+        li.append(label, who);
+        return li;
+      }),
+    );
+    $('results').hidden = false;
+  }
+
+  setResultsTimer(seconds: number) {
+    this.set($('res-next'), 'resT', `NEXT MATCH IN ${Math.max(0, Math.ceil(seconds))}`);
+  }
+
+  hideResults() {
+    $('results').hidden = true;
   }
 
   setRoom(name: string, code: string) {

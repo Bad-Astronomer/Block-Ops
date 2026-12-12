@@ -92,6 +92,9 @@ server tick:  same PlayerBody + tickWeapon with the same seed → lag-compensate
 - The client applies recoil to its own view. The server trusts the reported view angles (standard) but owns fire rate, ammo,
   spread and damage.
 - Teams: Orange/Teal, no friendly fire (teammates are skipped in hit tests).
+- Match flow (TDM): the server owns `phase` (`playing` → `results` 10 s → `playing`), the clock, team scores and the host.
+  It sends `match` on changes and every 5 s, and clients count the clock down locally. During results, both sides tick
+  neutral input, so prediction stays exact.
 
 ### Networking (M2, see ADR-0004)
 

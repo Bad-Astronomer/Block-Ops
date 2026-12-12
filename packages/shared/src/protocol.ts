@@ -10,6 +10,8 @@ import type { WeaponInput } from './weapons/WeaponState.ts';
  *   'in'   InputCmd                         every tick (60 Hz); includes fire/reload/slot bits — the server
  *                                            simulates the weapon itself (shared WeaponState) and does lag-compensated hits
  *   'ping' number (client timestamp)
+ *   'team'    (no payload)                   ask to switch team (allowed if teams stay within ±1)
+ *   'restart' (no payload)                   host only: restart the match
  * Server → client
  *   'welcome' WelcomeMsg                    once after joining
  *   'roster'  RosterEntry[]                 on join/leave/rename
@@ -20,6 +22,8 @@ import type { WeaponInput } from './weapons/WeaponState.ts';
  *   'dmg'     DamageMsg                     to the victim: damage taken + attacker position
  *   'death'   DeathMsg                      broadcast: kill feed / effects
  *   'spawn'   SpawnMsg                      to the player: (re)spawned
+ *   'match'   MatchMsg                      on join, on every phase/score change, and every 5 s (timer resync)
+ *   'notice'  string                        short toast for one player (e.g. team switch refused)
  *   'pong'    number (echo)
  */
 
@@ -189,6 +193,12 @@ export interface CreateRoomOptions {
   roomName: string;
   maxPlayers: number;
   playerName: string;
+  /** Minutes (one of MATCH.timeLimits). */
+  timeLimit: number;
+  /** Team kills to win (one of MATCH.killLimits). */
+  killLimit: number;
+  /** Testing only (`?matchsecs=N` URL): match clock in seconds instead of timeLimit minutes. */
+  matchSeconds?: number;
 }
 
 export interface JoinRoomOptions {
@@ -198,6 +208,35 @@ export interface JoinRoomOptions {
 export interface RoomMetadata {
   roomName: string;
   map: string;
+  mode: 'TDM';
+  timeLimit: number;
+  killLimit: number;
+}
+
+export type MatchPhase = 'playing' | 'results';
+
+/** End-of-match awards (player ids; 0 = nobody qualified). */
+export interface MatchAwards {
+  topFragger: number;
+  topKills: number;
+  bestKd: number;
+  kd: number;
+  headhunter: number;
+  headshots: number;
+}
+
+export interface MatchMsg {
+  phase: MatchPhase;
+  /** [Orange, Teal] team kills. */
+  scores: [number, number];
+  /** Seconds left in this phase (match clock while playing, countdown to the next match on results). */
+  remaining: number;
+  timeLimit: number;
+  killLimit: number;
+  hostId: number;
+  /** Results only: winning team id, or -1 for a draw. */
+  winner?: number;
+  awards?: MatchAwards;
 }
 
 /** Player colours handed out in join order (blocky, readable, distinct). */
