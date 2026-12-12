@@ -108,7 +108,7 @@ auto ≈ 10/s, reload → 30.
 ### B. Rest of the HUD + pistol ✅ (built 2026-12-12)
 - ✅ **Top centre:** `ORANGE 12 · 14:32 · 9 TEAL` in team colours, my team underlined, clock turns red under 30 s.
 - ✅ **Name tags (owner's calls, 2026-12-12):** screen-space DOM labels (`ui/NameTags.ts`, `#nametags` in the HUD), styled like
-  Valorant/CoD: uppercase 13px name with a dark outline, team-coloured underline + arrow, no box. Crisp and the same size at any distance.
+  Valorant/CoD: uppercase name with a dark outline + team-coloured arrow, no box (underline removed at the owner's request). Crisp and the same size at any distance.
   **Teammates: always on, even through walls. Enemies: any enemy you can actually see** (in front of the camera + clear map ray
   to head or chest; `RemotePlayers.updateTag` + `Game.losFor`, Rapier `castRay` excluding my capsule, ~1.5 µs per ray).
   **Beyond 35 m (`TAG_FAR_DIST`) a tag collapses to its arrow; aiming at that player** (`rayHitPlayer` from the camera with a
