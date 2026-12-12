@@ -4,8 +4,8 @@ import type { GunDef } from './weapons/defs.ts';
 
 /** Combat tuning (docs/design/COMBAT_FEEL.md). Live-tunable via the F4 panel (dev). */
 export const COMBAT = {
-  /** CS hitgroup multipliers (player.cpp TraceAttack). Arms count as chest. */
-  headMul: 4,
+  /** Hit-zone multipliers. CS head is ×4; ours is 2.5 (owner balance pass: blocky heads are easy to hit). Arms count as chest. */
+  headMul: 2.5,
   chestMul: 1,
   stomachMul: 1.25,
   legsMul: 0.75,
@@ -61,7 +61,9 @@ export type HitZone = 'head' | 'chest' | 'stomach' | 'legs';
 /** CS range step: damage × rangeMod per 500 units (= 12.5 m at 0.025 m/unit). */
 export const CS_RANGE_STEP = 12.5;
 
-function zoneMul(zone: HitZone): number {
+function zoneMul(zone: HitZone, overrides?: Partial<Record<HitZone, number>>): number {
+  const o = overrides?.[zone];
+  if (o !== undefined) return o;
   return zone === 'head' ? COMBAT.headMul : zone === 'stomach' ? COMBAT.stomachMul : zone === 'legs' ? COMBAT.legsMul : COMBAT.chestMul;
 }
 
@@ -73,7 +75,7 @@ function armorFactor(zone: HitZone, weaponArmorRatio: number): number {
 /** Health damage of one bullet: CS range falloff (integer, like FireBullets3) × hit zone × armor. */
 export function bulletDamage(gun: GunDef, distance: number, zone: HitZone): number {
   const base = Math.floor(gun.damage * Math.pow(gun.rangeMod, distance / CS_RANGE_STEP));
-  return base * zoneMul(zone) * armorFactor(zone, gun.armorRatio);
+  return base * zoneMul(zone, gun.zones) * armorFactor(zone, gun.armorRatio);
 }
 
 /** Health damage of a melee hit (no range falloff). */

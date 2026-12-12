@@ -6,6 +6,10 @@
  * damage, armor ratio, range modifier, cycle time, magazine, reload, max speed, the spread formulas,
  * the shots-fired / time-based accuracy and the KickBack recoil parameters. Tunable live with F4 (dev).
  *
+ * **Balance pass (owner, 2026-12-12):** blocky heads are big and easy to hit, so headshots are 2.5× (not CS's 4×) except
+ * the ground rules: AWP kills in one hit anywhere, Scout kills with one headshot. Weak-vs-armor guns (pistols, SMGs) get a
+ * higher armor ratio so they need ~5–7 body shots. Per-gun overrides live in `zones` / `armorRatio`.
+ *
  * Units: CS uses inches-ish "units"; we map 1 unit = 0.025 m (72-unit player = 1.8 m), so
  * 500 units (range-modifier step) = 12.5 m, 140 u/s = 3.5 m/s, 250 u/s = 6.25 m/s.
  */
@@ -67,6 +71,8 @@ export interface GunDef {
   /** Our addition (CS has no ADS): FOV multiplier while aiming and a spread multiplier. */
   adsFov: number;
   adsSpreadMul: number;
+  /** Per-gun hit-zone multipliers overriding COMBAT (e.g. Scout head ×4, AWP legs ×1 so it kills anywhere). */
+  zones?: Partial<Record<'head' | 'chest' | 'stomach' | 'legs', number>>;
 }
 
 export interface MeleeDef {
@@ -113,13 +119,13 @@ export const KV47: GunDef = {
   adsSpreadMul: 0.85,
 };
 
-/** CS P228 (wpn_p228.cpp). Default secondary. */
+/** CS P228 (wpn_p228.cpp). Default secondary. Balance: armor ratio 1.25 → 1.5 (≈5–6 body shots instead of 7). */
 export const SERVICE: GunDef = {
   kind: 'gun',
   id: 'service',
   name: 'Service',
   damage: 32,
-  armorRatio: 1.25,
+  armorRatio: 1.5,
   rangeMod: 0.8,
   rpm: 400,
   magSize: 13,
@@ -135,12 +141,12 @@ export const SERVICE: GunDef = {
   adsSpreadMul: 0.85,
 };
 
-/** CS knife (wpn_knife.cpp): 48-unit swing, 32-unit stab, backstab ×3. */
+/** CS knife (wpn_knife.cpp): 48-unit swing, 32-unit stab, backstab ×3. Balance: slash 15 → 40 (owner: 3 slashes). */
 export const KARAMBIT: MeleeDef = {
   kind: 'melee',
   id: 'karambit',
   name: 'Karambit',
-  slash: { damage: 15, interval: 0.4, range: 1.2 },
+  slash: { damage: 40, interval: 0.4, range: 1.2 },
   stab: { damage: 65, interval: 1.1, range: 0.8 },
   backstabMul: 3,
   armorRatio: 1.7,

@@ -6,11 +6,45 @@ The numbers and formulas below come from the CS 1.6 game logic as reverse-engine
 `weapons.cpp`, `cbase.cpp`) and the Half-Life SDK (`pm_shared.c`). We use the values (facts) and re-implement the logic in our
 own code (`packages/shared/src/weapons/WeaponState.ts`, `combat.ts`); no source was copied.
 
+## BlockOps balance pass (owner, 2026-12-12) — read this first
+
+CS numbers are the starting point, but **blocky heads are big and easy to hit**, so the cast is more forgiving:
+
+- **Headshot ×2.5 for every gun** (CS: ×4). AK/M4 need 2 headshots; nothing one-taps except the two rules below.
+- **Ground rules:** **AWP kills in one hit anywhere** (zones: legs ×1 so a leg hit also kills; chest/stomach already do).
+  **Scout kills with one headshot** (zones: head ×4 → 255) and two body shots.
+- **Weak-vs-armor guns get buffed** by raising their armor ratio so pistols need ~5–6 body shots and SMGs ~6–7
+  (AK, M4, AWP, Scout unchanged). Shotguns: tune when ported.
+- **Knife slash 40** (3 slashes through armor); stab 65 and the ×3 backstab stay CS.
+- **Only guns that exist both in CS and in our asset pack are ported** (owner: "the intersection is fine"):
+  Long Pump, Sawn-Off and the three revolvers are dropped, as are the spare CS guns (FAMAS, SG 552, UMP45).
+
+Per-gun balance values to use in M4 (body shots to kill at ~10 m, kevlar + helmet):
+
+| Ours (CS) | Armor ratio CS → ours | Zone overrides | Head / body hits at ~10 m |
+|---|---|---|---|
+| KV-47 (AK-47) ✅ | 1.55 | — | 2 / 4 |
+| R4 (M4A1) | 1.4 | — | 2 / 5 |
+| KV-47 Folder (Galil) | 1.55 | — | 2 / 5 |
+| BX Bullpup (AUG) | 1.4 | — | 2 / 5 |
+| Longbow (AWP) | 1.95 | legs ×1 | 1 / 1 anywhere |
+| Sparrow (Scout) | 1.7 | head ×4 | 1 / 2 |
+| Hunter (G3SG1) | 1.65 | — | 1 / 2 |
+| Tactical (SG 550) | 1.45 | — | 2 / 2 |
+| Breacher (M3), Auto-12 (XM1014) | — → tune | — | decide when ported (CS pellets are weak vs armor) |
+| Buzz-5 (MP5) | — (1) → **1.55** | — | 4 / 6 |
+| Hornet (P90) | 1.5 → **1.8** | — | 3 / 6 |
+| Service (P228) ✅ | 1.25 → **1.5** | — | 2–3 / 5–6 |
+| Whisper (USP) | — (1) → **1.4** | — | 3 / 6 |
+| G-18 (Glock-18) | 1.05 → **1.8** | — | 3 / 6 |
+| Hand Cannon (Desert Eagle) | 1.5 | — | 2 / 3 |
+| Karambit (knife) ✅ | 1.7 | — | slash 3, stab 2, backstab 1 |
+
 ## Owner choices for the port
 
 | Topic | CS 1.6 | BlockOps (decided 2026-12-12) |
 |---|---|---|
-| Headshot | ×4 | **×4** (AK/M4/Deagle headshot = kill) |
+| Headshot | ×4 | ~~×4~~ → **×2.5** after the balance pass (AWP/Scout rules above) |
 | Armor | bought (kevlar + helmet) | **Everyone always has kevlar + helmet** (doesn't deplete). Legs unarmored. |
 | Recoil / spread | KickBack + accuracy model | **Ported exactly** (seeded RNG, identical on client and server) |
 | Movement | weapon max speed, no sprint | **Weapon speed (CS numbers) + our Shift sprint (≈1.35×)** |
@@ -59,7 +93,7 @@ Cycle = seconds between shots (RPM = 60 / cycle). Speed = max speed in units/s (
 | Desert Eagle | Hand Cannon | 54 | 1.5 | 0.81 | 0.225 | 7 | 2.2 | 250 |
 | Knife | **Karambit** ✅ | slash 15 / stab 65 | 1.7 | — | slash 0.4 / stab 1.1 | — | — | 250 |
 
-No CS equivalent (owner to decide in M4): Long Pump, Sawn-Off, Sixer / Classic / Snub revolvers.
+Not ported (no CS equivalent; owner: intersection only): Long Pump, Sawn-Off, Sixer / Classic / Snub revolvers.
 
 ## Accuracy and spread
 
@@ -128,10 +162,10 @@ Pistols (vanilla): fixed punch up 2° per shot (P228, USP, Deagle); Glock none. 
 Swing 15 damage, 48 units (1.2 m), 0.4 s (0.35 s on a miss). Stab 65 damage, 32 units (0.8 m), 1.1 s (1.0 s on a miss).
 Backstab: if attacker and victim face the same way (dot > 0.8), damage ×3. Armor ratio 1.7. Speed 250.
 
-## What this means in our game (computed, kevlar + helmet on everyone)
+## What this means in our game (after the balance pass, kevlar + helmet on everyone)
 
 | | Head | Chest | Stomach | Legs |
 |---|---|---|---|---|
-| KV-47 (AK) at 15 m | 108 (1 shot) | 27 (4 shots) | 34 (3) | 26 (4) |
-| Service (P228) at 5 m / 30 m | 72 / 45 (2 / 3) | 18 / 11 | 23 / 14 | 22 / 13 |
-| Knife | slash 51 / stab 221 | slash 13 / stab 55 (backstab 166) | | |
+| KV-47 (AK) at 15 m | 68 (2 shots) | 27 (4 shots) | 34 (3) | 26 (4) |
+| Service (P228) at 5 m / 30 m | 54 / 34 (2 / 3) | 22 / 14 (5 / 8) | 27 / 17 | 22 / 14 |
+| Knife | slash 85 / stab 138 | slash 34 (3) / stab 55 (2), backstab 166 | | |

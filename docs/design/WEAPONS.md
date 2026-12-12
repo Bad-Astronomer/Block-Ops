@@ -43,7 +43,7 @@ The current mode shows next to the ammo counter.
 
 | Zone | Multiplier (CS) | Notes |
 |---|---|---|
-| Head | **×4** | AK / M4 / Deagle headshot kills through the helmet |
+| Head | **×2.5** (balance pass; CS is ×4) | Exceptions: AWP kills in one hit anywhere, Scout one-hit headshot |
 | Chest (and arms) | ×1.0 | |
 | Stomach | ×1.25 | |
 | Legs | ×0.75 | not covered by armor |
