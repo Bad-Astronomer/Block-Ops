@@ -163,9 +163,11 @@ Phases CH3 and CH4 are independent after CH1 and can swap order.
 - **Reload pose** (replaces the old dip, which hid the magazine well under the bottom edge): the gun blends in toward
   the centre, muzzle up, rolled over so the magazine and the hand working it are on screen
   (`Viewmodel.reloadPose`, chosen from rendered variants; pistols 70%).
-- **Magazine reload, long guns (owner revision):** the magazine isn't animated, so the gun dips low and rolls
-  (`Viewmodel.magReloadPose`) and the hands stay off screen until the reload ends (blended in / out). The first
-  version (hand to the mag well, out, new mag, slap) drew attention to a magazine that doesn't move.
+- **Magazine reload, long guns (owner revisions):** the magazine isn't animated, so the hands stay just off screen,
+  but the rifle stays in view (owner: "like the pistol ones"): `Viewmodel.magReloadPose` turns it side-on across the
+  view with the mag well at the bottom edge, and `magJolts` sells the work below the frame (tug as the mag comes out
+  at ~36%, seat + slap at ~63–74%, charging-handle rack twist at ~86%). Earlier versions: hand to the mag well (drew
+  attention to a magazine that doesn't move), then a low dip (hid the rifle).
 - **Pistols:** raised reload pose, the left hand cups the bottom of the grip (mag well).
 - **Shells** (Breacher, Auto-12, Sixer): per shell the left hand drops off screen and pushes a shell into the loading
   port (`shellReload` passed from the game; the start delay before the first shell counts too).

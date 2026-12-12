@@ -57,10 +57,11 @@ export class Viewmodel {
   /** Reload pose offsets (position m, rotation rad) at full blend. */
   readonly reloadPose = { x: -0.1, y: 0.09, z: 0.06, rx: 0.65, ry: 0.4, rz: 1.1 };
   /**
-   * Magazine reloads on long guns (owner: the magazine isn't animated, so keep the hands off screen): the gun dips
-   * low and rolls, and the hands drop out of view until the new mag is in.
+   * Magazine reloads on long guns (owner: the magazine isn't animated, so the hands stay just off screen, but show the
+   * rifle and make it feel like the reload is happening right below the frame): the gun turns side-on across the view
+   * with its magazine well at the bottom edge; `magJolts` adds the beats (tug, seat, slap, rack).
    */
-  readonly magReloadPose = { x: -0.02, y: -0.15, z: 0.03, rx: 0.45, ry: 0.15, rz: 0.7 };
+  readonly magReloadPose = { x: -0.1, y: -0.01, z: 0.05, rx: 0.5, ry: 0.65, rz: 1.0 };
   private magB = 0;
   private tmpA = new THREE.Vector3();
   private tmpB = new THREE.Vector3();
@@ -405,6 +406,24 @@ export class Viewmodel {
     this.flash.scale.set(s, s, s);
   }
 
+  /**
+   * Long-gun magazine reload beats, felt through the gun while the hands work just off screen (owner: show the rifle,
+   * make the reload feel like it's happening right below the frame): a tug down as the old mag comes out, a push up
+   * as the new one seats, the slap, then a twist as the charging handle is racked. Adds to the pose `rp`.
+   */
+  private magJolts(u: number, rp: typeof RELOAD_MIX) {
+    const bell = (a: number, b: number) => (u <= a || u >= b ? 0 : Math.sin(((u - a) / (b - a)) * Math.PI));
+    const tug = bell(0.3, 0.42);
+    const seat = bell(0.58, 0.68);
+    const slap = bell(0.68, 0.74);
+    const rack = bell(0.8, 0.93);
+    rp.y += -0.03 * tug + 0.025 * seat + 0.012 * slap;
+    rp.rx += -0.08 * tug + 0.06 * seat;
+    rp.rz += 0.1 * tug - 0.05 * slap + 0.22 * rack;
+    rp.z += 0.025 * rack;
+    rp.ry += -0.08 * rack;
+  }
+
   /** 0..1 bell over a bolt / pump cycle after a shot. */
   private cycleAmount(): number {
     if (!this.cycleKind) return 0;
@@ -553,6 +572,7 @@ export class Viewmodel {
     const rp = RELOAD_MIX;
     const mb = this.magB;
     for (const k of POSE_KEYS) rp[k] = this.reloadPose[k] + (this.magReloadPose[k] - this.reloadPose[k]) * mb;
+    if (magReload) this.magJolts(Math.min(1, opts.reload), rp);
     base.x += rl * rp.x;
     base.y += rl * rp.y;
     base.z += rl * rp.z;
