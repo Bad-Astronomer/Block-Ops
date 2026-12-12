@@ -15,6 +15,8 @@ import {
   TICK_DT,
   TICK_RATE,
   aimDir,
+  applyTuning,
+  sanitizeTune,
   createMapWorld,
   createWeaponState,
   decodeInput,
@@ -54,6 +56,14 @@ const MAX_INPUTS_PER_TICK = 4;
 const MAX_INPUT_BACKLOG = 30;
 /** Position history kept per player for lag compensation (ticks). */
 const HISTORY = 64;
+
+/**
+ * Dev-only live tuning (F4 panel). Off when NODE_ENV=production (hosted builds). The shared defs are
+ * module-level objects, so overrides are process-wide: every room gets the same values (and the broadcast).
+ */
+const DEV_TUNING = process.env.NODE_ENV !== 'production';
+let tuneOverrides: Record<string, number> = {};
+const liveRooms = new Set<MatchRoom>();
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no 0/O/1/I confusion
 const activeCodes = new Set<string>();
@@ -165,10 +175,25 @@ export class MatchRoom extends Room {
       this.broadcast('notice', `${p.name} restarted the match`);
     });
 
+    if (DEV_TUNING) {
+      this.onMessage('tune', (_client, msg: unknown) => {
+        const m = (msg ?? {}) as { path?: unknown; value?: unknown; reset?: unknown };
+        if (m.reset === true) tuneOverrides = {};
+        else {
+          const s = sanitizeTune(m.path, m.value);
+          if (!s) return;
+          tuneOverrides = { ...tuneOverrides, [s.path]: s.value };
+        }
+        applyTuning(tuneOverrides);
+        for (const room of liveRooms) room.broadcast('tune', tuneOverrides);
+      });
+    }
+
     this.onMessage('ping', (client, t: unknown) => {
       if (Number.isFinite(t)) client.send('pong', t);
     });
 
+    liveRooms.add(this);
     this.setSimulationInterval(() => this.update(), 1000 / TICK_RATE);
     console.log(`[room ${this.roomId}] created "${this.metadata.roomName}" (max ${this.maxClients}, TDM ${this.timeLimit} min / ${this.killLimit} kills)`);
   }
@@ -211,6 +236,7 @@ export class MatchRoom extends Room {
     client.send('welcome', welcome);
     this.broadcastRoster();
     this.sendMatch(client);
+    if (DEV_TUNING && Object.keys(tuneOverrides).length) client.send('tune', tuneOverrides);
     console.log(`[room ${this.roomId}] ${p.name} joined ${TEAMS[p.team]!.name} (${this.players.size}/${this.maxClients})`);
   }
 
@@ -230,6 +256,12 @@ export class MatchRoom extends Room {
 
   onDispose() {
     activeCodes.delete(this.roomId);
+    liveRooms.delete(this);
+    if (liveRooms.size === 0 && Object.keys(tuneOverrides).length) {
+      // Last room closed: tuning resets (owner decision: overrides don't outlive the session).
+      tuneOverrides = {};
+      applyTuning(tuneOverrides);
+    }
     console.log(`[room ${this.roomId}] disposed`);
   }
 

@@ -90,6 +90,8 @@ export class NetSession {
   onSpawn: (m: SpawnMsg) => void = () => {};
   onMatch: (m: MatchMsg) => void = () => {};
   onNotice: (text: string) => void = () => {};
+  /** DEV: full tuning override set from the server (F4 panel). */
+  onTune: (overrides: Record<string, number>) => void = () => {};
   /** Latest match state (arrives right after welcome). */
   match: MatchMsg | null = null;
   /** performance.now() when `match` arrived (its `remaining` counts down from here). */
@@ -125,6 +127,7 @@ export class NetSession {
       this.onMatch(m);
     });
     room.onMessage('notice', (t: string) => this.onNotice(String(t)));
+    room.onMessage('tune', (o: Record<string, number>) => this.onTune(o && typeof o === 'object' ? o : {}));
     room.onMessage('pong', (t: number) => {
       const rtt = performance.now() - t;
       this.pingMs = this.pingMs ? this.pingMs * 0.7 + rtt * 0.3 : rtt;
@@ -161,6 +164,11 @@ export class NetSession {
 
   restartMatch() {
     if (!this.closed) this.room.send('restart');
+  }
+
+  /** DEV only (F4 panel); production servers ignore it. */
+  sendTune(msg: { path: string; value: number } | { reset: true }) {
+    if (!this.closed) this.room.send('tune', msg);
   }
 
   async leave() {

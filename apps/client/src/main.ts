@@ -114,10 +114,16 @@ const lock = () => {
   void game.input.lock();
 };
 
+/** DEV-only F4 tuning panel (see bottom of file); null in production builds. */
+let devPanel: { open: boolean; setOpen(v: boolean): void } | null = null;
+
 game.input.onLockChange = (locked) => {
   if (locked) {
     menu.hidden = true;
     game.setPaused(false);
+    devPanel?.setOpen(false);
+  } else if (devPanel?.open) {
+    // The tuning panel took the mouse: keep the game running and visible behind it.
   } else {
     game.setPaused(true);
     saveSettings(game.settings);
@@ -280,6 +286,39 @@ async function copyText(text: string): Promise<boolean> {
   }
   ta.remove();
   return ok;
+}
+
+// ------------------------------------------------------------------ dev tuning (F4 / `)
+// Only in `npm run dev` builds: the dynamic import is dropped from production bundles.
+if (import.meta.env.DEV) {
+  void import('./ui/TuningPanel.ts').then(({ TuningPanel }) => {
+    const panel = new TuningPanel({
+      send: (m) => {
+        const net = game.session;
+        if (!net) return false;
+        net.sendTune(m);
+        return true;
+      },
+      unlock: () => {
+        if (game.inMatch) menu.hidden = true;
+        if (document.pointerLockElement) document.exitPointerLock();
+      },
+      relock: () => {
+        if (!game.inMatch) return;
+        lock();
+        // Pointer lock can be refused (e.g. closed with Esc): fall back to the pause menu.
+        window.setTimeout(() => {
+          if (!game.input.locked && !panel.open) {
+            game.setPaused(true);
+            showMenu();
+          }
+        }, 300);
+      },
+      online: () => game.session !== null,
+    });
+    devPanel = panel;
+    game.onTuning = (o) => panel.sync(o);
+  });
 }
 
 // ------------------------------------------------------------------ boot

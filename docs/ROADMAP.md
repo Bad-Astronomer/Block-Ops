@@ -47,7 +47,7 @@ Design: [COMBAT_FEEL](design/COMBAT_FEEL.md) · [GAME_MODES](design/GAME_MODES.m
 - [x] Kill feed, team scoreboard, team scores/timer HUD, team name tags (enemies only when visible), directional damage glow, skill pop-ups
 - [x] Service pistol secondary (1 / 2 / 3 loadout), other players hold their current weapon, positional gunshot audio
 - [x] Owner check: 60 fps on the M4 Air, LAN play Mac ↔ PC
-- [ ] **F4 live tuning panel** so the owner can tune the feel
+- [x] **F4 / ` live tuning panel** (dev server only) so the owner can tune the feel; Copy JSON to bake values in
 
 ## M4 — Arsenal I 💤 → [TRD-004](trd/TRD-004-arsenal-1.md)
 

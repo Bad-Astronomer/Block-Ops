@@ -12,6 +12,7 @@ import type { WeaponInput } from './weapons/WeaponState.ts';
  *   'ping' number (client timestamp)
  *   'team'    (no payload)                   ask to switch team (allowed if teams stay within ±1)
  *   'restart' (no payload)                   host only: restart the match
+ *   'tune'    { path, value } | { reset }   DEV ONLY (F4 panel): change a tunable; ignored on production servers
  * Server → client
  *   'welcome' WelcomeMsg                    once after joining
  *   'roster'  RosterEntry[]                 on join/leave/rename
@@ -24,6 +25,7 @@ import type { WeaponInput } from './weapons/WeaponState.ts';
  *   'spawn'   SpawnMsg                      to the player: (re)spawned
  *   'match'   MatchMsg                      on join, on every phase/score change, and every 5 s (timer resync)
  *   'notice'  string                        short toast for one player (e.g. team switch refused)
+ *   'tune'    Record<path, number>          DEV ONLY: full set of tuning overrides (on join + every change), see tuning.ts
  *   'pong'    number (echo)
  */
 

@@ -113,6 +113,7 @@ by itself. Esc menu: **Switch team**, and **Restart match** for the host (whoeve
 | `C` / `Ctrl` | Crouch (while sprinting: **slide**) | | `Tab` | Player list (online) |
 | `V` | Fire mode (auto/semi) | | `F3` | Performance overlay |
 | `Esc` | Menu, settings, room code | | `?dev` URL | Practice with the 22-gun hotbar (`1`–`9` / wheel) |
+| `F4` or `` ` `` | Tuning panel (dev server only) | | | |
 
 <details>
 <summary>All scripts</summary>
@@ -188,7 +189,7 @@ docs/             vision, roadmap, design docs, TRDs, ADRs, performance & art gu
 |---|---|---|
 | ✅ | **M1 Single-player sandbox** | Movement, rifle, targets, perf tooling |
 | ✅ | **M2 Online rooms** | Lobby, codes, prediction/reconciliation, avatars |
-| 🚧 | **M3 Combat core** | ✅ health/regen, lag-compensated hits, deaths/killcam/respawn, kill feed, TDM match flow + results, name tags, pistol · ⏳ F4 tuning panel, lag test |
+| 🚧 | **M3 Combat core** | ✅ health/regen, lag-compensated hits, deaths/killcam/respawn, kill feed, TDM match flow + results, name tags, pistol, F4 dev tuning panel · ⏳ lag test |
 | 💤 | **M4 Arsenal I** | Real per-weapon stats, fire modes, loadouts, frag + smoke |
 | 💤 | **M5 Deploy** | VPS / office LAN hosting with Docker + Caddy |
 | 💤 | **M6 Arsenal II & customization** | Attachments, more guns, blocky character customization |

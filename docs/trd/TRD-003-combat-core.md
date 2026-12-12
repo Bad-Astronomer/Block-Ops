@@ -80,7 +80,7 @@ Ships with a **live tuning panel (F4)** so the owner can tune the feel personall
   other players hold their current weapon, positional audio for remote shots.
 - [x] Owner add-on: **Service pistol secondary**; loadout primary / secondary / melee on 1 / 2 / 3, Q = last weapon.
 - [x] Owner verified: 60 fps on the MacBook Air M4 and LAN multiplayer (Mac + PC).
-- [ ] Step 7: F4 tuning panel
+- [x] Step 7: F4 tuning panel, **dev only** (owner decision): 66 tunables, server-validated + broadcast, Copy JSON, not in production builds
 - Verified (two-tab, localhost): 4 body shots kill (31/31/31/7), headshot kill feed ◆, victim HP 69→38→7→0, killcam frames the killer,
   death card "Alice · with KV-47 · RESPAWNING IN 2", respawn at 3 s with protection. Offline: knife kills a dummy in 3 slashes,
   semi = 1 shot per click, auto ≈ 10 shots/s, reload refills to 30.
@@ -91,7 +91,7 @@ Ships with a **live tuning panel (F4)** so the owner can tune the feel personall
 - [ ] With 150 ms simulated latency, shots that were on target on the shooter's screen register
 - [ ] Death → cube burst → killcam → respawn at 3 s → protection drops when firing
 - [ ] 15-minute TDM ends on time or kill limit; results screen; next match starts
-- [ ] F4 panel changes damage live, and Copy JSON round-trips
+- [x] F4 panel changes damage live, and Copy JSON round-trips
 - [ ] Perf checklist passes with 8 players
 
 ## 7. Decisions (owner, 2026-12-12)

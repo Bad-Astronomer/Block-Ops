@@ -7,6 +7,7 @@ import {
   SLOT,
   PLAYER,
   TICK_DT,
+  applyTuning,
   encodeInput,
   type AckMsg,
   type DamageMsg,
@@ -122,6 +123,9 @@ export class Game {
   private menuOrbit = 0;
   private stats = { frames: 0, accTime: 0, fps: 0, frameMs: 0, simMs: 0, worst: 0, worstShown: 0, lastErr: 0 };
   private tmpEye = new THREE.Vector3();
+
+  /** DEV: tuning overrides changed (server broadcast or reset on leave), for the F4 panel. */
+  onTuning: (overrides: Record<string, number>) => void = () => {};
 
   /** Called when an online session ends unexpectedly (server closed / kicked). */
   onDisconnected: (reason: string) => void = () => {};
@@ -251,6 +255,10 @@ export class Game {
     net.onDeath = (m: DeathMsg) => this.onDeath(s, m, nameOf);
     net.onMatch = (m: MatchMsg) => this.onMatch(s, m, nameOf);
     net.onNotice = (text: string) => this.hud.flashToast(text.toUpperCase());
+    net.onTune = (o) => {
+      applyTuning(o); // same values as the server → prediction stays exact
+      this.onTuning(o);
+    };
     net.onSpawn = (m: SpawnMsg) => {
       player.spawn(m.x, m.y, m.z, m.yaw);
       s.alive = true;
@@ -336,6 +344,9 @@ export class Game {
     }
     if (s.net) await s.net.leave();
     s.physics.dispose();
+    // Tuning overrides belong to the session (server or practice): back to the shipped defaults.
+    applyTuning({});
+    this.onTuning({});
     this.hud.setMode('menu');
   }
 

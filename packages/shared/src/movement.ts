@@ -33,7 +33,7 @@ export const MOVE = {
     cooldown: 1.0,
   },
   maxHorizontalSpeed: 14,
-} as const;
+}; // mutable: dev F4 tuning edits it in place (tuning.ts)
 
 export interface Vec3 {
   x: number;

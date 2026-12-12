@@ -6,6 +6,7 @@ export * from './combat.ts';
 export * from './weapons/defs.ts';
 export * from './weapons/rng.ts';
 export * from './weapons/WeaponState.ts';
+export * from './tuning.ts';
 export * from './physics/world.ts';
 export * from './physics/PlayerBody.ts';
 export { ARENA } from './maps/arena.ts';

@@ -12,7 +12,8 @@ _Last updated 2026-12-12 (after M3 steps 1–6: match flow, name tags, remote we
 - **Then (step B, owner-requested):** team-coloured name tags (enemy tags only while actually visible), other players hold
   whatever they hold, **positional audio** for other players' shots, and a **pistol secondary** (loadout = primary / secondary / melee).
 - **Owner confirmed:** 60 fps on the M4 Air and LAN multiplayer between the Mac and this PC both work.
-- **What's next:** finish M3: **(C) F4 tuning panel**, **(D) latency test**, **(E) close-out**. Detailed designs are below. Then **M4 Arsenal I** (TRD-004).
+- **Then (step C):** the dev-only **F4 / ` tuning panel**.
+- **What's next:** finish M3: **(D) latency test**, **(E) close-out**. Detailed designs are below. Then **M4 Arsenal I** (TRD-004).
 - Repo: https://github.com/Bad-Astronomer/Block-Ops (public, `main`, last pushed commit `6b973bd`).
 - Run: `npm run dev` (server :2567 + client :5173). Dev showcase hotbar: `http://localhost:5173/?dev` → Practice.
   Model viewer: `/armory.html`.
@@ -137,15 +138,28 @@ auto ≈ 10/s, reload → 30.
   teammate tag depthTest off + always on; panners created and the listener follows the camera. The owner (playing live) showed up
   with an AK and an orange teammate tag. Screenshot: other player holding the pistol at arm's length.
 
-### C. F4 tuning panel (TRD-003 FR-17), the owner's main tool for tuning feel
-- A DOM panel (toggle `F4`) with sliders grouped by **Combat** (`COMBAT.*`), **KV-47** (damage, headMul, rpm, recoil.scale,
-  recoil.jitter, spread.base/move, reloadTime), **Movement** (`MOVE.walkSpeed/sprintSpeed/jumpVelocity/gravity/slide.*`).
-- **Host only online.** Sliders send `tune` `{ path: 'KV47.damage', value }`. The server validates against a whitelist and min/max,
-  applies it to its copies, and broadcasts `tune` so every client applies the same values. Movement and weapon values must match on
-  every client and the server, otherwise prediction breaks, so always broadcast. Practice mode applies locally.
-- Shared defs must be **mutable at runtime** (they're plain objects, so mutate fields in place; avoid copying them at import time).
-- **"Copy JSON"** button: copies the current overrides as JSON for pasting back into `defs.ts` / `combat.ts` / `movement.ts`.
-  **No custom-rules badge** (owner decision). Overrides reset when the room closes.
+### C. F4 tuning panel ✅ (built 2026-12-12) — DEV ONLY
+- **Owner decision:** tuning is a development tool. It exists only on the dev server (`npm run dev`), for anyone connected to it,
+  with no key or host check. It's **not in production**: the client panel is a dynamic import behind `import.meta.env.DEV`
+  (verified absent from `npm run build` output), and the server ignores `tune` when `NODE_ENV=production` (set that in the M5 deploy).
+- **Toggle:** `F4` or `` ` `` (backtick; the Mac's F4 is a system key). Opening releases the mouse and keeps the game running behind
+  the panel; click the game (or close the panel) to grab the mouse again; Esc closes it (falls back to the pause menu if pointer lock is refused).
+- **What's tunable:** `packages/shared/src/tuning.ts` `TUNABLES` (66 entries, each with min/max/step): Combat (max HP, regen
+  delay/speed, respawn, spawn protection, assist threshold), KV-47 and Service (damage, head ×, RPM, mag, reload, draw, recoil
+  strength/randomness/recovery/ADS ×, spread standing/moving/air/ADS ×/crouch ×, bloom per shot/max/recovery, aim zoom),
+  Karambit (slash/stab damage/interval/reach, backstab toggle), Movement (walk/sprint/crouch speed, ADS speed ×, jump, gravity,
+  ground accel, air control, friction, speed cap, slide boost/duration/cooldown/min/max). Not included: recoil pattern shape, visual-only feel.
+- **How it syncs:** the shared defs are plain mutable objects (`MOVE` lost its `as const`). `applyTuning(overrides)` resets every
+  tunable to its import-time default and applies the override map; server and clients call the same function. Online, the panel applies
+  locally and sends `tune {path, value}` (throttled to 10 Hz while dragging) or `{reset: true}`; the server sanitises (whitelist +
+  clamp), applies, and broadcasts the **full override map to every room** (the defs are process-wide). Late joiners get the map on join.
+  Overrides reset when the last room closes, and on the client when you leave a room. Offline/practice: local only.
+- **UI:** right-side panel, collapsible groups with "n changed" + group RESET, per-row ↺ reset, changed rows highlighted, number box
+  + slider. **COPY JSON** copies only the changed values (`{"KV47.damage": 33, ...}`), so paste it to the assistant to bake into
+  `defs.ts` / `combat.ts` / `movement.ts`. If the clipboard is refused, the JSON appears in a selected text box. No custom-rules badge.
+- **Verified (two tabs over LAN):** panel opens in the menu (offline) and online; walk speed 9 + KV-47 damage 500 → clamped to 150,
+  both rows marked changed; Bob received both broadcasts and walked at 9.04 m/s with **0.00 cm reconciliation corrections**;
+  RESET ALL broadcast `{}` and restored 5.8 m/s. Production build contains no panel code.
 
 ### D. Latency test (unverified so far)
 - Add an env-gated artificial delay on the server (e.g. `SIM_LATENCY_MS=150`): queue incoming `in` messages and outgoing
@@ -203,7 +217,7 @@ Models already exist (`WeaponCatalog.ts`). Replace the `?dev` hotbar with real l
 | C→S | `team` / `restart` | no payload (switch team / host restarts the match) |
 | S→C | `match` | `{ phase, scores: [o, t], remaining (s), timeLimit, killLimit, hostId, winner?, awards? }` |
 | S→C | `notice` | string toast (team switch refused, match restarted) |
-| _planned_ | `tune` | see C above |
+| C→S / S→C | `tune` (dev only) | C→S `{ path, value }` or `{ reset: true }`; S→C full override map `{ path: value }` |
 
 ## Key files
 | Area | Files |
