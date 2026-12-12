@@ -58,9 +58,11 @@ export function gunStats(base: GunDef, att: AttachmentSet = {}): GunStat[] {
   const body = Math.min(100, bulletDamage(g, 10, 'chest') * (g.pellets ?? 1));
   const a = g.accuracy;
   const st = g.spread.stand;
-  const firstSpread = a.type === 'shots' ? st[0] + st[1] * a.init : a.type === 'fixed' ? st[0] : st[0] + st[1] * (1 - a.init);
+  const h0 = handlingOf([att.underbarrel, att.optic, att.rail]);
+  // Hip-fire first-shot spread (a laser tightens it).
+  const firstSpread = (a.type === 'shots' ? st[0] + st[1] * a.init : a.type === 'fixed' ? st[0] : st[0] + st[1] * (1 - a.init)) * h0.hipSpreadMul;
   const range = g.pellets ? clamp01(1 - 25 / (g.pelletRange ?? g.range)) : Math.pow(g.rangeMod, 40 / 12.5);
-  const h = handlingOf([att.underbarrel, att.optic]);
+  const h = handlingOf([att.underbarrel, att.optic, att.rail]);
   const peak = peakRecoil(base) * h.recoilMul;
   return [
     { key: 'damage', label: 'Damage', bar: clamp01(body / 100), raw: body, higher: true },

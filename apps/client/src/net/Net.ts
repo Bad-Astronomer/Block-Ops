@@ -151,6 +151,7 @@ export class NetSession {
         suppressed: Array.isArray(m?.suppressed) ? m.suppressed.map(Boolean) : [],
         grip: Array.isArray(m?.grip) ? m.grip.map(String) : [],
         optic: Array.isArray(m?.optic) ? m.optic.map(String) : [],
+        rail: Array.isArray(m?.rail) ? m.rail.map(String) : [],
       }),
     );
     this.on('tune', (o: Record<string, number>) => this.onTune(o && typeof o === 'object' ? o : {}));

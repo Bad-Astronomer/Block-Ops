@@ -1,4 +1,4 @@
-import type { Block, MapDef, SpawnPoint, Surface } from '../map.ts';
+import type { Block, MapDef, PropDef, SpawnPoint, Surface } from '../map.ts';
 
 /**
  * "Saffron" — an original three-lane market-town map, 84 × 72 m, built for TDM.
@@ -13,6 +13,9 @@ import type { Block, MapDef, SpawnPoint, Surface } from '../map.ts';
  *
  * Axes: +X east, +Z south, +Y up. Ground is y = 0, the canal bed is y = −2.4.
  * Fly around or walk it on its own at /mapview.html on the dev server.
+ *
+ * Look: flat toon colours. Buildings and ground are blocks; palms, boats, barrels, boxes and stalls are
+ * Kenney models (Pirate Kit + Survival Kit, CC0) sitting on `hidden` collider blocks.
  */
 const C = {
   sand: 0xd9c08c,
@@ -42,10 +45,22 @@ const C = {
 type V3 = [number, number, number];
 interface Opt {
   noCollide?: boolean;
+  /** Collider only, not drawn (the shape under a model prop). */
+  hidden?: boolean;
   r?: V3;
 }
 
 const blocks: Block[] = [];
+
+/** The texture a block gets, worked out from what it is (its authoring surface + colour). */
+function surfaceFor(surface: Surface, color: number): Surface {
+  if (color === C.wood || color === C.woodLight) return 'wood';
+  if (color === C.sand) return 'sand';
+  if (surface === 'grass' || surface === 'metal') return 'flat'; // cloth, panels, water, rails
+  if (surface === 'tile') return 'stone';
+  if (surface === 'concrete') return color === C.canalBed ? 'concrete' : 'plaster';
+  return surface;
+}
 
 /** Axis-aligned box from its extents. */
 function ext(
@@ -55,17 +70,29 @@ function ext(
   const b: Block = {
     p: [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2],
     s: [Math.abs(x1 - x0), Math.abs(y1 - y0), Math.abs(z1 - z0)],
-    surface,
+    surface: surfaceFor(surface, color),
     color,
   };
   if (opt.r) b.r = opt.r;
   if (opt.noCollide) b.noCollide = true;
+  if (opt.hidden) b.hidden = true;
   blocks.push(b);
 }
 
+const props: PropDef[] = [];
+/** Model prop with its base at (x, y, z). Visual only. */
+function prop(model: string, x: number, y: number, z: number, yaw = 0, scale = 1) {
+  props.push({ model, p: [x, y, z], yaw, scale });
+}
+/** Stable pseudo-random 0..1 from a position, so props vary without changing between builds. */
+const rand = (x: number, z: number) => {
+  const v = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453;
+  return v - Math.floor(v);
+};
+
 /** Box from centre + size (for rotated pieces). */
 function box(p: V3, s: V3, surface: Surface, color: number, opt: Opt = {}) {
-  const b: Block = { p, s, surface, color };
+  const b: Block = { p, s, surface: surfaceFor(surface, color), color };
   if (opt.r) b.r = opt.r;
   if (opt.noCollide) b.noCollide = true;
   blocks.push(b);
@@ -74,8 +101,14 @@ function box(p: V3, s: V3, surface: Surface, color: number, opt: Opt = {}) {
 /** Runs `fn` (which authors the NORTH half) and adds a z-mirrored copy with orange accents. */
 function mirrored(fn: () => void) {
   const start = blocks.length;
+  const pStart = props.length;
   fn();
   const end = blocks.length;
+  const pEnd = props.length;
+  for (let i = pStart; i < pEnd; i++) {
+    const p = props[i]!;
+    props.push({ model: p.model, p: [p.p[0], p.p[1], -p.p[2]], yaw: 180 - (p.yaw ?? 0), scale: p.scale ?? 1 });
+  }
   for (let i = start; i < end; i++) {
     const b = blocks[i]!;
     const m: Block = {
@@ -86,6 +119,7 @@ function mirrored(fn: () => void) {
     };
     if (b.r) m.r = [-b.r[0], -b.r[1], b.r[2]];
     if (b.noCollide) m.noCollide = true;
+    if (b.hidden) m.hidden = true;
     blocks.push(m);
   }
 }
@@ -137,45 +171,38 @@ function decalZ(z: number, side: 1 | -1, x0: number, x1: number, y0: number, y1:
   ext(x0, x1, y0, y1, z, z + side * 0.07, 'grass', color, { noCollide: true });
 }
 
+/** Cardboard box (Kenney) on a cube collider. */
 function crate(x: number, z: number, size = 1, stack = 1, y = 0) {
-  for (let i = 0; i < stack; i++)
-    ext(x - size / 2, x + size / 2, y + i * size, y + (i + 1) * size, z - size / 2, z + size / 2, 'crate', C.crate);
-}
-
-function barrel(x: number, z: number, color: number, y = 0) {
-  ext(x - 0.35, x + 0.35, y, y + 1.0, z - 0.35, z + 0.35, 'metal', color);
-}
-
-/** Blocky palm: solid trunk, visual-only fronds. */
-function palm(x: number, z: number, h = 4.2) {
-  ext(x - 0.2, x + 0.2, 0, h, z - 0.2, z + 0.2, 'tile', C.wood);
-  const tilt = -22;
-  const t = (tilt * Math.PI) / 180;
-  for (const yaw of [20, 110, 200, 290]) {
-    const a = (yaw * Math.PI) / 180;
-    const d = 1.15;
-    box(
-      [x + d * Math.cos(t) * Math.cos(a), h + 0.05 + d * Math.sin(t), z - d * Math.cos(t) * Math.sin(a)],
-      [2.4, 0.1, 0.7],
-      'grass', C.leaf, { noCollide: true, r: [0, yaw, tilt] },
-    );
+  for (let i = 0; i < stack; i++) {
+    ext(x - size / 2, x + size / 2, y + i * size, y + (i + 1) * size, z - size / 2, z + size / 2, 'crate', C.crate, { hidden: true });
+    prop('survival/box', x, y + i * size, z, Math.floor(rand(x + i, z) * 4) * 90, size / 0.255);
   }
-  ext(x - 0.35, x + 0.35, h - 0.1, h + 0.3, z - 0.35, z + 0.35, 'grass', C.leaf, { noCollide: true });
 }
 
-/** Market stall: solid counter, visual-only posts and awning. `alongZ` = counter runs along Z. */
-function stall(x: number, z: number, alongZ: boolean, awning: number) {
+/** Oil drum (Kenney). `open` picks the open-topped one. */
+function barrel(x: number, z: number, open = false, y = 0) {
+  ext(x - 0.35, x + 0.35, y, y + 1.0, z - 0.35, z + 0.35, 'metal', C.terracotta, { hidden: true });
+  prop(open ? 'survival/barrel-open' : 'survival/barrel', x, y, z, rand(x, z) * 360, 2.95);
+}
+
+const PALMS = ['pirate/palm-straight', 'pirate/palm-bend', 'pirate/palm-detailed-straight', 'pirate/palm-detailed-bend'];
+/** Palm (Kenney) with a solid trunk. */
+function palm(x: number, z: number, h = 4.2) {
+  ext(x - 0.2, x + 0.2, 0, h * 0.8, z - 0.2, z + 0.2, 'tile', C.wood, { hidden: true });
+  const straight = rand(z, x) < 0.6;
+  const detailed = rand(x, z) < 0.5;
+  prop(PALMS[(straight ? 0 : 1) + (detailed ? 2 : 0)]!, x, 0, z, rand(x + 1, z) * 360, h / 4.2);
+}
+
+/** Market stall: solid counter under a Kenney frame. `canvas` = yellow cloth roof, otherwise planks. */
+function stall(x: number, z: number, alongZ: boolean, canvas: boolean) {
   const hx = alongZ ? 0.5 : 1.3;
   const hz = alongZ ? 1.3 : 0.5;
   ext(x - hx, x + hx, 0, 1.0, z - hz, z + hz, 'tile', C.woodLight);
-  const px = hx + 0.3;
-  const pz = hz + 0.3;
-  for (const sx of [-1, 1])
-    for (const sz of [-1, 1])
-      ext(x + sx * px - 0.06, x + sx * px + 0.06, 0, 2.5, z + sz * pz - 0.06, z + sz * pz + 0.06, 'tile', C.wood, { noCollide: true });
-  ext(x - px - 0.2, x + px + 0.2, 2.5, 2.6, z - pz - 0.2, z + pz + 0.2, 'grass', awning, { noCollide: true });
-  // Goods on the counter
-  ext(x - 0.25, x + 0.25, 1.0, 1.3, z - 0.25, z + 0.25, 'grass', C.ochre, { noCollide: true });
+  if (canvas) prop('survival/structure-canvas', x, 0, z, alongZ ? 0 : 90, 5.6);
+  else prop('pirate/structure', x, 0, z, alongZ ? 0 : 90, 1.15);
+  prop('pirate/crate-bottles', x + (alongZ ? 0 : 0.6), 1.0, z + (alongZ ? 0.6 : 0), alongZ ? 90 : 0, 0.5);
+  prop('survival/bucket', x - (alongZ ? 0 : 0.7), 1.0, z - (alongZ ? 0.7 : 0), 0, 2.4);
 }
 
 // ───────────────────────────── Ground ─────────────────────────────
@@ -224,15 +251,18 @@ mirrored(() => {
   for (let k = 1; k <= 6; k++)
     ext(-31.5, -30, -2.4, -2.4 + 0.4 * k, -8 - 0.5 * k, -8 - 0.5 * (k - 1), 'tile', C.stoneDark);
   // Beached boat = cover in the canal
-  ext(-36.6, -34.8, -2.4, -1.5, -15, -10, 'tile', C.teal);
-  ext(-36.3, -35.1, -1.5, -0.5, -13.4, -11.2, 'grass', C.white);
+  ext(-36.6, -34.8, -2.4, -1.45, -14.6, -10.4, 'tile', C.wood, { hidden: true });
+  prop('pirate/boat-row-large', -35.7, -2.4, -12.5, 8, 1.5);
+  // Rock pile by the canal wall
+  ext(-31.9, -30.3, -2.4, -1.1, -14.4, -12.8, 'tile', C.stone, { hidden: true });
+  prop('pirate/rocks-sand-b', -31.1, -2.4, -13.6, 40, 0.45);
   crate(-32, -4.5, 1.1, 1, -2.4);
   // Quay cover
   crate(-40.6, -11, 1.2);
   crate(-40.7, -9.7, 1);
-  barrel(-38.5, -17, C.teal);
-  barrel(-27, -19.5, C.terracotta);
-  barrel(-27.1, -18.6, C.teal);
+  barrel(-38.5, -17);
+  barrel(-27, -19.5, true);
+  barrel(-27.1, -18.6);
 });
 
 // ───────────────── Blocks between canal and bazaar ────────────────
@@ -261,6 +291,7 @@ mirrored(() => {
 // West connector: planter with a palm on the centre line
 ext(-18.5, -14.5, 0, 1.1, -1, 1, 'tile', C.stone);
 ext(-18.2, -14.8, 1.1, 1.15, -0.7, 0.7, 'grass', C.leaf, { noCollide: true });
+for (const x of [-17.8, -15.2]) prop('pirate/grass-plant', x, 1.12, 0, x * 40, 1.3);
 palm(-16.5, 0, 4.6);
 
 // ───────────────────────── Mid: bazaar ────────────────────────────
@@ -270,10 +301,10 @@ mirrored(() => {
   ext(-8.1, 8.1, 6, 6.3, -12.55, -11.45, 'concrete', C.trim);
   decalZ(-12.4, -1, -2, 2, 4.2, 5.4, C.teal);
   // Stalls
-  stall(-6.6, -8, true, C.teal);
-  stall(6.6, -6.2, true, C.white);
-  barrel(3.6, -10.6, C.terracotta);
-  barrel(4.4, -10.8, C.teal);
+  stall(-6.6, -8, true, true);
+  stall(6.6, -6.2, true, false);
+  barrel(3.6, -10.6, true);
+  barrel(4.4, -10.8);
   crate(-4.6, -3.4, 1.1);
   // Fountain plaza
   ext(-2, 2, 0, 0.5, -19, -15, 'tile', C.stone);
@@ -352,8 +383,8 @@ mirrored(() => {
   // East alley: cover + facade
   crate(34.6, -14, 1.2, 2);
   crate(33.4, -14.3, 1);
-  barrel(35.4, -22.5, C.teal);
-  barrel(34.6, -22.8, C.terracotta);
+  barrel(35.4, -22.5);
+  barrel(34.6, -22.8, true);
   for (const z of [-24, -20, -16, -12]) decalX(36, -1, z - 0.6, z + 0.6, 3.6, 5.0, C.window);
   decalX(36, -1, -18.6, -17.4, 0, 2.2, C.wood);
   // Corner-block faces on the street
@@ -366,8 +397,31 @@ decalX(31.5, -1, -0.6, 0.6, 2.4, 3.6, C.window);
 // East connector: planter on the centre line
 ext(16, 20, 0, 1.1, -1, 1, 'tile', C.stone);
 ext(16.3, 19.7, 1.1, 1.15, -0.7, 0.7, 'grass', C.leaf, { noCollide: true });
+for (const x of [16.7, 19.3]) prop('pirate/grass-plant', x, 1.12, 0, x * 40, 1.3);
 palm(18, 0, 4.6);
 for (const z of [-5, 5]) decalX(36, -1, z - 0.6, z + 0.6, 4.2, 5.6, C.window);
+
+// ───────────────────────── Extra dressing ─────────────────────────
+mirrored(() => {
+  // Flags at the yard's side exits
+  prop('pirate/flag-high', -11.8, 0, -28.2, 90, 1.3);
+  prop('pirate/flag-high', 11.8, 0, -28.2, 90, 1.3);
+  // Signposts where the links meet the lanes
+  prop('survival/signpost', -24.8, 0, -3.4, 60, 4);
+  prop('survival/signpost', 26.6, 0, -3.4, -60, 4);
+  // Workshop: bench in the hall, chest upstairs
+  ext(8.8, 10, 0, 1.15, -13.1, -11.9, 'tile', C.wood, { hidden: true });
+  prop('survival/workbench', 9.4, 0, -12.5, 90, 4);
+  ext(26.1, 27.1, 3.2, 4.0, -5.9, -4.9, 'tile', C.wood, { hidden: true });
+  prop('pirate/chest', 26.6, 3.2, -5.4, 200, 0.72);
+  // Loose bits
+  prop('survival/bucket', 2.7, 0, -14.5, 0, 3);
+  prop('survival/resource-planks', -5.4, 0, -10.4, 20, 3);
+  prop('survival/resource-planks', 14.5, 0, -20.4, 75, 3);
+  prop('pirate/platform-planks', 32.6, 0, -24.6, 15, 0.9);
+  prop('pirate/grass-plant', -39.4, 0, -21.2, 0, 1.2);
+  prop('pirate/grass-plant', 35.2, 0, -8.2, 70, 1.2);
+});
 
 // ───────────────────────────── Spawns ─────────────────────────────
 const SPAWN_X = [-15, -9, -3, 3, 9, 15];
@@ -400,7 +454,10 @@ export const SAFFRON: MapDef = {
   fog: { color: 0xdfe6e6, near: 60, far: 190 },
   sun: { dir: [-0.5, 1, 0.38], color: 0xfff0d2, intensity: 2.3 },
   ambient: { sky: 0xd6e8ff, ground: 0x9a8562, intensity: 1.35 },
+  look: 'toon',
+  lightmap: { file: 'saffron', density: 6 },
   blocks,
+  props,
   spawns: [...north, ...south],
   targets: [
     { p: [3.5, 0, -20], yaw: 180 },

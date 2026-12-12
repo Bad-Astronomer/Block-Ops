@@ -33,7 +33,14 @@ function noise(ctx: CanvasRenderingContext2D, r: () => number, base: number, amp
     }
 }
 
-const painters: Record<Surface, Painter> = {
+type PixelSurface = 'tile' | 'brick' | 'concrete' | 'crate' | 'metal' | 'grass';
+/** The pixel look has six textures; the newer surface kinds borrow the closest one. */
+const PIXEL_ALIAS: Record<Surface, PixelSurface> = {
+  tile: 'tile', brick: 'brick', concrete: 'concrete', crate: 'crate', metal: 'metal', grass: 'grass',
+  sand: 'grass', plaster: 'concrete', stone: 'tile', wood: 'crate', flat: 'grass',
+};
+
+const painters: Record<PixelSurface, Painter> = {
   tile(ctx, r) {
     noise(ctx, r, 236, 14);
     ctx.fillStyle = shade(196);
@@ -106,7 +113,8 @@ const painters: Record<Surface, Painter> = {
 
 const cache = new Map<Surface, THREE.Texture>();
 
-export function surfaceTexture(surface: Surface, anisotropy: number): THREE.Texture {
+export function surfaceTexture(kind: Surface, anisotropy: number): THREE.Texture {
+  const surface = PIXEL_ALIAS[kind];
   const hit = cache.get(surface);
   if (hit) return hit;
   const canvas = document.createElement('canvas');
@@ -132,4 +140,112 @@ export const SURFACE_SCALE: Record<Surface, number | 'face'> = {
   crate: 'face',
   metal: 1,
   grass: 4,
+  sand: 4,
+  plaster: 2,
+  stone: 2,
+  wood: 'face',
+  flat: 4,
 };
+
+// ───────────── Toon look: minimal 16-px textures ─────────────
+// Mostly one flat tone with a few bold, simple marks (a slab joint, a plank line, a couple of specks).
+// Near-white so the block's own colour stays clean; nearest-filtered so the marks read as chunky pixels.
+
+const M = 16;
+const BASE = 246;
+type Mark = (ctx: CanvasRenderingContext2D, r: () => number) => void;
+const px = (ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, v: number) => {
+  ctx.fillStyle = shade(v);
+  ctx.fillRect(x, y, w, h);
+};
+const minimalMarks: Record<Surface, Mark> = {
+  flat() {},
+  grass() {},
+  metal() {},
+  crate() {},
+  sand(ctx) {
+    // A few grains and two short ripples
+    for (const [x, y] of [[2, 3], [11, 1], [6, 9], [14, 12], [9, 14]]) px(ctx, x!, y!, 1, 1, 226);
+    for (const [x, y] of [[5, 5], [13, 7], [1, 12]]) px(ctx, x!, y!, 1, 1, 255);
+    px(ctx, 3, 7, 3, 1, 234);
+    px(ctx, 10, 4, 2, 1, 234);
+  },
+  plaster(ctx) {
+    // Two small chips and a hairline
+    px(ctx, 3, 4, 2, 1, 230);
+    px(ctx, 4, 5, 1, 1, 230);
+    px(ctx, 11, 11, 2, 1, 232);
+    px(ctx, 8, 1, 1, 1, 255);
+    px(ctx, 13, 6, 1, 1, 236);
+  },
+  concrete(ctx) {
+    // Poured panels: one seam each way, bolt-hole specks
+    px(ctx, 0, 0, M, 1, 222);
+    px(ctx, 0, 0, 1, M, 228);
+    for (const [x, y] of [[3, 3], [12, 3], [3, 12], [12, 12]]) px(ctx, x!, y!, 1, 1, 226);
+  },
+  stone(ctx) {
+    // Four paving slabs with a joint, each a hair different
+    px(ctx, 0, 0, 8, 8, 248);
+    px(ctx, 8, 0, 8, 8, 240);
+    px(ctx, 0, 8, 8, 8, 241);
+    px(ctx, 8, 8, 8, 8, 247);
+    px(ctx, 0, 0, M, 1, 214);
+    px(ctx, 0, 8, M, 1, 214);
+    px(ctx, 0, 0, 1, M, 214);
+    px(ctx, 8, 0, 1, M, 214);
+    px(ctx, 5, 4, 1, 1, 228);
+    px(ctx, 12, 12, 1, 1, 228);
+  },
+  tile(ctx) {
+    px(ctx, 0, 0, M, 1, 216);
+    px(ctx, 0, 0, 1, M, 216);
+  },
+  brick(ctx) {
+    // Four courses of big bricks, alternate rows offset
+    for (let row = 0; row < 4; row++) {
+      px(ctx, 0, row * 4, M, 1, 210);
+      const off = row % 2 ? 4 : 0;
+      px(ctx, off, row * 4, 1, 4, 210);
+      px(ctx, off + 8, row * 4, 1, 4, 210);
+    }
+    px(ctx, 2, 2, 5, 2, 238);
+    px(ctx, 13, 9, 3, 2, 252);
+    px(ctx, 6, 13, 5, 2, 238);
+  },
+  wood(ctx) {
+    // Four planks, a couple of grain dashes and one knot
+    for (let x = 0; x < M; x += 4) px(ctx, x, 0, 1, M, 206);
+    px(ctx, 4, 0, 4, M, 238);
+    px(ctx, 2, 3, 1, 4, 230);
+    px(ctx, 10, 9, 1, 5, 230);
+    px(ctx, 14, 2, 1, 3, 232);
+    px(ctx, 6, 11, 1, 1, 214);
+  },
+};
+
+/** Metres covered by one repeat of a minimal texture. */
+export const MINIMAL_SCALE: Record<Surface, number> = {
+  flat: 4, grass: 4, metal: 4, crate: 2, sand: 2.5, plaster: 3, concrete: 3, stone: 2, tile: 2, brick: 2, wood: 1.6,
+};
+
+const minimalCache = new Map<Surface, THREE.Texture>();
+
+export function minimalTexture(surface: Surface, anisotropy: number): THREE.Texture {
+  const hit = minimalCache.get(surface);
+  if (hit) return hit;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = M;
+  const ctx = canvas.getContext('2d')!;
+  px(ctx, 0, 0, M, M, BASE);
+  minimalMarks[surface](ctx, rng(surface.length * 7919 + surface.charCodeAt(0)));
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.magFilter = THREE.NearestFilter;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.anisotropy = anisotropy;
+  tex.generateMipmaps = true;
+  minimalCache.set(surface, tex);
+  return tex;
+}

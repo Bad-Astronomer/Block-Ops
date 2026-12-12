@@ -56,6 +56,8 @@ export const BTN = {
   MODE: 2048,
   /** Bits 12–13: loadout slot (0 primary, 1 secondary, 2 melee). */
   SLOT_SHIFT: 12,
+  /** Flashlight switched on (T toggles; state sent every input). */
+  LIGHT: 16384,
 } as const;
 
 /** [seq, buttons, yaw, pitch, renderTick] — renderTick = the server tick the client was seeing (lag compensation). */
@@ -67,6 +69,8 @@ export interface InputExtras {
   toggleMode: boolean;
   slot: number;
   renderTick: number;
+  /** Flashlight on. */
+  light?: boolean;
 }
 
 export function encodeInput(seq: number, m: MoveInput, jumpPressed: boolean, pitch: number, x: InputExtras): InputCmd {
@@ -84,6 +88,7 @@ export function encodeInput(seq: number, m: MoveInput, jumpPressed: boolean, pit
   if (x.reload) b |= BTN.RELOAD;
   if (x.toggleMode) b |= BTN.MODE;
   b |= (x.slot & 3) << BTN.SLOT_SHIFT;
+  if (x.light) b |= BTN.LIGHT;
   return [seq, b, m.yaw, pitch, x.renderTick];
 }
 
@@ -94,6 +99,7 @@ export interface DecodedInput {
   pitch: number;
   weapon: WeaponInput;
   renderTick: number;
+  light: boolean;
 }
 
 export function decodeInput(cmd: InputCmd): DecodedInput {
@@ -119,6 +125,7 @@ export function decodeInput(cmd: InputCmd): DecodedInput {
       slot: (b >> BTN.SLOT_SHIFT) & 3,
     },
     renderTick,
+    light: (b & BTN.LIGHT) !== 0,
   };
 }
 
@@ -147,6 +154,10 @@ export const PF = {
   SLOT_SHIFT: 7,
   /** Held gun has its suppressor on (remote model, quiet shots, no tracer). */
   SUPPRESSED: 512,
+  /** Held gun has a laser on its rail (beam drawn for everyone). */
+  LASER: 1024,
+  /** Held gun's flashlight is switched on. */
+  LIGHT: 2048,
 } as const;
 
 export const snapSlot = (flags: number) => (flags >> PF.SLOT_SHIFT) & 3;

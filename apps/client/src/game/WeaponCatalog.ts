@@ -20,7 +20,12 @@ export interface WeaponVisual {
   suppressor?: { file: string; length: number };
   /** Attachment mount points (model space at `length`): optic = top of the receiver rail. */
   /** Attachment points in gun space (metres): optic = bottom of the sight on the rail; underbarrel = top of the grip. */
-  mounts?: { optic?: [number, number, number]; underbarrel?: [number, number, number] };
+  mounts?: {
+    optic?: [number, number, number];
+    underbarrel?: [number, number, number];
+    /** Laser / flashlight: clamp point, which side of the gun, and a size factor (pistols get smaller ones). */
+    rail?: { at: [number, number, number]; side: 'right' | 'under'; scale?: number };
+  };
   /** Eye distance behind the optic window when aiming, overriding the optic's own (pistols are held further out). */
   opticEyeRelief?: number;
 }
@@ -56,6 +61,11 @@ export const ATT_VISUALS: Record<string, AttachmentVisual> = {
   // Foregrips (underbarrel; reticle/eyeRelief unused).
   'foregrip-a': { file: 'attachments/foregrip-a', length: 0.085, reticle: 'none', eyeRelief: 0 },
   'foregrip-b': { file: 'attachments/foregrip-b', length: 0.09, reticle: 'none', eyeRelief: 0 },
+  // Rail (lasers / flashlights; rifle size — pistols scale them down via mounts.rail.scale).
+  'laser-a': { file: 'attachments/laser-a', length: 0.085, reticle: 'none', eyeRelief: 0 },
+  'laser-b': { file: 'attachments/laser-b', length: 0.085, reticle: 'none', eyeRelief: 0 },
+  'flashlight-a': { file: 'attachments/flashlight-a', length: 0.13, reticle: 'none', eyeRelief: 0 },
+  'flashlight-b': { file: 'attachments/flashlight-b', length: 0.11, reticle: 'none', eyeRelief: 0 },
 };
 
 /** Snipers sit further out so the scope isn't clipped by the screen edge / near plane. */
@@ -68,7 +78,7 @@ const PISTOL_CLOSE_SMALL: WeaponVisual['pose'] = { hip: [-0.03, 0.022, 0.14], ad
 export const CATALOG: WeaponVisual[] = [
   // Rifles
   { id: 'kv47', name: 'KV-47', file: 'assault-rifle-a', length: 0.78, kind: 'rifle' },
-  { id: 'r4', name: 'R4 Carbine', file: 'assault-rifle-c', length: 0.76, kind: 'rifle', pose: { hip: [0, 0.01, -0.1] }, mounts: { optic: [0, 0.098, 0.035], underbarrel: [0, 0.04, -0.13] }, suppressor: { file: 'attachments/suppressor-a', length: 0.22 } },
+  { id: 'r4', name: 'R4 Carbine', file: 'assault-rifle-c', length: 0.76, kind: 'rifle', pose: { hip: [0, 0.01, -0.1] }, mounts: { optic: [0, 0.098, 0.035], underbarrel: [0, 0.04, -0.13], rail: { at: [0.038, 0.068, -0.15], side: 'right' } }, suppressor: { file: 'attachments/suppressor-a', length: 0.22 } },
   { id: 'kv47s', name: 'KV-47 Folder', file: 'assault-rifle-b', length: 0.74, kind: 'rifle' },
   { id: 'bx', name: 'BX Bullpup', file: 'bullpup', length: 0.68, kind: 'rifle' },
   // Snipers
@@ -89,7 +99,7 @@ export const CATALOG: WeaponVisual[] = [
   // G-18 / Service: close pose like the Whisper, ~20% smaller (owner tuning).
   { id: 'g18', name: 'G-18', file: 'pistol-b', length: 0.18, kind: 'pistol', pose: PISTOL_CLOSE_SMALL },
   // Whisper already looked right: keep its previous on-screen size (closer than the other pistols).
-  { id: 'whisper', name: 'Whisper', file: 'pistol-d', length: 0.22, kind: 'pistol', pose: PISTOL_CLOSE, mounts: { optic: [0, 0.034, 0.05] }, opticEyeRelief: 0.27, suppressor: { file: 'attachments/suppressor-b', length: 0.17 } },
+  { id: 'whisper', name: 'Whisper', file: 'pistol-d', length: 0.22, kind: 'pistol', pose: PISTOL_CLOSE, mounts: { optic: [0, 0.034, 0.05], rail: { at: [0, 0.003, -0.05], side: 'under', scale: 0.62 } }, opticEyeRelief: 0.27, suppressor: { file: 'attachments/suppressor-b', length: 0.17 } },
   { id: 'service', name: 'Service', file: 'pistol-a', length: 0.18, kind: 'pistol', pose: PISTOL_CLOSE_SMALL },
   // Revolvers
   { id: 'sixer', name: 'Sixer', file: 'revolver-c', length: 0.28, kind: 'pistol' },

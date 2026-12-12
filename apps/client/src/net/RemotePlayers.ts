@@ -35,6 +35,11 @@ interface Remote {
   loadout: LoadoutIds;
   suppressed: boolean;
   att: [AttachmentSet, AttachmentSet];
+  /** Rail state from snapshot flags + the last rendered aim (for beams / light cones). */
+  laser: boolean;
+  light: boolean;
+  yaw: number;
+  pitch: number;
 }
 
 /**
@@ -76,12 +81,13 @@ export class RemotePlayers {
       let r = this.remotes.get(id);
       if (!r) {
         const info = roster.get(id);
-        r = { id, avatar: new Avatar(info?.color ?? 0xcccccc), buf: [], team: info?.team ?? 0, pos: new THREE.Vector3(x, y, z), crouched: false, dead: false, slot: 0, loadout: info?.loadout ?? [...DEFAULT_LOADOUT], suppressed: false, att: info?.att ?? [{}, {}] };
+        r = { id, avatar: new Avatar(info?.color ?? 0xcccccc), buf: [], team: info?.team ?? 0, pos: new THREE.Vector3(x, y, z), crouched: false, dead: false, slot: 0, loadout: info?.loadout ?? [...DEFAULT_LOADOUT], suppressed: false, att: info?.att ?? [{}, {}], laser: false, light: false, yaw: 0, pitch: 0 };
         this.tags.setIdentity(id, info?.name ?? `Player ${id}`, r.team);
         // Show their real weapon + optic straight away (not only after their first slot switch).
         r.avatar.setWeapon(this.weaponIdOf(r));
         r.avatar.setOptic(this.opticOf(r));
         r.avatar.setGrip(this.gripOf(r));
+        r.avatar.setRail(this.railOf(r));
         this.remotes.set(id, r);
         this.group.add(r.avatar.root);
       }
@@ -104,6 +110,7 @@ export class RemotePlayers {
         r.avatar.setWeapon(this.weaponIdOf(r));
         r.avatar.setOptic(this.opticOf(r));
         r.avatar.setGrip(this.gripOf(r));
+        r.avatar.setRail(this.railOf(r));
         this.tags.setIdentity(id, info.name, info.team);
       }
     }
@@ -154,6 +161,10 @@ export class RemotePlayers {
       const protectedNow = (s.flags & PF.PROTECTED) !== 0;
       r.avatar.root.visible = !r.dead && (!protectedNow || Math.sin(this.clock * 30) > -0.3);
       r.avatar.update(dt, this.pos, yaw, pitch, a.speed + (c.speed - a.speed) * t, r.crouched, (s.flags & PF.GROUNDED) !== 0, (s.flags & PF.SLIDING) !== 0);
+      r.yaw = yaw;
+      r.pitch = pitch;
+      r.laser = (s.flags & PF.LASER) !== 0;
+      r.light = (s.flags & PF.LIGHT) !== 0;
       const sup = (s.flags & PF.SUPPRESSED) !== 0;
       if (sup !== r.suppressed) {
         r.suppressed = sup;
@@ -165,6 +176,7 @@ export class RemotePlayers {
         r.avatar.setWeapon(this.weaponIdOf(r));
         r.avatar.setOptic(this.opticOf(r));
         r.avatar.setGrip(this.gripOf(r));
+        r.avatar.setRail(this.railOf(r));
       }
 
       this.updateTag(r, dt, camera, los);
@@ -196,6 +208,25 @@ export class RemotePlayers {
     const y = (0.5 - ndc.y * 0.5) * window.innerHeight;
     this.tags.update(r.id, dt, onScreen, x, y, target, far, !mate);
   }
+
+  private railOf(r: Remote): string | null {
+    return r.slot < 2 ? (r.att[r.slot]?.rail ?? null) : null;
+  }
+
+  /** Visible lasers / switched-on lights of other players: emitter position, aim direction, rail id. */
+  forEachRail(cb: (from: THREE.Vector3, dir: THREE.Vector3, railId: string, laser: boolean, light: boolean) => void) {
+    for (const r of this.remotes.values()) {
+      if (r.dead || !r.avatar.root.visible || (!r.laser && !r.light)) continue;
+      const railId = this.railOf(r);
+      if (!railId || !r.avatar.railEmitterWorld(this.railFrom)) continue;
+      // Aim direction from yaw/pitch (yaw 0 = −Z).
+      const cp = Math.cos(r.pitch);
+      this.railDir.set(-Math.sin(r.yaw) * cp, Math.sin(r.pitch), -Math.cos(r.yaw) * cp);
+      cb(this.railFrom, this.railDir, railId, r.laser, r.light);
+    }
+  }
+  private railFrom = new THREE.Vector3();
+  private railDir = new THREE.Vector3();
 
   private gripOf(r: Remote): string | null {
     return r.slot < 2 ? (r.att[r.slot]?.underbarrel ?? null) : null;

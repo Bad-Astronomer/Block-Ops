@@ -9,17 +9,19 @@
  * Underbarrel: foregrips (R4); same rule as the barrel. Handling trade-offs (owner, 2026-12-12, Bodycam-style: big gains
  * cost something): Vertical Grip −20% recoil / 15% slower aim-in; Angled Grip 20% faster aim-in / +10% recoil; 2× optics
  * 10% slower aim-in (applied with the optic, at once — it can only slow you).
+ * Rail (owner, 2026-12-12; R4 side rail, Whisper under the barrel): a laser OR a flashlight. Lasers: hip-fire spread −20%,
+ * beam visible to everyone (the trade-off). Flashlights: T toggles a light, no stats. Spawn-grace rule like the barrel.
  */
-export type AttSlot = 'optic' | 'barrel' | 'underbarrel';
-export const ATT_SLOTS: AttSlot[] = ['optic', 'barrel', 'underbarrel'];
+export type AttSlot = 'optic' | 'barrel' | 'underbarrel' | 'rail';
+export const ATT_SLOTS: AttSlot[] = ['optic', 'barrel', 'underbarrel', 'rail'];
 
 export interface AttachmentDef {
   id: string;
   name: string;
   slot: AttSlot;
   /** dot / holo = 1× with a reticle; magnified = 2× inside the lens; suppressor = barrel (stats in GunDef.suppressor);
-   *  grip = underbarrel (stats in GRIP_STATS). */
-  kind: 'dot' | 'holo' | 'magnified' | 'suppressor' | 'grip';
+   *  grip = underbarrel; laser / light = rail. */
+  kind: 'dot' | 'holo' | 'magnified' | 'suppressor' | 'grip' | 'laser' | 'light';
   /** Optics: FOV multiplier while aiming (replaces the gun's own adsFov). */
   adsFov?: number;
   /** Optics: zoom label for the UI ("1×", "2×" …). */
@@ -28,6 +30,10 @@ export interface AttachmentDef {
   recoilMul?: number;
   /** Handling: multiplies aim-in/out speed. > 1 = faster. */
   adsSpeedMul?: number;
+  /** Handling: multiplies hip-fire spread (fades out as you aim in). < 1 = tighter. */
+  hipSpreadMul?: number;
+  /** Lasers: beam colour (hex). */
+  beam?: number;
 }
 
 const A = (id: string, name: string, kind: AttachmentDef['kind'], adsFov: number, zoom: string): AttachmentDef => ({ id, name, slot: 'optic', kind, adsFov, zoom });
@@ -47,20 +53,28 @@ export const ATTACHMENTS: Record<string, AttachmentDef> = Object.fromEntries(
     { id: SUPPRESSOR, name: 'Suppressor', slot: 'barrel', kind: 'suppressor' } as AttachmentDef,
     { id: 'foregrip-a', name: 'Vertical Grip', slot: 'underbarrel', kind: 'grip', recoilMul: 0.8, adsSpeedMul: 0.85 } as AttachmentDef,
     { id: 'foregrip-b', name: 'Angled Grip', slot: 'underbarrel', kind: 'grip', recoilMul: 1.1, adsSpeedMul: 1.2 } as AttachmentDef,
+    { id: 'laser-a', name: 'Red Laser', slot: 'rail', kind: 'laser', hipSpreadMul: 0.8, beam: 0xff3b2f } as AttachmentDef,
+    { id: 'laser-b', name: 'Blue Laser', slot: 'rail', kind: 'laser', hipSpreadMul: 0.8, beam: 0x3d8bff } as AttachmentDef,
+    { id: 'flashlight-a', name: 'Flashlight', slot: 'rail', kind: 'light' } as AttachmentDef,
+    { id: 'flashlight-b', name: 'Compact Light', slot: 'rail', kind: 'light' } as AttachmentDef,
   ].map((a) => [a.id, a]),
 );
 
 /** Combined handling of a gun's attachments (multiplies each attachment's recoilMul / adsSpeedMul). */
-export function handlingOf(ids: readonly (string | undefined)[]): { recoilMul: number; adsSpeedMul: number } {
-  let recoilMul = 1, adsSpeedMul = 1;
+export function handlingOf(ids: readonly (string | undefined)[]): { recoilMul: number; adsSpeedMul: number; hipSpreadMul: number } {
+  let recoilMul = 1, adsSpeedMul = 1, hipSpreadMul = 1;
   for (const id of ids) {
     const a = id ? ATTACHMENTS[id] : undefined;
     if (!a) continue;
     recoilMul *= a.recoilMul ?? 1;
     adsSpeedMul *= a.adsSpeedMul ?? 1;
+    hipSpreadMul *= a.hipSpreadMul ?? 1;
   }
-  return { recoilMul, adsSpeedMul };
+  return { recoilMul, adsSpeedMul, hipSpreadMul };
 }
+
+/** Rail slot: lasers and flashlights (one at a time). */
+export const RAIL_SLOT = ['laser-a', 'laser-b', 'flashlight-a', 'flashlight-b'];
 
 /** Underbarrel slot (foregrips). */
 export const GRIP_SLOT = ['foregrip-a', 'foregrip-b'];
@@ -87,6 +101,8 @@ export interface WeaponMods {
   grip: string[];
   /** Optic id per slot ('' = none) — only its handling (aim speed) matters to the sim; applied at once. */
   optic: string[];
+  /** Rail id per slot ('' = none): laser (hip spread) or flashlight. */
+  rail: string[];
 }
 
 export function modsFrom(att: [AttachmentSet, AttachmentSet]): WeaponMods {
@@ -94,12 +110,15 @@ export function modsFrom(att: [AttachmentSet, AttachmentSet]): WeaponMods {
     suppressed: [att[0].barrel === SUPPRESSOR, att[1].barrel === SUPPRESSOR, false],
     grip: [att[0].underbarrel ?? '', att[1].underbarrel ?? '', ''],
     optic: [att[0].optic ?? '', att[1].optic ?? '', ''],
+    rail: [att[0].rail ?? '', att[1].rail ?? '', ''],
   };
 }
 
-/** Same suppressor + grip (the spawn-grace attachments; optics apply at once and aren't compared). */
+/** Same suppressor + grip + rail (the spawn-grace attachments; optics apply at once and aren't compared). */
 export function sameMods(a: WeaponMods, b: WeaponMods): boolean {
-  return [0, 1, 2].every((i) => !!a.suppressed[i] === !!b.suppressed[i] && (a.grip[i] ?? '') === (b.grip[i] ?? ''));
+  return [0, 1, 2].every(
+    (i) => !!a.suppressed[i] === !!b.suppressed[i] && (a.grip[i] ?? '') === (b.grip[i] ?? '') && (a.rail[i] ?? '') === (b.rail[i] ?? ''),
+  );
 }
 
 /** Chosen attachment per slot (missing = none / iron sights). */

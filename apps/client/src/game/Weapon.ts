@@ -73,7 +73,7 @@ export class Weapon {
   setLoadout(ids: LoadoutIds, mods?: WeaponMods) {
     this.loadoutIds = [ids[0], ids[1]];
     this.loadout = makeLoadout(this.loadoutIds);
-    this.reset(mods ?? { suppressed: [], grip: [], optic: [] });
+    this.reset(mods ?? { suppressed: [], grip: [], optic: [], rail: [] });
   }
 
   /** Attachments that change the sim (suppressor, foregrip per loadout slot), as the server applied them. */
@@ -83,7 +83,12 @@ export class Weapon {
 
   /** Current mods (for comparing with what the loadout screen wants). */
   get mods(): WeaponMods {
-    return { suppressed: [...this.st.suppressed], grip: [...this.st.grip], optic: [...this.st.optic] };
+    return { suppressed: [...this.st.suppressed], grip: [...this.st.grip], optic: [...this.st.optic], rail: [...this.st.rail] };
+  }
+
+  /** Rail attachment on the gun in hand ('' = none). */
+  get rail(): string {
+    return this.st.rail[this.st.slot] ?? '';
   }
 
   /** Foregrip on the gun in hand ('' = none). */

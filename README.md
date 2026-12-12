@@ -76,7 +76,8 @@ both teams get the same ground, and each half carries its team's colour (teal in
 | **Mid: Bazaar** | A cloth-roofed market street between two arches, with a fountain plaza at each end | Mid range |
 | **East: Workshops** | A two-floor workshop per side (tall hall, stairs, upper room, balcony) over an alley narrowed by a gatehouse | Close range |
 
-It is made entirely of the game's own blocks (423 of them, 262 with collision), palms and market stalls included.
+Buildings and ground are the game's own blocks in a flat toon style; the palms, boats, barrels, boxes and stalls are
+models from [Kenney](https://kenney.nl)'s Pirate Kit and Survival Kit (CC0), merged into two draw calls.
 Pick it in the **Map** box when you create a room or start practice (it is the default; Arena is still there). Each
 team spawns in its own yard. Dev tool: fly around it, or press `F` to walk it, at **`/mapview.html`**.
 Source: [`packages/shared/src/maps/saffron.ts`](packages/shared/src/maps/saffron.ts).
@@ -128,7 +129,7 @@ by itself. Esc menu: **Switch team**, and **Restart match** for the host (whoeve
 
 | Key | Action | | Key | Action |
 |---|---|---|---|---|
-| `WASD` | Move | | `LMB` / `RMB` | Fire / aim down sights (`Z` toggles aim, for trackpads) |
+| `WASD` | Move | | `LMB` / `RMB` | Fire / aim down sights (`Z` toggles aim, for trackpads) · `T` flashlight |
 | `Space` | Jump | | `R` | Reload |
 | `Shift` | Sprint (forward) | | `1` / `2` / `3` / `Q` | Primary / secondary / knife / last weapon |
 | `B` | Loadout (pick your guns) | | | |
@@ -148,6 +149,7 @@ by itself. Esc menu: **Switch team**, and **Restart match** for the host (whoeve
 | `npm run start:server` | Run the game server without watch |
 | `npm run typecheck` | Typecheck all workspaces |
 | `npm run assets:weapons` | Re-bake the chunky weapon GLBs from `assets-src/` |
+| `npm run bake:maps` | Re-bake map lighting (run after changing a baked map such as Saffron) |
 
 </details>
 

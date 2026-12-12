@@ -40,6 +40,7 @@ import { createSky } from '../render/Sky.ts';
 import { Viewmodel } from '../render/Viewmodel.ts';
 import { OPTIC_BODY_LAYER, captureScene, lensActive } from '../render/Optics.ts';
 import { Effects } from '../render/Effects.ts';
+import { Beams } from '../render/Beams.ts';
 import { Sfx, type ShotKind } from '../audio/Sfx.ts';
 import { Hud } from '../ui/Hud.ts';
 import type { Settings } from '../ui/settings.ts';
@@ -52,6 +53,13 @@ import { Targets } from './Targets.ts';
 import { ATT_VISUALS, visualFor, type WeaponVisual } from './WeaponCatalog.ts';
 
 const MAX_PITCH = Math.PI / 2 - 0.01;
+/**
+ * Largest shadow box half-size (m). Maps wider than this get a box that follows the camera, so shadow texels stay
+ * small (the PCF filter's noise shows up as dither when they are stretched over a whole big map).
+ */
+const SHADOW_R = 40;
+const SUN_DIST = 60;
+const WORLD_UP = new THREE.Vector3(0, 1, 0);
 /** Radians per mouse count at sensitivity 1.0 (≈ CS:GO/Valorant-ish scale). */
 const MOUSE_RAD = 0.0011;
 const MAX_PENDING = 180; // 3 s of unacked inputs before we stop recording
@@ -106,6 +114,10 @@ export class Game {
   private camera = new THREE.PerspectiveCamera(90, 1, 0.05, 400);
   private sky: THREE.Mesh;
   private sun: THREE.DirectionalLight;
+  private shadowFollow = false;
+  private readonly sunDir = new THREE.Vector3();
+  private readonly sunX = new THREE.Vector3();
+  private readonly sunY = new THREE.Vector3();
   private effects = new Effects();
   private viewmodel: Viewmodel;
   private scoped = false;
@@ -113,6 +125,14 @@ export class Game {
   private wantSlot = 0;
   /** Z = toggle aim (trackpad players can't hold right-click). Cleared on weapon switch, death, pause. */
   private aimToggle = false;
+  /** Flashlight on (T, when the gun in hand has one). Sent with every input so others see it. */
+  private lightOn = false;
+  private beams = new Beams();
+  private railRay = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: -1 });
+  private railFrom = new THREE.Vector3();
+  private railTo = new THREE.Vector3();
+  private railFwd = new THREE.Vector3();
+  private railNdc = new THREE.Vector3();
   private aimToggleSlot = -1;
   /** Previous slot, for Q (last weapon). */
   private lastSlot = SLOT.melee as number;
@@ -163,7 +183,7 @@ export class Game {
     this.sun.position.copy(sunDir).multiplyScalar(60);
     this.sun.castShadow = true;
     const sc = this.sun.shadow.camera;
-    const r = Math.max(...map.size) * 0.62;
+    const r = this.fitShadowBox(map);
     sc.left = -r; sc.right = r; sc.top = r; sc.bottom = -r; sc.near = 1; sc.far = 160;
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.04;
@@ -176,6 +196,7 @@ export class Game {
 
     this.scene.add(buildMapMeshes(map, this.renderer.maxAnisotropy));
     this.scene.add(this.effects.group);
+    this.scene.add(this.beams.group);
     this.viewmodel = new Viewmodel(sunDir);
     void this.viewmodel.setWeapon(visualFor('kv47'));
     this.scene.add(this.camera);
@@ -199,6 +220,31 @@ export class Game {
     this.sfx.setVolume(s.volume);
     this.showStats = s.showStats;
     this.hud.showDebug(s.showStats);
+  }
+
+  /** Shadow box half-size for a map, and whether it has to follow the camera. Resets the sun to the map centre. */
+  private fitShadowBox(map: MapDef): number {
+    this.sun.castShadow = !map.lightmap; // baked maps carry their shadows in the lightmap
+    const whole = Math.max(...map.size) * 0.62;
+    this.shadowFollow = whole > SHADOW_R;
+    this.sunDir.set(...map.sun.dir).normalize();
+    this.sunX.crossVectors(WORLD_UP, this.sunDir).normalize();
+    this.sunY.crossVectors(this.sunDir, this.sunX);
+    this.sun.target.position.set(0, 0, 0);
+    this.sun.position.copy(this.sunDir).multiplyScalar(SUN_DIST);
+    return Math.min(whole, SHADOW_R);
+  }
+
+  /** Big maps: centre the shadow box on the camera, moving in whole shadow texels so shadow edges don't crawl. */
+  private followShadow() {
+    if (!this.shadowFollow) return;
+    const texel = (SHADOW_R * 2) / this.sun.shadow.mapSize.x;
+    const c = this.camera.position;
+    const u = Math.round(c.dot(this.sunX) / texel) * texel;
+    const v = Math.round(c.dot(this.sunY) / texel) * texel;
+    const t = this.sun.target.position;
+    t.copy(this.sunX).multiplyScalar(u).addScaledVector(this.sunY, v);
+    this.sun.position.copy(t).addScaledVector(this.sunDir, SUN_DIST);
   }
 
   /** Swap the world (meshes, sky, light, fog) for another map. Only between sessions. */
@@ -225,7 +271,7 @@ export class Game {
     this.sun.intensity = map.sun.intensity;
     this.sun.position.set(...map.sun.dir).normalize().multiplyScalar(60);
     const sc = this.sun.shadow.camera;
-    const r = Math.max(...map.size) * 0.62;
+    const r = this.fitShadowBox(map);
     sc.left = -r; sc.right = r; sc.top = r; sc.bottom = -r;
     sc.updateProjectionMatrix();
     const old = this.scene.getObjectByName('map');
@@ -422,6 +468,9 @@ export class Game {
       s.remotes.clear();
       this.scene.remove(s.remotes.group);
     }
+    this.beams.begin();
+    this.beams.end();
+    this.beams.ownLight(false);
     if (s.net) await s.net.leave();
     s.physics.dispose();
     // Tuning overrides belong to the session (server or practice): back to the shipped defaults.
@@ -509,6 +558,7 @@ export class Game {
     if (s) this.updateCamera(s, alpha, frameDt);
     else this.updateMenuCamera(frameDt);
     this.sky.position.copy(this.camera.position);
+    this.followShadow();
 
     s?.targets?.render(alpha);
     s?.remotes?.update(frameDt, this.camera, s ? this.losFor(s) : null);
@@ -532,6 +582,7 @@ export class Game {
       });
     }
 
+    if (s) this.updateRails(s);
     gl.clear();
     gl.render(this.scene, this.camera);
     if (s && s.alive) {
@@ -673,7 +724,7 @@ export class Game {
     this.wantSlot = slot;
     const s = this.s;
     const id = s ? s.weapon.loadout[slot]!.id : 'kv47';
-    void this.viewmodel.setWeapon(visualFor(id), !!s?.weapon.st.suppressed[slot], this.opticInSlot(slot), s?.weapon.st.grip[slot] || null);
+    void this.viewmodel.setWeapon(visualFor(id), !!s?.weapon.st.suppressed[slot], this.opticInSlot(slot), s?.weapon.st.grip[slot] || null, s?.weapon.st.rail[slot] || null);
     this.hud.setWeaponName(WEAPONS[id]?.name ?? id);
     if (!silent) this.sfx.dry();
   }
@@ -728,11 +779,14 @@ export class Game {
     const slot = s.weapon.st.slot;
     void this.viewmodel.setSuppressed(s.weapon.suppressed);
     void this.viewmodel.setGrip(s.weapon.grip || null);
+    void this.viewmodel.setRail(s.weapon.rail || null);
     const supChanged = s.weapon.suppressed !== !!before.suppressed[slot];
     const gripChanged = s.weapon.grip !== (before.grip[slot] ?? '');
-    if (supChanged || gripChanged) this.sfx.attach();
+    const railChanged = s.weapon.rail !== (before.rail[slot] ?? '');
+    if (supChanged || gripChanged || railChanged) this.sfx.attach();
     if (supChanged) this.hud.flashToast(s.weapon.suppressed ? 'SUPPRESSOR ON' : 'SUPPRESSOR OFF');
     else if (gripChanged) this.hud.flashToast(s.weapon.grip ? `${ATTACHMENTS[s.weapon.grip]?.name ?? 'GRIP'} ON`.toUpperCase() : 'GRIP OFF');
+    else if (railChanged) this.hud.flashToast(s.weapon.rail ? `${ATTACHMENTS[s.weapon.rail]?.name ?? 'RAIL'} ON`.toUpperCase() : 'RAIL OFF');
   }
 
   /**
@@ -787,6 +841,11 @@ export class Game {
     }
     if (!live || !holdingGun || this.wantSlot !== this.aimToggleSlot) this.aimToggle = false;
     const aim = inp.ads || this.aimToggle;
+    const hasLight = ATTACHMENTS[s.weapon.rail]?.kind === 'light';
+    if (inp.consumePressed('KeyT') && live && hasLight) {
+      this.lightOn = !this.lightOn;
+      this.sfx.dry(); // click
+    }
     const wInput: WeaponInput = {
       fire: live && inp.fire,
       alt: live && aim,
@@ -818,6 +877,7 @@ export class Game {
           fire: wInput.fire,
           reload: wInput.reload,
           toggleMode: wInput.toggleMode,
+          light: this.lightOn && hasLight,
           slot: wInput.slot,
           renderTick: s.remotes?.renderTick ?? 0,
         }),
@@ -971,6 +1031,50 @@ export class Game {
    * The viewmodel uses its own camera/FOV, so we project its muzzle to NDC and cast that
    * screen point into the world camera, 1.2 m out — bullets visibly leave the barrel.
    */
+  /** First hit along a ray against the map (and practice targets); `out` = hit point or the far end. */
+  private railCast(s: Session, from: THREE.Vector3, dir: THREE.Vector3, out: THREE.Vector3): boolean {
+    const r = this.railRay;
+    r.origin.x = from.x; r.origin.y = from.y; r.origin.z = from.z;
+    r.dir.x = dir.x; r.dir.y = dir.y; r.dir.z = dir.z;
+    const hit = s.physics.world.castRay(r, 120, true, undefined, undefined, s.player.colliderHandle);
+    out.copy(from).addScaledVector(dir, hit ? hit.timeOfImpact : 120);
+    return !!hit;
+  }
+
+  /** Lasers (everyone's) and flashlights: yours is a real light; others' are cones (see Beams). */
+  private updateRails(s: Session) {
+    const b = this.beams;
+    b.begin();
+    const def = ATTACHMENTS[s.weapon.rail];
+    let ownLight = false;
+    if (s.alive && def && (def.kind === 'laser' || (def.kind === 'light' && this.lightOn))) {
+      const cam = this.camera.position;
+      const fwd = this.camera.getWorldDirection(this.railFwd);
+      // Origin: the rail's emitter on the viewmodel, carried into the world along its screen ray (like tracers).
+      const ndc = this.scoped ? null : this.viewmodel.railNDC(this.railNdc);
+      if (ndc) this.railFrom.set(ndc.x, ndc.y, 0.5).unproject(this.camera).sub(cam).normalize().multiplyScalar(0.9).add(cam);
+      else this.railFrom.copy(cam).addScaledVector(fwd, 0.6).y -= 0.08;
+      if (def.kind === 'laser') {
+        // The dot lands where you're aiming (crosshair ray), the beam comes from the gun.
+        const hit = this.railCast(s, cam, fwd, this.railTo);
+        b.laser(this.railFrom, this.railTo, def.beam ?? 0xff3b2f, hit);
+      } else {
+        ownLight = true;
+        b.ownLight(true, this.railFrom, fwd);
+      }
+    }
+    if (!ownLight) b.ownLight(false);
+    s.remotes?.forEachRail((from, dir, railId, laser, light) => {
+      const d = ATTACHMENTS[railId];
+      if (laser && d?.kind === 'laser') {
+        const hit = this.railCast(s, from, dir, this.railTo);
+        b.laser(from, this.railTo, d.beam ?? 0xff3b2f, hit, 1.5);
+      }
+      if (light && d?.kind === 'light') b.cone(from, dir);
+    });
+    b.end();
+  }
+
   private muzzleWorld(): THREE.Vector3 {
     // Scoped: the viewmodel is hidden — bullets leave from just under the scope's centre.
     if (this.scoped) return new THREE.Vector3(0, -0.06, -1.2).applyQuaternion(this.camera.quaternion).add(this.camera.position);

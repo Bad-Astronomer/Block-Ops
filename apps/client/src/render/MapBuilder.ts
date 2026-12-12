@@ -1,6 +1,8 @@
 import * as THREE from 'three';
-import type { Block, MapDef, Surface } from '@blockops/shared';
-import { SURFACE_SCALE, surfaceTexture } from './textures.ts';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { lightmapLayout, type Block, type LightmapMeta, type LmRect, type MapDef, type PropDef, type Surface } from '@blockops/shared';
+import { MINIMAL_SCALE, SURFACE_SCALE, minimalTexture, surfaceTexture } from './textures.ts';
 
 /**
  * Turns a MapDef's block list into ONE mesh per surface type (≈5 draw calls for the
@@ -23,6 +25,8 @@ interface Buffers {
   pos: number[];
   nrm: number[];
   uv: number[];
+  /** Lightmap UVs (baked maps only). */
+  uv1: number[];
   col: number[];
   idx: number[];
 }
@@ -37,14 +41,17 @@ export function blockMatrix(b: Block, out = new THREE.Matrix4()): THREE.Matrix4 
   return out.compose(new THREE.Vector3(...b.p), q, new THREE.Vector3(1, 1, 1));
 }
 
-function addBlock(buf: Buffers, b: Block) {
+/** `lm` = this block's six lightmap rects + atlas size: UVs then address the lightmap and the fake AO is left out. */
+function addBlock(buf: Buffers, b: Block, toon: boolean, lm?: { rects: LmRect[]; at: number; w: number; h: number }) {
   const half = [b.s[0] / 2, b.s[1] / 2, b.s[2] / 2];
   const m = blockMatrix(b);
   const nm = new THREE.Matrix3().getNormalMatrix(m);
-  const scale = SURFACE_SCALE[b.surface];
+  const scale = toon ? MINIMAL_SCALE[b.surface] : SURFACE_SCALE[b.surface];
   tmpColor.setHex(b.color, THREE.SRGBColorSpace);
 
-  for (const f of FACES) {
+  for (let fi = 0; fi < FACES.length; fi++) {
+    const f = FACES[fi]!;
+    const rect = lm?.rects[lm.at + fi];
     const na = f.n.findIndex((x) => x !== 0);
     const sgn = f.n[na]!;
     const base = buf.pos.length / 3;
@@ -60,6 +67,7 @@ function addBlock(buf: Buffers, b: Block) {
       tmpN.set(...f.n).applyMatrix3(nm).normalize();
       buf.nrm.push(tmpN.x, tmpN.y, tmpN.z);
 
+      if (rect) buf.uv1.push((rect.x + ((cu + 1) / 2) * rect.w) / lm!.w, 1 - (rect.y + ((cv + 1) / 2) * rect.h) / lm!.h);
       if (scale === 'face') {
         buf.uv.push((cu + 1) / 2, (cv + 1) / 2);
       } else {
@@ -71,7 +79,8 @@ function addBlock(buf: Buffers, b: Block) {
 
       // Fake AO: side faces darken toward their bottom edge; bottom faces dark.
       let ao = 1;
-      if (f.n[1] === 0) ao = cv < 0 ? 0.74 : 1.0;
+      if (rect) ao = 1;
+      else if (f.n[1] === 0) ao = cv < 0 ? 0.74 : 1.0;
       else if (f.n[1] < 0) ao = 0.6;
       buf.col.push(tmpColor.r * ao, tmpColor.g * ao, tmpColor.b * ao);
     }
@@ -82,30 +91,167 @@ function addBlock(buf: Buffers, b: Block) {
   }
 }
 
-export function buildMapMeshes(map: MapDef, anisotropy: number): THREE.Group {
+let toonRamp: THREE.DataTexture | null = null;
+/** Soft light ramp shared by every toon material: shadow sides stay bright, and it blends smoothly (no hard bands). */
+function toonGradient(): THREE.DataTexture {
+  if (toonRamp) return toonRamp;
+  toonRamp = new THREE.DataTexture(new Uint8Array([150, 200, 235, 255]), 4, 1, THREE.RedFormat);
+  toonRamp.minFilter = toonRamp.magFilter = THREE.LinearFilter;
+  toonRamp.needsUpdate = true;
+  return toonRamp;
+}
+
+const propLoader = new GLTFLoader();
+const propCache = new Map<string, Promise<{ geometry: THREE.BufferGeometry; map: THREE.Texture | null }>>();
+
+/** One model flattened to a single non-indexed geometry in its own space (cached per file). */
+function loadProp(model: string) {
+  let hit = propCache.get(model);
+  if (!hit) {
+    hit = propLoader.loadAsync(`/models/props/${model}.glb`).then((gltf) => {
+      const parts: THREE.BufferGeometry[] = [];
+      let map: THREE.Texture | null = null;
+      gltf.scene.updateMatrixWorld(true);
+      gltf.scene.traverse((o) => {
+        if (!(o instanceof THREE.Mesh)) return;
+        const src = o.geometry as THREE.BufferGeometry;
+        const g = new THREE.BufferGeometry();
+        for (const name of ['position', 'normal', 'uv']) g.setAttribute(name, src.getAttribute(name).clone());
+        if (src.index) g.setIndex(src.index.clone());
+        parts.push((g.index ? g.toNonIndexed() : g).applyMatrix4(o.matrixWorld));
+        map ??= (o.material as THREE.MeshStandardMaterial).map;
+      });
+      return { geometry: mergeGeometries(parts)!, map };
+    });
+    propCache.set(model, hit);
+  }
+  return hit;
+}
+
+/** All of a map's props as one mesh per kit (kit = the folder, which shares one colour texture). */
+async function addProps(group: THREE.Group, props: PropDef[], bakedMeta?: Promise<LightmapMeta | null>) {
+  const loaded = await Promise.all(props.map((p) => loadProp(p.model)));
+  const baked = (await bakedMeta) ?? null;
+  const byKit = new Map<string, { parts: THREE.BufferGeometry[]; map: THREE.Texture | null }>();
+  const m = new THREE.Matrix4();
+  const q = new THREE.Quaternion();
+  const up = new THREE.Vector3(0, 1, 0);
+  props.forEach((p, i) => {
+    const kit = p.model.split('/')[0]!;
+    let k = byKit.get(kit);
+    if (!k) byKit.set(kit, (k = { parts: [], map: loaded[i]!.map }));
+    const s = p.scale ?? 1;
+    m.compose(new THREE.Vector3(...p.p), q.setFromAxisAngle(up, THREE.MathUtils.degToRad(p.yaw ?? 0)), new THREE.Vector3(s, s, s));
+    const g = loaded[i]!.geometry.clone().applyMatrix4(m);
+    if (baked) {
+      // Baked maps: light the prop per vertex from the same sun + sky the lightmap used. No shadow map, so no acne.
+      const [vis, open] = baked.props[i] ?? [1, 1];
+      const amb = baked.aoFloor + (1 - baked.aoFloor) * open;
+      const nrm = g.getAttribute('normal');
+      const col = new Float32Array(nrm.count * 3);
+      for (let v = 0; v < nrm.count; v++) {
+        const nl = Math.hypot(nrm.getX(v), nrm.getY(v), nrm.getZ(v)) || 1;
+        const nx = nrm.getX(v) / nl, ny = nrm.getY(v) / nl, nz = nrm.getZ(v) / nl;
+        // Wrapped a little, so faces turned away from the sun still show some shape.
+        const s = Math.max(0, (nx * baked.sunDir[0] + ny * baked.sunDir[1] + nz * baked.sunDir[2]) * 0.85 + 0.15) * vis;
+        const h = 0.5 + 0.5 * ny;
+        for (let c = 0; c < 3; c++) col[v * 3 + c] = baked.sun[c]! * s + (baked.ground[c]! + (baked.sky[c]! - baked.ground[c]!) * h) * amb;
+      }
+      g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    }
+    k.parts.push(g);
+  });
+  for (const [kit, k] of byKit) {
+    const mat = baked
+      ? new THREE.MeshBasicMaterial({ map: k.map, vertexColors: true })
+      : new THREE.MeshToonMaterial({ map: k.map, gradientMap: toonGradient() });
+    const mesh = new THREE.Mesh(mergeGeometries(k.parts)!, mat);
+    for (const g of k.parts) g.dispose();
+    mesh.name = `map:props:${kit}`;
+    mesh.castShadow = !baked;
+    mesh.receiveShadow = !baked;
+    mesh.matrixAutoUpdate = false;
+    group.add(mesh);
+  }
+}
+
+/** `only` draws a subset of the blocks (the map viewer splits roofs off); `props: false` leaves the models out. */
+export function buildMapMeshes(
+  map: MapDef,
+  anisotropy: number,
+  opts: { only?: (b: Block) => boolean; props?: boolean } = {},
+): THREE.Group {
   const group = new THREE.Group();
   group.name = 'map';
+  const toon = map.look === 'toon';
+  // Baked lighting: one unlit mesh × lightmap. If the baked files are missing or older than the map, fall back to live lighting.
+  const layout = map.lightmap ? lightmapLayout(map, map.lightmap.density) : null;
+  const meta: Promise<LightmapMeta | null> | undefined = map.lightmap && layout
+    ? fetch(`/maps/${map.lightmap.file}.light.json`)
+        .then((r) => (r.ok ? (r.json() as Promise<LightmapMeta>) : null))
+        .then((m) => {
+          if (m && m.signature === layout.signature) return m;
+          console.warn(`${map.name}: baked lighting is missing or stale; run "npm run bake:maps". Using live lighting.`);
+          return null;
+        })
+        .catch(() => null)
+    : undefined;
+  if (map.props?.length && opts.props !== false) void addProps(group, map.props, meta).catch((e) => console.error('map props failed to load', e));
+  // One lightmap texture shared by every surface mesh (uses the second UV set).
+  const lightTex = meta?.then((m) =>
+    m
+      ? new THREE.TextureLoader().loadAsync(`/maps/${map.lightmap!.file}.light.png`).then((tex) => {
+          tex.colorSpace = THREE.SRGBColorSpace;
+          tex.generateMipmaps = false;
+          tex.minFilter = tex.magFilter = THREE.LinearFilter;
+          tex.channel = 1;
+          tex.needsUpdate = true;
+          return { tex, range: m.range };
+        })
+      : null,
+  );
+  let drawnIndex = 0;
   const bySurface = new Map<Surface, Buffers>();
   for (const b of map.blocks) {
+    if (b.hidden) continue;
+    if (opts.only && !opts.only(b)) {
+      drawnIndex++;
+      continue;
+    }
     let buf = bySurface.get(b.surface);
-    if (!buf) bySurface.set(b.surface, (buf = { pos: [], nrm: [], uv: [], col: [], idx: [] }));
-    addBlock(buf, b);
+    if (!buf) bySurface.set(b.surface, (buf = { pos: [], nrm: [], uv: [], uv1: [], col: [], idx: [] }));
+    addBlock(buf, b, toon, layout ? { rects: layout.rects, at: drawnIndex * 6, w: layout.width, h: layout.height } : undefined);
+    drawnIndex++;
   }
   for (const [surface, buf] of bySurface) {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(buf.pos, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(buf.nrm, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(buf.uv, 2));
+    if (buf.uv1.length) g.setAttribute('uv1', new THREE.Float32BufferAttribute(buf.uv1, 2));
     g.setAttribute('color', new THREE.Float32BufferAttribute(buf.col, 3));
     g.setIndex(buf.idx);
     g.computeBoundingSphere();
-    const mat = new THREE.MeshLambertMaterial({ map: surfaceTexture(surface, anisotropy), vertexColors: true });
-    const mesh = new THREE.Mesh(g, mat);
+    const mat = toon
+      ? new THREE.MeshToonMaterial({ map: minimalTexture(surface, anisotropy), vertexColors: true, gradientMap: toonGradient() })
+      : new THREE.MeshLambertMaterial({ map: surfaceTexture(surface, anisotropy), vertexColors: true });
+    const mesh: THREE.Mesh<THREE.BufferGeometry, THREE.Material> = new THREE.Mesh(g, mat);
     mesh.name = `map:${surface}`;
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     mesh.matrixAutoUpdate = false;
     group.add(mesh);
+    if (lightTex) {
+      void lightTex.then((l) => {
+        if (!l) return;
+        // Unlit: block colour × minimal texture × baked light. (three scales a basic material's lightmap by 1/π.)
+        const lit = new THREE.MeshBasicMaterial({ map: minimalTexture(surface, anisotropy), lightMap: l.tex, lightMapIntensity: l.range * Math.PI, vertexColors: true });
+        mesh.material.dispose();
+        mesh.material = lit;
+        mesh.castShadow = false;
+        mesh.receiveShadow = false;
+      });
+    }
   }
   return group;
 }

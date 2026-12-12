@@ -1,6 +1,7 @@
 export * from './constants.ts';
 export * from './movement.ts';
 export * from './map.ts';
+export * from './lightmap.ts';
 export * from './protocol.ts';
 export * from './combat.ts';
 export * from './weapons/defs.ts';

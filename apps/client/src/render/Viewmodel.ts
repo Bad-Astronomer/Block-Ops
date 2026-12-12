@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { WEAPON_MATERIAL, loadWeaponModel } from './WeaponModels.ts';
-import { OPTIC_BODY_LAYER, mountGrip, mountOptic, setViewmodelLens } from './Optics.ts';
+import { OPTIC_BODY_LAYER, mountGrip, mountOptic, mountRail, setViewmodelLens } from './Optics.ts';
 import type { WeaponVisual } from '../game/WeaponCatalog.ts';
 
 /**
@@ -86,12 +86,13 @@ export class Viewmodel {
    * Show a catalog weapon: swap the mesh, put the muzzle flash on its barrel tip and
    * derive hip/ADS poses from the measured model (front sight / scope height).
    */
-  async setWeapon(v: WeaponVisual, suppressed = false, optic: string | null = null, grip: string | null = null) {
+  async setWeapon(v: WeaponVisual, suppressed = false, optic: string | null = null, grip: string | null = null, rail: string | null = null) {
     const token = ++this.loadToken;
     // Picks made while the model loads (tablet) update these; the latest wins when it's ready.
     this.opticId = optic;
     this.suppressed = suppressed;
     this.gripId = grip;
+    this.railId = rail;
     this.loading = true;
     try {
       const wm = await loadWeaponModel(v.file, v.length);
@@ -149,6 +150,7 @@ export class Viewmodel {
       this.ironAds.copy(this.adsPos);
       void this.setOptic(this.opticId);
       void this.setGrip(this.gripId);
+      void this.setRail(this.railId);
     } catch (err) {
       if (token === this.loadToken) this.loading = false;
       console.warn('[viewmodel] model failed to load', v.file, err);
@@ -224,6 +226,38 @@ export class Viewmodel {
     if (this.gripGroup) this.gun.remove(this.gripGroup);
     this.gripGroup = g;
     this.gun.add(g);
+  }
+
+  private railId: string | null = null;
+  private railGroup: THREE.Group | null = null;
+  private railEmitter: THREE.Vector3 | null = null;
+
+  /** Laser / flashlight on the gun's rail (or remove it). */
+  async setRail(id: string | null) {
+    this.railId = id;
+    if (this.loading) return; // applied when the weapon model is ready
+    if (this.railGroup) {
+      this.gun.remove(this.railGroup);
+      this.railGroup = null;
+      this.railEmitter = null;
+    }
+    const mount = this.visual?.mounts?.rail;
+    if (!id || !mount) return;
+    const token = this.loadToken;
+    const r = await mountRail(id, mount, 1);
+    if (!r || token !== this.loadToken || this.railId !== id) return;
+    if (this.railGroup) this.gun.remove(this.railGroup);
+    this.railGroup = r.group;
+    this.railEmitter = r.emitter;
+    this.gun.add(r.group);
+  }
+
+  /** Screen position (NDC) of the rail's emitter, or null without a laser / light. */
+  railNDC(out: THREE.Vector3): THREE.Vector3 | null {
+    if (!this.railEmitter) return null;
+    this.camera.updateMatrixWorld();
+    this.gun.updateWorldMatrix(true, false);
+    return out.copy(this.railEmitter).applyMatrix4(this.gun.matrixWorld).project(this.camera);
   }
 
   async setSuppressed(on: boolean) {

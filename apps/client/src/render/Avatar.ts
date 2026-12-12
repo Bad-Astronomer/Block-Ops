@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { PLAYER } from '@blockops/shared';
 import { WEAPON_MATERIAL, loadWeaponModel } from './WeaponModels.ts';
 import { visualFor } from '../game/WeaponCatalog.ts';
-import { mountGrip, mountOptic } from './Optics.ts';
+import { mountGrip, mountOptic, mountRail } from './Optics.ts';
 
 /** How each weapon class sits in an avatar's hands (third person: a bit bigger than the viewmodel for readability). */
 const HOLD: Record<string, { length: number; pos: [number, number, number] }> = {
@@ -110,6 +110,7 @@ export class Avatar {
       this.muzzle.copy(wm.muzzle);
       this.applySuppressor();
       this.applyGrip();
+      this.applyRail();
       this.applyOptic();
       this.gun.geometry = wm.geometry;
       this.gun.material = WEAPON_MATERIAL;
@@ -166,6 +167,44 @@ export class Avatar {
       this.gripGroup = g;
       this.gun.add(g);
     });
+  }
+
+  private railId: string | null = null;
+  private railGroup: THREE.Group | null = null;
+  private railEmitter: THREE.Vector3 | null = null;
+
+  /** The laser / flashlight on this player's current gun (roster attachments), or null. */
+  setRail(id: string | null) {
+    if (id === this.railId) return;
+    this.railId = id;
+    this.applyRail();
+  }
+
+  private applyRail() {
+    if (this.railGroup) {
+      this.gun.remove(this.railGroup);
+      this.railGroup = null;
+      this.railEmitter = null;
+    }
+    const v = visualFor(this.weaponId);
+    const mount = v.mounts?.rail;
+    if (!this.railId || !mount) return;
+    const hold = HOLD[v.kind] ?? HOLD.rifle!;
+    const id = this.railId, weapon = this.weaponId;
+    void mountRail(id, mount, hold.length / v.length).then((r) => {
+      if (!r || this.railId !== id || this.weaponId !== weapon || this.railGroup) return;
+      this.railGroup = r.group;
+      this.railEmitter = r.emitter;
+      this.gun.add(r.group);
+    });
+  }
+
+  /** World position of the rail emitter (beam / light origin); false without one. */
+  railEmitterWorld(out: THREE.Vector3): boolean {
+    if (!this.railEmitter) return false;
+    this.gun.updateWorldMatrix(true, false);
+    out.copy(this.railEmitter).applyMatrix4(this.gun.matrixWorld);
+    return true;
   }
 
   /** Show/hide the suppressor on this player's gun (snapshot flag). */

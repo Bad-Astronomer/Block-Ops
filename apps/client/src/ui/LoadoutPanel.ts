@@ -40,8 +40,8 @@ export interface LoadoutHost {
   pickAttachment(gunId: string, slot: AttSlot, attId: string | null): void;
 }
 
-const SLOT_LABEL: Record<AttSlot, string> = { optic: 'Optic', barrel: 'Barrel', underbarrel: 'Underbarrel' };
-const NONE_LABEL: Record<AttSlot, string> = { optic: 'Iron sights', barrel: 'None', underbarrel: 'None' };
+const SLOT_LABEL: Record<AttSlot, string> = { optic: 'Optic', barrel: 'Barrel', underbarrel: 'Underbarrel', rail: 'Rail' };
+const NONE_LABEL: Record<AttSlot, string> = { optic: 'Iron sights', barrel: 'None', underbarrel: 'None', rail: 'None' };
 
 // ------------------------------------------------------------------ icons (inline SVG, 24×24, stroke = currentColor)
 const svg = (body: string) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">${body}</svg>`;
@@ -65,6 +65,7 @@ const ICON = {
   recoil: svg('<path d="M12 20V5M6 11l6-6 6 6"/><path d="M5 21h14"/>'),
   handling: svg('<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'),
   reload: svg('<path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v5h-5"/>'),
+  rail: svg('<rect x="3" y="9" width="12" height="6"/><path d="M15 12h7M18 9l3 3-3 3"/>'),
   iron: svg('<path d="M6 17V9l2-2 2 2v8M14 17V9h4v8"/>'),
   battery: svg('<rect x="2" y="8" width="17" height="8"/><path d="M21 11v2"/><rect x="4" y="10" width="11" height="4" fill="currentColor" stroke="none"/>'),
   signal: svg('<path d="M4 20v-3M9 20v-7M14 20v-11M19 20V5"/>'),
@@ -418,10 +419,12 @@ export class LoadoutPanel {
   private showOptionInfo(id: string | null, w: WeaponDef) {
     const slot = this.activeAttSlot;
     const def = id ? ATTACHMENTS[id] : null;
-    const kindLabel: Record<string, string> = { dot: 'Red dot', holo: 'Holographic', magnified: 'Magnified', suppressor: 'Barrel', grip: 'Underbarrel' };
+    const kindLabel: Record<string, string> = { dot: 'Red dot', holo: 'Holographic', magnified: 'Magnified', suppressor: 'Barrel', grip: 'Underbarrel', laser: 'Laser', light: 'Flashlight' };
     const note: Record<string, string> = {
       suppressor: 'Quiet shots · no tracer or flash',
       grip: '',
+      laser: 'Tighter hip fire · beam visible to everyone',
+      light: 'T toggles the light',
     };
     const info = this.optionInfo;
     info.innerHTML = `<b></b><small></small>`;

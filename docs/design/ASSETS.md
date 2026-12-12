@@ -98,6 +98,14 @@ Also seen: **padadu "Voxel pack 03"** (CC0, .vox; AK, auto shotgun, pistol, rifl
 | Optics / attachments | ❌ | ❌ | ≈ red dot, laser | ❌ | ❌ |
 | FP arms / animations | ❌ | ❌ | ❌ | ❌ | ❌ |
 
+## Map props: Kenney (CC0)
+
+Owner's pick (2026-12-12) for map dressing and the toon-but-blocky look: [Kenney](https://kenney.nl) kits, all CC0.
+In use on Saffron: **Pirate Kit 2.1** (palms, rowing boats, rocks, stall frame, chest, flags, plants) and
+**Survival Kit 2.0** (boxes, barrels, canvas stall, signposts, workbench, bucket, planks). Only the models a map uses are
+copied to `apps/client/public/models/props/<kit>/` (with the kit's `Textures/colormap.png` and `License.txt`); the full
+zips are kept in `assets-src/props/kenney/`. Pirate Kit is roughly metre scale; Survival Kit needs about ×3–×5.
+
 ## Free option: Quaternius Ultimate Guns Pack (CC0)
 
 [poly.pizza bundle](https://poly.pizza/bundle/Ultimate-Guns-Pack-cpgUfI4t2F): **CC0, FBX + GLB, untextured

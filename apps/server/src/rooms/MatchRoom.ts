@@ -1,5 +1,6 @@
 import { Room, type Client } from 'colyseus';
 import {
+  ATTACHMENTS,
   ARENA,
   mapById,
   COMBAT,
@@ -115,6 +116,8 @@ interface ServerPlayer {
   pendingLoadout: LoadoutIds | null;
   /** Requested attachments for [primary, secondary]; validated against the guns in hand when shared. */
   att: [AttachmentSet, AttachmentSet];
+  /** Flashlight switched on (input bit). */
+  lightOn: boolean;
   spawnTick: number;
   firedSinceSpawn: boolean;
   weapon: WeaponState;
@@ -246,6 +249,7 @@ export class MatchRoom extends Room {
       if (this.canSwapNow(p) && !sameMods(want, this.modsOf(p))) {
         p.weapon.suppressed = want.suppressed;
         p.weapon.grip = want.grip;
+        p.weapon.rail = want.rail;
         client.send('mods', want);
       }
       this.broadcastRoster();
@@ -279,6 +283,7 @@ export class MatchRoom extends Room {
       pendingLoadout: isValidLoadout(options?.loadout) ? [options.loadout[0], options.loadout[1]] : null,
       att: Array.isArray(options?.att) ? [{ ...(options.att[0] ?? {}) }, { ...(options.att[1] ?? {}) }] : [{}, {}],
       spawnTick: 0,
+      lightOn: false,
       firedSinceSpawn: false,
       queue: [],
       lastSeq: 0,
@@ -394,7 +399,7 @@ export class MatchRoom extends Room {
 
   /** The attachments currently applied to a player's weapons (sent to them). */
   private modsOf(p: ServerPlayer): WeaponMods {
-    return { suppressed: [...p.weapon.suppressed], grip: [...p.weapon.grip], optic: [...p.weapon.optic] };
+    return { suppressed: [...p.weapon.suppressed], grip: [...p.weapon.grip], optic: [...p.weapon.optic], rail: [...p.weapon.rail] };
   }
 
   /** Loadout / barrel changes apply at once only right after spawning, before the first shot. */
@@ -456,6 +461,7 @@ export class MatchRoom extends Room {
     p.lastSeq = cmd.seq;
     p.yaw = cmd.move.yaw;
     p.pitch = cmd.pitch;
+    p.lightOn = cmd.light;
     if (!p.alive) return; // dead: inputs are acknowledged but ignored
     if (this.phase === 'results') {
       // Frozen: the same neutral input the client sends, so prediction stays exact.
@@ -710,7 +716,9 @@ export class MatchRoom extends Room {
         (!p.alive ? PF.DEAD : 0) |
         (this.serverTick < p.protectedUntil ? PF.PROTECTED : 0) |
         ((p.weapon.slot & 3) << PF.SLOT_SHIFT) |
-        (p.weapon.suppressed[p.weapon.slot] ? PF.SUPPRESSED : 0);
+        (p.weapon.suppressed[p.weapon.slot] ? PF.SUPPRESSED : 0) |
+        (ATTACHMENTS[p.weapon.rail[p.weapon.slot] ?? '']?.kind === 'laser' ? PF.LASER : 0) |
+        (p.lightOn && ATTACHMENTS[p.weapon.rail[p.weapon.slot] ?? '']?.kind === 'light' ? PF.LIGHT : 0);
       const f = p.body.feet;
       list.push([p.id, round(f.x), round(f.y), round(f.z), round(p.yaw, 1e4), round(p.pitch, 1e4), flags, round(Math.hypot(m.vel.x, m.vel.z), 100)]);
     }

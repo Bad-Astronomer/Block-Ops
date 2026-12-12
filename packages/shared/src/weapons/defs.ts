@@ -14,7 +14,7 @@
  * 500 units (range-modifier step) = 12.5 m, 140 u/s = 3.5 m/s, 250 u/s = 6.25 m/s.
  */
 
-import { GRIP_SLOT, PISTOL_OPTICS, RIFLE_OPTICS, SUPPRESSOR_SLOT, type AttSlot } from './attachments.ts';
+import { GRIP_SLOT, PISTOL_OPTICS, RAIL_SLOT, RIFLE_OPTICS, SUPPRESSOR_SLOT, type AttSlot } from './attachments.ts';
 
 export type FireMode = 'auto' | 'semi' | 'burst';
 export type GunClass = 'rifle' | 'sniper' | 'shotgun' | 'smg' | 'pistol';
@@ -173,7 +173,7 @@ export const R4: GunDef = {
   // Owner rule (2026-12-12): suppressed = a bit less damage, better accuracy (CS's silenced M4A1 was the opposite).
   // 30 dmg (vs 32), same falloff, standing spread 0.016·acc (vs 0.02); attach 2 s (CS).
   suppressor: { damage: 30, rangeMod: 0.97, spread: { air: [0.035, 0.4], move: [0.035, 0.07], moveSpeed: 3.5, stand: [0, 0.016] } },
-  slots: { optic: RIFLE_OPTICS, barrel: SUPPRESSOR_SLOT, underbarrel: GRIP_SLOT },
+  slots: { optic: RIFLE_OPTICS, barrel: SUPPRESSOR_SLOT, underbarrel: GRIP_SLOT, rail: RAIL_SLOT },
 };
 /** CS Galil (wpn_galil.cpp). */
 export const KV47S: GunDef = {
@@ -295,7 +295,7 @@ export const WHISPER: GunDef = {
   // Owner rule: suppressed = less damage, better accuracy. 30 dmg (vs 34, CS), spread ~10–20% tighter than unsuppressed
   // (air 1.1, moving 0.2, duck 0.065, stand 0.08).
   suppressor: { damage: 30, rangeMod: 0.79, spread: { air: [0, 1.1], move: [0, 0.2], moveSpeed: 0.05, duck: [0, 0.065], stand: [0, 0.08] } },
-  slots: { optic: PISTOL_OPTICS, barrel: SUPPRESSOR_SLOT },
+  slots: { optic: PISTOL_OPTICS, barrel: SUPPRESSOR_SLOT, rail: RAIL_SLOT },
 };
 /** CS Glock-18 (wpn_glock18.cpp), semi or 3-round burst. Balance: armor ratio 1.05 → 1.8. */
 export const G18: GunDef = {

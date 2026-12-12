@@ -38,8 +38,8 @@ scene.add(sun);
 
 const aniso = renderer.capabilities.getMaxAnisotropy();
 const isRoof = (b: MapDef['blocks'][number]) => b.p[1] - b.s[1] / 2 >= ROOF_Y;
-const body = buildMapMeshes({ ...map, blocks: map.blocks.filter((b) => !isRoof(b)) }, aniso);
-const roofs = buildMapMeshes({ ...map, blocks: map.blocks.filter(isRoof) }, aniso);
+const body = buildMapMeshes(map, aniso, { only: (b) => !isRoof(b) });
+const roofs = buildMapMeshes(map, aniso, { only: isRoof, props: false });
 scene.add(body, roofs);
 
 // Spawn markers

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { ATT_VISUALS } from '../game/WeaponCatalog.ts';
+import { ATTACHMENTS } from '@blockops/shared';
+import { ATT_VISUALS, type WeaponVisual } from '../game/WeaponCatalog.ts';
 import { WEAPON_MATERIAL, loadWeaponModel } from './WeaponModels.ts';
 
 /**
@@ -135,6 +136,43 @@ export async function mountGrip(id: string, mount: [number, number, number], k: 
   group.add(new THREE.Mesh(m.geometry, WEAPON_MATERIAL));
   group.position.set(mount[0] * k, mount[1] * k - m.box.max.y, mount[2] * k);
   return group;
+}
+
+export interface MountedRail {
+  group: THREE.Group;
+  /** Front of the laser / light (beam origin) in gun space. */
+  emitter: THREE.Vector3;
+  kind: 'laser' | 'light';
+}
+
+type RailMount = NonNullable<NonNullable<WeaponVisual['mounts']>['rail']>;
+
+/**
+ * Clamp a laser / flashlight to the gun. The pack authors lasers for a top rail (body above the clamp) and lights for
+ * an under rail (hanging below), so each is turned to face the gun's side ('right') or to hang under it ('under').
+ */
+export async function mountRail(id: string, rail: RailMount, k: number): Promise<MountedRail | null> {
+  const v = ATT_VISUALS[id];
+  const def = ATTACHMENTS[id];
+  if (!v || !def || (def.kind !== 'laser' && def.kind !== 'light')) return null;
+  const m = await loadWeaponModel(v.file, v.length * (rail.scale ?? 1) * k, { native: true, recolor: v.recolor });
+  const inner = new THREE.Group();
+  inner.add(new THREE.Mesh(m.geometry, WEAPON_MATERIAL));
+  const up = def.kind === 'laser';
+  inner.rotation.z = rail.side === 'right' ? (up ? -Math.PI / 2 : Math.PI / 2) : up ? Math.PI : 0;
+  inner.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(inner);
+  const at = rail.at.map((x) => x * k) as [number, number, number];
+  const group = new THREE.Group();
+  group.add(inner);
+  const cx = (box.min.x + box.max.x) / 2, cy = (box.min.y + box.max.y) / 2, cz = (box.min.z + box.max.z) / 2;
+  group.position.set(
+    rail.side === 'right' ? at[0] - box.min.x : at[0] - cx,
+    rail.side === 'right' ? at[1] - cy : at[1] - box.max.y,
+    at[2] - cz,
+  );
+  const emitter = new THREE.Vector3(cx, cy, box.min.z - 0.002).add(group.position);
+  return { group, emitter, kind: def.kind };
 }
 
 /** Viewmodel layer for optic bodies (rendered before the scene copy). */

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { SUPPRESSOR, type AttSlot, type AttachmentSet } from '@blockops/shared';
 import { ATT_VISUALS, visualFor } from '../game/WeaponCatalog.ts';
 import { WEAPON_MATERIAL, loadWeaponModel } from '../render/WeaponModels.ts';
-import { mountGrip, mountOptic } from '../render/Optics.ts';
+import { mountGrip, mountOptic, mountRail } from '../render/Optics.ts';
 
 /**
  * Thumbnails rendered once from the real 3D models with a throwaway renderer and cached:
@@ -117,7 +117,7 @@ export interface WeaponPreview {
 }
 
 export function weaponPreview(id: string, att: AttachmentSet): Promise<WeaponPreview> {
-  return queued(`p:${id}:${att.optic ?? ''}:${att.barrel ?? ''}:${att.underbarrel ?? ''}`, async () => {
+  return queued(`p:${id}:${att.optic ?? ''}:${att.barrel ?? ''}:${att.underbarrel ?? ''}:${att.rail ?? ''}`, async () => {
     const W = 640, H = 270;
     const r = getRenderer(W, H);
     const scene = lit();
@@ -155,6 +155,16 @@ export function weaponPreview(id: string, att: AttachmentSet): Promise<WeaponPre
         underAt = b.getCenter(new THREE.Vector3());
       }
     }
+    // Rail: laser / light on the side (rifles) or under the barrel (pistols); marker on it (or the clamp point).
+    const rm = v.mounts?.rail;
+    let railAt: THREE.Vector3 | null = rm ? new THREE.Vector3(rm.at[0], rm.at[1] - (rm.side === 'under' ? 0.015 : 0), rm.at[2]) : null;
+    if (rm && att.rail) {
+      const r = await mountRail(att.rail, rm, 1);
+      if (r) {
+        group.add(r.group);
+        railAt = new THREE.Box3().setFromObject(r.group).getCenter(new THREE.Vector3());
+      }
+    }
     scene.add(group);
     const cam = frame(group, W, H);
     r.render(scene, cam);
@@ -172,6 +182,10 @@ export function weaponPreview(id: string, att: AttachmentSet): Promise<WeaponPre
     if (underAt) {
       const p = underAt.project(cam);
       markers.underbarrel = [(p.x + 1) / 2, (1 - p.y) / 2];
+    }
+    if (railAt) {
+      const p = railAt.project(cam);
+      markers.rail = [(p.x + 1) / 2, (1 - p.y) / 2];
     }
     return { url, markers };
   });

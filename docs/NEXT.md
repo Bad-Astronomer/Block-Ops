@@ -348,6 +348,14 @@ Models already exist (`WeaponCatalog.ts`). Replace the `?dev` hotbar with real l
   Accuracy, Control (peak kick over 10 rounds, simulated, × recoilMul), Handling (aim speed), Mobility, Reload, Range.
   Gun detail shows them with the saved attachments; the attachment info panel lists only what an option changes vs
   what's equipped (green/red segment + %), e.g. Vertical Grip CONTROL +20% / HANDLING −15%; 1× sights "No stat change".
+- **Rail slot: lasers + flashlights (owner, 2026-12-12):** one `rail` slot (`RAIL_SLOT`) on the R4 (right side of the
+  handguard) and the Whisper (under the barrel, ×0.62 size): Red / Blue Laser (`laser-a/b`, `hipSpreadMul` 0.8 — fades out
+  as you aim — beam visible to everyone) or Flashlight / Compact Light (`flashlight-a/b`, no stats, T toggles).
+  `WeaponMods.rail`, spawn-grace rule. Light state = input bit `BTN.LIGHT`; snapshots carry `PF.LASER` / `PF.LIGHT` for the
+  held gun. Render (`render/Beams.ts`): laser beams + hit dots (instanced, additive) for everyone; your flashlight is the one
+  real `SpotLight` (always in the scene, intensity 0 when off, so toggling never recompiles shaders); other players' lights
+  are faint cones + lens glow. `mountRail()` turns models to the gun's side / underneath (lasers are authored for a top
+  rail, lights hang); emitter = front face. Tablet: Rail slot, marker, Accuracy +20% for lasers.
 - **Micro Dot accent:** the red top strip is baked to a lighter R4 blue-grey (bake `recolor`, owner).
 - **Future (owner):** reticle choice per optic (like Bodycam).
 - **Next:** optic mount points for the other rifles/SMGs; colours for Holo Hood if the owner wants; laser/grip/muzzle slots.
@@ -359,6 +367,28 @@ Models already exist (`WeaponCatalog.ts`). Replace the `?dev` hotbar with real l
 - **Map selection:** `maps/index.ts` (`MAPS`, `mapById`, `DEFAULT_MAP_ID` = saffron). `CreateRoomOptions.map`, `WelcomeMsg.map`.
   Server picks the map in `onCreate`; `SpawnPoint.team` limits respawns to the team's yard (maps without it: any spawn).
   Client `Game.setMap()` swaps meshes/sky/light/fog between sessions; the create panel's Map box also sets the practice map.
+- **Toon look + Kenney props (owner request, same day):** `MapDef.look: 'toon'` draws all blocks as one flat-colour
+  `MeshToonMaterial` mesh (no pixel textures); Arena stays 'pixel'. `MapDef.props` (`PropDef`: model, position, yaw, scale)
+  are loaded by `MapBuilder.addProps` and merged into one mesh per kit folder. Props are visual only: collision comes from
+  `Block.hidden` blocks (collide, not drawn). Models: 16 from Kenney Pirate Kit + 11 from Survival Kit (CC0), served from
+  `apps/client/public/models/props/{pirate,survival}/`, original zips + licences in `assets-src/props/kenney/`.
+  **Not yet seen on screen by anyone**: prop scale and facing were set from the models' measured sizes, so expect a tuning pass.
+- **Baked lighting (owner request, same day):** `MapDef.lightmap: { file, density }`. `npm run bake:maps`
+  (`scripts/bake-lightmap.ts`, ~25 s for Saffron) ray-traces sun (soft cone) + sky occlusion for every block-face texel
+  against ALL blocks and writes `apps/client/public/maps/<file>.light.png` + `.light.json`. `shared/lightmap.ts` holds the
+  atlas layout both sides compute, so no UVs are shipped. The client draws blocks as one unlit mesh × lightmap, lights props
+  per vertex from the JSON (sun + sky share per prop), and **turns the realtime sun shadow off** on baked maps.
+  **Re-run the bake after any change to a baked map's blocks or props**; if the files are stale the client warns in the
+  console and falls back to live lighting. Why: three r187's PCF filter is noise-based, which showed as dither + acne on a
+  map this size. Measured in practice on Saffron: 11 draw calls, ~33k triangles, no shadow pass.
+  Known gaps: players and the viewmodel are still lit live and cast no shadow on the map; palm fronds cast no shadow
+  (only the trunk collider does); no bounce light. `Game.followShadow` (camera-following shadow box) remains for big
+  maps that are NOT baked.
+- **Minimal textures (owner request, same day):** the toon look now has its own 16-px texture set in `render/textures.ts`
+  (`minimalTexture`, `MINIMAL_SCALE`): mostly flat with a few bold marks (paving joints, plank lines, brick courses, sand grains,
+  plaster chips). New `Surface` kinds `sand | plaster | stone | wood | flat`; Saffron picks them in `surfaceFor()` from each
+  block's colour. Baked material = block colour × minimal texture (`map`, uv) × lightmap (`lightMap`, uv1), one mesh per surface.
+  Textures don't change the lightmap layout, so no rebake is needed when only textures change.
 - **Dev tool:** `/mapview.html` (orbit, T top-down, R roofs, 1–6 views, F walk mode with the real `PlayerBody`).
 - Walk tests (scripted, both halves): ramps, canal steps, bridge, workshop stairs/balcony, all doors pass.
 - Open: owner playtest feedback; shadow map covers ~107 m on Saffron (coarser than Arena); spawn-yard camping not assessed.
@@ -370,8 +400,8 @@ Models already exist (`WeaponCatalog.ts`). Replace the `?dev` hotbar with real l
 ## Protocol cheat sheet
 | Dir | Message | Payload |
 |---|---|---|
-| C→S | `in` | `[seq, buttons, yaw, pitch, renderTick]` every tick; buttons bits 12–13 = slot |
-| S→C | `mods` | `{ suppressed: bool[3], grip: string[3] }` barrel/underbarrel applied right away (spawn grace) |
+| C→S | `in` | `[seq, buttons, yaw, pitch, renderTick]` every tick; buttons bits 12–13 = slot, bit 14 = flashlight on |
+| S→C | `mods` | `{ suppressed, grip, optic, rail }` per slot, applied right away (spawn grace; optic always) |
 | C→S | `ping` | client time |
 | S→C | `welcome` | `{ id, tick, roomName, spawn }` |
 | S→C | `roster` | `[{ id, name, color, team, kills, deaths, assists }]` |
