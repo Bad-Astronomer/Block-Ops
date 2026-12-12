@@ -56,8 +56,6 @@ export const BTN = {
   MODE: 2048,
   /** Bits 12–13: loadout slot (0 primary, 1 secondary, 2 melee). */
   SLOT_SHIFT: 12,
-  /** F: toggle the suppressor. */
-  SUPPRESSOR: 16384,
 } as const;
 
 /** [seq, buttons, yaw, pitch, renderTick] — renderTick = the server tick the client was seeing (lag compensation). */
@@ -67,7 +65,6 @@ export interface InputExtras {
   fire: boolean;
   reload: boolean;
   toggleMode: boolean;
-  toggleSuppressor?: boolean;
   slot: number;
   renderTick: number;
 }
@@ -87,7 +84,6 @@ export function encodeInput(seq: number, m: MoveInput, jumpPressed: boolean, pit
   if (x.reload) b |= BTN.RELOAD;
   if (x.toggleMode) b |= BTN.MODE;
   b |= (x.slot & 3) << BTN.SLOT_SHIFT;
-  if (x.toggleSuppressor) b |= BTN.SUPPRESSOR;
   return [seq, b, m.yaw, pitch, x.renderTick];
 }
 
@@ -121,7 +117,6 @@ export function decodeInput(cmd: InputCmd): DecodedInput {
       reload: (b & BTN.RELOAD) !== 0,
       toggleMode: (b & BTN.MODE) !== 0,
       slot: (b >> BTN.SLOT_SHIFT) & 3,
-      toggleSuppressor: (b & BTN.SUPPRESSOR) !== 0,
     },
     renderTick,
   };
@@ -189,6 +184,8 @@ export interface SpawnMsg {
   loadout: LoadoutIds;
   /** Your max health (room setting). */
   maxHp: number;
+  /** Suppressor on per loadout slot (barrel attachments as the server applied them). */
+  suppressed: boolean[];
 }
 
 export interface WelcomeMsg {

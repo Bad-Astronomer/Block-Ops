@@ -269,14 +269,20 @@ Models already exist (`WeaponCatalog.ts`). Replace the `?dev` hotbar with real l
   red dot ×2, holographic ×2, magnified ×2, scopes ×2, lasers ×2, flashlights ×2, foregrips ×2). Originals in
   `assets-src/weapons/pichuliru/`, served from `apps/client/public/models/weapons/attachments/`; `loadWeaponModel` accepts
   `'attachments/<name>'`. Same bake as the guns (one vertex-coloured draw call, longest axis → −Z).
-- **Suppressors (owner: R4 + Whisper, F toggles):** `GunDef.suppressor`. **Owner rule: suppressed = a bit less damage, better
+- **Suppressors (owner: R4 + Whisper; now a barrel attachment, see below):** `GunDef.suppressor`. **Owner rule: suppressed = a bit less damage, better
   accuracy** (replaces CS's silenced stats, which were inconsistent): R4 30 dmg (vs 32), standing spread 0.016 (vs 0.02);
-  Whisper 30 dmg (vs 34), spread 1.1/0.2/0.065/0.08 (vs 1.2/0.225/0.08/0.1). Attach times stay CS: 2 s / 3 s. `effectiveGun(def, suppressed)` returns a
+  Whisper 30 dmg (vs 34), spread 1.1/0.2/0.065/0.08 (vs 1.2/0.225/0.08/0.1). `effectiveGun(def, suppressed)` returns a
   prototype-backed variant whose damage/rangeMod/spread read live from `def.suppressor`; `gunInHand(loadout, st)` for the client.
-  `WeaponState.suppressed[]` (per slot) + `attaching` timer (blocks firing/aiming/reloading; switching cancels); `BTN.SUPPRESSOR`
-  (bit 14); `PF.SUPPRESSED` (512) in snapshots. Kept through respawn, reset on a loadout change (server + client).
-- **Feel:** suppressed = no tracer, no muzzle flash, quiet "pfft" (others only hear it within 35 m), HUD shows `AUTO · SUPPRESSED`
-  / `ATTACHING…`, attach click sound, the reload dip plays while screwing it on. Model on the barrel tip in first person and on
+  `WeaponState.suppressed[]` (per slot, set at spawn); `PF.SUPPRESSED` (512) in snapshots.
+- **Barrel slot (owner, 2026-12-12; replaces the F toggle):** `AttSlot` `'barrel'`, attachment `SUPPRESSOR` ('suppressor'), guns
+  with `GunDef.suppressor` have `slots.barrel = SUPPRESSOR_SLOT`. Model + stats stay per gun (R4 suppressor-a, Whisper
+  suppressor-b). It changes stats, so it follows the **loadout rule**: the server (`attach` handler, `canSwapNow`) applies it
+  at once only within 10 s of spawning before the first shot and sends `suppressed` `[bool, bool, bool]`; otherwise
+  `respawn()` applies `suppressedFrom(att)`. `SpawnMsg.suppressed` is authoritative for the client; practice applies at once.
+  Tablet: Barrel slot + marker on the gun preview, None / Suppressor cards (per-gun icon), info = damage + "applies now if
+  you just spawned…"; the NEXT SPAWN chip also covers a pending barrel change. F in game does nothing now (F = swap on the tablet).
+- **Feel:** suppressed = no tracer, no muzzle flash, quiet "pfft" (others only hear it within 35 m), HUD shows `AUTO · SUPPRESSED`,
+  click + toast when it's applied. Model on the barrel tip in first person and on
   other players' avatars (`WeaponCatalog` `suppressor: { file, length, thick }`, 1.2× thicker than the raw model (owner: the 1.5–1.7× version was too chunky)).
 - **Verified:** practice: R4 attach 2 s → AUTO · SUPPRESSED, 0 tracers; Whisper 3 s; each slot keeps its own state. Online: the
   other player sees the flag + the suppressor on the avatar, hears only "suppressed" shots, 0 tracers; server damage 16/20 at
@@ -334,7 +340,8 @@ Models already exist (`WeaponCatalog.ts`). Replace the `?dev` hotbar with real l
 ## Protocol cheat sheet
 | Dir | Message | Payload |
 |---|---|---|
-| C→S | `in` | `[seq, buttons, yaw, pitch, renderTick]` every tick; buttons bits 12–13 = slot, bit 14 = suppressor toggle |
+| C→S | `in` | `[seq, buttons, yaw, pitch, renderTick]` every tick; buttons bits 12–13 = slot |
+| S→C | `suppressed` | `[bool, bool, bool]` barrel applied right away (spawn grace) |
 | C→S | `ping` | client time |
 | S→C | `welcome` | `{ id, tick, roomName, spawn }` |
 | S→C | `roster` | `[{ id, name, color, team, kills, deaths, assists }]` |

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { SUPPRESSOR, type AttSlot, type AttachmentSet } from '@blockops/shared';
 import { ATT_VISUALS, visualFor } from '../game/WeaponCatalog.ts';
 import { WEAPON_MATERIAL, loadWeaponModel } from '../render/WeaponModels.ts';
 import { mountOptic } from '../render/Optics.ts';
@@ -90,13 +91,16 @@ export function weaponIcon(id: string): Promise<string> {
   });
 }
 
-export function attachmentIcon(id: string): Promise<string> {
-  return queued(`a:${id}`, async () => {
+/** Option card image. The suppressor is per gun (its own model), so pass the gun for barrel attachments. */
+export function attachmentIcon(id: string, gunId = ''): Promise<string> {
+  const sup = id === SUPPRESSOR ? visualFor(gunId).suppressor : undefined;
+  return queued(`a:${id}:${sup?.file ?? ''}`, async () => {
     const W = 160, H = 100;
     const r = getRenderer(W, H);
     const scene = lit();
-    const v = ATT_VISUALS[id]!;
-    const m = await loadWeaponModel(v.file, v.length, { native: true, recolor: v.recolor });
+    const v = ATT_VISUALS[id];
+    // Optics: authored upright (native). Suppressors: longest side → barrel, like on the gun.
+    const m = sup ? await loadWeaponModel(sup.file, sup.length) : await loadWeaponModel(v!.file, v!.length, { native: true, recolor: v!.recolor });
     const mesh = new THREE.Mesh(m.geometry, WEAPON_MATERIAL);
     scene.add(mesh);
     r.render(scene, frame(mesh, W, H, 1.6));
@@ -109,11 +113,11 @@ export function attachmentIcon(id: string): Promise<string> {
 export interface WeaponPreview {
   url: string;
   /** Slot marker positions in the image, 0..1 (x right, y down). */
-  markers: { optic?: [number, number] };
+  markers: Partial<Record<AttSlot, [number, number]>>;
 }
 
-export function weaponPreview(id: string, att: { optic?: string }): Promise<WeaponPreview> {
-  return queued(`p:${id}:${att.optic ?? ''}`, async () => {
+export function weaponPreview(id: string, att: AttachmentSet): Promise<WeaponPreview> {
+  return queued(`p:${id}:${att.optic ?? ''}:${att.barrel ?? ''}`, async () => {
     const W = 640, H = 270;
     const r = getRenderer(W, H);
     const scene = lit();
@@ -130,6 +134,16 @@ export function weaponPreview(id: string, att: { optic?: string }): Promise<Weap
         opticAt = o.window.clone();
       }
     }
+    // Barrel: suppressor on the muzzle (same placement as the viewmodel); marker at the muzzle / suppressor middle.
+    const sup = v.suppressor;
+    let barrelAt: THREE.Vector3 | null = sup ? wm.muzzle.clone() : null;
+    if (sup && att.barrel === SUPPRESSOR) {
+      const sm = await loadWeaponModel(sup.file, sup.length);
+      const mesh = new THREE.Mesh(sm.geometry, WEAPON_MATERIAL);
+      mesh.position.set(wm.muzzle.x, wm.muzzle.y, wm.muzzle.z - sup.length / 2 + 0.008);
+      group.add(mesh);
+      barrelAt = mesh.position.clone();
+    }
     scene.add(group);
     const cam = frame(group, W, H);
     r.render(scene, cam);
@@ -139,6 +153,10 @@ export function weaponPreview(id: string, att: { optic?: string }): Promise<Weap
     if (opticAt) {
       const p = opticAt.project(cam);
       markers.optic = [(p.x + 1) / 2, (1 - p.y) / 2];
+    }
+    if (barrelAt) {
+      const p = barrelAt.project(cam);
+      markers.barrel = [(p.x + 1) / 2, (1 - p.y) / 2];
     }
     return { url, markers };
   });

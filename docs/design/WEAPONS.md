@@ -23,7 +23,7 @@ weapon definitions. Names are placeholders. Rename freely.
 
 - Loadout is picked on the death/spawn screen and remembered between matches. **No team restrictions.**
   If a weapon is unpopular, the group can agree not to use it. A host-side "weapon ban" room setting is a possible later addition.
-- Other keys: `Q` last weapon, mouse wheel cycles, `V` fire-mode toggle (or suppressor on/off), `R` reload.
+- Other keys: `Q` last weapon, mouse wheel cycles, `V` fire-mode toggle, `R` reload, `Z` toggle aim. Suppressor = barrel attachment (loadout tablet).
 
 ## Fire modes
 

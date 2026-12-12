@@ -7,6 +7,8 @@ import {
   SLOT,
   WEAPONS,
   sanitizeAttachments,
+  suppressedFrom,
+  type AttSlot,
   PLAYER,
   TICK_DT,
   applyTuning,
@@ -207,7 +209,7 @@ export class Game {
     this.scene.add(targets.group);
     physics.step();
     const weapon = new Weapon(physics);
-    weapon.setLoadout(this.settings.loadout);
+    weapon.setLoadout(this.settings.loadout, suppressedFrom(this.loadoutAtt()));
     this.s = { kind: 'practice', physics, player, weapon, targets, net: null, remotes: null, pending: [], seq: 0, alive: true, hp: COMBAT.maxHp, death: null, lastKiller: 0, kills: [], maxHp: COMBAT.maxHp, spawnedAt: performance.now(), firedSinceSpawn: false };
     this.score = 0;
     this.hud.setMode('practice');
@@ -227,7 +229,7 @@ export class Game {
     remotes.myId = welcome.id;
     player.spawn(welcome.spawn.x, welcome.spawn.y, welcome.spawn.z, welcome.spawn.yaw);
     const weapon = new Weapon(physics);
-    weapon.setLoadout(welcome.spawn.loadout);
+    weapon.setLoadout(welcome.spawn.loadout, welcome.spawn.suppressed);
     const maxHp = welcome.spawn.maxHp;
     const s: Session = { kind: 'online', physics, player, weapon, targets: null, net, remotes, pending: [], seq: 0, alive: true, hp: maxHp, death: null, lastKiller: 0, kills: [], maxHp, spawnedAt: performance.now(), firedSinceSpawn: false };
     this.s = s;
@@ -281,7 +283,7 @@ export class Game {
       s.hp = m.maxHp;
       s.spawnedAt = performance.now();
       s.firedSinceSpawn = false;
-      s.weapon.setLoadout(m.loadout);
+      s.weapon.setLoadout(m.loadout, m.suppressed);
       this.selectSlot(this.wantSlot, true);
       this.hud.setHealth(m.maxHp, m.maxHp);
       this.hud.hideDeathCard();
@@ -292,6 +294,13 @@ export class Game {
       s.weapon.setLoadout(ids);
       this.selectSlot(this.wantSlot, true);
       this.hud.flashToast('LOADOUT UPDATED');
+      this.onLoadoutChanged();
+    };
+    net.onSuppressed = (on: boolean[]) => {
+      // Barrel change applied right away (just spawned, not fired yet); 'loadout' is followed by this too.
+      const before = s.weapon.suppressed;
+      s.weapon.setSuppressed(on);
+      this.applySuppressor(before);
       this.onLoadoutChanged();
     };
     net.onClosed = (code: number) => {
@@ -471,10 +480,7 @@ export class Game {
         grounded: s.player.move.grounded,
         mouseDX: dx / Math.max(frameDt * 60, 0.25),
         mouseDY: dy / Math.max(frameDt * 60, 0.25),
-        // Screwing a suppressor on/off reuses the reload dip.
-        reload: s.weapon.st.attaching > 0 && s.weapon.gun?.suppressor
-          ? 1 - s.weapon.st.attaching / s.weapon.gun.suppressor.attachTime
-          : s.weapon.reloading > 0 && s.weapon.gun ? reloadPhase(s.weapon.gun, s.weapon.reloading) : 0,
+        reload: s.weapon.reloading > 0 && s.weapon.gun ? reloadPhase(s.weapon.gun, s.weapon.reloading) : 0,
         sliding,
         sprinting: s.player.move.sprinting && s.player.horizontalSpeed > 6,
       });
@@ -505,8 +511,7 @@ export class Game {
       // Shell reloads count up round by round instead of showing "··".
       if (gun) this.hud.setAmmo(s.weapon.mag, gun.magSize, s.weapon.reloading > 0 && !s.weapon.st.shellReloading);
       else this.hud.setAmmo(0, 0, false);
-      const att = s.weapon.st.attaching > 0;
-      this.hud.setFireMode(!gun ? 'melee' : att ? (s.weapon.suppressed ? 'removing…' : 'attaching…') : s.weapon.suppressed ? `${s.weapon.mode} · suppressed` : s.weapon.mode);
+      this.hud.setFireMode(!gun ? 'melee' : s.weapon.suppressed ? `${s.weapon.mode} · suppressed` : s.weapon.mode);
       if (s.death) this.hud.setDeathTimer((s.death.respawnAt - performance.now()) / 1000);
       this.hud.setSpeed(p.horizontalSpeed);
       this.hud.setSpread(
@@ -638,7 +643,7 @@ export class Game {
     const s = this.s;
     if (!s) return;
     if (s.kind === 'practice') {
-      s.weapon.setLoadout(ids);
+      s.weapon.setLoadout(ids, suppressedFrom(this.loadoutAtt()));
       this.selectSlot(this.wantSlot, true);
     } else {
       s.net?.sendLoadout(ids);
@@ -670,8 +675,22 @@ export class Game {
     return this.attachmentsFor(s.weapon.loadout[slot]!.id).optic ?? null;
   }
 
-  /** Tablet customization: set (or clear) a gun's attachment. Optics apply at once (cosmetic + your zoom). */
-  pickAttachment(gunId: string, slot: 'optic', attId: string | null) {
+  /** Show the suppressor state of the gun in hand (after a barrel change); click + toast if it changed. */
+  private applySuppressor(before: boolean) {
+    const s = this.s;
+    if (!s) return;
+    void this.viewmodel.setSuppressed(s.weapon.suppressed);
+    if (s.weapon.suppressed !== before) {
+      this.sfx.attach();
+      this.hud.flashToast(s.weapon.suppressed ? 'SUPPRESSOR ON' : 'SUPPRESSOR OFF');
+    }
+  }
+
+  /**
+   * Tablet customization: set (or clear) a gun's attachment. Optics apply at once (cosmetic + your zoom). The barrel
+   * (suppressor) changes stats, so online it follows the loadout rule (server decides: now or next respawn).
+   */
+  pickAttachment(gunId: string, slot: AttSlot, attId: string | null) {
     const cur = { ...(this.settings.attachments[gunId] ?? {}) };
     if (attId) cur[slot] = attId;
     else delete cur[slot];
@@ -679,7 +698,13 @@ export class Game {
     const s = this.s;
     if (s) {
       if (s.weapon.loadout[this.wantSlot]?.id === gunId) void this.viewmodel.setOptic(this.opticInSlot(this.wantSlot));
-      s.net?.sendAttach([this.attachmentsFor(s.weapon.loadoutIds[0]), this.attachmentsFor(s.weapon.loadoutIds[1])]);
+      const att: [AttachmentSet, AttachmentSet] = [this.attachmentsFor(s.weapon.loadoutIds[0]), this.attachmentsFor(s.weapon.loadoutIds[1])];
+      if (s.kind === 'practice' && slot === 'barrel') {
+        const before = s.weapon.suppressed;
+        s.weapon.setSuppressed(suppressedFrom(att));
+        this.applySuppressor(before);
+      }
+      s.net?.sendAttach(att);
     }
     this.onLoadoutChanged();
   }
@@ -689,7 +714,9 @@ export class Game {
     const s = this.s;
     if (!s || s.kind === 'practice') return 'ready';
     const same = s.weapon.loadoutIds[0] === this.settings.loadout[0] && s.weapon.loadoutIds[1] === this.settings.loadout[1];
-    if (same) return 'ready';
+    const want = suppressedFrom(this.loadoutAtt());
+    const barrelSame = want.every((v, i) => v === !!s.weapon.st.suppressed[i] || s.weapon.loadout[i]?.kind !== 'gun');
+    if (same && barrelSame) return 'ready';
     const canNow = s.alive && !s.firedSinceSpawn && performance.now() - s.spawnedAt < LOADOUT_GRACE_MS;
     return canNow ? 'equipping' : 'pending';
   }
@@ -716,7 +743,6 @@ export class Game {
       alt: live && aim,
       reload: live && inp.consumePressed('KeyR'),
       toggleMode: live && inp.consumePressed('KeyV'),
-      toggleSuppressor: live && inp.consumePressed('KeyF'),
       slot: this.wantSlot,
     };
     const move: MoveInput = live
@@ -743,7 +769,6 @@ export class Game {
           fire: wInput.fire,
           reload: wInput.reload,
           toggleMode: wInput.toggleMode,
-          toggleSuppressor: wInput.toggleSuppressor,
           slot: wInput.slot,
           renderTick: s.remotes?.renderTick ?? 0,
         }),
@@ -792,11 +817,6 @@ export class Game {
     if (res.dry) this.sfx.dry();
     if (res.reloadStarted) this.sfx.reload();
     if (res.modeChanged) this.hud.flashToast(s.weapon.mode.toUpperCase());
-    if (res.attachStarted !== null) this.sfx.attach();
-    if (res.attachDone) {
-      void this.viewmodel.setSuppressed(s.weapon.suppressed);
-      this.hud.flashToast(s.weapon.suppressed ? 'SUPPRESSOR ON' : 'SUPPRESSOR OFF');
-    }
     if (res.results.length) s.firedSinceSpawn = true;
     if (res.reloaded || (s.weapon.st.shellReloading && s.weapon.mag !== lastMag)) this.sfx.shell();
     let shotSoundDone = false;

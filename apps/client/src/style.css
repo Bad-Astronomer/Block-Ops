@@ -341,6 +341,7 @@ kbd { background: #2b3240; border-radius: 3px; padding: 1px 5px; font: 11px ui-m
 .tab-opt-info { display: grid; gap: 4px; padding: 10px; border-radius: 6px; background: rgba(0, 0, 0, 0.22); border: 2px solid var(--line); }
 .tab-opt-info > b { font-size: 16px; }
 .tab-opt-info > small { font-size: 11px; color: var(--dim); }
+.tab-opt-info > small.tab-att-note { font-size: 10px; opacity: 0.8; margin-top: 2px; }
 .tab-zoom { display: flex; align-items: center; gap: 6px; margin-top: 6px; color: var(--dim); }
 .tab-zoom span { color: var(--ink); font-size: 18px; font-weight: 800; }
 .tab-zoom small { font-size: 9px; letter-spacing: 0.14em; }

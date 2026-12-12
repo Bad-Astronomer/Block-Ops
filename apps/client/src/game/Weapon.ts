@@ -68,14 +68,15 @@ export class Weapon {
   }
 
   /** New weapons (spawn or loadout change): fresh state, same slot — the server does the same. */
-  setLoadout(ids: LoadoutIds) {
-    // Same guns (a respawn): keep the suppressor choice, like the server does.
-    const same = ids[0] === this.loadoutIds[0] && ids[1] === this.loadoutIds[1];
-    const keep = same ? [...this.st.suppressed] : null;
+  setLoadout(ids: LoadoutIds, suppressed: boolean[] = []) {
     this.loadoutIds = [ids[0], ids[1]];
     this.loadout = makeLoadout(this.loadoutIds);
-    this.reset();
-    if (keep) this.st.suppressed = keep;
+    this.reset(suppressed);
+  }
+
+  /** Barrel attachments (suppressor per loadout slot), as the server applied them. */
+  setSuppressed(on: boolean[]) {
+    this.st.suppressed = this.loadout.map((d, i) => d.kind === 'gun' && !!d.suppressor && !!on[i]);
   }
 
   /** Suppressor on for the gun in hand. */
@@ -107,9 +108,9 @@ export class Weapon {
     if (this.st.reloading <= 0 && this.gun) this.st.mags[this.st.slot] = mag;
   }
 
-  reset() {
+  reset(suppressed: boolean[] = this.st.suppressed) {
     const slot = this.st.slot;
-    this.st = createWeaponState(this.loadout);
+    this.st = createWeaponState(this.loadout, suppressed);
     this.st.slot = slot;
     const d = this.loadout[slot];
     if (d?.kind === 'gun') this.st.accuracy = d.accuracy.init;

@@ -5,6 +5,7 @@ import {
   PRIMARIES,
   SECONDARIES,
   WEAPONS,
+  SUPPRESSOR,
   bulletDamage,
   meleeDamage,
   type GunDef,
@@ -37,6 +38,9 @@ export interface LoadoutHost {
   pickAttachment(gunId: string, slot: AttSlot, attId: string | null): void;
 }
 
+const SLOT_LABEL: Record<AttSlot, string> = { optic: 'Optic', barrel: 'Barrel' };
+const NONE_LABEL: Record<AttSlot, string> = { optic: 'Iron sights', barrel: 'None' };
+
 // ------------------------------------------------------------------ icons (inline SVG, 24×24, stroke = currentColor)
 const svg = (body: string) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">${body}</svg>`;
 const ICON = {
@@ -54,6 +58,7 @@ const ICON = {
   check: svg('<path d="M5 12l4 4 10-10"/>'),
   swap: svg('<path d="M4 8h13l-3-3M20 16H7l3 3"/>'),
   optic: svg('<rect x="4" y="8" width="16" height="8"/><circle cx="12" cy="12" r="2"/><path d="M8 16v3M16 16v3"/>'),
+  barrel: svg('<rect x="2" y="10" width="5" height="4"/><rect x="7" y="7" width="15" height="10"/><path d="M11 7v10M15 7v10"/>'),
   iron: svg('<path d="M6 17V9l2-2 2 2v8M14 17V9h4v8"/>'),
   battery: svg('<rect x="2" y="8" width="17" height="8"/><path d="M21 11v2"/><rect x="4" y="10" width="11" height="4" fill="currentColor" stroke="none"/>'),
   signal: svg('<path d="M4 20v-3M9 20v-7M14 20v-11M19 20V5"/>'),
@@ -319,21 +324,23 @@ export class LoadoutPanel {
     const slots = w.kind === 'gun' ? w.slots ?? {} : {};
     const att = this.host.attachments(w.id);
     // Preview (+ slot markers on the gun).
-    const key = `${w.id}:${att.optic ?? ''}`;
+    const key = `${w.id}:${att.optic ?? ''}:${att.barrel ?? ''}`;
     this.previewWrap.dataset.key = key;
     void weaponPreview(w.id, att).then((p) => {
       if (this.previewWrap.dataset.key !== key) return;
       this.previewImg.src = p.url;
       this.previewWrap.querySelectorAll('.tab-marker').forEach((m) => m.remove());
-      if (slots.optic && p.markers.optic) {
+      for (const sl of Object.keys(slots) as AttSlot[]) {
+        const at = p.markers[sl];
+        if (!at) continue;
         const m = document.createElement('button');
-        m.className = 'tab-marker' + (this.activeAttSlot === 'optic' ? ' on' : '');
-        m.title = 'Optic';
-        m.style.left = `${(p.markers.optic[0] * 100).toFixed(1)}%`;
-        m.style.top = `${(p.markers.optic[1] * 100).toFixed(1)}%`;
-        m.innerHTML = ICON.optic;
+        m.className = 'tab-marker' + (this.activeAttSlot === sl ? ' on' : '');
+        m.title = SLOT_LABEL[sl];
+        m.style.left = `${(at[0] * 100).toFixed(1)}%`;
+        m.style.top = `${(at[1] * 100).toFixed(1)}%`;
+        m.innerHTML = ICON[sl];
         m.addEventListener('click', () => {
-          this.activeAttSlot = 'optic';
+          this.activeAttSlot = sl;
           this.renderCustom();
         });
         this.previewWrap.append(m);
@@ -352,8 +359,8 @@ export class LoadoutPanel {
     for (const sl of slotIds) {
       const b = document.createElement('button');
       b.className = 'tab-att-slot' + (sl === this.activeAttSlot ? ' on' : '');
-      const cur = att[sl] ? ATTACHMENTS[att[sl]!]?.name : 'Iron sights';
-      b.innerHTML = `${ICON.optic}<div><small>${sl.toUpperCase()}</small><b></b></div>`;
+      const cur = att[sl] ? ATTACHMENTS[att[sl]!]?.name : NONE_LABEL[sl];
+      b.innerHTML = `${ICON[sl]}<div><small>${SLOT_LABEL[sl].toUpperCase()}</small><b></b></div>`;
       b.querySelector('b')!.textContent = cur ?? '';
       b.addEventListener('click', () => {
         this.activeAttSlot = sl;
@@ -372,23 +379,34 @@ export class LoadoutPanel {
       const c = document.createElement('button');
       c.className = 'tab-opt' + ((att[this.activeAttSlot] ?? null) === id ? ' selected' : '');
       const def = id ? ATTACHMENTS[id] : null;
-      c.innerHTML = `<div class="tab-plate"></div><b></b>${def ? `<em>${def.zoom}</em>` : ''}`;
-      c.querySelector('b')!.textContent = def?.name ?? 'Iron sights';
+      c.innerHTML = `<div class="tab-plate"></div><b></b>${def?.zoom ? `<em>${def.zoom}</em>` : ''}`;
+      c.querySelector('b')!.textContent = def?.name ?? NONE_LABEL[this.activeAttSlot];
       const plate = c.querySelector('.tab-plate')!;
       if (id) {
         const img = document.createElement('img');
         img.alt = '';
-        void attachmentIcon(id).then((u) => (img.src = u));
+        void attachmentIcon(id, w.id).then((u) => (img.src = u));
         plate.append(img);
-      } else plate.innerHTML = ICON.iron;
-      c.addEventListener('mouseenter', () => this.showOptionInfo(id));
+      } else plate.innerHTML = this.activeAttSlot === 'optic' ? ICON.iron : ICON.close;
+      c.addEventListener('mouseenter', () => this.showOptionInfo(id, w));
       c.addEventListener('click', () => choose(id));
       this.optionGrid.append(c);
     }
-    this.showOptionInfo(att[this.activeAttSlot] ?? null);
+    this.showOptionInfo(att[this.activeAttSlot] ?? null, w);
   }
 
-  private showOptionInfo(id: string | null) {
+  private showOptionInfo(id: string | null, w: WeaponDef) {
+    if (this.activeAttSlot === 'barrel') {
+      // Suppressor: owner rule — less damage, better accuracy; quiet, no tracer or flash. Applies like a gun swap.
+      const g = w.kind === 'gun' ? w : null;
+      const on = id === SUPPRESSOR && !!g?.suppressor;
+      const dmg = g ? (on ? g.suppressor!.damage : g.damage) : 0;
+      this.optionInfo.innerHTML = `<b></b><small></small><div class="tab-zoom">${ICON.damage}<span>${dmg}</span><small>DAMAGE</small></div><small class="tab-att-note"></small>`;
+      this.optionInfo.querySelector('b')!.textContent = on ? 'Suppressor' : 'No suppressor';
+      this.optionInfo.querySelectorAll('small')[0]!.textContent = on ? 'Quiet shots · no tracer or flash · tighter spread' : 'Full damage · loud';
+      this.optionInfo.querySelector('.tab-att-note')!.textContent = 'Applies now if you just spawned and haven’t fired, otherwise on respawn';
+      return;
+    }
     const def = id ? ATTACHMENTS[id] : null;
     const kind = def ? (def.kind === 'dot' ? 'Red dot' : def.kind === 'holo' ? 'Holographic' : def.kind === 'magnified' ? 'Magnified' : 'Scope') : 'Iron sights';
     this.optionInfo.innerHTML = `<b></b><small></small><div class="tab-zoom">${ICON.accuracy}<span>${def?.zoom ?? '1×'}</span><small>AIM ZOOM</small></div>`;

@@ -105,6 +105,8 @@ export class NetSession {
   onNotice: (text: string) => void = () => {};
   /** The server put a new loadout in our hands right away. */
   onLoadout: (ids: LoadoutIds) => void = () => {};
+  /** The server applied our barrel attachments right away (suppressor per loadout slot). */
+  onSuppressed: (on: boolean[]) => void = () => {};
   /** DEV: full tuning override set from the server (F4 panel). */
   onTune: (overrides: Record<string, number>) => void = () => {};
   /** Latest match state (arrives right after welcome). */
@@ -143,6 +145,7 @@ export class NetSession {
     });
     this.on('notice', (t: string) => this.onNotice(String(t)));
     this.on('loadout', (ids: LoadoutIds) => this.onLoadout(ids));
+    this.on('suppressed', (on: boolean[]) => this.onSuppressed(Array.isArray(on) ? on.map(Boolean) : []));
     this.on('tune', (o: Record<string, number>) => this.onTune(o && typeof o === 'object' ? o : {}));
     this.on('pong', (t: number) => {
       const rtt = performance.now() - t;

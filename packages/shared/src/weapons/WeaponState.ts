@@ -19,8 +19,6 @@ export interface WeaponInput {
   alt: boolean;
   reload: boolean;
   toggleMode: boolean;
-  /** F: screw the suppressor on/off (guns that have one). */
-  toggleSuppressor?: boolean;
   /** Desired loadout slot (0 = primary, 1 = secondary, 2 = melee). */
   slot: number;
 }
@@ -41,10 +39,8 @@ export interface WeaponState {
   cooldown: number;
   /** Fire mode per loadout slot. */
   modes: FireMode[];
-  /** Suppressor on, per loadout slot. */
+  /** Suppressor on, per loadout slot (barrel attachment, set at spawn — see `suppressedFrom`). */
   suppressed: boolean[];
-  /** Seconds left screwing the suppressor on/off (can't fire or aim meanwhile). */
-  attaching: number;
   /** Seconds of weapon time (for time-based pistol accuracy). */
   time: number;
   /** CS m_iShotsFired. */
@@ -88,15 +84,11 @@ export interface WeaponTickResult {
   dry: boolean;
   switched: boolean;
   modeChanged: boolean;
-  /** Started screwing the suppressor on (true) / off (false); null otherwise. */
-  attachStarted: boolean | null;
-  /** Finished attaching/removing. */
-  attachDone: boolean;
 }
 
 const initAccuracy = (def: WeaponDef | undefined) => (def?.kind === 'gun' ? def.accuracy.init : 0);
 
-export function createWeaponState(loadout: WeaponDef[]): WeaponState {
+export function createWeaponState(loadout: WeaponDef[], suppressed?: boolean[]): WeaponState {
   return {
     slot: 0,
     draw: 0,
@@ -104,8 +96,7 @@ export function createWeaponState(loadout: WeaponDef[]): WeaponState {
     reloading: 0,
     cooldown: 0,
     modes: loadout.map((d) => (d.kind === 'gun' ? d.modes[0]! : 'semi')),
-    suppressed: loadout.map(() => false),
-    attaching: 0,
+    suppressed: loadout.map((d, i) => d.kind === 'gun' && !!d.suppressor && !!suppressed?.[i]),
     time: 0,
     shots: 0,
     accuracy: initAccuracy(loadout[0]),
@@ -186,7 +177,7 @@ export function tickWeapon(
   dt: number,
   rngFor: (k: number) => () => number,
 ): WeaponTickResult {
-  const out: WeaponTickResult = { shots: [], swing: null, reloadStarted: false, reloaded: false, dry: false, switched: false, modeChanged: false, attachStarted: null, attachDone: false };
+  const out: WeaponTickResult = { shots: [], swing: null, reloadStarted: false, reloaded: false, dry: false, switched: false, modeChanged: false };
   const firePressed = inp.fire && !st.prevFire;
   const altPressed = inp.alt && !st.prevAlt;
   st.prevFire = inp.fire;
@@ -208,7 +199,6 @@ export function tickWeapon(
     st.delayFire = false;
     st.shellReloading = false;
     st.burstLeft = 0;
-    st.attaching = 0; // switching away cancels screwing the suppressor on/off
     out.switched = true;
   }
   const def = loadout[st.slot]!;
@@ -219,21 +209,6 @@ export function tickWeapon(
 
   // ---- gun ----
   const s = st.slot;
-  // Suppressor (F): takes attachTime, blocks firing/aiming/reloading; flips when done.
-  if (inp.toggleSuppressor && def.suppressor && st.attaching <= 0 && st.reloading <= 0 && st.draw <= 0 && st.burstLeft === 0) {
-    st.attaching = def.suppressor.attachTime;
-    out.attachStarted = !st.suppressed[s];
-  }
-  if (st.attaching > 0) {
-    st.attaching -= dt;
-    st.ads = 0;
-    if (st.attaching <= 0) {
-      st.attaching = 0;
-      st.suppressed[s] = !st.suppressed[s];
-      out.attachDone = true;
-    }
-    return out;
-  }
   const g = effectiveGun(def, !!st.suppressed[s]);
   // Bolt snipers drop out of the scope until the next round is chambered (CS AWP/Scout).
   const scopeBlocked = !!g.unscopeOnShot && st.cooldown > 0 && st.lastFire > 0;

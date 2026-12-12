@@ -62,7 +62,7 @@ Design: [WEAPONS](design/WEAPONS.md) · [CS16_REFERENCE](design/CS16_REFERENCE.m
       spawning if you haven't fired, otherwise on respawn. Replaces the dev showcase hotbar.
 - [x] Room setting: health per player (50–200); AWP / Scout / Sixer one-shot rules ignore it
 - [ ] Frag + smoke grenades, 2 per life
-- [x] Suppressors (F) on the R4 and Whisper: CS silenced stats, attach time, quiet + no tracer/flash, visible on the gun
+- [x] Suppressors on the R4 and Whisper (barrel attachment on the tablet; was an F toggle): quieter, less damage, better accuracy, no tracer/flash, visible on the gun
 - [x] Weapon customization (Bodycam-style): click a gun on the tablet to customize it, F/swap icon to change it; fixed
       attachment slots per gun — **R4 optic slot** (iron, 4 red dots, 2 holos, 2× ×2, 4× and 6× scopes)
 - [ ] Optic slots on the other rifles/SMGs; more slot types (laser, grip, muzzle)

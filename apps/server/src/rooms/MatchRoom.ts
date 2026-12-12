@@ -5,6 +5,7 @@ import {
   DEFAULT_LOADOUT,
   isValidLoadout,
   sanitizeAttachments,
+  suppressedFrom,
   makeLoadout,
   MATCH,
   MAX_PLAYERS,
@@ -218,10 +219,10 @@ export class MatchRoom extends Room {
     this.onMessage('loadout', (client, ids: unknown) => {
       const p = this.players.get(client.sessionId);
       if (!p || !isValidLoadout(ids)) return;
-      const canNow = p.alive && !p.firedSinceSpawn && this.serverTick - p.spawnTick <= LOADOUT_GRACE_TICKS;
-      if (canNow) {
+      if (this.canSwapNow(p)) {
         this.applyLoadout(p, ids);
         client.send('loadout', ids);
+        client.send('suppressed', p.weapon.suppressed);
         this.broadcastRoster();
       } else p.pendingLoadout = [ids[0], ids[1]];
     });
@@ -230,6 +231,15 @@ export class MatchRoom extends Room {
       const p = this.players.get(client.sessionId);
       if (!p || !Array.isArray(att)) return;
       p.att = [{ ...(att[0] ?? {}) }, { ...(att[1] ?? {}) }];
+      // Optics are cosmetic (apply at once). The barrel changes stats: like a gun swap it applies now only within the
+      // spawn grace (alive, not fired yet), otherwise at the next respawn (respawn() reads p.att).
+      if (this.canSwapNow(p)) {
+        const want = suppressedFrom([this.attFor(p, 0), this.attFor(p, 1)]);
+        if (want.some((v, i) => v !== !!p.weapon.suppressed[i])) {
+          p.weapon.suppressed = want;
+          client.send('suppressed', want);
+        }
+      }
       this.broadcastRoster();
     });
 
@@ -344,7 +354,6 @@ export class MatchRoom extends Room {
     p.alive = true;
     p.spawnTick = this.serverTick;
     p.firedSinceSpawn = false;
-    const loadoutChanged = !!p.pendingLoadout;
     if (p.pendingLoadout) {
       p.loadoutIds = p.pendingLoadout;
       p.loadout = makeLoadout(p.pendingLoadout);
@@ -355,14 +364,12 @@ export class MatchRoom extends Room {
     p.damageLog.clear();
     // Keep the held slot (the client's Weapon.reset() does the same), so draw timers stay in sync.
     const slot = p.weapon.slot;
-    const keepSuppressed = loadoutChanged ? null : p.weapon.suppressed; // suppressor choice survives respawn (not a loadout change)
-    p.weapon = createWeaponState(p.loadout);
+    p.weapon = createWeaponState(p.loadout, suppressedFrom([this.attFor(p, 0), this.attFor(p, 1)]));
     p.weapon.slot = slot;
-    if (keepSuppressed) p.weapon.suppressed = [...keepSuppressed];
     p.weapon.accuracy = p.loadout[slot]?.kind === 'gun' ? (p.loadout[slot] as { accuracy: { init: number } }).accuracy.init : 0;
     const msg: SpawnMsg = {
       x: best.p[0], y: best.p[1], z: best.p[2], yaw: p.yaw, protectedFor: COMBAT.spawnProtection,
-      loadout: [p.loadoutIds[0], p.loadoutIds[1]], maxHp: this.maxHp,
+      loadout: [p.loadoutIds[0], p.loadoutIds[1]], maxHp: this.maxHp, suppressed: [...p.weapon.suppressed],
     };
     if (notify) p.client.send('spawn', msg);
     return msg;
@@ -374,13 +381,18 @@ export class MatchRoom extends Room {
     return d?.kind === 'gun' ? sanitizeAttachments(d.slots, p.att[slot]) : {};
   }
 
+  /** Loadout / barrel changes apply at once only right after spawning, before the first shot. */
+  private canSwapNow(p: ServerPlayer): boolean {
+    return p.alive && !p.firedSinceSpawn && this.serverTick - p.spawnTick <= LOADOUT_GRACE_TICKS;
+  }
+
   /** Swap weapons right now (fresh weapon state, same slot) — client does the same when it gets 'loadout'. */
   private applyLoadout(p: ServerPlayer, ids: LoadoutIds) {
     p.loadoutIds = [ids[0], ids[1]];
     p.loadout = makeLoadout(p.loadoutIds);
     p.pendingLoadout = null;
     const slot = p.weapon.slot;
-    p.weapon = createWeaponState(p.loadout);
+    p.weapon = createWeaponState(p.loadout, suppressedFrom([this.attFor(p, 0), this.attFor(p, 1)]));
     p.weapon.slot = slot;
     const d = p.loadout[slot];
     p.weapon.accuracy = d?.kind === 'gun' ? d.accuracy.init : 0;
