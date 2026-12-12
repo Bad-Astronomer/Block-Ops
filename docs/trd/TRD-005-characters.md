@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | In progress (CH1 + CH2 built 2026-12-12) |
+| Status | In progress (CH1, CH2, CH3 built 2026-12-12) |
 | Milestone | CH — Characters |
 | Owner | Owner decides look and feel; engineering ours |
 | Last updated | 2026-12-12 |
@@ -156,6 +156,25 @@ Phases CH3 and CH4 are independent after CH1 and can swap order.
 - Not yet: the owner's look check on the Mac; perf with 16 characters (expected 1 draw call each + shadow).
 - Known gaps: the flashlight shader term uses the unskinned normal for characters (positions are right; facing is
   approximate on bent limbs). Joint wedges show the cap colour when limbs bend hard.
+
+### CH3 (2026-12-12): first-person arms
+- `render/character/FirstPersonArms.ts`: an arms-only rigid-skinned mesh (`characterLayout(slim, armsOnly)`, both skin
+  layers, 1 draw call) in the viewmodel camera's space, 0.5× the character's arm size (a real-size arm is 22 cm thick
+  next to a real-size gun). After `Viewmodel.update` poses the gun (bob, sway, kick, reload dip, sprint, draw) the
+  hands are put on it with two-bone IK, so they follow every gun motion.
+- Hand points are shared with the third-person character (`handPoint`, `pistolSupport`, `holdFor` in Character.ts):
+  same grip / handguard fractions per class + per-gun tweaks. In first person the fists wrap the gun (right fist
+  around the lower receiver, left fist around the handguard, slightly to its left); under it they'd be off screen
+  because the hip pose sits low (owner rule: the gun mustn't hide targets).
+- Shoulders are anchored low and behind the camera so the forearms come in from the bottom corners; when a hand is
+  out of reach the (off-screen) shoulder slides toward it. Knife: one hand (left arm collapsed). Pistols: both
+  fists at the grip. Scoped snipers hide the arms with the viewmodel (flag survives a model finishing loading).
+- Your look: `Game.armsLook` (set by main.ts): offline the locker's current choice, online what the room has for you
+  (the server-echoed skin, or your team's outfit); recomputed only when something changes. Knife pose raised a little
+  so its fist is on screen.
+- Verified (screens): hip + aimed for rifles, shotgun, SMGs, bullpup, pistols, revolver, knife; holo sight aimed;
+  sprint, reload, draw; slim arms; an uploaded skin's sleeves; online the arms wear the server-echoed skin.
+  Cost ≈ 0.02 ms per frame.
 
 ### Held weapons pass (2026-12-12, owner: "sizing all over the place, they clip")
 - Every gun keeps its real proportions: catalog length × class scale (long guns 1.2, pistols and knife 1.5), so a

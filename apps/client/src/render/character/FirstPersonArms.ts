@@ -1,0 +1,141 @@
+import * as THREE from 'three';
+import { BONE, BONE_COUNT, characterLayout, type CharacterLayout } from './CharacterGeometry.ts';
+import { handPoint, holdFor, pistolSupport, type Hold } from './Character.ts';
+import { solveLimb } from './Ik.ts';
+
+/**
+ * First-person arms (TRD-005 CH3): your own skin's arms holding the viewmodel weapon. One rigid-skinned mesh (both
+ * skin layers, classic or slim) in the viewmodel camera's space; each frame the hands are put on the gun with
+ * two-bone IK, so everything the viewmodel does to the gun (bob, sway, kick, reload dip, sprint, draw) carries the
+ * hands with it. Grip points are shared with the third-person character (`handPoint`).
+ *
+ * Shoulders sit below and behind the camera, off screen. Blocky arms are short, so when a hand target is out of
+ * reach the shoulder slides toward it along the same line (invisible: it's off screen) instead of the hand stopping
+ * short of the gun.
+ */
+
+/** Arm size in first person (1 = the character's real arm, 22 cm thick: far too chunky next to a real-size gun). */
+const ARM_SCALE = 0.5;
+/**
+ * Shoulder anchors in viewmodel-camera space (metres; camera looks down −Z): low and behind the camera, so the
+ * forearms come forward into view from the bottom corners (right to the grip, left out to the handguard).
+ */
+const SHOULDER_R = new THREE.Vector3(0.24, -0.34, 0.22);
+const SHOULDER_L = new THREE.Vector3(-0.26, -0.36, 0.12);
+/** Elbows point down and outward. */
+const POLE_R = new THREE.Vector3(0.9, -1, 0.2);
+const POLE_L = new THREE.Vector3(-0.9, -1, 0.2);
+/** How far down the gun the fists sit (0 = centreline, 1 = bottom of the model). */
+const FP_GRIP_DROP = 0.3;
+const FP_SUPPORT_DROP = 0.05;
+
+const tmpInv = new THREE.Matrix4();
+const shoulder = new THREE.Vector3();
+const target = new THREE.Vector3();
+const dir = new THREE.Vector3();
+
+export class FirstPersonArms {
+  readonly mesh: THREE.SkinnedMesh;
+  private layout: CharacterLayout;
+  private bones: THREE.Bone[] = [];
+  private material: THREE.MeshLambertMaterial;
+  private hold: Hold | null = null;
+  private box = new THREE.Box3();
+  private tex: THREE.Texture | null = null;
+  /** Hidden with the viewmodel (sniper scope overlay); survives a weapon model finishing loading meanwhile. */
+  private hidden = false;
+
+  constructor(tex: THREE.Texture, slim = false) {
+    this.layout = characterLayout(slim, true);
+    this.material = new THREE.MeshLambertMaterial({ map: tex, alphaTest: 0.5 });
+    this.tex = tex;
+    this.mesh = new THREE.SkinnedMesh(this.layout.geometry, this.material);
+    this.mesh.frustumCulled = false; // bones move the arms far from the bind-pose bounds
+    this.mesh.scale.setScalar(ARM_SCALE);
+    this.mesh.visible = false;
+    this.buildSkeleton();
+  }
+
+  private buildSkeleton() {
+    const { bonePos, parent } = this.layout;
+    for (let i = 0; i < BONE_COUNT; i++) {
+      const b = new THREE.Bone();
+      b.position.copy(bonePos[i]!);
+      this.bones.push(b);
+      if (parent[i]! >= 0) this.bones[parent[i]!]!.add(b);
+    }
+    this.mesh.add(this.bones[0]!);
+    const scale = this.mesh.scale.x;
+    this.mesh.scale.setScalar(1);
+    this.mesh.updateMatrixWorld(true);
+    this.mesh.bind(new THREE.Skeleton(this.bones));
+    this.mesh.scale.setScalar(scale);
+    // Arms hang off the body bone; put its frame at the mesh origin so shoulder positions are plain mesh-local points.
+    this.bones[BONE.pelvis]!.position.set(0, 0, 0);
+  }
+
+  /** Your skin and arm width. */
+  setSkin(tex: THREE.Texture, slim: boolean) {
+    if (tex === this.tex && slim === this.layout.slim) return;
+    this.tex = tex;
+    this.material.map = tex;
+    if (slim !== this.layout.slim) {
+      this.mesh.remove(this.bones[0]!);
+      this.bones = [];
+      this.layout = characterLayout(slim, true);
+      this.mesh.geometry = this.layout.geometry;
+      this.buildSkeleton();
+    }
+  }
+
+  /** The weapon in hand (catalog id + class) and its model bounds, or null for nothing. */
+  setWeapon(id: string | null, kind: string, box: THREE.Box3 | null) {
+    this.hold = id && box ? holdFor(id, kind) : null;
+    if (box) this.box.copy(box);
+    this.mesh.visible = !this.hidden && this.hold !== null;
+    // One-handed (knife): hide the left arm by collapsing its bones.
+    const oneHand = this.hold?.support === null;
+    this.bones[BONE.armLU]!.scale.setScalar(oneHand ? 0 : 1);
+  }
+
+  setHidden(hidden: boolean) {
+    this.hidden = hidden;
+    this.mesh.visible = !hidden && this.hold !== null;
+  }
+
+  /** Put the hands on the gun. Call after the viewmodel has posed the gun for this frame. */
+  update(gun: THREE.Object3D) {
+    const h = this.hold;
+    if (!h || !this.mesh.visible) return;
+    gun.updateWorldMatrix(true, false);
+    this.mesh.updateWorldMatrix(true, false);
+    tmpInv.copy(this.mesh.matrixWorld).invert();
+    const cam = this.mesh.parent!; // the viewmodel camera
+
+    // In first person the fists wrap the gun (a hand under it would be below the screen): right fist around the
+    // lower receiver, left fist around the handguard, a little to its left side.
+    handPoint(this.box, h.grip, FP_GRIP_DROP, target).applyMatrix4(gun.matrixWorld).applyMatrix4(tmpInv);
+    this.reachArm(BONE.armRU, SHOULDER_R, target, POLE_R, cam);
+
+    if (h.support === null) return;
+    if (h.support === h.grip) pistolSupport(this.box, h.grip, target);
+    else {
+      handPoint(this.box, h.support, FP_SUPPORT_DROP, target);
+      target.x = this.box.min.x * 0.6;
+    }
+    target.applyMatrix4(gun.matrixWorld).applyMatrix4(tmpInv);
+    this.reachArm(BONE.armLU, SHOULDER_L, target, POLE_L, cam);
+  }
+
+  private reachArm(upper: number, anchor: THREE.Vector3, hand: THREE.Vector3, pole: THREE.Vector3, cam: THREE.Object3D) {
+    const a = this.layout.arm;
+    const reach = (a.upper + a.grip) * 0.92; // keep a slight bend in the elbow
+    shoulder.copy(anchor).applyMatrix4(cam.matrixWorld).applyMatrix4(tmpInv);
+    dir.subVectors(hand, shoulder);
+    const d = dir.length();
+    if (d > reach) shoulder.addScaledVector(dir, (d - reach) / d);
+    const up = this.bones[upper]!;
+    up.position.copy(shoulder);
+    solveLimb(shoulder, hand, pole, a.upper, a.grip, up, this.bones[upper + 1]!);
+  }
+}

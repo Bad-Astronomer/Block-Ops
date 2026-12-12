@@ -4,6 +4,8 @@ import { Game } from './game/Game.ts';
 import { Lobby, type NetSession } from './net/Net.ts';
 import { LoadoutPanel } from './ui/LoadoutPanel.ts';
 import { Locker } from './ui/Locker.ts';
+import { skinStore } from './net/Skins.ts';
+import type * as THREE from 'three';
 import { loadSettings, saveSettings, type Settings } from './ui/settings.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -101,6 +103,20 @@ const locker = new Locker(
   $<HTMLInputElement>('skin-file'),
   menu,
 );
+// First-person arms wear your look: the locker's choice offline; online what the room has for you (your skin as the
+// server echoed it, or your team's outfit). Recomputed only when something changes (no per-frame allocation).
+let armsLook: { tex: THREE.Texture; slim: boolean } | null = null;
+let armsKey = [-1, -1, -1, null as unknown];
+game.armsLook = () => {
+  const net = game.session;
+  const team = net ? (net.roster.get(net.myId)?.team ?? 0) : -1;
+  const id = net ? net.myId : -1;
+  if (armsKey[0] !== skinStore.version || armsKey[1] !== team || armsKey[2] !== id || armsKey[3] !== locker.current) {
+    armsKey = [skinStore.version, team, id, locker.current];
+    armsLook = net ? skinStore.look(id, team) : locker.current;
+  }
+  return armsLook;
+};
 const stageLoadoutText = $('stage-loadout-text');
 function syncStageWeapon() {
   const [p, sec] = game.settings.loadout;

@@ -51,7 +51,11 @@ _Last updated 2026-12-12 (M3 closed out; most of M4 done: CS-based arsenal, load
   hitboxes follow the model; `/characters.html` viewer.
 - **CH2 built** (TRD-005 §9): new main menu with your character in the centre (Quick Play, Practice, rooms, create;
   locker with skins + uploads + drop-anywhere; How to play + Settings modals); skins relayed to everyone in the room
-  (`net/Skins.ts`, server `rooms/skins.ts`, `maxPayload` 32 KB). Next: **CH3** first-person arms.
+  (`net/Skins.ts`, server `rooms/skins.ts`, `maxPayload` 32 KB).
+- **CH3 built:** first-person arms in your skin (`render/character/FirstPersonArms.ts`, TRD-005 §9). Next: **CH4**
+  third-person animation (reload / switch / melee / fire kick visible to others), then CH5 first-person animation.
+- **Testing etiquette:** never use Quick Play in tests: the owner may be playing and it joins their room. Create a
+  private room with `blockopsLobby.create(...)` instead.
 
 ## Working agreement with the owner (important)
 

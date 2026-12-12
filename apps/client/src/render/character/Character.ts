@@ -53,7 +53,25 @@ const HOLD_GUN: Record<string, Partial<Hold>> = {
   auto12: { grip: 0.28 },
   sixer: { grip: 0.22, support: 0.22 },
 };
-const holdFor = (id: string, kind: string): Hold => ({ ...(HOLD[kind] ?? HOLD.rifle!), ...HOLD_GUN[id] });
+export const holdFor = (id: string, kind: string): Hold => ({ ...(HOLD[kind] ?? HOLD.rifle!), ...HOLD_GUN[id] });
+
+/**
+ * Where the hands go on a weapon model (model space: centred on its bounding box, barrel along −Z), shared by the
+ * third-person character and the first-person arms so a gun is held at the same places in both.
+ * `frac` = fraction of the length from the back end; `drop` = how far down toward the bottom of the model (0..1).
+ */
+export function handPoint(box: THREE.Box3, frac: number, drop: number, out: THREE.Vector3): THREE.Vector3 {
+  return out.set(0, box.min.y * drop, box.max.z - frac * (box.max.z - box.min.z));
+}
+/** Pistols: the cupping left hand sits just left of and under the shooting hand (offsets scale with the gun). */
+export function pistolSupport(box: THREE.Box3, grip: number, out: THREE.Vector3): THREE.Vector3 {
+  const len = box.max.z - box.min.z;
+  handPoint(box, grip, 0.75, out);
+  out.x -= 0.2 * len;
+  out.z += 0.05 * len;
+  return out;
+}
+export type { Hold };
 
 /** Chest height the weapon's pivot is measured from (body bone space, metres above the hips). */
 const CHEST_Y = 0.6;
@@ -376,14 +394,12 @@ export class Character {
       // Hand points on the gun (measured from its back end), moved from the aim frame into the body frame.
       tmpM2.copy(body.matrix).invert().multiply(this.aim.matrix);
       const g = this.gun.position, box = this.gunBox, h = this.hold;
-      const len = box.max.z - box.min.z, back = g.z + box.max.z;
       const pistol = h.support !== null && h.support === h.grip;
-      target.set(g.x, g.y + box.min.y * 0.55, back - h.grip * len).applyMatrix4(tmpM2);
+      handPoint(box, h.grip, 0.55, target).add(g).applyMatrix4(tmpM2);
       this.arm(armR, target, poleElbowR);
       if (h.support === null) this.restArm(armL, -1, moving);
       else if (pistol) {
-        // Cupping hand: just left of and under the shooting hand.
-        target.set(g.x - 0.07, g.y + box.min.y * 0.75, back - h.grip * len + 0.02).applyMatrix4(tmpM2);
+        pistolSupport(box, h.grip, target).add(g).applyMatrix4(tmpM2);
         this.arm(armL, target, poleElbowL);
       } else {
         // Handguard: slide back toward the grip until the left arm can reach it (short blocky arms, long guns).
@@ -391,7 +407,7 @@ export class Character {
         joint.copy(this.layout.bonePos[armL]!);
         let f = h.support;
         for (let i = 0; i < 8; i++) {
-          target.set(g.x, g.y + box.min.y * 0.35, back - f * len).applyMatrix4(tmpM2);
+          handPoint(box, f, 0.35, target).add(g).applyMatrix4(tmpM2);
           if (target.distanceTo(joint) <= reach || f <= h.grip + 0.12) break;
           f -= (h.support - h.grip - 0.12) / 8;
         }

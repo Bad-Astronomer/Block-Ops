@@ -204,6 +204,8 @@ export class Locker {
   readonly stage: CharacterStage;
   private uploads: (Skin | null)[] = [];
   private uploadTex: (THREE.Texture | null)[] = [];
+  /** What you're wearing right now (texture + arm width); a new object whenever it changes. */
+  current: { tex: THREE.Texture; slim: boolean } = { tex: defaultSkinTexture('swat'), slim: false };
 
   constructor(
     private host: LockerHost,
@@ -387,9 +389,10 @@ export class Locker {
     }
     this.armsEl.classList.toggle('disabled', !up);
 
-    // Preview.
-    if (k.kind === 'preset') this.stage.setSkin(defaultSkinTexture(k.id), false, celebrate);
-    else if (k.kind === 'upload' && this.uploadTex[k.index]) this.stage.setSkin(this.uploadTex[k.index]!, s.skinUploads[k.index]!.slim, celebrate);
-    else this.stage.setSkin(defaultSkinTexture(teamPreset), false, celebrate);
+    // Preview (and your first-person arms offline).
+    if (k.kind === 'preset') this.current = { tex: defaultSkinTexture(k.id), slim: false };
+    else if (k.kind === 'upload' && this.uploadTex[k.index]) this.current = { tex: this.uploadTex[k.index]!, slim: s.skinUploads[k.index]!.slim };
+    else this.current = { tex: defaultSkinTexture(teamPreset), slim: false };
+    this.stage.setSkin(this.current.tex, this.current.slim, celebrate);
   }
 }

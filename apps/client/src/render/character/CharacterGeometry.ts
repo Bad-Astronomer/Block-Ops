@@ -100,11 +100,15 @@ class Builder {
   }
 }
 
-const cache = new Map<boolean, CharacterLayout>();
+const cache = new Map<string, CharacterLayout>();
 
-/** Shared layout for classic (4 px) or slim (3 px) arms. */
-export function characterLayout(slim: boolean): CharacterLayout {
-  const hit = cache.get(slim);
+/**
+ * Shared layout for classic (4 px) or slim (3 px) arms. `armsOnly` builds just the two arms (first-person arms): same
+ * bones and texture mapping, no head / body / legs.
+ */
+export function characterLayout(slim: boolean, armsOnly = false): CharacterLayout {
+  const key = `${slim}|${armsOnly}`;
+  const hit = cache.get(key);
   if (hit) return hit;
   const aw = partWidth('armR', slim);
   const b = new Builder();
@@ -125,12 +129,16 @@ export function characterLayout(slim: boolean): CharacterLayout {
       }
     }
   };
-  part('head', [-4, 24, -4], [4, 32, 4], BONE.head);
-  part('body', [-4, 12, -2], [4, 24, 2], BONE.body);
+  if (!armsOnly) {
+    part('head', [-4, 24, -4], [4, 32, 4], BONE.head);
+    part('body', [-4, 12, -2], [4, 24, 2], BONE.body);
+  }
   part('armR', [4, 12, -2], [4 + aw, 24, 2], BONE.armRU, BONE.armRL);
   part('armL', [-4 - aw, 12, -2], [-4, 24, 2], BONE.armLU, BONE.armLL);
-  part('legR', [0, 0, -2], [4, 12, 2], BONE.legRU, BONE.legRL);
-  part('legL', [-4, 0, -2], [0, 12, 2], BONE.legLU, BONE.legLL);
+  if (!armsOnly) {
+    part('legR', [0, 0, -2], [4, 12, 2], BONE.legRU, BONE.legRL);
+    part('legL', [-4, 0, -2], [0, 12, 2], BONE.legLU, BONE.legLL);
+  }
 
   // Bone pivots (px, world in bind pose): shoulders 2 px below the arm tops, elbows / knees at the split.
   const ax = 4 + aw / 2;
@@ -162,6 +170,6 @@ export function characterLayout(slim: boolean): CharacterLayout {
     leg: { upper: S * SKIN_PX, lower: (12 - S) * SKIN_PX },
     slim,
   };
-  cache.set(slim, layout);
+  cache.set(key, layout);
   return layout;
 }

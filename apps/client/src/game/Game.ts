@@ -179,6 +179,8 @@ export class Game {
 
   /** DEV: tuning overrides changed (server broadcast or reset on leave), for the F4 panel. */
   onTuning: (overrides: Record<string, number>) => void = () => {};
+  /** Your look for the first-person arms (set by main.ts; returns the same object until something changes). */
+  armsLook: () => { tex: THREE.Texture; slim: boolean } | null = () => null;
 
   /** Called when an online session ends unexpectedly (server closed / kicked). */
   onDisconnected: (reason: string) => void = () => {};
@@ -636,6 +638,8 @@ export class Game {
     this.effects.update(frameDt);
     if (s) {
       const sliding = s.player.move.slideTime > 0;
+      const look = this.armsLook();
+      if (look) this.viewmodel.setArmsSkin(look.tex, look.slim);
       this.viewmodel.update(frameDt, {
         ads: s.weapon.ads,
         speed: s.player.horizontalSpeed,

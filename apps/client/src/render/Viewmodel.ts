@@ -4,11 +4,14 @@ import { WEAPON_MATERIAL, loadWeaponModel } from './WeaponModels.ts';
 import { OPTIC_BODY_LAYER, mountGrip, mountOptic, mountRail, setLensReticle, setViewmodelLens } from './Optics.ts';
 import type { ReticleChoice } from './Reticles.ts';
 import type { WeaponVisual } from '../game/WeaponCatalog.ts';
+import { FirstPersonArms } from './character/FirstPersonArms.ts';
+import { defaultSkinTexture } from './character/DefaultSkins.ts';
 
 /**
  * First-person weapon, rendered in its own scene + camera after the world pass
  * (depth cleared in between) so it never clips into walls and keeps a fixed FOV.
  * Shows any catalog weapon (Quaternius models via setWeapon); a box stand-in shows until the first loads.
+ * Your own skin's arms hold it (FirstPersonArms, TRD-005 CH3).
  */
 export class Viewmodel {
   readonly scene = new THREE.Scene();
@@ -33,6 +36,8 @@ export class Viewmodel {
   private draw = 0;
   private loadToken = 0;
   private flashBase = 0.8;
+  /** Your arms (skin set by the game from your locker choice / team outfit). */
+  readonly arms = new FirstPersonArms(defaultSkinTexture('swat'));
 
   constructor(sunDir: THREE.Vector3) {
     const dark = new THREE.MeshLambertMaterial({ color: 0x2b2f36 });
@@ -78,6 +83,7 @@ export class Viewmodel {
     this.root.add(this.gun);
     this.root.position.copy(this.hip);
     this.camera.add(this.root);
+    this.camera.add(this.arms.mesh);
     this.scene.add(this.camera);
 
     this.fill = new THREE.HemisphereLight(0xcfe6ff, 0x5a4a3a, 1.6);
@@ -119,6 +125,7 @@ export class Viewmodel {
       this.gun.add(this.model);
       this.draw = 1;
       this.visual = v;
+      this.arms.setWeapon(v.id, v.kind, wm.box);
       this.muzzle.copy(wm.muzzle);
 
       // Muzzle flash just past the barrel tip, sized to the gun.
@@ -137,7 +144,8 @@ export class Viewmodel {
           this.adsPos.set(0, -wm.sightY - 0.032, -0.44);
           break;
         case 'knife':
-          this.hip.set(0.15, -0.15, -0.3);
+          // Up and out a little so the fist holding it is on screen (first-person arms).
+          this.hip.set(0.16, -0.12, -0.36);
           this.adsPos.copy(this.hip);
           this.gun.rotation.set(0.35, 0.2, 0.15); // blade tilted up and inward
           break;
@@ -326,6 +334,12 @@ export class Viewmodel {
   /** Hide the viewmodel (e.g. while looking through a scope overlay). */
   setHidden(hidden: boolean) {
     this.root.visible = !hidden;
+    this.arms.setHidden(hidden);
+  }
+
+  /** Your skin on the first-person arms. */
+  setArmsSkin(tex: THREE.Texture, slim: boolean) {
+    this.arms.setSkin(tex, slim);
   }
 
   /** Muzzle tip in normalised device coords of the viewmodel camera (for tracer origins). */
@@ -396,5 +410,6 @@ export class Viewmodel {
       this.sway.x * 2 + this.sprint * 0.7,
       rl * 0.6 + this.tilt + this.sprint * 0.15,
     );
+    this.arms.update(this.gun);
   }
 }
