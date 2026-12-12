@@ -54,7 +54,7 @@ export const CATALOG: WeaponVisual[] = [
   // G-18 / Service: close pose like the Whisper, ~20% smaller (owner tuning).
   { id: 'g18', name: 'G-18', file: 'pistol-b', length: 0.18, kind: 'pistol', pose: PISTOL_CLOSE_SMALL },
   // Whisper already looked right: keep its previous on-screen size (closer than the other pistols).
-  { id: 'whisper', name: 'Whisper', file: 'pistol-d', length: 0.22, kind: 'pistol', pose: PISTOL_CLOSE, suppressor: { file: 'attachments/suppressor-b', length: 0.13, thick: 1.2 } },
+  { id: 'whisper', name: 'Whisper', file: 'pistol-d', length: 0.22, kind: 'pistol', pose: PISTOL_CLOSE, suppressor: { file: 'attachments/suppressor-b', length: 0.17, thick: 0.85 } },
   { id: 'service', name: 'Service', file: 'pistol-a', length: 0.18, kind: 'pistol', pose: PISTOL_CLOSE_SMALL },
   // Revolvers
   { id: 'sixer', name: 'Sixer', file: 'revolver-c', length: 0.28, kind: 'pistol' },
