@@ -967,6 +967,7 @@ export class Game {
       s.net.sendInput(
         encodeInput(seq, move, jumpPressed, p.pitch, {
           fire: wInput.fire,
+          alt: wInput.alt,
           reload: wInput.reload,
           toggleMode: wInput.toggleMode,
           light: this.railOn,
@@ -1107,6 +1108,7 @@ export class Game {
     const end = new THREE.Vector3(m[3], m[4], m[5]);
     const from = s.remotes.positionOf(shooterId);
     if (from) start.set(from.x, from.y + 1.35, from.z).lerp(start, 0.25); // start near their avatar's gun
+    s.remotes.onShot(shooterId);
     const quiet = s.remotes.suppressedOf(shooterId);
     this.effects.tracer(start, end, quiet); // suppressed shots: slightly fainter tracer (owner)
     if (m[6] !== 0 || m[7] !== 0 || m[8] !== 0) this.effects.impact(end, new THREE.Vector3(m[6], m[7], m[8]));

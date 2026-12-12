@@ -59,6 +59,11 @@ export const BTN = {
   SLOT_SHIFT: 12,
   /** Rail device (laser / flashlight) switched on (T toggles; state sent every input). */
   LIGHT: 16384,
+  /**
+   * Weapon alt (right mouse / Z): aim with guns, stab with the knife. Separate from ADS, which is movement aiming
+   * (slower walk) and is only sent while holding a gun; using ADS for both meant knife stabs never reached the server.
+   */
+  ALT: 32768,
 } as const;
 
 /** [seq, buttons, yaw, pitch, renderTick] — renderTick = the server tick the client was seeing (lag compensation). */
@@ -72,6 +77,8 @@ export interface InputExtras {
   renderTick: number;
   /** Rail device (laser / flashlight) on. */
   light?: boolean;
+  /** Weapon alt (aim / knife stab); defaults to the movement ADS bit. */
+  alt?: boolean;
 }
 
 export function encodeInput(seq: number, m: MoveInput, jumpPressed: boolean, pitch: number, x: InputExtras): InputCmd {
@@ -90,6 +97,7 @@ export function encodeInput(seq: number, m: MoveInput, jumpPressed: boolean, pit
   if (x.toggleMode) b |= BTN.MODE;
   b |= (x.slot & 3) << BTN.SLOT_SHIFT;
   if (x.light) b |= BTN.LIGHT;
+  if (x.alt ?? m.ads) b |= BTN.ALT;
   return [seq, b, m.yaw, pitch, x.renderTick];
 }
 
@@ -120,7 +128,7 @@ export function decodeInput(cmd: InputCmd): DecodedInput {
     pitch,
     weapon: {
       fire: (b & BTN.FIRE) !== 0,
-      alt: (b & BTN.ADS) !== 0,
+      alt: (b & BTN.ALT) !== 0,
       reload: (b & BTN.RELOAD) !== 0,
       toggleMode: (b & BTN.MODE) !== 0,
       slot: (b >> BTN.SLOT_SHIFT) & 3,
@@ -160,7 +168,14 @@ export const PF = {
   LASER: 1024,
   /** Held gun's flashlight is switched on. */
   LIGHT: 2048,
+  /** Reloading the held gun (third-person reload animation). */
+  RELOADING: 4096,
+  /** A knife swing started within the last SWING_FLAG_TICKS; STAB tells a stab from a slash. */
+  SWING: 8192,
+  STAB: 16384,
 } as const;
+/** How long the SWING flag stays up after a swing (ticks): long enough that a 30 Hz snapshot always catches it. */
+export const SWING_FLAG_TICKS = 12;
 
 export const snapSlot = (flags: number) => (flags >> PF.SLOT_SHIFT) & 3;
 

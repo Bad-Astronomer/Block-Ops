@@ -84,7 +84,8 @@ in code with TACZ / Punchy / Fresh Animations as visual references. Replaces the
 - [x] CH2 Skins online + **new main menu** (owner: character in the centre, easier for newcomers): Quick Play, Practice, join by code, rooms, create;
       locker with our skins + your uploads (drop a PNG anywhere), classic / slim arms; skins relayed to everyone in the room; skin-coloured death cubes
 - [x] CH3 First-person arms from your skin (classic / slim, both layers) on every gun and the knife; hands shared with third person
-- [ ] CH4 Third-person animation: idle, strafe, sprint, crouch, air, slide, hold per class, fire, reload, cycle, switch, melee
+- [x] CH4 Third-person animation: strafe / backpedal legs, sprint (gun across the chest), aim (cheek), fire kick, reload (mag / shells),
+      bolt + pump cycle, weapon switch, knife slash / stab, landing dip. Also fixed: online knife stabs never reached the server
 - [ ] CH5 First-person animation: reloads, shell insert, bolt / pump, revolver, draw, knife slash / stab
 - [ ] CH6 16-character perf test on the M4 Air, LAN test, close-out
 

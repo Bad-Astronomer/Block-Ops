@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | In progress (CH1, CH2, CH3 built 2026-12-12) |
+| Status | In progress (CH1–CH4 built 2026-12-12) |
 | Milestone | CH — Characters |
 | Owner | Owner decides look and feel; engineering ours |
 | Last updated | 2026-12-12 |
@@ -156,6 +156,25 @@ Phases CH3 and CH4 are independent after CH1 and can swap order.
 - Not yet: the owner's look check on the Mac; perf with 16 characters (expected 1 draw call each + shadow).
 - Known gaps: the flashlight shader term uses the unskinned normal for characters (positions are right; facing is
   approximate on bent limbs). Joint wedges show the cap colour when limbs bend hard.
+
+### CH4 (2026-12-12): third-person animation
+- **Network:** snapshot flags `PF.RELOADING` (held gun reloading), `PF.SWING` + `PF.STAB` (a knife swing started in
+  the last `SWING_FLAG_TICKS` = 12 ticks, so a 30 Hz snapshot always catches it). Shots already arrive as `shot`.
+- **Bug fixed on the way:** knife stabs never reached the server online. The stab was read from the ADS input bit,
+  which the client only sends while holding a gun (so knife holders don't get the aiming walk speed). New input bit
+  `BTN.ALT` carries the weapon's alt action (aim / stab) separately; ADS stays movement-only.
+- **Character** (`CharacterAnim` input reused per player + `fire()` / `swing(stab)` events; switch and landing are
+  detected internally): legs stride along the real move direction (strafe, backpedal); sprint lowers the gun across
+  the chest; aiming raises the stock to the cheek; a recoil kick per shot; reload tips the gun and loops the left
+  hand mag well → pouch → mag well (1 s), or feeds shells (0.45 s) on shell-reload guns; bolt snipers work the bolt
+  with the right hand after each shot, the Breacher pumps with the left; a weapon switch brings the new weapon up from
+  low (0.4 s); knife slash (wind up right, sweep across, recover, with torso twist) and stab (pull back, thrust);
+  a small dip on landing.
+- **RemotePlayers:** move direction from the interpolated motion in the player's own frame; flags → anim; the
+  rising edge of SWING starts a swing; `onShot` from `Game.remoteShot` (shotgun pellets count as one blast).
+- **Dev viewer:** poses sprint / aim / aim walk / strafe right / backpedal; Fire / Reload / Slash / Stab / Switch buttons.
+- **Verified:** viewer frames for every action; online (two tabs in a private room) the other player saw 5 shots,
+  the reload, aiming, sprint, the weapon switch, and stab / slash / stab; gun aiming unaffected by the input change.
 
 ### CH3 (2026-12-12): first-person arms
 - `render/character/FirstPersonArms.ts`: an arms-only rigid-skinned mesh (`characterLayout(slim, armsOnly)`, both skin

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { DEFAULT_LOADOUT, PF, TICK_RATE, rayHitPlayer, snapSlot, type AttachmentSet, type HitZone, type LoadoutIds, type RosterEntry, type SnapshotMsg } from '@blockops/shared';
-import { Character } from '../render/character/Character.ts';
+import { Character, type CharacterAnim } from '../render/character/Character.ts';
 import { skinStore } from './Skins.ts';
 import { NameTags, TAG_FAR_DIST } from '../ui/NameTags.ts';
 
@@ -41,6 +41,10 @@ interface Remote {
   light: boolean;
   yaw: number;
   pitch: number;
+  /** Animation input (reused every frame), the last rendered position (for the move direction) and swing edge. */
+  anim: CharacterAnim;
+  lastPos: THREE.Vector3;
+  swinging: boolean;
 }
 
 /**
@@ -82,7 +86,7 @@ export class RemotePlayers {
       let r = this.remotes.get(id);
       if (!r) {
         const info = roster.get(id);
-        r = { id, avatar: new Character(skinStore.look(id, info?.team ?? 0).tex, skinStore.look(id, info?.team ?? 0).slim), buf: [], team: info?.team ?? 0, pos: new THREE.Vector3(x, y, z), crouched: false, dead: false, slot: 0, loadout: info?.loadout ?? [...DEFAULT_LOADOUT], suppressed: false, att: info?.att ?? [{}, {}], laser: false, light: false, yaw: 0, pitch: 0 };
+        r = { id, avatar: new Character(skinStore.look(id, info?.team ?? 0).tex, skinStore.look(id, info?.team ?? 0).slim), buf: [], team: info?.team ?? 0, pos: new THREE.Vector3(x, y, z), crouched: false, dead: false, slot: 0, loadout: info?.loadout ?? [...DEFAULT_LOADOUT], suppressed: false, att: info?.att ?? [{}, {}], laser: false, light: false, yaw: 0, pitch: 0, anim: { moveX: 0, moveZ: -1, sprinting: false, ads: false, reloading: false }, lastPos: new THREE.Vector3(x, y, z), swinging: false };
         this.tags.setIdentity(id, info?.name ?? `Player ${id}`, r.team);
         // Show their real weapon + optic straight away (not only after their first slot switch).
         r.avatar.setWeapon(this.weaponIdOf(r));
@@ -168,13 +172,29 @@ export class RemotePlayers {
       const yaw = a.yaw + shortestAngle(a.yaw, c.yaw) * t;
       const pitch = a.pitch + (c.pitch - a.pitch) * t;
       const s = t < 0.5 ? a : c;
+      // Movement direction in the player's own frame (x right, z back), from the interpolated motion.
+      const an = r.anim;
+      const vx = this.pos.x - r.lastPos.x, vz = this.pos.z - r.lastPos.z;
+      const vl = Math.hypot(vx, vz);
+      if (vl > 0.002) {
+        const cy = Math.cos(yaw), sy = Math.sin(yaw);
+        an.moveX = (vx * cy - vz * sy) / vl;
+        an.moveZ = (vx * sy + vz * cy) / vl;
+      }
+      r.lastPos.copy(this.pos);
+      an.sprinting = (s.flags & PF.SPRINTING) !== 0;
+      an.ads = (s.flags & PF.ADS) !== 0;
+      an.reloading = (s.flags & PF.RELOADING) !== 0;
+      const swinging = (s.flags & PF.SWING) !== 0;
+      if (swinging && !r.swinging) r.avatar.swing((s.flags & PF.STAB) !== 0);
+      r.swinging = swinging;
       r.pos.copy(this.pos);
       r.crouched = (s.flags & PF.CROUCHED) !== 0;
       r.dead = (s.flags & PF.DEAD) !== 0;
       // Dead players vanish (the cube burst plays instead); spawn-protected players shimmer.
       const protectedNow = (s.flags & PF.PROTECTED) !== 0;
       r.avatar.root.visible = !r.dead && (!protectedNow || Math.sin(this.clock * 30) > -0.3);
-      r.avatar.update(dt, this.pos, yaw, pitch, a.speed + (c.speed - a.speed) * t, r.crouched, (s.flags & PF.GROUNDED) !== 0, (s.flags & PF.SLIDING) !== 0);
+      r.avatar.update(dt, this.pos, yaw, pitch, a.speed + (c.speed - a.speed) * t, r.crouched, (s.flags & PF.GROUNDED) !== 0, (s.flags & PF.SLIDING) !== 0, an);
       r.yaw = yaw;
       r.pitch = pitch;
       r.laser = (s.flags & PF.LASER) !== 0;
@@ -254,6 +274,11 @@ export class RemotePlayers {
   }
 
   /** Whether a player's gun has its suppressor on (quiet shot, no tracer). */
+  /** Another player fired (third-person kick, bolt / pump cycle). */
+  onShot(id: number) {
+    this.remotes.get(id)?.avatar.fire();
+  }
+
   suppressedOf(id: number): boolean {
     return this.remotes.get(id)?.suppressed ?? false;
   }

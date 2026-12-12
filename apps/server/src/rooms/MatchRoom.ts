@@ -15,6 +15,7 @@ import {
   MATCH,
   MAX_PLAYERS,
   PF,
+  SWING_FLAG_TICKS,
   PLAYER_COLORS,
   PLAYER_MOVE_FILTER,
   PlayerBody,
@@ -141,6 +142,9 @@ interface ServerPlayer {
   assists: number;
   headshots: number;
   history: HistoryEntry[];
+  /** Tick of the last knife swing (SWING snapshot flag) and whether it was a stab. */
+  swingTick: number;
+  swingStab: boolean;
 }
 
 /** Neutral weapon input used while the results screen is up (players frozen, gravity still applies). */
@@ -313,6 +317,8 @@ export class MatchRoom extends Room {
       deaths: 0,
       assists: 0,
       headshots: 0,
+      swingTick: -9999,
+      swingStab: false,
       history: [],
     };
     if (!this.hostId) this.hostId = id;
@@ -515,6 +521,8 @@ export class MatchRoom extends Room {
         this.fireHitscan(p, eye, dir, def.range, cmd.renderTick, (zone, dist) => bulletDamage(gun, dist, zone), def.id, true);
       }
     } else if (res.swing) {
+      p.swingTick = this.serverTick;
+      p.swingStab = res.swing === 'stab';
       const spec = res.swing === 'stab' ? def.stab : def.slash;
       const dir = aimDir(cmd.move.yaw, cmd.pitch);
       this.fireHitscan(p, eye, dir, spec.range, cmd.renderTick, (zone) => meleeDamage(spec.damage, zone, def.armorRatio), def.id, false, res.swing === 'stab' ? def.backstabMul : 1);
@@ -733,7 +741,9 @@ export class MatchRoom extends Room {
         ((p.weapon.slot & 3) << PF.SLOT_SHIFT) |
         (p.weapon.suppressed[p.weapon.slot] ? PF.SUPPRESSED : 0) |
         (p.railOn && ATTACHMENTS[p.weapon.rail[p.weapon.slot] ?? '']?.kind === 'laser' ? PF.LASER : 0) |
-        (p.railOn && ATTACHMENTS[p.weapon.rail[p.weapon.slot] ?? '']?.kind === 'light' ? PF.LIGHT : 0);
+        (p.railOn && ATTACHMENTS[p.weapon.rail[p.weapon.slot] ?? '']?.kind === 'light' ? PF.LIGHT : 0) |
+        (p.weapon.reloading > 0 ? PF.RELOADING : 0) |
+        (this.serverTick - p.swingTick < SWING_FLAG_TICKS ? PF.SWING | (p.swingStab ? PF.STAB : 0) : 0);
       const f = p.body.feet;
       list.push([p.id, round(f.x), round(f.y), round(f.z), round(p.yaw, 1e4), round(p.pitch, 1e4), flags, round(Math.hypot(m.vel.x, m.vel.z), 100)]);
     }

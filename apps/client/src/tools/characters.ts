@@ -84,10 +84,16 @@ function layoutHitboxes(g: THREE.Group, crouched: boolean) {
 }
 
 // ---- controls -----------------------------------------------------------------------------------------------------
-const POSES: Record<string, { speed: number; crouched: boolean; grounded: boolean; sliding: boolean }> = {
+type Pose = { speed: number; crouched: boolean; grounded: boolean; sliding: boolean; mx?: number; mz?: number; sprint?: boolean; ads?: boolean };
+const POSES: Record<string, Pose> = {
   idle: { speed: 0, crouched: false, grounded: true, sliding: false },
   walk: { speed: 3, crouched: false, grounded: true, sliding: false },
   run: { speed: 6.2, crouched: false, grounded: true, sliding: false },
+  sprint: { speed: 8.4, crouched: false, grounded: true, sliding: false, sprint: true },
+  aim: { speed: 0, crouched: false, grounded: true, sliding: false, ads: true },
+  'aim walk': { speed: 2.5, crouched: false, grounded: true, sliding: false, ads: true },
+  'strafe right': { speed: 5, crouched: false, grounded: true, sliding: false, mx: 1, mz: 0 },
+  backpedal: { speed: 4, crouched: false, grounded: true, sliding: false, mx: 0, mz: 1 },
   crouch: { speed: 0, crouched: true, grounded: true, sliding: false },
   'crouch walk': { speed: 2.2, crouched: true, grounded: true, sliding: false },
   air: { speed: 4, crouched: false, grounded: false, sliding: false },
@@ -140,6 +146,15 @@ showSkin(defaultSkin(DEFAULT_SKINS[0]!.id));
 
 // ---- loop ---------------------------------------------------------------------------------------------------------
 const pos = new THREE.Vector3();
+const anim = { moveX: 0, moveZ: -1, sprinting: false, ads: false, reloading: false };
+const acts = {
+  fire: () => slots.forEach((s) => s.char.fire()),
+  reload: () => { anim.reloading = !anim.reloading; $('a-reload').classList.toggle('on', anim.reloading); },
+  slash: () => slots.forEach((s) => s.char.swing(false)),
+  stab: () => slots.forEach((s) => s.char.swing(true)),
+  switch: () => { const w = state.weapon; slots.forEach((s) => { s.char.setWeapon(null); s.char.setWeapon(w === '(none)' ? null : w); }); },
+};
+for (const k of Object.keys(acts) as (keyof typeof acts)[]) $(`a-${k}`).onclick = acts[k];
 let last = 0, yaw = 0;
 function render(t: number) {
   const dt = last ? Math.min(0.05, (t - last) / 1000) : 1 / 60;
@@ -154,7 +169,11 @@ function render(t: number) {
   const p = POSES[state.pose]!;
   for (const s of slots) {
     pos.set(s.x, 0, 0);
-    s.char.update(dt, pos, yaw, state.pitch, p.speed, p.crouched, p.grounded, p.sliding);
+    anim.moveX = p.mx ?? 0;
+    anim.moveZ = p.mz ?? -1;
+    anim.sprinting = !!p.sprint;
+    anim.ads = !!p.ads;
+    s.char.update(dt, pos, yaw, state.pitch, p.speed, p.crouched, p.grounded, p.sliding, anim);
     layoutHitboxes(s.hit, p.crouched && !p.sliding);
   }
   controls.update();
@@ -169,7 +188,7 @@ requestAnimationFrame(loop);
 
 /** Scripted access: charview.set({ pose, weapon, pitch, hit, view }) then charview.render(t). */
 (window as unknown as { charview: unknown }).charview = {
-  scene, camera, controls, renderer, slots, state, render,
+  scene, camera, controls, renderer, slots, state, render, acts, anim,
   stopAuto: () => (auto = false),
   set(o: Partial<typeof state> & { view?: [number, number, number, number, number, number] }) {
     Object.assign(state, o);

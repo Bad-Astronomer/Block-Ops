@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { PLAYER } from '@blockops/shared';
+import { PLAYER, WEAPONS } from '@blockops/shared';
 import { WEAPON_MATERIAL, loadWeaponModel } from '../WeaponModels.ts';
 import { visualFor } from '../../game/WeaponCatalog.ts';
 import { mountGrip, mountOptic, mountRail } from '../Optics.ts';
@@ -80,6 +80,34 @@ const CHEST_Y = 0.6;
 const CROUCH = { hipY: 0.3, back: 0.3, lean: 0.6 };
 const SLIDE = { hipY: 0.36, back: -0.05, lean: -0.4 };
 
+/**
+ * Per-frame animation input from the caller (RemotePlayers fills one object per player and reuses it).
+ * moveX / moveZ: movement direction relative to the facing (x = right, z = back; forward is −z), unit or 0.
+ */
+export interface CharacterAnim {
+  moveX: number;
+  moveZ: number;
+  sprinting: boolean;
+  ads: boolean;
+  reloading: boolean;
+}
+const NO_ANIM: CharacterAnim = { moveX: 0, moveZ: -1, sprinting: false, ads: false, reloading: false };
+
+/** Action timings (seconds). */
+const KICK_TIME = 0.12;
+const SWITCH_TIME = 0.4;
+const SLASH_TIME = 0.36;
+const STAB_TIME = 0.42;
+const CYCLE = { bolt: { start: 0.12, time: 0.6 }, pump: { start: 0.08, time: 0.36 } };
+/** Reload hand loop (s): full magazines (hand to the mag well, down to the pouch, back) / one shell at a time. */
+const MAG_LOOP = 1.0;
+const SHELL_LOOP = 0.45;
+
+const SWING_OUT = { yaw: 0, pitch: 0, x: 0, z: 0, twist: 0 };
+const smooth = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
+const tmpV = new THREE.Vector3();
+const POUCH = new THREE.Vector3(-0.12, 0.28, -0.16); // left-hand pouch / belt, body frame
+
 const tmpM2 = new THREE.Matrix4();
 const tmpQ = new THREE.Quaternion();
 const tmpE = new THREE.Euler();
@@ -113,6 +141,23 @@ export class Character {
   private air = 0;
   private idleT = Math.random() * 10;
   private flashT = 0;
+  // Animation state (CH4).
+  private kickT = 0;
+  private cycleKind: 'bolt' | 'pump' | null = null;
+  private cycleT = 99;
+  private lastFire = -1;
+  private swingT = 99;
+  private swingStab = false;
+  private switchT = 99;
+  private reloadB = 0;
+  private reloadClock = 0;
+  private shellReload = false;
+  private sprintB = 0;
+  private adsB = 0;
+  private landT = 0;
+  private wasGrounded = true;
+  private moveX = 0;
+  private moveZ = -1;
   /** When set, the head looks at this pitch instead of following the aim (menu stage: gun low, eyes up). */
   headPitch: number | null = null;
 
@@ -159,6 +204,19 @@ export class Character {
     }
   }
 
+  /** A shot (third person): recoil kick, then a bolt / pump cycle on guns that have one. */
+  fire() {
+    this.kickT = 1;
+    if (this.cycleKind && this.idleT - this.lastFire > 0.1) this.cycleT = 0; // shotgun pellets arrive as several shots
+    this.lastFire = this.idleT;
+  }
+
+  /** A knife swing (slash or stab). */
+  swing(stab: boolean) {
+    this.swingT = 0;
+    this.swingStab = stab;
+  }
+
   /** Brief white flash (practice dummies when hit). */
   flash(seconds = 0.08) {
     this.flashT = seconds;
@@ -171,7 +229,14 @@ export class Character {
   /** Show the model of the weapon this player holds (shared, cached geometry). null = empty hands. */
   setWeapon(id: string | null) {
     if ((id ?? '') === this.weaponId) return;
+    if (this.weaponId) this.switchT = 0; // weapon switch (not the first weapon): the new one comes up from low
     this.weaponId = id ?? '';
+    const def = id ? WEAPONS[id === 'knife' ? 'karambit' : id] : undefined;
+    const gun = def?.kind === 'gun' ? def : null;
+    this.cycleKind = gun?.class === 'sniper' && gun.unscopeOnShot ? 'bolt' : id === 'breacher' ? 'pump' : null;
+    this.shellReload = !!gun?.shellReload;
+    this.cycleT = 99;
+    this.reloadClock = 0;
     if (!id) {
       this.hold = null;
       this.gun.visible = false;
@@ -321,7 +386,7 @@ export class Character {
   }
 
   /** Pose for this frame. */
-  update(dt: number, pos: THREE.Vector3, yaw: number, pitch: number, speed: number, crouched: boolean, grounded: boolean, sliding: boolean) {
+  update(dt: number, pos: THREE.Vector3, yaw: number, pitch: number, speed: number, crouched: boolean, grounded: boolean, sliding: boolean, anim: CharacterAnim = NO_ANIM) {
     this.root.position.copy(pos);
     this.root.rotation.y = yaw;
     const k = Math.min(1, dt * 14);
@@ -329,6 +394,24 @@ export class Character {
     this.slide += ((sliding ? 1 : 0) - this.slide) * k;
     this.air += ((grounded || sliding ? 0 : 1) - this.air) * Math.min(1, dt * 10);
     this.idleT += dt;
+
+    // Action timers and blends.
+    this.kickT = Math.max(0, this.kickT - dt / KICK_TIME);
+    this.cycleT += dt;
+    this.swingT += dt;
+    this.switchT += dt;
+    if (grounded && !this.wasGrounded && !sliding) this.landT = 1;
+    this.wasGrounded = grounded;
+    this.landT = Math.max(0, this.landT - dt * 5);
+    const kb = Math.min(1, dt * 10);
+    this.sprintB += ((anim.sprinting && !anim.ads && !sliding ? 1 : 0) - this.sprintB) * kb;
+    this.adsB += ((anim.ads && !anim.reloading ? 1 : 0) - this.adsB) * kb;
+    this.reloadB += ((anim.reloading ? 1 : 0) - this.reloadB) * kb;
+    this.reloadClock = anim.reloading ? this.reloadClock + dt : 0;
+    // Movement direction (smoothed so legs don't snap when strafing changes).
+    const mk = Math.min(1, dt * 8);
+    this.moveX += (anim.moveX - this.moveX) * mk;
+    this.moveZ += (anim.moveZ - this.moveZ) * mk;
 
     if (this.flashT > 0) {
       this.flashT -= dt;
@@ -342,9 +425,10 @@ export class Character {
 
     // Hips and torso.
     const breathe = Math.sin(this.idleT * 1.6) * 0.006;
-    pelvis.position.set(0, this.layout.bonePos[BONE.pelvis]!.y * stand + CROUCH.hipY * c + SLIDE.hipY * s + breathe * stand, CROUCH.back * c + SLIDE.back * s);
+    pelvis.position.set(0, this.layout.bonePos[BONE.pelvis]!.y * stand + CROUCH.hipY * c + SLIDE.hipY * s + breathe * stand - this.landT * 0.09, CROUCH.back * c + SLIDE.back * s);
     const lean = CROUCH.lean * c + SLIDE.lean * s;
-    const twist = this.hold ? this.hold.twist : 0;
+    const sw = this.swingPose();
+    const twist = (this.hold ? this.hold.twist : 0) * (1 - this.sprintB * 0.5) + sw.twist;
     body.rotation.set(-lean, twist, 0, 'YXZ');
 
     // Legs: IK to the feet. Stride follows distance travelled.
@@ -357,7 +441,10 @@ export class Character {
       const hipBone = side > 0 ? BONE.legRU : BONE.legLU;
       const hx = this.layout.bonePos[hipBone]!.x;
       let fx = hx * (1 + c * 0.6), fy = 0, fz = 0;
-      fz += -Math.sin(ph) * stride;
+      // Stride along the movement direction (forward, backpedal, strafe), in the character's own frame.
+      const sp = Math.sin(ph) * stride;
+      fx += this.moveX * sp;
+      fz += this.moveZ * sp;
       fy += Math.max(0, Math.cos(ph)) * lift;
       fz += c * (side > 0 ? -0.06 : 0.1);
       fy += this.air * 0.2;
@@ -376,12 +463,19 @@ export class Character {
     // stock keeps it at the cheek when looking up or down instead of swinging the gun through the head.
     body.updateMatrix();
     const hh = this.hold;
-    this.aim.position.set(0, CHEST_Y + (hh?.y ?? 0), 0).applyQuaternion(body.quaternion);
+    const lowered = 1 - smooth(this.switchT / SWITCH_TIME); // weapon switch: the new weapon comes up from low
+    const rb = this.reloadB;
+    this.aim.position.set(0, CHEST_Y + (hh?.y ?? 0) + 0.05 * this.adsB - 0.05 * rb - 0.16 * lowered, 0).applyQuaternion(body.quaternion);
     if (hh) {
-      this.aim.position.x += hh.x;
-      this.aim.position.z += hh.rear;
+      this.aim.position.x += hh.x - 0.06 * this.adsB + sw.x;
+      this.aim.position.z += hh.rear + 0.035 * this.kickT + sw.z;
     }
-    this.aim.rotation.set(pitch * (this.hold?.pitchMul ?? 1), 0, 0);
+    let ap = pitch * (hh?.pitchMul ?? 1);
+    ap += (-0.75 - ap) * this.sprintB; // sprint: gun lowered across the chest
+    ap += (-0.35 - ap) * rb; // reload: tipped down to see the magazine
+    ap += (-1.1 - ap) * lowered;
+    ap += 0.12 * this.kickT + sw.pitch;
+    this.aim.rotation.set(ap, 0.55 * this.sprintB + sw.yaw, 0.5 * rb, 'YXZ');
     this.aim.updateMatrix();
 
     // Head: looks along the view, undoing the torso's lean / twist.
@@ -395,11 +489,19 @@ export class Character {
       tmpM2.copy(body.matrix).invert().multiply(this.aim.matrix);
       const g = this.gun.position, box = this.gunBox, h = this.hold;
       const pistol = h.support !== null && h.support === h.grip;
-      handPoint(box, h.grip, 0.55, target).add(g).applyMatrix4(tmpM2);
-      this.arm(armR, target, poleElbowR);
+      handPoint(box, h.grip, 0.55, target).add(g);
+      this.boltHand(target, box);
+      this.arm(armR, target.applyMatrix4(tmpM2), poleElbowR);
       if (h.support === null) this.restArm(armL, -1, moving);
+      else if (this.reloadB > 0.5) this.reloadHand(armL, box, g, h);
       else if (pistol) {
         pistolSupport(box, h.grip, target).add(g).applyMatrix4(tmpM2);
+        this.arm(armL, target, poleElbowL);
+      } else if (this.cycleKind === 'pump' && this.cycleT < CYCLE.pump.start + CYCLE.pump.time) {
+        // Pump: the left hand racks the fore-end back and forward.
+        const u = (this.cycleT - CYCLE.pump.start) / CYCLE.pump.time;
+        const back = u <= 0 ? 0 : Math.sin(Math.min(1, u) * Math.PI) * 0.12;
+        handPoint(box, h.support - back, 0.35, target).add(g).applyMatrix4(tmpM2);
         this.arm(armL, target, poleElbowL);
       } else {
         // Handguard: slide back toward the grip until the left arm can reach it (short blocky arms, long guns).
@@ -417,6 +519,59 @@ export class Character {
       this.restArm(armR, 1, moving);
       this.restArm(armL, -1, moving);
     }
+  }
+
+  /** Knife swing offsets for the aim frame (slash: wind-up, sweep across, recover; stab: pull back, thrust, recover). */
+  private swingPose(): { yaw: number; pitch: number; x: number; z: number; twist: number } {
+    const o = SWING_OUT;
+    o.yaw = o.pitch = o.x = o.z = o.twist = 0;
+    if (this.hold?.support !== null) return o; // only one-handed (knife) holds swing
+    if (this.swingStab) {
+      const u = this.swingT / STAB_TIME;
+      if (u >= 1) return o;
+      const pull = u < 0.3 ? smooth(u / 0.3) : 1 - smooth((u - 0.3) / 0.15);
+      const thrust = u < 0.3 ? 0 : u < 0.55 ? smooth((u - 0.3) / 0.25) : 1 - smooth((u - 0.55) / 0.45);
+      o.z = 0.12 * pull - 0.4 * thrust;
+      o.pitch = 0.35 * thrust;
+      o.twist = -0.25 * thrust;
+      return o;
+    }
+    const u = this.swingT / SLASH_TIME;
+    if (u >= 1) return o;
+    // 0–0.3 wind up to the right and high, 0.3–0.6 sweep across to the left and low, 0.6–1 recover.
+    const wind = u < 0.3 ? smooth(u / 0.3) : 1 - smooth((u - 0.3) / 0.3);
+    const sweep = u < 0.3 ? 0 : u < 0.6 ? smooth((u - 0.3) / 0.3) : 1 - smooth((u - 0.6) / 0.4);
+    o.yaw = -0.9 * wind + 1.0 * sweep;
+    o.pitch = 0.9 * wind - 0.1 * sweep;
+    o.x = 0.05 * wind - 0.32 * sweep;
+    o.z = -0.12 * sweep;
+    o.twist = -0.3 * wind + 0.45 * sweep;
+    return o;
+  }
+
+  /** Bolt guns: after a shot the right hand goes up to the bolt, pulls it back, pushes it home, returns. */
+  private boltHand(grip: THREE.Vector3, box: THREE.Box3) {
+    if (this.cycleKind !== 'bolt') return;
+    const u = (this.cycleT - CYCLE.bolt.start) / CYCLE.bolt.time;
+    if (u <= 0 || u >= 1) return;
+    const len = box.max.z - box.min.z;
+    const up = u < 0.25 ? smooth(u / 0.25) : u < 0.8 ? 1 : 1 - smooth((u - 0.8) / 0.2);
+    const back = u < 0.25 ? 0 : u < 0.5 ? smooth((u - 0.25) / 0.25) : u < 0.75 ? 1 - smooth((u - 0.5) / 0.25) : 0;
+    grip.y += (box.max.y - grip.y) * 0.8 * up;
+    grip.x += 0.06 * up;
+    grip.z += -0.06 * len * up + 0.1 * len * back;
+  }
+
+  /** Reload: left hand to the magazine well, down to the pouch and back (or feeding shells one at a time). */
+  private reloadHand(armL: number, box: THREE.Box3, g: THREE.Vector3, h: Hold) {
+    const loop = this.shellReload ? SHELL_LOOP : MAG_LOOP;
+    const u = (this.reloadClock % loop) / loop;
+    // Gun-side point: magazine well (just ahead of the grip, under the gun) or the loading port.
+    handPoint(box, h.grip + (this.shellReload ? 0.18 : 0.12), this.shellReload ? 0.9 : 1.25, target).add(g).applyMatrix4(tmpM2);
+    // 0–0.3 at the gun, 0.3–0.55 down to the pouch, 0.55–0.7 at the pouch, 0.7–1 back up.
+    const away = u < 0.3 ? 0 : u < 0.55 ? smooth((u - 0.3) / 0.25) : u < 0.7 ? 1 : 1 - smooth((u - 0.7) / 0.3);
+    target.lerp(tmpV.copy(POUCH), away);
+    this.arm(armL, target, poleElbowL);
   }
 
   private arm(upper: number, hand: THREE.Vector3, pole: THREE.Vector3) {
