@@ -58,10 +58,11 @@ export class Viewmodel {
   readonly reloadPose = { x: -0.1, y: 0.09, z: 0.06, rx: 0.65, ry: 0.4, rz: 1.1 };
   /**
    * Magazine reloads on long guns (owner: the magazine isn't animated, so the hands stay just off screen, but show the
-   * rifle and make it feel like the reload is happening right below the frame): the gun turns side-on across the view
+   * rifle and make it feel like the reload is happening right below the frame): the gun turns side-on across the view,
+   * rolled toward the left hand that works the magazine (owner)
    * with its magazine well at the bottom edge; `magJolts` adds the beats (tug, seat, slap, rack).
    */
-  readonly magReloadPose = { x: -0.1, y: -0.01, z: 0.05, rx: 0.5, ry: 0.65, rz: 1.0 };
+  readonly magReloadPose = { x: -0.08, y: 0.0, z: 0.05, rx: 0.55, ry: 0.9, rz: -0.8 };
   private magB = 0;
   private tmpA = new THREE.Vector3();
   private tmpB = new THREE.Vector3();
@@ -419,9 +420,9 @@ export class Viewmodel {
     const rack = bell(0.8, 0.93);
     rp.y += -0.03 * tug + 0.025 * seat + 0.012 * slap;
     rp.rx += -0.08 * tug + 0.06 * seat;
-    rp.rz += 0.1 * tug - 0.05 * slap + 0.22 * rack;
+    rp.rz += -0.1 * tug + 0.05 * slap - 0.22 * rack; // rolls toward the left hand (owner)
     rp.z += 0.025 * rack;
-    rp.ry += -0.08 * rack;
+    rp.ry += 0.08 * rack;
   }
 
   /** 0..1 bell over a bolt / pump cycle after a shot. */

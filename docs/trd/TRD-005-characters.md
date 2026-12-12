@@ -165,7 +165,7 @@ Phases CH3 and CH4 are independent after CH1 and can swap order.
   (`Viewmodel.reloadPose`, chosen from rendered variants; pistols 70%).
 - **Magazine reload, long guns (owner revisions):** the magazine isn't animated, so the hands stay just off screen,
   but the rifle stays in view (owner: "like the pistol ones"): `Viewmodel.magReloadPose` turns it side-on across the
-  view with the mag well at the bottom edge, and `magJolts` sells the work below the frame (tug as the mag comes out
+  view, rolled toward the left hand that works the magazine (owner), with the mag well at the bottom edge, and `magJolts` sells the work below the frame (tug as the mag comes out
   at ~36%, seat + slap at ~63–74%, charging-handle rack twist at ~86%). Earlier versions: hand to the mag well (drew
   attention to a magazine that doesn't move), then a low dip (hid the rifle).
 - **Pistols:** raised reload pose, the left hand cups the bottom of the grip (mag well).
