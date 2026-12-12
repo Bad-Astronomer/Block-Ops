@@ -9,6 +9,8 @@ import {
   TICK_DT,
   applyTuning,
   encodeInput,
+  punchRad,
+  speedMulOf,
   type AckMsg,
   type DamageMsg,
   type DeathMsg,
@@ -528,7 +530,9 @@ export class Game {
     this.camera.position.y -= Math.sin(Math.min(1, this.landDip * 6) * Math.PI) * this.landDip;
     const sliding = p.move.slideTime > 0;
     this.camRoll += ((sliding ? -0.05 : 0) - this.camRoll) * Math.min(1, frameDt * 10);
-    this.camera.rotation.set(p.pitch + this.punch, p.yaw, this.camRoll, 'YXZ');
+    // CS view punch (recoil kick) is part of the weapon state: the camera shows it, bullets follow it.
+    const kick = punchRad(s.weapon.st);
+    this.camera.rotation.set(p.pitch + kick.pitch + this.punch, p.yaw + kick.yaw, this.camRoll, 'YXZ');
     const sprinting = p.move.sprinting && p.horizontalSpeed > 6;
     // Scoped snipers: overlay + strong zoom once fully aimed; everything else: mild ADS zoom.
     const scoped = !!this.weaponDef.scope && s.weapon.ads > 0.85 && !this.paused;
@@ -608,8 +612,9 @@ export class Game {
           sprint: (inp.down('ShiftLeft') || inp.down('ShiftRight')) && !inp.fire && s.weapon.reloading <= 0,
           ads: inp.ads && LOADOUT[this.wantSlot]?.kind === 'gun',
           yaw: p.yaw,
+          speedMul: speedMulOf(LOADOUT[s.weapon.slot]),
         }
-      : { ...NEUTRAL, yaw: p.yaw };
+      : { ...NEUTRAL, yaw: p.yaw, speedMul: speedMulOf(LOADOUT[s.weapon.slot]) };
     const jumpPressed = live && inp.consumePressed('Space');
     p.tick(move, jumpPressed, dt);
 
@@ -665,8 +670,6 @@ export class Game {
       (id, _head, dmg) => s.targets?.damage(id, dmg) ?? false,
       s.remotes ? (o, d, maxT, pad) => s.remotes!.hitTest(o, d, maxT, pad) : null,
     );
-    p.pitch = THREE.MathUtils.clamp(p.pitch + res.kickPitch, -MAX_PITCH, MAX_PITCH);
-    p.yaw += res.kickYaw;
     if (res.dry) this.sfx.dry();
     if (res.reloadStarted) this.sfx.reload();
     if (res.modeChanged) this.hud.flashToast(s.weapon.mode.toUpperCase());

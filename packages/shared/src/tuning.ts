@@ -1,6 +1,6 @@
 import { COMBAT } from './combat.ts';
 import { MOVE } from './movement.ts';
-import { KARAMBIT, KV47, SERVICE } from './weapons/defs.ts';
+import { KARAMBIT, KV47, SERVICE, type GunDef } from './weapons/defs.ts';
 
 /**
  * Dev-only live tuning (F4 panel, TRD-003 FR-17). A whitelist of numeric fields on the shared
@@ -20,46 +20,80 @@ export interface Tunable {
 
 const ROOTS: Record<string, object> = { COMBAT, MOVE, KV47, SERVICE, KARAMBIT };
 
-const gun = (id: 'KV47' | 'SERVICE', group: string): Tunable[] => [
-  { path: `${id}.damage`, group, label: 'Damage per bullet', min: 1, max: 150, step: 1 },
-  { path: `${id}.headMul`, group, label: 'Headshot multiplier', min: 1, max: 5, step: 0.1 },
-  { path: `${id}.rpm`, group, label: 'Fire rate (RPM)', min: 60, max: 1200, step: 10 },
-  { path: `${id}.magSize`, group, label: 'Magazine size', min: 1, max: 100, step: 1 },
-  { path: `${id}.reloadTime`, group, label: 'Reload time (s)', min: 0.3, max: 5, step: 0.05 },
-  { path: `${id}.drawTime`, group, label: 'Draw time (s)', min: 0, max: 2, step: 0.05 },
-  { path: `${id}.recoil.scale`, group, label: 'Recoil strength', min: 0, max: 3, step: 0.05 },
-  { path: `${id}.recoil.jitter`, group, label: 'Recoil randomness', min: 0, max: 1, step: 0.01 },
-  { path: `${id}.recoil.recover`, group, label: 'Recoil recovery speed', min: 0, max: 2, step: 0.05 },
-  { path: `${id}.recoil.adsMul`, group, label: 'Recoil while aiming (×)', min: 0, max: 1.5, step: 0.05 },
-  { path: `${id}.spread.base`, group, label: 'Spread standing (rad)', min: 0, max: 0.05, step: 0.0005 },
-  { path: `${id}.spread.move`, group, label: 'Spread moving (rad)', min: 0, max: 0.15, step: 0.001 },
-  { path: `${id}.spread.air`, group, label: 'Spread in the air (rad)', min: 0, max: 0.3, step: 0.005 },
-  { path: `${id}.spread.adsMul`, group, label: 'Spread while aiming (×)', min: 0, max: 1, step: 0.05 },
-  { path: `${id}.spread.crouchMul`, group, label: 'Spread crouched (×)', min: 0, max: 1, step: 0.05 },
-  { path: `${id}.spread.perShot`, group, label: 'Bloom per shot (rad)', min: 0, max: 0.05, step: 0.0005 },
-  { path: `${id}.spread.maxBloom`, group, label: 'Max bloom (rad)', min: 0, max: 0.15, step: 0.001 },
-  { path: `${id}.spread.bloomDecay`, group, label: 'Bloom recovery (rad/s)', min: 0, max: 0.5, step: 0.005 },
-  { path: `${id}.adsFov`, group, label: 'Aim zoom (FOV ×)', min: 0.3, max: 1, step: 0.01 },
-];
+/** Per-gun sliders, shaped by the gun's CS model (shot-count vs time-based accuracy, KickBack vs fixed punch). */
+const gun = (id: 'KV47' | 'SERVICE', def: GunDef, group: string): Tunable[] => {
+  const t: Tunable[] = [
+    { path: `${id}.damage`, group, label: 'Damage per bullet (CS)', min: 1, max: 150, step: 1 },
+    { path: `${id}.armorRatio`, group, label: 'Armor penetration ratio', min: 0.5, max: 2, step: 0.05 },
+    { path: `${id}.rangeMod`, group, label: 'Range modifier (per 12.5 m)', min: 0.5, max: 1, step: 0.005 },
+    { path: `${id}.rpm`, group, label: 'Fire rate (RPM)', min: 60, max: 1200, step: 1 },
+    { path: `${id}.magSize`, group, label: 'Magazine size', min: 1, max: 100, step: 1 },
+    { path: `${id}.reloadTime`, group, label: 'Reload time (s)', min: 0.3, max: 5, step: 0.05 },
+    { path: `${id}.drawTime`, group, label: 'Draw time (s)', min: 0, max: 2, step: 0.05 },
+    { path: `${id}.maxSpeed`, group, label: 'Move speed (CS units, 250 = knife)', min: 100, max: 300, step: 1 },
+    { path: `${id}.spread.stand.1`, group, label: 'Spread standing (× accuracy)', min: 0, max: 0.3, step: 0.0005 },
+    { path: `${id}.spread.move.0`, group, label: 'Spread moving (base)', min: 0, max: 0.3, step: 0.001 },
+    { path: `${id}.spread.move.1`, group, label: 'Spread moving (× accuracy)', min: 0, max: 0.5, step: 0.001 },
+    { path: `${id}.spread.air.0`, group, label: 'Spread in air (base)', min: 0, max: 0.5, step: 0.005 },
+    { path: `${id}.spread.air.1`, group, label: 'Spread in air (× accuracy)', min: 0, max: 2, step: 0.01 },
+    { path: `${id}.adsSpreadMul`, group, label: 'Spread while aiming (×, ours)', min: 0.3, max: 1, step: 0.05 },
+    { path: `${id}.adsFov`, group, label: 'Aim zoom (FOV ×, ours)', min: 0.3, max: 1, step: 0.01 },
+  ];
+  if (def.spread.duck) t.push({ path: `${id}.spread.duck.1`, group, label: 'Spread crouched (× accuracy)', min: 0, max: 0.3, step: 0.0005 });
+  if (def.accuracy.type === 'shots') {
+    t.push(
+      { path: `${id}.accuracy.init`, group, label: 'First-shot accuracy factor', min: 0, max: 1.5, step: 0.01 },
+      { path: `${id}.accuracy.base`, group, label: 'Accuracy factor while spraying', min: 0, max: 1.5, step: 0.01 },
+      { path: `${id}.accuracy.div`, group, label: 'Spray divisor (higher = stays accurate longer)', min: 50, max: 1000, step: 5 },
+      { path: `${id}.accuracy.cap`, group, label: 'Max inaccuracy factor', min: 0.2, max: 2, step: 0.05 },
+    );
+  } else {
+    t.push(
+      { path: `${id}.accuracy.recover`, group, label: 'Tap interval for full accuracy (s)', min: 0.05, max: 1, step: 0.005 },
+      { path: `${id}.accuracy.rate`, group, label: 'Accuracy loss rate', min: 0, max: 1, step: 0.01 },
+      { path: `${id}.accuracy.min`, group, label: 'Worst accuracy', min: 0, max: 1, step: 0.01 },
+      { path: `${id}.accuracy.max`, group, label: 'Best accuracy', min: 0, max: 1, step: 0.01 },
+    );
+  }
+  if (def.kick.type === 'kickback') {
+    t.push(
+      { path: `${id}.kick.stand.0`, group, label: 'Kick up, first shot (°)', min: 0, max: 5, step: 0.025 },
+      { path: `${id}.kick.stand.2`, group, label: 'Kick up added per shot (°)', min: 0, max: 1, step: 0.005 },
+      { path: `${id}.kick.stand.4`, group, label: 'Max kick up (°)', min: 0, max: 15, step: 0.25 },
+      { path: `${id}.kick.stand.1`, group, label: 'Kick sideways, first shot (°)', min: 0, max: 3, step: 0.025 },
+      { path: `${id}.kick.stand.5`, group, label: 'Max kick sideways (°)', min: 0, max: 10, step: 0.25 },
+      { path: `${id}.kick.stand.6`, group, label: 'Side flip chance (1 in n+1)', min: 0, max: 20, step: 1 },
+    );
+  } else t.push({ path: `${id}.kick.up`, group, label: 'Kick up per shot (°)', min: 0, max: 10, step: 0.1 });
+  return t;
+};
 
 export const TUNABLES: Tunable[] = [
+  { path: 'COMBAT.headMul', group: 'Combat', label: 'Headshot multiplier', min: 1, max: 6, step: 0.05 },
+  { path: 'COMBAT.chestMul', group: 'Combat', label: 'Chest multiplier', min: 0.25, max: 3, step: 0.05 },
+  { path: 'COMBAT.stomachMul', group: 'Combat', label: 'Stomach multiplier', min: 0.25, max: 3, step: 0.05 },
+  { path: 'COMBAT.legsMul', group: 'Combat', label: 'Legs multiplier', min: 0.25, max: 3, step: 0.05 },
+  { path: 'COMBAT.armor', group: 'Combat', label: 'Everyone wears kevlar + helmet', min: 0, max: 1, step: 1, bool: true },
+  { path: 'COMBAT.armorBase', group: 'Combat', label: 'Armor ratio (CS 0.5)', min: 0.1, max: 1, step: 0.05 },
   { path: 'COMBAT.maxHp', group: 'Combat', label: 'Max health', min: 50, max: 250, step: 5 },
   { path: 'COMBAT.regenDelay', group: 'Combat', label: 'Regen delay (s)', min: 0, max: 10, step: 0.5 },
   { path: 'COMBAT.regenRate', group: 'Combat', label: 'Regen speed (HP/s)', min: 0, max: 100, step: 5 },
   { path: 'COMBAT.respawnTime', group: 'Combat', label: 'Respawn time (s)', min: 0.5, max: 10, step: 0.5 },
   { path: 'COMBAT.spawnProtection', group: 'Combat', label: 'Spawn protection (s)', min: 0, max: 5, step: 0.25 },
   { path: 'COMBAT.assistDamage', group: 'Combat', label: 'Assist damage needed', min: 5, max: 100, step: 5 },
-  ...gun('KV47', 'KV-47'),
-  ...gun('SERVICE', 'Service pistol'),
+  ...gun('KV47', KV47, 'KV-47 (AK-47)'),
+  ...gun('SERVICE', SERVICE, 'Service (P228)'),
   { path: 'KARAMBIT.slash.damage', group: 'Karambit', label: 'Slash damage', min: 1, max: 150, step: 1 },
   { path: 'KARAMBIT.slash.interval', group: 'Karambit', label: 'Slash interval (s)', min: 0.1, max: 2, step: 0.05 },
-  { path: 'KARAMBIT.slash.range', group: 'Karambit', label: 'Slash reach (m)', min: 0.5, max: 4, step: 0.1 },
+  { path: 'KARAMBIT.slash.range', group: 'Karambit', label: 'Slash reach (m)', min: 0.3, max: 4, step: 0.05 },
   { path: 'KARAMBIT.stab.damage', group: 'Karambit', label: 'Stab damage', min: 1, max: 150, step: 1 },
   { path: 'KARAMBIT.stab.interval', group: 'Karambit', label: 'Stab interval (s)', min: 0.1, max: 3, step: 0.05 },
-  { path: 'KARAMBIT.stab.range', group: 'Karambit', label: 'Stab reach (m)', min: 0.5, max: 4, step: 0.1 },
-  { path: 'KARAMBIT.backstabKills', group: 'Karambit', label: 'Backstab kills instantly', min: 0, max: 1, step: 1, bool: true },
-  { path: 'MOVE.walkSpeed', group: 'Movement', label: 'Walk speed (m/s)', min: 1, max: 15, step: 0.1 },
-  { path: 'MOVE.sprintSpeed', group: 'Movement', label: 'Sprint speed (m/s)', min: 1, max: 20, step: 0.1 },
+  { path: 'KARAMBIT.stab.range', group: 'Karambit', label: 'Stab reach (m)', min: 0.3, max: 4, step: 0.05 },
+  { path: 'KARAMBIT.backstabMul', group: 'Karambit', label: 'Backstab multiplier', min: 1, max: 6, step: 0.1 },
+  { path: 'KARAMBIT.armorRatio', group: 'Karambit', label: 'Armor penetration ratio', min: 0.5, max: 2, step: 0.05 },
+  { path: 'KARAMBIT.maxSpeed', group: 'Karambit', label: 'Move speed (CS units)', min: 100, max: 300, step: 1 },
+  { path: 'MOVE.walkSpeed', group: 'Movement', label: 'Run speed with knife (m/s)', min: 1, max: 15, step: 0.1 },
+  { path: 'MOVE.sprintSpeed', group: 'Movement', label: 'Sprint speed with knife (m/s)', min: 1, max: 20, step: 0.1 },
   { path: 'MOVE.crouchSpeed', group: 'Movement', label: 'Crouch speed (m/s)', min: 0.5, max: 10, step: 0.1 },
   { path: 'MOVE.adsSpeedMul', group: 'Movement', label: 'Speed while aiming (×)', min: 0.1, max: 1.5, step: 0.05 },
   { path: 'MOVE.jumpVelocity', group: 'Movement', label: 'Jump strength', min: 2, max: 15, step: 0.1 },

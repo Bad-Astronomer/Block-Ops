@@ -1,10 +1,17 @@
-import type { FireMode, GunDef, MeleeDef, WeaponDef } from './defs.ts';
+import type { FireMode, GunDef, Kick, MeleeDef, MoveCond, WeaponDef } from './defs.ts';
 
 /**
  * Deterministic weapon simulation, ticked at 60 Hz from the same inputs on the client
  * (prediction, feel) and the server (authority). Randomness comes only from the
  * caller-provided seeded RNG (see rng.ts), so both sides produce identical shots.
+ *
+ * Model: Counter-Strike 1.6 (owner decision). Per gun: spread = f(movement state, accuracy),
+ * accuracy from shots fired (rifles) or time between shots (pistols), and a view "punch"
+ * (KickBack) that offsets where bullets go and decays like HL's PM_DropPunchAngle.
+ * See docs/design/CS16_REFERENCE.md for the source formulas.
  */
+
+const DEG = Math.PI / 180;
 
 export interface WeaponInput {
   fire: boolean;
@@ -17,6 +24,7 @@ export interface WeaponInput {
 }
 
 export interface MoveCtx {
+  /** Horizontal speed, m/s. */
   speed: number;
   grounded: boolean;
   crouched: boolean;
@@ -31,19 +39,34 @@ export interface WeaponState {
   cooldown: number;
   /** Fire mode per loadout slot. */
   modes: FireMode[];
-  sprayIndex: number;
-  sinceShot: number;
-  bloom: number;
+  /** Seconds of weapon time (for time-based pistol accuracy). */
+  time: number;
+  /** CS m_iShotsFired. */
+  shots: number;
+  /** CS m_flAccuracy. */
+  accuracy: number;
+  /** Time of the last shot (0 = none since deploy). */
+  lastFire: number;
+  /** Fired since the trigger went down (CS m_bDelayFire). */
+  delayFire: boolean;
+  decreaseShotsAt: number;
+  /** KickBack lateral direction (0/1). */
+  direction: number;
+  /** View punch in degrees (pitch: + = up, yaw: + = left). Bullets go where view + punch points. */
+  punchPitch: number;
+  punchYaw: number;
   ads: number;
   prevFire: boolean;
   prevAlt: boolean;
 }
 
 export interface GunShot {
+  /** Spread offsets (tangent, view space). */
   spreadX: number;
   spreadY: number;
-  kickPitch: number;
-  kickYaw: number;
+  /** Punch at the moment of firing (radians) — add to the view angles for this bullet. */
+  aimPitch: number;
+  aimYaw: number;
 }
 
 export interface WeaponTickResult {
@@ -56,6 +79,8 @@ export interface WeaponTickResult {
   modeChanged: boolean;
 }
 
+const initAccuracy = (def: WeaponDef | undefined) => (def?.kind === 'gun' ? def.accuracy.init : 0);
+
 export function createWeaponState(loadout: WeaponDef[]): WeaponState {
   return {
     slot: 0,
@@ -64,30 +89,59 @@ export function createWeaponState(loadout: WeaponDef[]): WeaponState {
     reloading: 0,
     cooldown: 0,
     modes: loadout.map((d) => (d.kind === 'gun' ? d.modes[0]! : 'semi')),
-    sprayIndex: 0,
-    sinceShot: 10,
-    bloom: 0,
+    time: 0,
+    shots: 0,
+    accuracy: initAccuracy(loadout[0]),
+    lastFire: 0,
+    delayFire: false,
+    decreaseShotsAt: 0,
+    direction: 0,
+    punchPitch: 0,
+    punchYaw: 0,
     ads: 0,
     prevFire: false,
     prevAlt: false,
   };
 }
 
+/** Current spread (CS vecSpread) for a gun in this state — also drives the crosshair. */
 export function currentSpread(def: GunDef, st: WeaponState, ctx: MoveCtx): number {
   const s = def.spread;
-  let spread = s.base + st.bloom;
-  spread += Math.min(1, ctx.speed / 7) * s.move;
-  if (!ctx.grounded) spread += s.air;
-  if (ctx.crouched && ctx.grounded) spread *= s.crouchMul;
-  spread *= 1 - st.ads * (1 - s.adsMul);
-  return spread;
+  const f = def.accuracy.type === 'shots' ? st.accuracy : 1 - st.accuracy;
+  const term = !ctx.grounded ? s.air : ctx.speed > s.moveSpeed ? s.move : ctx.crouched && s.duck ? s.duck : s.stand;
+  const spread = term[0] + term[1] * f;
+  return spread * (1 - st.ads * (1 - def.adsSpreadMul));
 }
 
-function patternStep(def: GunDef, i: number): [number, number] {
-  const p = def.recoil.pattern;
-  if (i < p.length) return p[i]!;
-  const tail = Math.min(8, p.length);
-  return p[p.length - tail + ((i - p.length) % tail)]!;
+/** HL PM_DropPunchAngle: shrink the punch vector by (10 + len/2) degrees per second. */
+function dropPunch(st: WeaponState, dt: number) {
+  const len = Math.hypot(st.punchPitch, st.punchYaw);
+  if (len <= 0) return;
+  const next = Math.max(0, len - (10 + len * 0.5) * dt);
+  const k = next / len;
+  st.punchPitch *= k;
+  st.punchYaw *= k;
+}
+
+/** CS 1.6 CBasePlayerWeapon::KickBack (vanilla branch). */
+function kickBack(st: WeaponState, k: Kick, rng: () => number) {
+  const [upBase, latBase, upMod, latMod, upMax, latMax, dirChange] = k;
+  const up = st.shots === 1 ? upBase : st.shots * upMod + upBase;
+  const lat = st.shots === 1 ? latBase : st.shots * latMod + latBase;
+  st.punchPitch = Math.min(upMax, st.punchPitch + up);
+  if (st.direction === 1) st.punchYaw = Math.min(latMax, st.punchYaw + lat);
+  else st.punchYaw = Math.max(-latMax, st.punchYaw - lat);
+  if (Math.floor(rng() * (dirChange + 1)) === 0) st.direction = 1 - st.direction;
+}
+
+function kickCond(order: MoveCond[], ctx: MoveCtx): MoveCond {
+  for (const c of order) {
+    if (c === 'move' && ctx.speed > 0.05) return c;
+    if (c === 'air' && !ctx.grounded) return c;
+    if (c === 'duck' && ctx.crouched) return c;
+    if (c === 'stand') return c;
+  }
+  return 'stand';
 }
 
 /**
@@ -107,41 +161,61 @@ export function tickWeapon(
   const altPressed = inp.alt && !st.prevAlt;
   st.prevFire = inp.fire;
   st.prevAlt = inp.alt;
+  st.time += dt;
+  dropPunch(st, dt);
 
-  // Slot switch.
+  // Slot switch (CS Deploy: accuracy and shot count start fresh).
   const slot = Math.max(0, Math.min(loadout.length - 1, inp.slot | 0));
   if (slot !== st.slot) {
     st.slot = slot;
     st.draw = loadout[slot]!.drawTime;
     st.reloading = 0;
-    st.sprayIndex = 0;
     st.ads = 0;
     st.cooldown = 0;
+    st.shots = 0;
+    st.accuracy = initAccuracy(loadout[slot]);
+    st.lastFire = 0;
+    st.delayFire = false;
     out.switched = true;
   }
   const def = loadout[st.slot]!;
   st.draw = Math.max(0, st.draw - dt);
   st.cooldown = Math.max(0, st.cooldown - dt);
-  st.sinceShot += dt;
 
   if (def.kind === 'melee') return tickMelee(def, st, inp, altPressed, out);
 
   // ---- gun ----
   const g = def;
   const s = st.slot;
-  st.bloom = Math.max(0, st.bloom - g.spread.bloomDecay * dt);
   const adsTarget = inp.alt && st.reloading <= 0 && st.draw <= 0 ? 1 : 0;
   st.ads += (adsTarget - st.ads) * Math.min(1, dt * 14);
-  if (st.sinceShot > 0.35) st.sprayIndex = 0;
+
+  // Trigger released (CS ItemPostFrame): pistols reset the shot count; others decay it.
+  if (!inp.fire) {
+    if (st.delayFire) {
+      st.delayFire = false;
+      if (st.shots > 15) st.shots = 15;
+      st.decreaseShotsAt = st.time + 0.4;
+    }
+    if (g.accuracy.type === 'time') st.shots = 0;
+    else if (st.shots > 0 && st.decreaseShotsAt < st.time) {
+      st.decreaseShotsAt = st.time + 0.0225;
+      st.shots--;
+      if (st.shots === 0) st.accuracy = g.accuracy.init; // (ReGameDLL fix: fresh first shot after a full recovery)
+    }
+  }
 
   if (inp.toggleMode && g.modes.length > 1) {
     st.modes[s] = g.modes[(g.modes.indexOf(st.modes[s]!) + 1) % g.modes.length]!;
     out.modeChanged = true;
   }
-  if (inp.reload && st.reloading <= 0 && st.mags[s]! < g.magSize) {
+  const startReload = () => {
     st.reloading = g.reloadTime;
+    st.shots = 0;
+    st.accuracy = g.accuracy.init;
     out.reloadStarted = true;
-  }
+  };
+  if (inp.reload && st.reloading <= 0 && st.mags[s]! < g.magSize) startReload();
   if (st.reloading > 0) {
     st.reloading -= dt;
     if (st.reloading <= 0) {
@@ -157,33 +231,32 @@ export function tickWeapon(
     if (st.mags[s]! <= 0) {
       out.dry = true;
       st.cooldown = 0.25;
-      st.reloading = g.reloadTime;
-      out.reloadStarted = true;
+      startReload();
       return out;
     }
+    // Spread uses the accuracy from before this shot (CS computes it in PrimaryAttack, then Fire updates it).
+    const spread = currentSpread(g, st, ctx);
     st.mags[s]!--;
     st.cooldown += 60 / g.rpm;
-    const rng = rngFor(out.shots.length);
-    const firstShot = st.sprayIndex === 0 && ctx.speed < 0.5 && ctx.grounded;
-    const spread = firstShot ? g.spread.base * (1 - st.ads) : currentSpread(g, st, ctx);
-    const a = rng() * Math.PI * 2;
-    const r = Math.sqrt(rng()) * spread;
-    const [kp, ky] = patternStep(g, st.sprayIndex);
-    const scale = g.recoil.scale * (1 - st.ads * (1 - g.recoil.adsMul));
-    const j = g.recoil.jitter;
-    out.shots.push({
-      spreadX: Math.cos(a) * r,
-      spreadY: Math.sin(a) * r,
-      kickPitch: kp * scale * (1 + (rng() * 2 - 1) * j),
-      kickYaw: ky * scale * (1 + (rng() * 2 - 1) * j) + (rng() * 2 - 1) * 0.0008 * scale,
-    });
-    st.sprayIndex++;
-    st.sinceShot = 0;
-    st.bloom = Math.min(g.spread.maxBloom, st.bloom + g.spread.perShot);
-    if (st.mags[s] === 0) {
-      st.reloading = g.reloadTime;
-      out.reloadStarted = true;
+    st.shots++;
+    st.delayFire = true;
+    const a = g.accuracy;
+    if (a.type === 'shots') {
+      const p = Math.pow(st.shots, a.pow) / a.div;
+      st.accuracy = Math.min(a.cap, (a.intDiv ? Math.floor(p) : p) + a.base);
+    } else {
+      if (st.lastFire !== 0) st.accuracy = Math.min(a.max, Math.max(a.min, st.accuracy - (a.recover - (st.time - st.lastFire)) * a.rate));
+      st.lastFire = st.time;
     }
+    const rng = rngFor(out.shots.length);
+    // FireBullets3: x, y each the sum of two uniforms in [−0.5, 0.5] ("circular gaussian").
+    const x = rng() - 0.5 + (rng() - 0.5);
+    const y = rng() - 0.5 + (rng() - 0.5);
+    out.shots.push({ spreadX: x * spread, spreadY: y * spread, aimPitch: st.punchPitch * DEG, aimYaw: st.punchYaw * DEG });
+    // Kick after the bullet (CS order), so it moves the NEXT shot.
+    if (g.kick.type === 'kickback') kickBack(st, g.kick[kickCond(g.kick.order, ctx)], rng);
+    else st.punchPitch += g.kick.up;
+    if (st.mags[s] === 0) startReload();
   }
   return out;
 }
@@ -199,4 +272,9 @@ function tickMelee(def: MeleeDef, st: WeaponState, inp: WeaponInput, altPressed:
     st.cooldown = def.slash.interval;
   }
   return out;
+}
+
+/** Degrees → radians for the current punch (camera offset). */
+export function punchRad(st: WeaponState): { pitch: number; yaw: number } {
+  return { pitch: st.punchPitch * DEG, yaw: st.punchYaw * DEG };
 }

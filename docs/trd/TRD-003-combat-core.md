@@ -102,3 +102,7 @@ Ships with a **live tuning panel (F4)** so the owner can tune the feel personall
 - **Teams:** Orange vs Teal (for now).
 - **Spray randomness:** a learnable pattern plus small seeded jitter. The seed comes from (player id, shot index) through an
   integer-only PRNG (`Math.imul` hash), which is bit-identical in browsers and Node. If it ever desyncs, drop the jitter.
+- **CS 1.6 / CZ feel (2026-12-12, later the same day):** weapons use the real CS 1.6 numbers and logic (see
+  `docs/design/CS16_REFERENCE.md`): headshot ×4 (replaces ×2.5), stomach ×1.25, legs ×0.75, range falloff, everyone has kevlar +
+  helmet, CS KickBack recoil + spread/accuracy (replaces the learnable spray pattern), weapon-based speed + our sprint.
+  Regen, RMB aim and the V fire-mode toggle stay.

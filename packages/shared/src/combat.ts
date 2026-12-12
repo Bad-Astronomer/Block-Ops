@@ -1,8 +1,18 @@
 import { PLAYER } from './constants.ts';
 import type { Vec3 } from './movement.ts';
+import type { GunDef } from './weapons/defs.ts';
 
-/** Combat tuning (docs/design/COMBAT_FEEL.md). Live-tunable via the F4 panel later. */
+/** Combat tuning (docs/design/COMBAT_FEEL.md). Live-tunable via the F4 panel (dev). */
 export const COMBAT = {
+  /** CS hitgroup multipliers (player.cpp TraceAttack). Arms count as chest. */
+  headMul: 4,
+  chestMul: 1,
+  stomachMul: 1.25,
+  legsMul: 0.75,
+  /** Everyone is treated as wearing kevlar + helmet (owner decision: like a normal CS round). Legs aren't covered. */
+  armor: true,
+  /** CS ARMOR_RATIO: with armor, health damage = damage × armorBase × weapon armor ratio (≤ 1). */
+  armorBase: 0.5,
   maxHp: 100,
   regenDelay: 3,
   regenRate: 25,
@@ -46,9 +56,35 @@ export function aimDir(yaw: number, pitch: number, spreadX = 0, spreadY = 0): Ve
   return { x: x * cy + z1 * sy, y: y1, z: -x * sy + z1 * cy };
 }
 
+export type HitZone = 'head' | 'chest' | 'stomach' | 'legs';
+
+/** CS range step: damage × rangeMod per 500 units (= 12.5 m at 0.025 m/unit). */
+export const CS_RANGE_STEP = 12.5;
+
+function zoneMul(zone: HitZone): number {
+  return zone === 'head' ? COMBAT.headMul : zone === 'stomach' ? COMBAT.stomachMul : zone === 'legs' ? COMBAT.legsMul : COMBAT.chestMul;
+}
+
+/** Armor reduction (CS TakeDamage with kevlar + helmet; legs unarmored). */
+function armorFactor(zone: HitZone, weaponArmorRatio: number): number {
+  return COMBAT.armor && zone !== 'legs' ? Math.min(1, COMBAT.armorBase * weaponArmorRatio) : 1;
+}
+
+/** Health damage of one bullet: CS range falloff (integer, like FireBullets3) × hit zone × armor. */
+export function bulletDamage(gun: GunDef, distance: number, zone: HitZone): number {
+  const base = Math.floor(gun.damage * Math.pow(gun.rangeMod, distance / CS_RANGE_STEP));
+  return base * zoneMul(zone) * armorFactor(zone, gun.armorRatio);
+}
+
+/** Health damage of a melee hit (no range falloff). */
+export function meleeDamage(base: number, zone: HitZone, armorRatio: number): number {
+  return base * zoneMul(zone) * armorFactor(zone, armorRatio);
+}
+
 /**
  * Player hitboxes, axis-aligned (rotation-invariant), matching the blocky avatar:
- * body column feet→shoulders, head cube on top. Crouching drops everything by 0.6 m.
+ * body column feet→shoulders (split into legs / stomach / chest by height), head cube on top.
+ * Crouching drops everything by 0.6 m.
  */
 const BODY_HALF = 0.3;
 const HEAD_HALF = 0.22;
@@ -76,14 +112,20 @@ function rayBox(o: Vec3, d: Vec3, min: [number, number, number], max: [number, n
   return t0;
 }
 
-/** Ray vs one player's hitboxes. Returns distance + whether the head was hit (nearest box wins). */
-export function rayHitPlayer(o: Vec3, d: Vec3, maxT: number, p: HitboxPose, pad = 0): { t: number; head: boolean } | null {
+/** Ray vs one player's hitboxes. Returns distance, zone, and whether the head was hit (nearest box wins). */
+export function rayHitPlayer(o: Vec3, d: Vec3, maxT: number, p: HitboxPose, pad = 0): { t: number; head: boolean; zone: HitZone } | null {
   const drop = p.crouched ? PLAYER.standHeight - PLAYER.crouchHeight : 0;
   const shoulder = p.y + STAND_SHOULDER - drop;
   const bh = BODY_HALF + pad, hh = HEAD_HALF + pad;
   const body = rayBox(o, d, [p.x - bh, p.y, p.z - bh], [p.x + bh, shoulder, p.z + bh], maxT);
   const head = rayBox(o, d, [p.x - hh, shoulder, p.z - hh], [p.x + hh, shoulder + hh * 2, p.z + hh], maxT);
-  if (head !== null && (body === null || head <= body)) return { t: head, head: true };
-  if (body !== null) return { t: body, head: false };
+  if (head !== null && (body === null || head <= body)) return { t: head, head: true, zone: 'head' };
+  if (body !== null) {
+    // Zone by the height where the ray entered: legs below the hips, stomach just above, chest up to the shoulders.
+    const hy = o.y + d.y * body - p.y;
+    const hips = 0.8 - drop * 0.6;
+    const zone: HitZone = hy < hips ? 'legs' : hy < hips + 0.25 ? 'stomach' : 'chest';
+    return { t: body, head: false, zone };
+  }
   return null;
 }

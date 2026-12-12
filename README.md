@@ -36,7 +36,7 @@ hard technical rule: **a locked 60 fps on a MacBook Air M4.**
 | 🎯 **Gunfeel** | Recoil with recovery, ADS, blocky tracers, muzzle flash, bullet holes, impact cubes, hitmarkers, procedural sound |
 | 🔭 **Scopes** | Snipers switch to a scope overlay with zoom when fully aimed (cheap: no second scene render) |
 | 🧍 **Blocky avatars** | Walk/crouch/slide/aim poses, crisp team-coloured name tags (enemies only when you can see them; far players shrink to an arrow until you aim at them), holding whatever weapon they have out |
-| 💥 **Server-authoritative combat** | Lag-compensated hitscan, 100 HP with forgiving regen, KV-47 with a learnable spray pattern, Service pistol, Karambit with backstabs, Orange vs Teal, positional gunshot audio |
+| 💥 **Server-authoritative combat** | **Counter-Strike 1.6 / CZ gun feel** (real CS damage, ×4 headshots, armor, range falloff, KickBack recoil and spread), lag-compensated hitscan, 100 HP with regen, KV-47 (AK) / Service (P228) / Karambit, Orange vs Teal, positional gunshot audio |
 | 💀 **Deaths that feel good** | Cube-burst deaths, killcam toward your killer, death card, 3 s respawn with spawn protection, kill feed, skill pop-ups |
 | 🏆 **Team deathmatch** | Pick time and kill limits when you create a room; live team score + clock, results screen with awards (top fragger, best K/D, headhunter), auto-restart |
 | 🧪 **Practice mode** | Offline range with head/body hitbox dummies, including strafing ones (`?dev` adds the 22-gun showcase hotbar) |

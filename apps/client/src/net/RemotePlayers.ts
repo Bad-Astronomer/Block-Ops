@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { PF, TICK_RATE, rayHitPlayer, snapSlot, type RosterEntry, type SnapshotMsg } from '@blockops/shared';
+import { PF, TICK_RATE, rayHitPlayer, snapSlot, type HitZone, type RosterEntry, type SnapshotMsg } from '@blockops/shared';
 import { Avatar } from '../render/Avatar.ts';
 import { NameTags, TAG_FAR_DIST } from '../ui/NameTags.ts';
 
@@ -187,12 +187,12 @@ export class RemotePlayers {
    * Predicted hit test against enemies at their rendered positions — the same poses the server
    * rewinds to (renderTick), so instant hitmarkers almost always match the server's verdict.
    */
-  hitTest(o: THREE.Vector3, d: THREE.Vector3, maxT: number, pad: number): { id: number; t: number; head: boolean } | null {
-    let best: { id: number; t: number; head: boolean } | null = null;
+  hitTest(o: THREE.Vector3, d: THREE.Vector3, maxT: number, pad: number): { id: number; t: number; head: boolean; zone: HitZone } | null {
+    let best: { id: number; t: number; head: boolean; zone: HitZone } | null = null;
     for (const r of this.remotes.values()) {
       if (r.dead || r.team === this.myTeam) continue;
       const hit = rayHitPlayer(o, d, maxT, { x: r.pos.x, y: r.pos.y, z: r.pos.z, crouched: r.crouched }, pad);
-      if (hit && (!best || hit.t < best.t)) best = { id: r.id, t: hit.t, head: hit.head };
+      if (hit && (!best || hit.t < best.t)) best = { id: r.id, t: hit.t, head: hit.head, zone: hit.zone };
     }
     return best;
   }

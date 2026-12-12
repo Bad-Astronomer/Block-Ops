@@ -15,6 +15,9 @@ import {
   TICK_DT,
   TICK_RATE,
   aimDir,
+  bulletDamage,
+  meleeDamage,
+  speedMulOf,
   applyTuning,
   sanitizeTune,
   createMapWorld,
@@ -34,6 +37,7 @@ import {
   type DecodedInput,
   type HitMsg,
   type HitboxPose,
+  type HitZone,
   type InputCmd,
   type RoomMetadata,
   type JoinRoomOptions,
@@ -355,6 +359,7 @@ export class MatchRoom extends Room {
     }
 
     p.ads = cmd.move.ads;
+    cmd.move.speedMul = speedMulOf(LOADOUT[p.weapon.slot]); // CS: speed from the held weapon (client does the same)
     p.body.tick(cmd.move, cmd.jumpPressed, TICK_DT);
 
     const m = p.body.move;
@@ -373,13 +378,14 @@ export class MatchRoom extends Room {
     const def = LOADOUT[p.weapon.slot]!;
     if (def.kind === 'gun') {
       for (const shot of res.shots) {
-        const dir = aimDir(cmd.move.yaw, cmd.pitch, shot.spreadX, shot.spreadY);
-        this.fireHitscan(p, eye, dir, def.range, cmd.renderTick, (head) => def.damage * (head ? def.headMul : 1), def.id, true);
+        // CS: bullets go where view + punch points, plus spread.
+        const dir = aimDir(cmd.move.yaw + shot.aimYaw, cmd.pitch + shot.aimPitch, shot.spreadX, shot.spreadY);
+        this.fireHitscan(p, eye, dir, def.range, cmd.renderTick, (zone, dist) => bulletDamage(def, dist, zone), def.id, true);
       }
     } else if (res.swing) {
       const spec = res.swing === 'stab' ? def.stab : def.slash;
       const dir = aimDir(cmd.move.yaw, cmd.pitch);
-      this.fireHitscan(p, eye, dir, spec.range, cmd.renderTick, () => spec.damage, def.id, false, res.swing === 'stab' && def.backstabKills);
+      this.fireHitscan(p, eye, dir, spec.range, cmd.renderTick, (zone) => meleeDamage(spec.damage, zone, def.armorRatio), def.id, false, res.swing === 'stab' ? def.backstabMul : 1);
     }
   }
 
@@ -408,23 +414,23 @@ export class MatchRoom extends Room {
     dir: Vec3,
     range: number,
     renderTick: number,
-    damageFor: (head: boolean) => number,
+    damageFor: (zone: HitZone, distance: number) => number,
     weapon: string,
     visual: boolean,
-    backstab = false,
+    backstabMul = 1,
   ) {
     const ray = new RAPIER.Ray(eye, dir);
     const mapHit = this.world.castRayAndGetNormal(ray, range, true, undefined, PLAYER_MOVE_FILTER);
     const mapT = mapHit ? mapHit.timeOfImpact : range;
     const t = Math.max(this.serverTick - COMBAT.maxRewindTicks, Math.min(this.serverTick, renderTick || this.serverTick));
 
-    let best: { victim: ServerPlayer; t: number; head: boolean } | null = null;
+    let best: { victim: ServerPlayer; t: number; head: boolean; zone: HitZone } | null = null;
     for (const o of this.players.values()) {
       if (o === shooter || !o.alive || o.team === shooter.team) continue;
       const pose = this.poseAt(o, t);
       if (!pose || !pose.alive) continue;
       const hit = rayHitPlayer(eye, dir, mapT, pose, visual ? 0 : 0.15);
-      if (hit && (!best || hit.t < best.t)) best = { victim: o, t: hit.t, head: hit.head };
+      if (hit && (!best || hit.t < best.t)) best = { victim: o, t: hit.t, head: hit.head, zone: hit.zone };
     }
 
     const endT = best ? best.t : mapT;
@@ -439,13 +445,12 @@ export class MatchRoom extends Room {
     if (!best) return;
 
     const v = best.victim;
-    let dmg = damageFor(best.head);
-    if (backstab) {
-      // Behind the victim: attacker → victim direction roughly matches the victim's facing.
-      const fx = -Math.sin(v.yaw), fz = -Math.cos(v.yaw);
-      const dx = v.body.feet.x - shooter.body.feet.x, dz = v.body.feet.z - shooter.body.feet.z;
-      const l = Math.hypot(dx, dz) || 1;
-      if ((fx * dx + fz * dz) / l > 0.5) dmg = 999;
+    let dmg = damageFor(best.zone, best.t);
+    if (backstabMul !== 1) {
+      // CS backstab: attacker and victim face the same way (dot > 0.8) → damage × 3.
+      const vx = -Math.sin(v.yaw), vz = -Math.cos(v.yaw);
+      const ax = -Math.sin(shooter.yaw), az = -Math.cos(shooter.yaw);
+      if (vx * ax + vz * az > 0.8) dmg *= backstabMul;
     }
     this.damage(v, shooter, dmg, best.head, weapon);
   }

@@ -1,7 +1,10 @@
 # Arsenal design (living document)
 
-Owner decisions from 2026-12-12. Stats start from **CS 1.6 / Condition Zero** reference values,
-adapted to BlockOps: 100 HP, no armour, regenerating health, a casual "office break" crowd.
+Owner decisions from 2026-12-12. **Update (later on 2026-12-12): the owner wants the guns to feel like CS 1.6 /
+Condition Zero, so weapons now use the real CS numbers and recoil/spread model.** Full data, formulas and the
+weapon mapping: [CS16_REFERENCE.md](CS16_REFERENCE.md). That file wins where this one disagrees; the roster tables
+below are the older adapted numbers, kept for names/roles until M4 ports each gun from the reference.
+Still ours: 100 HP with regenerating health, everyone treated as wearing kevlar + helmet, Shift sprint, RMB aim.
 Every number will be tuned live with the in-game tuning panel (F4) and stored in `@blockops/shared`
 weapon definitions. Names are placeholders. Rename freely.
 
@@ -27,22 +30,26 @@ weapon definitions. Names are placeholders. Rename freely.
 Every automatic weapon can toggle with `V`: **auto ↔ semi**, or **auto ↔ burst** where the real gun has burst.
 The current mode shows next to the ammo counter.
 
-## Recoil: learnable patterns plus a little randomness
+## Recoil: CS 1.6 view punch + accuracy (replaces the learnable-pattern design)
 
-- Each automatic weapon has a fixed **spray pattern**: a list of per-shot view offsets (mostly climbing, then
-  side-to-side sway, like CS and Valorant). The same pattern every time, so players can learn to pull down against it.
-- On top of that, a **small random jitter** (≈10% of the pattern step) keeps it from feeling robotic.
-- First-shot accuracy is high when standing still. Moving, jumping and sprinting add spread. Crouching and aiming down sights reduce it.
-- The pattern and the random jitter are generated deterministically from the shot sequence number, so the **server
-  computes exactly the same bullet directions** as the client (nothing to trust from the client).
+- **CS 1.6 KickBack:** each shot kicks the view up and to one side (random side flips), capped per gun; the kick fades
+  by itself (HL `PM_DropPunchAngle`). Bullets go where view + kick points.
+- **Accuracy:** rifles stay accurate for the first few bullets, then spread jumps (shots-fired model); pistols get less
+  accurate the faster you click (time-based). Moving, jumping and (for some guns) crouching change spread per CS.
+- All randomness uses the shared seeded RNG, so the **server computes exactly the same bullet directions** as the client.
+- The old learnable-pattern design (CS:GO style) was replaced at the owner's request on 2026-12-12.
 
 ## Hit zones
 
-| Zone | Multiplier (default) | Notes |
+| Zone | Multiplier (CS) | Notes |
 |---|---|---|
-| Head | ×2.5 rifles/SMGs/pistols, ×2 shotguns, snipers per weapon | |
-| Body | ×1.0 | |
-| Legs | ×0.85 | added with real character models |
+| Head | **×4** | AK / M4 / Deagle headshot kills through the helmet |
+| Chest (and arms) | ×1.0 | |
+| Stomach | ×1.25 | |
+| Legs | ×0.75 | not covered by armor |
+
+Armor: everyone is treated as wearing kevlar + helmet (CS damage × 0.5 × the gun's armor ratio on head/chest/stomach).
+Damage also falls off with distance (CS range modifier per 12.5 m).
 
 ## Roster v1
 
@@ -105,9 +112,10 @@ Scoped snipers are inaccurate when not scoped (no-scopes are a fun gamble, not r
 | **Smoke** | Pops after 1.5 s into a cloud of soft grey cubes for ~12 s that blocks vision (and blocks bullets' tracers visually, not damage) |
 | _Flashbang_ | **Not planned for now**, because teammates would flash each other constantly |
 
-## Movement speed by weapon held (× base walk/sprint)
+## Movement speed by weapon held
 
-Knife 1.1 · Pistols 1.05 · SMGs 1.05 · Rifles 0.95 · Shotguns 0.95 · Sparrow 1.0 · Longbow 0.85 (scoped 0.55).
+CS max speed / 250: knife and pistols 1.0 (6.25 m/s), AK 0.884, M4 0.92, AWP 0.84 (scoped 0.6), Scout 1.04, P90 0.98.
+Shift sprint (ours) is ≈1.35× on top. Implemented for the M3 loadout (`speedMulOf` in defs.ts).
 
 ## Optics
 

@@ -21,3 +21,9 @@ Map geometry, procedural pixel textures, sky shader, avatars, effects, UI, READM
 | TypeScript | Apache-2.0 |
 | tsx | MIT |
 | concurrently | MIT |
+
+## Reference data
+
+| Source | Used for |
+|---|---|
+| [ReGameDLL_CS](https://github.com/rehlds/ReGameDLL_CS) (reverse-engineered Counter-Strike 1.6 game logic) and the [Half-Life SDK](https://github.com/ValveSoftware/halflife) | Weapon numbers and the recoil / spread / damage formulas we re-implemented for the CS 1.6 feel (values only, no code copied). See `docs/design/CS16_REFERENCE.md`. Counter-Strike is a trademark of Valve; BlockOps isn't affiliated with Valve. |

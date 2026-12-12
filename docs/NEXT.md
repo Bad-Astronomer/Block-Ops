@@ -13,6 +13,10 @@ _Last updated 2026-12-12 (after M3 steps 1–6: match flow, name tags, remote we
   whatever they hold, **positional audio** for other players' shots, and a **pistol secondary** (loadout = primary / secondary / melee).
 - **Owner confirmed:** 60 fps on the M4 Air and LAN multiplayer between the Mac and this PC both work.
 - **Then (step C):** the dev-only **F4 / ` tuning panel**.
+- **Then: CS 1.6 / CZ feel (owner request).** Weapons now use the real CS 1.6 numbers and logic: damage, ×4 headshots,
+  stomach/legs zones, range falloff, everyone treated as wearing kevlar + helmet, CS KickBack recoil + view punch, CS
+  spread/accuracy (rifles: shots fired; pistols: time between shots), and weapon-based move speed (+ our sprint).
+  KV-47 = AK-47, Service = P228, Karambit = CS knife. Everything is in **docs/design/CS16_REFERENCE.md**.
 - **What's next:** finish M3: **(D) latency test**, **(E) close-out**. Detailed designs are below. Then **M4 Arsenal I** (TRD-004).
 - Repo: https://github.com/Bad-Astronomer/Block-Ops (public, `main`, last pushed commit `6b973bd`).
 - Run: `npm run dev` (server :2567 + client :5173). Dev showcase hotbar: `http://localhost:5173/?dev` → Practice.
@@ -201,6 +205,27 @@ Models already exist (`WeaponCatalog.ts`). Replace the `?dev` hotbar with real l
   (DRAW at 0–0; ORANGE WINS 1–0 for Teal, VICTORY for Orange, with Top fragger + Best K/D awards) and the next match starts
   10 s later with everyone respawned; host restart resets the clock and scores and toasts everyone. Not yet seen by the owner on a real screen.
 - Not done (later): host "Change settings" mid-room, kick, a host crown on the scoreboard.
+
+## CS 1.6 feel (2026-12-12)
+- **Owner decisions:** headshot ×4; everyone has kevlar + helmet (non-depleting, legs unarmored); port CS 1.6 recoil + spread
+  exactly; CS weapon speeds with our sprint on top. Kept from before: 100 HP + regen, RMB aim (zoom + 0.85× spread), V auto/semi.
+- **Data:** `docs/design/CS16_REFERENCE.md` (numbers, formulas, units: 1 CS unit = 0.025 m, our-name ↔ CS-name mapping).
+  Pulled from ReGameDLL_CS (reverse-engineered CS 1.6) + HLSDK; values only, logic re-implemented.
+- **Code:** `defs.ts` (new `GunDef`: damage, armorRatio, rangeMod, rpm, maxSpeed, `accuracy` shots/time, `spread` branches,
+  `kick` KickBack/punch, adsSpreadMul; `MeleeDef` backstabMul/armorRatio/maxSpeed; `speedMulOf`), `WeaponState.ts` (shots,
+  accuracy, lastFire, delayFire, decay timer, KickBack direction, `punchPitch/punchYaw` in degrees with PM_DropPunchAngle decay;
+  shots carry `aimPitch/aimYaw` = punch at fire time; spread = two-uniform "circular gaussian"), `combat.ts` (`HitZone`,
+  `rayHitPlayer` returns a zone by hit height, `bulletDamage` / `meleeDamage`, `COMBAT.headMul/chestMul/stomachMul/legsMul/
+  armor/armorBase`), `movement.ts` (`MoveInput.speedMul`, not on the wire: client and server both derive it from the held slot
+  before the movement step; walk 6.25 / sprint 8.45 / crouch 2.2 m/s base). Server: aims at view + punch, CS damage, backstab
+  dot > 0.8 → ×3. Client: camera shows the punch (no more permanent recoil into the player's aim), same trace as the server.
+  F4 tunables rebuilt for the new fields (spread terms, accuracy, kick up/side/max/flip, armor, zone multipliers).
+- **Verified:** numeric check (AK at 15 m: head 108, chest 27, stomach 34, legs 26; P228 head 72 at 5 m / 45 at 30 m; knife stab
+  55, backstab 166); AK spray: bullets 1–5 at accuracy 0.35, then 1.25 from bullet 6; kick climbs to ~4.5° then sways with flips.
+  Live (two tabs + the owner in the room): AK run speed 5.53 m/s with 0.00 cm corrections; **one AK headshot at 13 m killed**
+  (server: 100 dmg, head, killed; kill feed kv47 ◆).
+- **Not yet:** the other 19 guns (M4) should be ported straight from the reference tables; snipers/shotguns need their own
+  accuracy/kick types (documented in the reference). Long Pump, Sawn-Off and the revolvers have no CS equivalent (ask the owner).
 
 ## Protocol cheat sheet
 | Dir | Message | Payload |

@@ -1,22 +1,21 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import * as THREE from 'three';
 import {
-  KV47,
   LOADOUT,
   aimDir,
+  bulletDamage,
+  meleeDamage,
   createWeaponState,
   currentSpread,
   shotRng,
   tickWeapon,
   type GunDef,
+  type HitZone,
   type MeleeDef,
   type WeaponInput,
   type WeaponState,
 } from '@blockops/shared';
 import type { Physics } from './Physics.ts';
-
-/** @deprecated kept for existing imports — the KV-47 definition lives in @blockops/shared. */
-export const RIFLE = KV47;
 
 export interface ShotResult {
   origin: THREE.Vector3;
@@ -45,16 +44,15 @@ export interface WeaponContext {
 }
 
 /** Ray test against remote players (rendered positions) → nearest hit. */
-export type RemoteHitTest = (o: THREE.Vector3, d: THREE.Vector3, maxT: number, pad: number) => { id: number; t: number; head: boolean } | null;
+export type RemoteHitTest = (o: THREE.Vector3, d: THREE.Vector3, maxT: number, pad: number) => { id: number; t: number; head: boolean; zone: HitZone } | null;
 
 /**
- * Client weapon: the shared deterministic WeaponState (identical to the server's) plus
- * local presentation — raycasts for instant feedback, recoil recovery, practice dummies.
+ * Client weapon: the shared deterministic WeaponState (identical to the server's, CS 1.6 model)
+ * plus local presentation — raycasts for instant feedback and practice dummies. Recoil is the
+ * state's view punch (the camera adds it; it decays by itself), not a change to the player's aim.
  */
 export class Weapon {
   st: WeaponState = createWeaponState(LOADOUT);
-  /** Recoil accumulated into the view that auto-recovers once you stop firing. */
-  private recoilDebt = 0;
 
   constructor(private readonly physics: Physics) {}
 
@@ -90,7 +88,8 @@ export class Weapon {
     const slot = this.st.slot;
     this.st = createWeaponState(LOADOUT);
     this.st.slot = slot;
-    this.recoilDebt = 0;
+    const d = LOADOUT[slot];
+    if (d?.kind === 'gun') this.st.accuracy = d.accuracy.init;
   }
 
   currentSpread(ctx: { speed: number; grounded: boolean; crouched: boolean }): number {
@@ -106,29 +105,19 @@ export class Weapon {
     remoteHit: RemoteHitTest | null,
   ) {
     const res = tickWeapon(LOADOUT, this.st, inp, { speed: ctx.speed, grounded: ctx.grounded, crouched: ctx.crouched }, dt, (k) => shotRng(ctx.playerId, ctx.seq, k));
-    const out = { ...res, results: [] as ShotResult[], kickPitch: 0, kickYaw: 0 };
-
-    // Recoil recovery (client-only feel): pull the view back down when not firing.
-    if (!inp.fire && this.recoilDebt > 0) {
-      const g = this.gun ?? KV47;
-      const r = Math.min(this.recoilDebt, g.recoil.recover * dt);
-      this.recoilDebt -= r;
-      out.kickPitch -= r;
-    }
+    const out = { ...res, results: [] as ShotResult[] };
 
     for (const s of res.shots) {
-      const d = aimDir(ctx.yaw, ctx.pitch, s.spreadX, s.spreadY);
+      // Same direction the server uses: view + punch at the time of the shot, plus spread.
+      const d = aimDir(ctx.yaw + s.aimYaw, ctx.pitch + s.aimPitch, s.spreadX, s.spreadY);
       const g = this.gun!;
-      out.results.push(this.trace(ctx, new THREE.Vector3(d.x, d.y, d.z), g.range, 0, (head) => g.damage * (head ? g.headMul : 1), onTargetHit, remoteHit, false));
-      out.kickPitch += s.kickPitch;
-      out.kickYaw += s.kickYaw;
-      this.recoilDebt = Math.min(0.15, this.recoilDebt + s.kickPitch);
+      out.results.push(this.trace(ctx, new THREE.Vector3(d.x, d.y, d.z), g.range, 0, (zone, dist) => bulletDamage(g, dist, zone), onTargetHit, remoteHit, false));
     }
     if (res.swing) {
       const knife = this.def as MeleeDef;
       const spec = res.swing === 'stab' ? knife.stab : knife.slash;
       const d = aimDir(ctx.yaw, ctx.pitch);
-      out.results.push(this.trace(ctx, new THREE.Vector3(d.x, d.y, d.z), spec.range, 0.15, () => spec.damage, onTargetHit, remoteHit, true));
+      out.results.push(this.trace(ctx, new THREE.Vector3(d.x, d.y, d.z), spec.range, 0.15, (zone) => meleeDamage(spec.damage, zone, knife.armorRatio), onTargetHit, remoteHit, true));
     }
     return out;
   }
@@ -138,7 +127,7 @@ export class Weapon {
     dir: THREE.Vector3,
     range: number,
     pad: number,
-    damageFor: (head: boolean) => number,
+    damageFor: (zone: HitZone, distance: number) => number,
     onTargetHit: (targetId: number, head: boolean, damage: number) => boolean,
     remoteHit: RemoteHitTest | null,
     melee: boolean,
@@ -156,7 +145,7 @@ export class Weapon {
       if (tag?.kind === 'target') {
         r.targetId = tag.id;
         r.head = tag.part === 'head';
-        r.killed = onTargetHit(tag.id, r.head, damageFor(r.head));
+        r.killed = onTargetHit(tag.id, r.head, damageFor(r.head ? 'head' : 'chest', mapT));
       }
     }
     if (remoteHit && r.targetId === null) {

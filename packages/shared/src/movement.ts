@@ -10,9 +10,11 @@ import { PLAYER } from './constants.ts';
 export const MOVE = {
   gravity: 22,
   jumpVelocity: 7.2,
-  walkSpeed: 5.8,
-  sprintSpeed: 8.2,
-  crouchSpeed: 2.8,
+  /** CS: 250 units/s with a knife/pistol (= 6.25 m/s); scaled by the held weapon's speed. */
+  walkSpeed: 6.25,
+  /** Our addition (CS has no sprint): ~1.35× the run speed. */
+  sprintSpeed: 8.45,
+  crouchSpeed: 2.2,
   adsSpeedMul: 0.65,
   groundAccel: 10,
   /** Air steering strength (no speed gain, see clamp in stepMovement). */
@@ -53,6 +55,11 @@ export interface MoveInput {
   ads: boolean;
   /** Radians. 0 = looking towards -Z. */
   yaw: number;
+  /**
+   * Held-weapon speed multiplier (CS max speed / 250). Not sent over the wire: client and server both
+   * derive it from the weapon slot before the movement step, so prediction matches.
+   */
+  speedMul?: number;
 }
 
 export interface MoveState {
@@ -149,6 +156,7 @@ export function stepMovement(s: MoveState, input: MoveInput, dt: number, jumpPre
 
   let wishSpeed: number = s.crouched ? MOVE.crouchSpeed : s.sprinting ? MOVE.sprintSpeed : MOVE.walkSpeed;
   if (input.ads) wishSpeed *= MOVE.adsSpeedMul;
+  wishSpeed *= input.speedMul ?? 1; // CS: held weapon sets the speed (AK 221/250, knife 250/250)
   if (!hasWish) wishSpeed = 0;
 
   const horizSpeed = Math.hypot(s.vel.x, s.vel.z);
