@@ -15,6 +15,8 @@ import { Physics } from './Physics.ts';
 import { Player, type PendingInput } from './Player.ts';
 import { Weapon, RIFLE } from './Weapon.ts';
 import { Targets } from './Targets.ts';
+import { CATALOG, type WeaponVisual } from './WeaponCatalog.ts';
+import { Hotbar } from '../ui/Hotbar.ts';
 
 const MAX_PITCH = Math.PI / 2 - 0.01;
 /** Radians per mouse count at sensitivity 1.0 (≈ CS:GO/Valorant-ish scale). */
@@ -52,6 +54,8 @@ export class Game {
   private sun: THREE.DirectionalLight;
   private effects = new Effects();
   private viewmodel: Viewmodel;
+  private hotbar = new Hotbar(CATALOG);
+  private scoped = false;
   private map: MapDef = ARENA;
   private s: Session | null = null;
 
@@ -103,6 +107,7 @@ export class Game {
     this.scene.add(buildMapMeshes(map, this.renderer.maxAnisotropy));
     this.scene.add(this.effects.group);
     this.viewmodel = new Viewmodel(sunDir);
+    this.selectWeapon(0, true);
     this.scene.add(this.camera);
 
     this.applySettings(settings);
@@ -140,6 +145,7 @@ export class Game {
     this.s = { kind: 'practice', physics, player, weapon: new Weapon(physics), targets, net: null, remotes: null, pending: [], seq: 0 };
     this.score = 0;
     this.hud.setMode('practice');
+    this.selectWeapon(this.hotbar.index, true);
     this.hud.setScore(0);
   }
 
@@ -173,6 +179,7 @@ export class Game {
       }
     };
     this.hud.setMode('online');
+    this.selectWeapon(this.hotbar.index, true);
     this.hud.setRoom(net.roomName, net.code);
     this.hud.setRoster([...net.roster.values()], net.myId);
   }
@@ -227,7 +234,7 @@ export class Game {
 
     const [dx, dy] = this.input.consumeMouse();
     if (s && !this.paused) {
-      const adsK = 1 - s.weapon.ads * (1 - RIFLE.adsFov);
+      const adsK = this.fovMul(s);
       const k = this.settings.sensitivity * MOUSE_RAD * adsK;
       s.player.yaw -= dx * k;
       s.player.pitch = THREE.MathUtils.clamp(s.player.pitch - dy * k, -MAX_PITCH, MAX_PITCH);
@@ -237,6 +244,15 @@ export class Game {
         this.hud.showDebug(this.showStats);
       }
       this.hud.showScoreboard(s.kind === 'online' && this.input.down('Tab'));
+      // Hotbar: 1–9 picks a slot on the current page, the wheel cycles through everything.
+      for (let k = 1; k <= 9; k++) {
+        if (this.input.consumePressed(`Digit${k}`)) {
+          const i = this.hotbar.slotIndex(k - 1);
+          if (i !== null && i !== this.hotbar.index) this.selectWeapon(i);
+        }
+      }
+      const wheel = this.input.consumeWheel();
+      if (wheel !== 0) this.selectWeapon(this.hotbar.step(wheel));
     }
 
     // Fixed-step simulation. Online matches keep ticking while the menu is open
@@ -310,7 +326,14 @@ export class Game {
     this.camRoll += ((sliding ? -0.05 : 0) - this.camRoll) * Math.min(1, frameDt * 10);
     this.camera.rotation.set(p.pitch + this.punch, p.yaw, this.camRoll, 'YXZ');
     const sprinting = p.move.sprinting && p.horizontalSpeed > 6;
-    const fovTarget = this.settings.fov * (1 - s.weapon.ads * (1 - RIFLE.adsFov)) * (sliding ? 1.06 : sprinting ? 1.04 : 1);
+    // Scoped snipers: overlay + strong zoom once fully aimed; everything else: mild ADS zoom.
+    const scoped = !!this.weaponDef.scope && s.weapon.ads > 0.85 && !this.paused;
+    if (scoped !== this.scoped) {
+      this.scoped = scoped;
+      this.viewmodel.setHidden(scoped);
+      this.hud.setScoped(scoped);
+    }
+    const fovTarget = this.settings.fov * this.fovMul(s) * (scoped ? 1 : sliding ? 1.06 : sprinting ? 1.04 : 1);
     this.setFov(this.fovCurrent + (fovTarget - this.fovCurrent) * Math.min(1, frameDt * 16));
   }
 
@@ -331,13 +354,34 @@ export class Game {
     }
   }
 
+  get weaponDef(): WeaponVisual {
+    return CATALOG[this.hotbar.index]!;
+  }
+
+  /** Field-of-view multiplier for the current aim state (also scales mouse sensitivity). */
+  private fovMul(s: Session): number {
+    const scope = this.weaponDef.scope;
+    if (scope && this.scoped) return scope.zoom;
+    return 1 - s.weapon.ads * (1 - RIFLE.adsFov);
+  }
+
+  /** Hotbar showcase: switch the visible weapon (every gun still fires the KV-47 profile for now). */
+  selectWeapon(i: number, silent = false) {
+    this.hotbar.select(i);
+    const def = CATALOG[i]!;
+    void this.viewmodel.setWeapon(def);
+    this.hud.setWeaponName(def.name);
+    if (!silent) this.sfx.dry();
+  }
+
   // ---------------------------------------------------------------- tick
 
   private tick(s: Session, dt: number) {
     const inp = this.input;
     const p = s.player;
     const active = !this.paused;
-    const fire = active && inp.fire;
+    const canFire = this.weaponDef.kind !== 'knife'; // melee arrives with M3
+    const fire = active && inp.fire && canFire;
     const move: MoveInput = active
       ? {
           forward: (inp.down('KeyW') ? 1 : 0) - (inp.down('KeyS') ? 1 : 0),
@@ -384,7 +428,7 @@ export class Game {
     const res = s.weapon.tick(
       dt,
       fire,
-      active && inp.ads,
+      active && inp.ads && canFire,
       {
         eye: p.eyeNow(this.tmpEye),
         yaw: p.yaw,
@@ -447,6 +491,8 @@ export class Game {
    * screen point into the world camera, 1.2 m out — bullets visibly leave the barrel.
    */
   private muzzleWorld(): THREE.Vector3 {
+    // Scoped: the viewmodel is hidden — bullets leave from just under the scope's centre.
+    if (this.scoped) return new THREE.Vector3(0, -0.06, -1.2).applyQuaternion(this.camera.quaternion).add(this.camera.position);
     const ndc = this.viewmodel.muzzleNDC(new THREE.Vector3());
     const p = new THREE.Vector3(ndc.x, ndc.y, 0.5).unproject(this.camera);
     const dir = p.sub(this.camera.position).normalize();

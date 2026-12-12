@@ -108,6 +108,17 @@ export class Hud {
     this.scoreboard.hidden = !v;
   }
 
+  setWeaponName(name: string) {
+    this.set($('weapon-name'), 'weapon', name.toUpperCase());
+  }
+
+  setScoped(scoped: boolean) {
+    const el = $('scope');
+    if (el.hidden === !scoped) return;
+    el.hidden = !scoped;
+    this.crosshair.style.visibility = scoped ? 'hidden' : '';
+  }
+
   showDebug(v: boolean) {
     this.debug.hidden = !v;
   }

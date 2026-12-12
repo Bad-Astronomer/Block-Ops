@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { PLAYER } from '@blockops/shared';
+import { WEAPON_MATERIAL, loadWeaponModel } from './WeaponModels.ts';
 
 /**
  * Blocky player avatar for other players: legs, torso, head, arms holding a gun,
@@ -65,6 +66,12 @@ export class Avatar {
     armR.position.set(0.2, 0, 0);
     const gun = mesh(geo.gun, mats.dark);
     gun.position.set(0.12, 0.06, -0.25);
+    // Swap the box for the real (shared, baked) AK model once loaded.
+    void loadWeaponModel('assault-rifle-a', 0.72).then((wm) => {
+      gun.geometry = wm.geometry;
+      gun.material = WEAPON_MATERIAL;
+      gun.position.set(0.12, 0.02, -0.3);
+    });
     this.arms.add(armL, armR, gun);
     this.arms.position.y = 0.5;
 

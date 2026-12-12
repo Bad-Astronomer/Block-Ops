@@ -15,7 +15,8 @@
     "build": "npm run build -w @blockops/client",
     "preview": "npm run preview -w @blockops/client",
     "start:server": "npm run start -w @blockops/server",
-    "typecheck": "npm run typecheck --workspaces --if-present"
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "assets:weapons": "node scripts/chunkify-weapons.mjs"
   },
   "engines": {
     "node": ">=22"

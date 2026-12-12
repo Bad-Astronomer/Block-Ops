@@ -1,9 +1,11 @@
 import * as THREE from 'three';
+import { WEAPON_MATERIAL, loadWeaponModel } from './WeaponModels.ts';
+import type { WeaponVisual } from '../game/WeaponCatalog.ts';
 
 /**
  * First-person weapon, rendered in its own scene + camera after the world pass
  * (depth cleared in between) so it never clips into walls and keeps a fixed FOV.
- * Built from boxes — a stand-in until we import a Kenney/Quaternius gun model.
+ * Shows any catalog weapon (Quaternius models via setWeapon); a box stand-in shows until the first loads.
  */
 export class Viewmodel {
   readonly scene = new THREE.Scene();
@@ -19,8 +21,13 @@ export class Viewmodel {
   private land = 0;
   private sprint = 0;
 
-  private static HIP = new THREE.Vector3(0.16, -0.17, -0.42);
-  private static ADS = new THREE.Vector3(0, -0.062, -0.26);
+  private hip = new THREE.Vector3(0.16, -0.17, -0.42);
+  private adsPos = new THREE.Vector3(0, -0.062, -0.26);
+  private placeholder = new THREE.Group();
+  private model: THREE.Mesh | null = null;
+  private draw = 0;
+  private loadToken = 0;
+  private flashBase = 0.8;
 
   constructor(sunDir: THREE.Vector3) {
     const dark = new THREE.MeshLambertMaterial({ color: 0x2b2f36 });
@@ -30,7 +37,7 @@ export class Viewmodel {
     const part = (mat: THREE.Material, s: [number, number, number], p: [number, number, number]) => {
       const m = new THREE.Mesh(new THREE.BoxGeometry(...s), mat);
       m.position.set(...p);
-      this.gun.add(m);
+      this.placeholder.add(m);
       return m;
     };
     part(mid, [0.07, 0.09, 0.42], [0, 0, 0]); // receiver
@@ -61,9 +68,10 @@ export class Viewmodel {
     this.flash.visible = false;
     this.gun.add(this.flash);
 
-    this.gun.scale.setScalar(0.72);
+    this.placeholder.scale.setScalar(0.72);
+    this.gun.add(this.placeholder);
     this.root.add(this.gun);
-    this.root.position.copy(Viewmodel.HIP);
+    this.root.position.copy(this.hip);
     this.camera.add(this.root);
     this.scene.add(this.camera);
 
@@ -71,6 +79,71 @@ export class Viewmodel {
     const sun = new THREE.DirectionalLight(0xfff1d6, 1.6);
     sun.position.copy(sunDir).multiplyScalar(5);
     this.scene.add(sun);
+  }
+
+  /**
+   * Show a catalog weapon: swap the mesh, put the muzzle flash on its barrel tip and
+   * derive hip/ADS poses from the measured model (front sight / scope height).
+   */
+  async setWeapon(v: WeaponVisual) {
+    const token = ++this.loadToken;
+    try {
+      const wm = await loadWeaponModel(v.file, v.length);
+      if (token !== this.loadToken) return; // a newer switch won
+      if (this.model) this.gun.remove(this.model);
+      this.gun.remove(this.placeholder);
+      this.model = new THREE.Mesh(wm.geometry, WEAPON_MATERIAL);
+      this.gun.add(this.model);
+      this.draw = 1;
+
+      // Muzzle flash just past the barrel tip, sized to the gun.
+      this.flash.position.set(wm.muzzle.x, wm.muzzle.y, wm.muzzle.z - 0.02);
+      this.flashBase = v.kind === 'pistol' ? 0.45 : v.kind === 'smg' ? 0.6 : 0.8;
+      this.flash.scale.setScalar(this.flashBase);
+
+      const L = wm.length;
+      this.gun.rotation.set(0, 0, 0);
+      switch (v.kind) {
+        case 'pistol':
+          // Held out at arm's length, like a real pistol (owner: pistols read too big up close).
+          this.hip.set(0.13, -0.1 - wm.sightY, -0.48);
+          // Lower than the sight line so the grip leaves the screen (no arms yet → no floating pistol).
+          this.adsPos.set(0, -wm.sightY - 0.032, -0.44);
+          break;
+        case 'knife':
+          this.hip.set(0.15, -0.15, -0.3);
+          this.adsPos.copy(this.hip);
+          this.gun.rotation.set(0.35, 0.2, 0.15); // blade tilted up and inward
+          break;
+        case 'sniper': {
+          // Scope tube centre ≈ just under the top of the model; the overlay takes over when fully aimed.
+          const scopeY = wm.box.max.y - 0.022;
+          this.hip.set(0.13, -0.12 - scopeY, -L * 0.5 + 0.02);
+          this.adsPos.set(0, -scopeY, -L * 0.5 + 0.04);
+          break;
+        }
+        case 'smg':
+          // A bit further out than rifles: SMGs are short, and close up they read as fat.
+          this.hip.set(0.12, -0.09 - wm.sightY, -Math.max(L * 0.5 + 0.12, 0.42));
+          this.adsPos.set(0, -wm.sightY - 0.014, -Math.max(L * 0.5 + 0.06, 0.34));
+          break;
+        default:
+          // Slightly below the sight line + further out: chunky guns would otherwise hide the target
+          // (the crosshair centre dot stays visible while aiming, so aim stays exact).
+          this.hip.set(0.13, -0.13 - wm.sightY, -L * 0.5 - 0.02);
+          this.adsPos.set(0, -wm.sightY - 0.014, -Math.max(L * 0.5 + 0.03, 0.3));
+      }
+      // Per-weapon nudges from the catalog.
+      if (v.pose?.hip) this.hip.add(new THREE.Vector3(...v.pose.hip));
+      if (v.pose?.ads) this.adsPos.add(new THREE.Vector3(...v.pose.ads));
+    } catch (err) {
+      console.warn('[viewmodel] model failed to load', v.file, err);
+    }
+  }
+
+  /** Hide the viewmodel (e.g. while looking through a scope overlay). */
+  setHidden(hidden: boolean) {
+    this.root.visible = !hidden;
   }
 
   /** Muzzle tip in normalised device coords of the viewmodel camera (for tracer origins). */
@@ -89,7 +162,7 @@ export class Viewmodel {
     this.kick = 1;
     this.flashTime = 0.045;
     this.flash.rotation.z = Math.random() < 0.5 ? 0 : Math.PI / 4; // blocky: + or x
-    const s = 0.8 + Math.random() * 0.5;
+    const s = (0.8 + Math.random() * 0.5) * this.flashBase;
     this.flash.scale.set(s, s, s);
   }
 
@@ -102,6 +175,7 @@ export class Viewmodel {
     this.flashTime -= dt;
     this.flash.visible = this.flashTime > 0;
     this.kick = Math.max(0, this.kick - dt * 9);
+    this.draw = Math.max(0, this.draw - dt * 5);
     this.land = Math.max(0, this.land - dt * 4);
 
     // Bob while moving on the ground.
@@ -120,7 +194,7 @@ export class Viewmodel {
     this.tilt += ((opts.sliding ? 0.35 : 0) - this.tilt) * Math.min(1, dt * 10);
     this.sprint += ((opts.sprinting && !opts.sliding ? 1 : 0) - this.sprint) * Math.min(1, dt * 10);
 
-    const base = this.root.position.copy(Viewmodel.HIP).lerp(Viewmodel.ADS, opts.ads);
+    const base = this.root.position.copy(this.hip).lerp(this.adsPos, opts.ads);
     base.x += bobX + this.sway.x;
     base.y += bobY + this.sway.y - this.land * 0.04;
     base.z += this.kick * 0.045 * (1 - opts.ads * 0.5);
@@ -131,8 +205,11 @@ export class Viewmodel {
     // Sprint: lower the gun and angle it across the body.
     base.x -= this.sprint * 0.04;
     base.y -= this.sprint * 0.05;
+    // Draw: the new weapon swings up from below.
+    const d = this.draw * this.draw;
+    base.y -= d * 0.18;
     this.root.rotation.set(
-      this.kick * 0.06 + rl * 0.4 - this.sprint * 0.25,
+      this.kick * 0.06 + rl * 0.4 - this.sprint * 0.25 - d * 0.6,
       this.sway.x * 2 + this.sprint * 0.7,
       rl * 0.6 + this.tilt + this.sprint * 0.15,
     );

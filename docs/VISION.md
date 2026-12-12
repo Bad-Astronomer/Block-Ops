@@ -22,6 +22,9 @@ that runs smoothly on a thin-and-light laptop.
    silhouettes > detail. Built with minimal 3D-modelling skill (procedural + CC0 packs + Blender baking).
 5. **Hackable.** Small TypeScript monorepo, documented decisions, easy to add maps, guns and modes.
 
+Detailed design lives in [`design/`](design/): [WEAPONS](design/WEAPONS.md), [COMBAT_FEEL](design/COMBAT_FEEL.md),
+[GAME_MODES](design/GAME_MODES.md), [ASSETS](design/ASSETS.md).
+
 ## Inspirations — what we take from each
 
 | Game | Take |
@@ -37,12 +40,15 @@ that runs smoothly on a thin-and-light laptop.
 
 - Realistic AAA graphics.
 - Public matchmaking, ranked play, monetisation or anti-cheat beyond server authority.
+- Competitive-grade tuning. Fun for casual players comes first.
 - Mobile/touch controls.
 - Native desktop builds.
 
 ## Audience
 
-The project owner plus a group of friends (≈ 2–16 players per room). Desktop browsers.
+The project owner and their **office crowd taking a relaxing break** (≈ 2–16 players per room, ~15-minute
+matches). Mostly not competitive FPS players. **When in doubt, choose forgiving, readable and low-stress:**
+regenerating health, no friendly fire, no flashbangs, simple movement. Desktop browsers.
 Chrome/Edge are preferred because they give raw mouse input. Safari and Firefox should still work.
 
 ## Naming

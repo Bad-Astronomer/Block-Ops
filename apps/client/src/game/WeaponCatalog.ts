@@ -1,0 +1,56 @@
+/**
+ * Visual weapon catalog for the hotbar showcase: which model, how long it is in-game,
+ * which class (for viewmodel pose), and whether it has a magnified scope (overlay, ADR-0005).
+ * Names/mapping follow docs/design/ASSETS.md. Stats are NOT here yet — every gun still fires
+ * the KV-47 profile until the M4 weapon framework lands.
+ */
+export type WeaponKind = 'rifle' | 'sniper' | 'shotgun' | 'smg' | 'pistol' | 'knife';
+
+export interface WeaponVisual {
+  id: string;
+  name: string;
+  file: string;
+  /** In-game length in metres. */
+  length: number;
+  kind: WeaponKind;
+  /** Magnified scope: FOV multiplier while aiming (overlay, viewmodel hidden). */
+  scope?: { zoom: number };
+  /** Per-weapon nudges (metres, viewmodel space; −z = further from the eye) on top of the class pose. */
+  pose?: { hip?: [number, number, number]; ads?: [number, number, number] };
+}
+
+/** Snipers sit further out so the scope isn't clipped by the screen edge / near plane. */
+const SNIPER_POSE: WeaponVisual['pose'] = { hip: [0, 0, -0.12], ads: [0, 0, -0.1] };
+
+export const CATALOG: WeaponVisual[] = [
+  // Rifles
+  { id: 'kv47', name: 'KV-47', file: 'assault-rifle-a', length: 0.78, kind: 'rifle' },
+  { id: 'r4', name: 'R4 Carbine', file: 'assault-rifle-c', length: 0.76, kind: 'rifle', pose: { hip: [0, 0.01, -0.1] } },
+  { id: 'kv47s', name: 'KV-47 Folder', file: 'assault-rifle-b', length: 0.74, kind: 'rifle' },
+  { id: 'bx', name: 'BX Bullpup', file: 'bullpup', length: 0.68, kind: 'rifle' },
+  // Snipers
+  { id: 'longbow', name: 'Longbow', file: 'sniper-c', length: 1.0, kind: 'sniper', scope: { zoom: 0.25 }, pose: SNIPER_POSE },
+  { id: 'sparrow', name: 'Sparrow', file: 'sniper-d', length: 0.95, kind: 'sniper', scope: { zoom: 0.4 }, pose: SNIPER_POSE },
+  { id: 'sniper-a', name: 'Hunter', file: 'sniper-a', length: 0.95, kind: 'sniper', scope: { zoom: 0.4 }, pose: SNIPER_POSE },
+  { id: 'sniper-b', name: 'Tactical', file: 'sniper-b', length: 1.0, kind: 'sniper', scope: { zoom: 0.3 }, pose: SNIPER_POSE },
+  // Shotguns
+  { id: 'breacher', name: 'Breacher', file: 'shotgun-b', length: 0.9, kind: 'shotgun' },
+  { id: 'auto12', name: 'Auto-12', file: 'shotgun-short-stock', length: 0.8, kind: 'shotgun' },
+  { id: 'longpump', name: 'Long Pump', file: 'shotgun-a', length: 0.92, kind: 'shotgun' },
+  { id: 'sawn', name: 'Sawn-Off', file: 'shotgun-sawed-off', length: 0.55, kind: 'shotgun', pose: { hip: [0, 0, -0.06] } },
+  // SMGs
+  { id: 'buzz5', name: 'Buzz-5', file: 'smg-a', length: 0.52, kind: 'smg' },
+  { id: 'hornet', name: 'Hornet', file: 'smg-b', length: 0.55, kind: 'smg' },
+  // Pistols
+  { id: 'handcannon', name: 'Hand Cannon', file: 'pistol-c', length: 0.25, kind: 'pistol' },
+  { id: 'g18', name: 'G-18', file: 'pistol-b', length: 0.19, kind: 'pistol', pose: { ads: [0, -0.015, 0] } },
+  // Whisper already looked right: keep its previous on-screen size (closer than the other pistols).
+  { id: 'whisper', name: 'Whisper', file: 'pistol-d', length: 0.22, kind: 'pistol', pose: { hip: [-0.03, 0.03, 0.14], ads: [0, 0, 0.12] } },
+  { id: 'service', name: 'Service', file: 'pistol-a', length: 0.2, kind: 'pistol', pose: { ads: [0, -0.015, 0] } },
+  // Revolvers
+  { id: 'sixer', name: 'Sixer', file: 'revolver-c', length: 0.28, kind: 'pistol' },
+  { id: 'rev-a', name: 'Classic', file: 'revolver-a', length: 0.26, kind: 'pistol' },
+  { id: 'rev-b', name: 'Snub', file: 'revolver-b', length: 0.24, kind: 'pistol' },
+  // Melee
+  { id: 'knife', name: 'Knife', file: 'att-bayonet', length: 0.3, kind: 'knife' },
+];

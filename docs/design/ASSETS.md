@@ -1,0 +1,129 @@
+# Asset sourcing (living document)
+
+**Status: DECIDED (2026-12-12): Quaternius Ultimate Guns Pack (CC0)**, downloaded by the owner as GLB.
+Files are in `apps/client/public/models/weapons/quaternius/` (renamed, see the mapping below). View them all in game lighting
+at **http://localhost:5173/armory.html** (dev tool, `apps/client/src/tools/armory.ts`).
+
+Measured: 25 models, **750–2,800 tris each**, **no textures**, 3–6 flat-colour materials per gun (wood / metal / black…),
+FBX2glTF export with a node scale of 100 and −90° X rotation, normalised at load time.
+The also-downloaded "Low Poly Firearms Bundle" (poly.pizza) is **not used**: unknown author and licence, 1.7–11k tris,
+multiple textures per gun, and a more realistic style that doesn't match.
+
+## Pipeline: "chunkify" (owner request, 2026-12-12)
+
+The Quaternius guns are slim compared with our blocky style, so we bake a chunkier, toy-like look **into the GLB files**
+(no runtime cost): `scripts/chunkify-weapons.mjs` (`npm run assets:weapons`).
+- **Originals** (never edited): `assets-src/weapons/quaternius/`
+- **Output** (served): `apps/client/public/models/weapons/quaternius/`
+- Per-model settings in the script's `CONFIG`: `widen` scales the side-to-side thickness, and `fatten` pushes every surface outward
+  along smoothed normals by a fraction of the gun length (thin barrels and sights get much chunkier, big parts barely change).
+- Applied to **all 22 models** (2026-12-12): default widen 1.35 + fatten 0.008; revolvers + knife fatten 0.014.
+- Owner tuning (2026-12-12): **R4** 10% less chunky · **SMGs** 40% less chunky · **pistols** no widening (fatten 0.006 only,
+  never thinner than the original) · **scope glass** recoloured blue so scopes read as scopes.
+- Viewmodel nudges live in `WeaponCatalog.ts` (`pose`): R4 and the sawn-off sit further out (more of the gun on screen); snipers
+  sit 12 cm further out so the scope isn't clipped; SMGs sit a little further out than rifles; **pistols/revolvers are held at
+  arm's length (~48 cm) with real-world lengths (19–28 cm)** so they read pistol-sized next to rifles (Whisper keeps its earlier pose).
+
+## Showcase hotbar (temporary, until the M4 loadout system)
+In-game keys `1`–`9` / mouse wheel cycle through every model (`apps/client/src/game/WeaponCatalog.ts`, `ui/Hotbar.ts`).
+Icons are rendered from the 3D models at startup. Muzzle flash is auto-placed at the measured barrel tip. Hip/ADS poses
+come from each class plus the measured front-sight height. Snipers use the scope overlay (ADR-0005) when fully aimed.
+All guns still fire the KV-47 profile, and remote players still see the AK.
+
+## Model → weapon mapping (proposal, owner to confirm)
+
+| BlockOps weapon | Model file | Looks like |
+|---|---|---|
+| KV-47 | `assault-rifle-a` | AK-47, wood furniture |
+| R4 Carbine | `assault-rifle-c` | M4 with carry-handle sight |
+| _(spare / skin)_ | `assault-rifle-b` | AK with folding stock |
+| BX Bullpup | `bullpup` | black bullpup with rail |
+| Longbow (AWP) | `sniper-c` | **green AWP, thumbhole stock**: a near-perfect match |
+| Sparrow (Scout) | `sniper-d` (alt: `sniper-a`) | slim scoped bolt-action |
+| _(spare)_ | `sniper-b` | tactical sniper with bipod |
+| Breacher (pump) | `shotgun-b` | wooden pump-action |
+| Auto-12 (semi) | `shotgun-short-stock` | pistol-grip tactical shotgun |
+| _(spare)_ | `shotgun-a`, `shotgun-sawed-off` | long pump, sawed-off double barrel |
+| Buzz-5 | `smg-a` | MAC-style SMG with folding stock |
+| Hornet | `smg-b` | MAC/Sten-style SMG with wire stock (no P90 in the pack) |
+| Hand Cannon (Deagle) | `pistol-c` | chunky slide with rail, brown grip |
+| G-18 (burst) | `pistol-b` (alt: `pistol-a`) | polymer service pistol |
+| Whisper (suppressed) | `pistol-d` + our suppressor | slim pistol |
+| Sixer (revolver) | `revolver-c` (alts: `revolver-a/b`) | magnum with top rib |
+| Knife (v1 melee) | `att-bayonet` | combat knife |
+| Scope attachment | `att-scope` | for the later attachment system |
+
+Research done 2026-12-12 from the store pages (before the decision):
+Licences were read from the store pages and must be re-checked before buying. Triangle counts are mostly unverified.
+Requirements: low-poly or voxel style (voxel fits the Krunker look best), web/WebGL distribution allowed,
+≤ ~2–3k tris per weapon, glTF/FBX/OBJ (we convert with Blender).
+
+## Shortlist
+
+| # | Pack | Style | Price | Licence (web use) | Format |
+|---|---|---|---|---|---|
+| 1 | [Voxel Weapon Pack (miventech)](https://miventech.itch.io/voxel-weapon-pack) | voxel | $1.99 | ⚠️ **No licence stated.** Ask the author for written commercial/web permission before using | OBJ, FBX, .vox |
+| 2 | [Stylized Low Poly Weapon Pack (unscathed, RenderHub)](https://www.renderhub.com/unscathed/stylized-low-poly-weapon-pack) | low-poly, hand-drawn textures | $6 | RenderHub Extended Use explicitly allows "computer/web/mobile games" ✅ | FBX, .blend. ~41k tris / 21 models (~2k each) |
+| 3 | [Voxel firearms (fxcreator)](https://fxcreator.itch.io/voxel-firearms) | voxel | free / pay what you want | CC BY 4.0 badge (credit the author) ✅ | OBJ + PNG. Trigger, mag and grenade pin are separate parts |
+| 4 | [Guns Asset Pack (Styloo)](https://styloo.itch.io/guns-asset-pack) | low-poly, baked AO/normal (grungier) | $5 | CC0 ✅ | **GLB**, FBX |
+| 5 | [Guns (puszke)](https://puszke.itch.io/guns) | PSX-style, CS:GO weapons | $3–5 | "use in commercial games, don't resell". Full PDF licence unread ⚠️ | unverified |
+| 6 | [Ultimate Guns Pack (Quaternius)](https://quaternius.com/packs/ultimategun.html) | low-poly | free | CC0 ✅ | FBX/OBJ/Blend. glTF per model on poly.pizza. Model list unverified |
+
+Also seen: **padadu "Voxel pack 03"** (CC0, .vox; AK, auto shotgun, pistol, rifle, SMGs, sniper), a good voxel filler.
+**Avoid:** maxparata "Voxel Guns n Riffles", because CC BY-ND forbids modifying the models.
+**Synty POLYGON:** a licence bought on syntystore.com appears engine/platform-agnostic, but Military is $299.99 (and sold out), and Battle Royale ($49.99) has no knife or grenades. Poor value for us.
+
+## Coverage vs WEAPONS.md
+
+✅ included · ≈ close substitute · ❌ missing · ? unverified
+
+| Need | miventech | RenderHub | fxcreator | Styloo | puszke |
+|---|---|---|---|---|---|
+| AK-47 (KV-47) | ✅ | ✅ | ✅ | ✅ | ✅ |
+| M4 (R4 Carbine) | ✅ | ✅ | ❌ | ❌ | ✅ M4A1-S |
+| 3rd rifle (BX Bullpup) | ✅ FAMAS | ✅ AK-74M, SCAR-L | ❌ | ✅ AK variant | ✅ Galil/FAMAS/AUG/SG553 |
+| AWP (Longbow) | ✅ | ✅ | ❌ | ✅ | ✅ |
+| Scout (Sparrow) | ≈ Blazer R8 | ≈ Mosin Nagant | ❌ | ❌ | ❌ |
+| Pump (Breacher) | ✅ Winchester 1912 | ❌ | ✅ M3 | ? | ≈ MAG-7 |
+| Semi-auto (Auto-12) | ✅ Benelli M4 | ❌ | ❌ | ? | ✅ XM1014 |
+| SMGs (Buzz-5, Hornet) | ✅ MP5, Uzi, Thompson | ✅ MP5, MP7, UMP45, P90 | ✅ MP5, Uzi | ✅ MAC-10 | ❌ |
+| Revolver (Sixer) | ✅ | ❌ | ❌ | ❌ | ✅ R8 |
+| Deagle (Hand Cannon) | ✅ | ✅ | ✅ | ❌ | ❌ |
+| Suppressed pistol (Whisper) | ❌ | ✅ USP-S | ❌ | ❌ | ✅ USP-S |
+| Glock (G-18) | ❌ | ✅ | ✅ | ≈ | ✅ |
+| Knife / karambit | ✅ knife | ✅ knife, bayonet | ✅ knife | ❌ | ❌ |
+| Frag | ✅ | ❌ | ✅ | ✅ | ❌ |
+| Smoke | ≈ 2nd grenade | ❌ | ≈ 2nd grenade | ✅ | ❌ |
+| Optics / attachments | ❌ | ❌ | ≈ red dot, laser | ❌ | ❌ |
+| FP arms / animations | ❌ | ❌ | ❌ | ❌ | ❌ |
+
+## Free option: Quaternius Ultimate Guns Pack (CC0)
+
+[poly.pizza bundle](https://poly.pizza/bundle/Ultimate-Guns-Pack-cpgUfI4t2F): **CC0, FBX + GLB, untextured
+flat-colour low-poly** (fits our flat-colour blocky style well). The poly.pizza bundle lists 25 models (Quaternius' own page says 40,
+not reconciled): Assault Rifle ×3, Pistol ×4, Revolver ×3, Shotgun ×2, Shotgun Sawed-Off, Shotgun Short Stock,
+SMG ×2, Sniper Rifle ×4, Bullpup, plus attachments Scope, Bipod, Tripod, Bayonet. **No knife, no grenades.**
+Which real guns each model resembles (AK vs M4, AWP vs Scout) is unverified. We need to look at them.
+
+Proposed mapping: 3 rifles → KV-47 / R4 Carbine / spare · Bullpup → BX Bullpup · 4 snipers → Longbow + Sparrow ·
+shotguns → Breacher (pump) + Auto-12 · 2 SMGs → Buzz-5 + Hornet · pistols/revolvers → Hand Cannon, G-18, Whisper, Sixer.
+**Build ourselves in the same flat style:** karambit/knife, frag, smoke, suppressor, red dot (all simple shapes).
+Alternatively, take the knife and frag from fxcreator (free, CC-BY), but that's voxel, a style mismatch.
+
+## Recommended combinations
+
+- **Option C: free (owner asked 2026-12-12).** Quaternius Ultimate Guns Pack (CC0) for every gun + our own
+  knife, grenades, suppressor and red dot in the same flat-colour style. Total $0, one consistent style, no licence risk.
+
+- **Option A: all voxel (best fit for the Krunker look).** miventech core + fxcreator (Glock, M3, red dot, grenades)
+  + padadu extras. Total ≈ $2. **Only if miventech confirms commercial/web use in writing.**
+- **Option B: verified licences only.** RenderHub (rifles, AWP, SMGs, pistols incl. USP-S, knife) + Styloo (semi-auto
+  shotgun, grenades) + fxcreator M3 (pump). Total ≈ $11. It mixes three styles, so plan a palette/texture
+  unification pass.
+
+## Gaps we build ourselves (flat-colour low-poly, matching Quaternius)
+Frag grenade · smoke grenade · suppressor (Whisper) · red dot / holo sight · karambit (the bayonet knife covers v1) ·
+P90-style SMG (optional) · first-person arms/hands · all animations (procedural in code, as today).
+
+## Credits
+Keep `CREDITS.md` at the repo root listing every asset, author, licence and URL (required for CC-BY).

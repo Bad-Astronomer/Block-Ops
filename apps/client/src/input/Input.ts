@@ -7,6 +7,8 @@ export class Input {
   readonly keys = new Set<string>();
   /** Keys pressed since last `consumePressed()` — for edge-triggered actions. */
   private pressed = new Set<string>();
+  /** Accumulated wheel steps (+1 = scrolled down) since last consumeWheel(). */
+  private wheel = 0;
   mouseDX = 0;
   mouseDY = 0;
   fire = false;
@@ -39,6 +41,13 @@ export class Input {
       if (e.button === 2) this.ads = false;
     });
     document.addEventListener('contextmenu', (e) => e.preventDefault());
+    document.addEventListener(
+      'wheel',
+      (e) => {
+        if (this.locked && e.deltaY !== 0) this.wheel += Math.sign(e.deltaY);
+      },
+      { passive: true },
+    );
 
     document.addEventListener('pointerlockchange', () => {
       this.locked = document.pointerLockElement === this.canvas;
@@ -71,6 +80,12 @@ export class Input {
 
   clearPressed(): void {
     this.pressed.clear();
+  }
+
+  consumeWheel(): number {
+    const w = this.wheel;
+    this.wheel = 0;
+    return w;
   }
 
   consumeMouse(): [number, number] {

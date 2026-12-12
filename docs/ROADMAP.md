@@ -29,40 +29,51 @@ Each milestone has a TRD in [`trd/`](trd/) that defines its scope and acceptance
 - [x] Practice-offline mode kept (targets)
 - [ ] Owner: play a LAN session with a friend and check the feel
 
-## M3 — Combat & Arsenal over the network ⏳ → [TRD-003](trd/TRD-003-arsenal-loadouts-grenades.md)
+## M3 — Combat core ⏳ → [TRD-003](trd/TRD-003-combat-core.md)
 
-The "fundamentals" milestone: everything you need for a real match.
-- Server-side hitscan with lag compensation (rewind)
-- Health, death, respawn, kill feed, scoreboard
-- **Data-driven weapons** in `@blockops/shared` (one `WeaponDef` per gun): rifle, SMG, shotgun, sniper, pistol
-- **Loadouts**: primary + secondary + 1 throwable, picked on the spawn/death screen. Weapon switching (1/2/3, scroll)
-- **Grenades**: frag (bouncy physics, fuse, falloff damage, blocky explosion) and smoke (blocky cube cloud)
-- Free-for-all + Team Deathmatch, match timer, room host settings
+Design: [COMBAT_FEEL](design/COMBAT_FEEL.md) · [GAME_MODES](design/GAME_MODES.md)
+- Health 100 with COD-style regen (forgiving), server hitscan with lag compensation
+- KV-47 (current rifle) with a learnable spray pattern, auto/semi toggle, plus the Karambit
+- Death: cube burst, killcam, death card (killer + weapon), 3 s respawn, 2 s spawn protection (cancelled when you fire)
+- Team Deathmatch, room settings screen (15 min / 75 kills default, whichever comes first), no friendly fire
+- Kill feed, scoreboard, results screen, subtle directional damage glow, skill pop-ups
+- **F4 live tuning panel** so the owner can tune the feel
 
-## M4 — Deploy & play with mates 💤
+## M4 — Arsenal I 💤 → [TRD-004](trd/TRD-004-arsenal-1.md)
 
-- Docker Compose: Caddy (HTTPS) + game server, served from a VPS
-- Region choice, ping display, reconnects
-- Basic admin: kick, change map, restart match
-- Shrink the client bundle (currently 4.9 MB / 1.8 MB gzip, mostly Rapier's inlined WASM): switch to
-  `@dimforge/rapier3d` with a separately loaded `.wasm` and code-split three.js
+Design: [WEAPONS](design/WEAPONS.md) · Assets: [ASSETS](design/ASSETS.md)
+- Data-driven weapon framework (fire modes, patterns, pellets, falloff, scopes)
+- R4 Carbine, Longbow (AWP), Sparrow (Scout), Breacher (pump), Buzz-5 (SMG), Hand Cannon, G-18 (burst)
+- Dot sights + sniper scope overlay (ADR-0005)
+- Loadout screen: primary / secondary / melee / grenade. Frag + smoke, 2 per life
+- Real weapon models from the chosen asset pack
 
-## M5 — Customization 💤 → TRD-005 (to write)
+## M5 — Deploy & play with the office 💤
 
-- **Weapon customization**: attachment slots (sight, barrel, magazine, grip/stock), each a small stat tweak
-  plus a visible blocky part on the gun. Colour/camo palettes per gun
-- **Character customization**: blocky avatar with body/skin colour, outfit colours, headwear and face
-  pieces (voxel parts), team-colour accent so teams stay readable
-- A loadout/locker screen with a 3D preview. Saved in the browser and sent to the room as a small
-  "appearance" blob (cosmetic only, never affects hitboxes)
+- Docker Compose: Caddy (HTTPS) + game server on a VPS (or an office machine on the LAN)
+- Region choice, reconnects, basic host admin (kick, change map, restart match)
+- Shrink the client bundle (Rapier `.wasm` loaded separately, code-split three.js); fix npm audit warnings
+- _Can be pulled earlier if the office wants to start playing sooner._
 
-## M6 — Content & polish 💤
+## M6 — Arsenal II & customization 💤
 
-- Map pipeline: TrenchBroom or Blender → glTF + baked lightmaps (see ART_PIPELINE.md)
-- 2–3 real maps
-- Real gun/character models (Kenney/Quaternius CC0), recorded SFX, post-processing pass
+- BX Bullpup (burst), Auto-12 (semi shotgun), Hornet (P90), Sixer (revolver), Whisper (suppressor toggle), knife variant
+- **Weapon attachments:** sight slot (irons / red dot / holo / 2× / 4×), suppressors, mags, grips; colours/camos
+- **Character customization:** blocky avatar colours, outfits, headwear; locker screen with 3D preview
+- Optional host setting: weapon ban list
+
+## M7 — Zombies mode 💤 → [GAME_MODES](design/GAME_MODES.md#zombies-planned-separate-milestone)
+
+- Co-op wave survival: server-side zombie AI, points, wall-buys, doors, revives
+- Free-for-all mode alongside it
+
+## M8 — Content & polish 💤
+
+- Map pipeline: TrenchBroom or Blender → glTF + baked lightmaps (see ART_PIPELINE.md); 2–3 real maps
+- Real character models, recorded SFX, post-processing pass
+- Research: picture-in-picture scopes (ADR-0005)
 
 ## Ideas parking lot 💭
 
-Grapple hook · Gun Game mode · Zombies/PvE wave mode · In-browser map editor ·
+Grapple hook · Gun Game mode · In-browser map editor · Flashbangs (only if the group wants them) ·
 Spectator cam · Kill-cam · Custom crosshairs · Squad voice (WebRTC) · Destructible blocks

@@ -1,0 +1,77 @@
+# TRD-003 — Combat core (Milestone 3)
+
+| | |
+|---|---|
+| Status | Draft — awaiting owner sign-off |
+| Milestone | M3 |
+| Last updated | 2026-12-12 |
+| Design refs | [COMBAT_FEEL](../design/COMBAT_FEEL.md) · [GAME_MODES](../design/GAME_MODES.md) · [WEAPONS](../design/WEAPONS.md) |
+
+## 1. Summary
+Turn "running around together" into an actual game: health, server-validated damage, death and respawn,
+Team Deathmatch with room settings, and the feedback that makes it feel good. Only the existing rifle
+(becoming the **KV-47**) and the **Karambit** are used, so we can nail the loop before adding the arsenal.
+Ships with a **live tuning panel (F4)** so the owner can tune the feel personally.
+
+## 2. Goals / Non-goals
+- **Goals:** a forgiving, readable combat loop for a casual office crowd; fair hit registration; 15-minute TDM matches.
+- **Non-goals:** more weapons, loadout screen, grenades (M4 Arsenal I); attachments; FFA/Zombies; real models.
+
+## 3. Requirements
+
+### Combat
+- FR-1 100 HP, regen after 3 s without damage at 25 HP/s.
+- FR-2 Server-authoritative hitscan with **lag compensation**: the server keeps ~1 s of player position history
+  and rewinds targets to the shooter's view time (≤ 200 ms) before tracing. Head/body hitboxes match the avatar.
+- FR-3 Shots are deterministic: the client sends the input tick, and the server recomputes spread and pattern from the shared
+  seeded generator. The client predicts the hitmarker, and the server confirms damage via a `hit` message.
+- FR-4 KV-47 recoil is a **learnable spray pattern plus ~10% random jitter** (replaces the current random spread model).
+- FR-5 Karambit: slash (LMB) 40 / stab (RMB) 70, backstab kills. Weapon switching between `1` (rifle) and `3` (knife), `Q` and the wheel.
+- FR-6 `V` toggles KV-47 auto ↔ semi.
+
+### Death & respawn
+- FR-7 On death: a player-coloured **cube burst** visible to all, the avatar is removed, and the death screen shows the killer's name + weapon.
+- FR-8 **Killcam** ~2.5 s: the camera looks from the death spot toward the killer (live).
+- FR-9 Respawn after **3 s** at the spawn furthest from enemies. **Spawn protection 2 s**, cancelled when you fire.
+
+### Match / TDM
+- FR-10 Room settings at creation: mode (TDM), map, max players, time limit (default 15 min), kill limit
+  (default 75 team kills). The match ends at whichever limit comes first. Friendly fire off.
+- FR-11 Teams auto-balanced on join, with a team switch in the Esc menu. Team colours on name tags (enemy tags only shown when aimed at).
+- FR-12 HUD: team scores + timer (top centre), kill feed (top right), scoreboard on Tab (K/D/A/ping).
+- FR-13 End-of-match results (~10 s), then the next match auto-starts with the same settings.
+
+### Feedback
+- FR-14 Hitmarker + sound (exists). **Subtle directional red edge-glow** when damaged. Gentle low-HP vignette.
+- FR-15 **Skill pop-ups** on kills: ELIMINATED, HEADSHOT, DOUBLE/TRIPLE KILL, LONGSHOT, REVENGE, KNIFED.
+- FR-16 Remote gunshots panned in stereo, plus distance attenuation.
+
+### Tooling
+- FR-17 **F4 tuning panel** (dev/host only): sliders for health/regen, weapon damage/RPM/pattern scale/spread,
+  movement constants, respawn/protection timers. Changes apply live (sent to the server for that room). "Copy JSON"
+  exports values to paste back into the shared definitions.
+
+### Non-functional
+- NFR-1 60 fps on the M4 Air with 8 players fighting (cube bursts and effects are instanced and capped).
+- NFR-2 Server tick stays < 4 ms with 16 players, including lag-compensation traces.
+
+## 4. Design notes
+- New shared modules: `weapons/defs.ts` (WeaponDef), `weapons/pattern.ts` (seeded pattern + jitter),
+  `combat.ts` (damage, regen, hit zones). Both server and client import them.
+- The server keeps per-player transform history (ring buffer, 60 entries per second of history). For hit checks it creates
+  temporary hitbox colliders at rewound positions in a dedicated "hitbox" Rapier world (or does ray-vs-AABB math).
+- New messages: `fire` (tick, weapon, angles), `hit` (confirm to the shooter), `dmg` (to the victim, with direction),
+  `death` (killer, victim, weapon, headshot), `spawn`, `match` (state/scores/timer), `settings`.
+- Match state: Colyseus messages (consistent with ADR-0004), broadcast on change plus a 1 Hz timer sync.
+
+## 5. Acceptance criteria
+- [ ] Two players can kill each other; damage only happens when the server agrees; the hitmarker shows instantly
+- [ ] With 150 ms simulated latency, shots that were on target on the shooter's screen register
+- [ ] Death → cube burst → killcam → respawn at 3 s → protection drops when firing
+- [ ] 15-minute TDM ends on time or kill limit; results screen; next match starts
+- [ ] F4 panel changes damage live, and Copy JSON round-trips
+- [ ] Perf checklist passes with 8 players
+
+## 6. Open questions
+- Assists: count damage ≥ 30 within 5 s of the kill?
+- Should the host's F4 changes be visible to all players in the room (a "custom rules" indicator)?
