@@ -19,6 +19,8 @@ const FP_SLASH_TIME = 0.36;
 const FP_STAB_TIME = 0.42;
 const FP_CYCLE = { bolt: { start: 0.12, time: 0.6 }, pump: { start: 0.06, time: 0.36 } };
 const SWING_FP = { x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0 };
+const RELOAD_MIX = { x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0 };
+const POSE_KEYS = ['x', 'y', 'z', 'rx', 'ry', 'rz'] as const;
 const ease = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 
 export class Viewmodel {
@@ -54,6 +56,12 @@ export class Viewmodel {
   private reloadB = 0;
   /** Reload pose offsets (position m, rotation rad) at full blend. */
   readonly reloadPose = { x: -0.1, y: 0.09, z: 0.06, rx: 0.65, ry: 0.4, rz: 1.1 };
+  /**
+   * Magazine reloads on long guns (owner: the magazine isn't animated, so keep the hands off screen): the gun dips
+   * low and rolls, and the hands drop out of view until the new mag is in.
+   */
+  readonly magReloadPose = { x: -0.02, y: -0.15, z: 0.03, rx: 0.45, ry: 0.15, rz: 0.7 };
+  private magB = 0;
   private tmpA = new THREE.Vector3();
   private tmpB = new THREE.Vector3();
   /** Your arms (skin set by the game from your locker choice / team outfit). */
@@ -447,6 +455,11 @@ export class Viewmodel {
     if (!h) return;
     const box = arms.gunBox;
     const len = box.max.z - box.min.z;
+    if (this.magB > 0.01 && !shell && h.support !== h.grip) {
+      // Long-gun magazine reload: the left hand leaves the gun and stays off screen (the mag isn't animated).
+      arms.leftAway = this.magB;
+      return;
+    }
     if ((reload > 0 || shell) && h.support !== null) {
       const well = this.tmpA;
       // Magazine well: just ahead of the grip, under the gun; shells: the loading port under the receiver.
@@ -533,8 +546,13 @@ export class Viewmodel {
     // Reload pose (blends in / out): gun drawn in toward the centre, muzzle up, rolled over so the magazine well /
     // loading port and the hand working it stay on screen (a plain dip hid them under the bottom edge).
     this.reloadB += ((opts.reload > 0 || opts.shellReload ? 1 : 0) - this.reloadB) * Math.min(1, dt * 10);
-    const rl = this.reloadB * (this.visual?.kind === 'pistol' ? 0.7 : 1);
-    const rp = this.reloadPose;
+    const kind = this.visual?.kind;
+    const magReload = opts.reload > 0 && !opts.shellReload && kind !== 'pistol' && kind !== 'knife';
+    this.magB += ((magReload ? 1 : 0) - this.magB) * Math.min(1, dt * 10);
+    const rl = this.reloadB * (kind === 'pistol' ? 0.7 : 1);
+    const rp = RELOAD_MIX;
+    const mb = this.magB;
+    for (const k of POSE_KEYS) rp[k] = this.reloadPose[k] + (this.magReloadPose[k] - this.reloadPose[k]) * mb;
     base.x += rl * rp.x;
     base.y += rl * rp.y;
     base.z += rl * rp.z;
