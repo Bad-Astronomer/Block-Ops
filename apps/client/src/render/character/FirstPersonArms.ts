@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { BONE, BONE_COUNT, characterLayout, type CharacterLayout } from './CharacterGeometry.ts';
-import { handPoint, holdFor, pistolSupport, type Hold } from './Character.ts';
+import { handPoint, holdFor, type Hold } from './Character.ts';
 import { solveLimb } from './Ik.ts';
 
 /**
@@ -28,6 +28,8 @@ const POLE_L = new THREE.Vector3(-0.9, -1, 0.2);
 /** How far down the gun the fists sit (0 = centreline, 1 = bottom of the model). */
 const FP_GRIP_DROP = 0.3;
 const FP_SUPPORT_DROP = 0.05;
+const FP_PISTOL_GRIP_DROP = 0.95;
+const FP_PISTOL_SUPPORT_DROP = 1.4;
 
 /** Off-screen point (viewmodel-camera space) the left hand drops to when swapping a mag or fetching a shell. */
 const LEFT_AWAY = new THREE.Vector3(-0.12, -0.42, -0.2);
@@ -119,12 +121,22 @@ export class FirstPersonArms {
 
   /** The usual hand points on the current gun (gun-local), for the viewmodel's animations to start from. */
   gripPoint(out: THREE.Vector3): THREE.Vector3 {
-    return this.hold ? handPoint(this.box, this.hold.grip, FP_GRIP_DROP, out) : out.set(0, 0, 0);
+    const h = this.hold;
+    if (!h) return out.set(0, 0, 0);
+    // Pistols: low on the grip, so the fist doesn't swallow the frame / slide (owner).
+    return handPoint(this.box, h.grip, h.support === h.grip ? FP_PISTOL_GRIP_DROP : FP_GRIP_DROP, out);
   }
   supportPoint(out: THREE.Vector3): THREE.Vector3 {
     const h = this.hold;
     if (!h || h.support === null) return out.set(0, 0, 0);
-    if (h.support === h.grip) return pistolSupport(this.box, h.grip, out);
+    if (h.support === h.grip) {
+      // Cupping hand under and slightly behind the shooting hand (it poked through some pistols' frames).
+      const len = this.box.max.z - this.box.min.z;
+      handPoint(this.box, h.grip, FP_PISTOL_SUPPORT_DROP, out);
+      out.x -= 0.22 * len;
+      out.z += 0.08 * len;
+      return out;
+    }
     handPoint(this.box, h.support, FP_SUPPORT_DROP, out);
     out.x = this.box.min.x * 0.6;
     return out;
