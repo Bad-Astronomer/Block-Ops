@@ -54,8 +54,8 @@ const THEMES = {
 
 // Extra outputs built from another source model: output path → { src, fixes }. Suppressors stay black.
 const VARIANTS = {
-  // KV-47's own suppressor (owner): the Whisper's model (suppressor-b), but chunky.
-  'kv47/suppressor': { src: 'suppressor-b', fixes: { girth: 1.3 } },
+  // KV-47's own suppressor (owner): the Whisper's model (suppressor-b), a little thicker (owner: 1.3 was way too chunky).
+  'kv47/suppressor': { src: 'suppressor-b', fixes: { girth: 0.95 } },
 };
 
 const RETICLE = ['Blue', 'Red'];
