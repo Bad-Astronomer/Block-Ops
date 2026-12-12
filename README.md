@@ -9,7 +9,7 @@
   <img alt="Colyseus" src="https://img.shields.io/badge/netcode-Colyseus%200.18-6b4fbb" />
   <img alt="Vite" src="https://img.shields.io/badge/Vite-8-646CFF?logo=vite&logoColor=white" />
   <img alt="Target" src="https://img.shields.io/badge/target-60%20fps%20on%20MacBook%20Air%20M4-2ea043" />
-  <img alt="Status" src="https://img.shields.io/badge/status-M2%20online%20rooms%20%E2%9C%94-f0c24b" />
+  <img alt="Status" src="https://img.shields.io/badge/status-M3%20combat%20in%20progress-f0c24b" />
 </p>
 
 **BlockOps** is a blocky, Krunker-style multiplayer FPS that runs in the browser. You host it yourself, create a
@@ -36,7 +36,9 @@ hard technical rule: **a locked 60 fps on a MacBook Air M4.**
 | 🎯 **Gunfeel** | Recoil with recovery, ADS, blocky tracers, muzzle flash, bullet holes, impact cubes, hitmarkers, procedural sound |
 | 🔭 **Scopes** | Snipers switch to a scope overlay with zoom when fully aimed (cheap: no second scene render) |
 | 🧍 **Blocky avatars** | Walk/crouch/slide/aim poses, name tags, player colours, holding the real gun model |
-| 🧪 **Practice mode** | Offline range with head/body hitbox dummies, including strafing ones |
+| 💥 **Server-authoritative combat** | Lag-compensated hitscan, 100 HP with forgiving regen, KV-47 with a learnable spray pattern, Karambit with backstabs, Orange vs Teal |
+| 💀 **Deaths that feel good** | Cube-burst deaths, killcam toward your killer, death card, 3 s respawn with spawn protection, kill feed, skill pop-ups |
+| 🧪 **Practice mode** | Offline range with head/body hitbox dummies, including strafing ones (`?dev` adds the 22-gun showcase hotbar) |
 | 📈 **Built for 60 fps** | ~28 draw calls for the whole map, instanced effects, adaptive resolution, F3 perf overlay |
 
 <table>
@@ -101,9 +103,10 @@ firewall for ports **5173** and **2567** when prompted.
 |---|---|---|---|---|
 | `WASD` | Move | | `LMB` / `RMB` | Fire / aim down sights |
 | `Space` | Jump | | `R` | Reload |
-| `Shift` | Sprint (forward) | | `1`–`9` / wheel | Weapon hotbar |
+| `Shift` | Sprint (forward) | | `1` / `3` / `Q` | KV-47 / Karambit / swap |
 | `C` / `Ctrl` | Crouch (while sprinting: **slide**) | | `Tab` | Player list (online) |
-| `Esc` | Menu, settings, room code | | `F3` | Performance overlay |
+| `V` | Fire mode (auto/semi) | | `F3` | Performance overlay |
+| `Esc` | Menu, settings, room code | | `?dev` URL | Practice with the 22-gun hotbar (`1`–`9` / wheel) |
 
 <details>
 <summary>All scripts</summary>
@@ -179,7 +182,7 @@ docs/             vision, roadmap, design docs, TRDs, ADRs, performance & art gu
 |---|---|---|
 | ✅ | **M1 Single-player sandbox** | Movement, rifle, targets, perf tooling |
 | ✅ | **M2 Online rooms** | Lobby, codes, prediction/reconciliation, avatars |
-| ⏳ | **M3 Combat core** | Health + regen, lag-compensated hits, cube-burst deaths, killcam, TDM, F4 tuning panel |
+| 🚧 | **M3 Combat core** | ✅ health/regen, lag-compensated hits, deaths/killcam/respawn, kill feed · ⏳ TDM match flow, team HUD, F4 tuning panel |
 | 💤 | **M4 Arsenal I** | Real per-weapon stats, fire modes, loadouts, frag + smoke |
 | 💤 | **M5 Deploy** | VPS / office LAN hosting with Docker + Caddy |
 | 💤 | **M6 Arsenal II & customization** | Attachments, more guns, blocky character customization |

@@ -78,6 +78,21 @@ smooth on 120 Hz displays through interpolation.
   `render/Viewmodel.ts#setWeapon` derives hip/ADS poses per class from those measurements.
 - `ui/Hotbar.ts`: the temporary showcase hotbar. Icons are rendered once from the models with a throwaway renderer.
 
+### Combat (M3, see TRD-003 and NEXT.md)
+
+```
+client tick:  move (PlayerBody) → send 'in' [seq, buttons(fire/reload/mode/slot…), yaw, pitch, renderTick]
+              → tickWeapon(shared, seed = shotRng(myId, seq, k)) → local ray + RemotePlayers.hitTest → predicted hitmarker
+server tick:  same PlayerBody + tickWeapon with the same seed → lag-compensated ray:
+              map (Rapier, map-only filter) then enemy AABB hitboxes rewound to renderTick (≤ 12 ticks, 64-tick history)
+              → damage / regen / death / assist / respawn (+2 s protection) → 'hit' 'dmg' 'death' 'spawn' 'shot'
+```
+- Weapons are **deterministic shared code** (`packages/shared/src/weapons/`). Randomness uses an integer-only seeded PRNG,
+  so spread and spray jitter match bit-for-bit.
+- The client applies recoil to its own view. The server trusts the reported view angles (standard) but owns fire rate, ammo,
+  spread and damage.
+- Teams: Orange/Teal, no friendly fire (teammates are skipped in hit tests).
+
 ### Networking (M2, see ADR-0004)
 
 ```
