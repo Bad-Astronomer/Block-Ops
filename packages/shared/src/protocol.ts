@@ -2,7 +2,7 @@ import type { MoveInput } from './movement.ts';
 import type { BodyState } from './physics/PlayerBody.ts';
 import type { WeaponInput } from './weapons/WeaponState.ts';
 import type { LoadoutIds } from './weapons/defs.ts';
-import type { AttachmentSet } from './weapons/attachments.ts';
+import type { AttachmentSet, WeaponMods } from './weapons/attachments.ts';
 
 /**
  * Network protocol (Colyseus messages, msgpack-encoded). Hot-path messages use
@@ -184,8 +184,8 @@ export interface SpawnMsg {
   loadout: LoadoutIds;
   /** Your max health (room setting). */
   maxHp: number;
-  /** Suppressor on per loadout slot (barrel attachments as the server applied them). */
-  suppressed: boolean[];
+  /** Attachments that change the simulation (suppressor, foregrip) as the server applied them. */
+  mods: WeaponMods;
 }
 
 export interface WelcomeMsg {

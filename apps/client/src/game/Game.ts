@@ -8,7 +8,10 @@ import {
   SLOT,
   WEAPONS,
   sanitizeAttachments,
-  suppressedFrom,
+  modsFor,
+  modsFrom,
+  sameMods,
+  type WeaponMods,
   type AttSlot,
   PLAYER,
   TICK_DT,
@@ -251,7 +254,7 @@ export class Game {
     this.scene.add(targets.group);
     physics.step();
     const weapon = new Weapon(physics);
-    weapon.setLoadout(this.settings.loadout, suppressedFrom(this.loadoutAtt()));
+    weapon.setLoadout(this.settings.loadout, modsFrom(this.loadoutAtt()));
     this.s = { kind: 'practice', physics, player, weapon, targets, net: null, remotes: null, pending: [], seq: 0, alive: true, hp: COMBAT.maxHp, death: null, lastKiller: 0, kills: [], maxHp: COMBAT.maxHp, spawnedAt: performance.now(), firedSinceSpawn: false };
     this.score = 0;
     this.hud.setMode('practice');
@@ -272,7 +275,7 @@ export class Game {
     remotes.myId = welcome.id;
     player.spawn(welcome.spawn.x, welcome.spawn.y, welcome.spawn.z, welcome.spawn.yaw);
     const weapon = new Weapon(physics);
-    weapon.setLoadout(welcome.spawn.loadout, welcome.spawn.suppressed);
+    weapon.setLoadout(welcome.spawn.loadout, welcome.spawn.mods);
     const maxHp = welcome.spawn.maxHp;
     const s: Session = { kind: 'online', physics, player, weapon, targets: null, net, remotes, pending: [], seq: 0, alive: true, hp: maxHp, death: null, lastKiller: 0, kills: [], maxHp, spawnedAt: performance.now(), firedSinceSpawn: false };
     this.s = s;
@@ -326,7 +329,7 @@ export class Game {
       s.hp = m.maxHp;
       s.spawnedAt = performance.now();
       s.firedSinceSpawn = false;
-      s.weapon.setLoadout(m.loadout, m.suppressed);
+      s.weapon.setLoadout(m.loadout, m.mods);
       this.selectSlot(this.wantSlot, true);
       this.hud.setHealth(m.maxHp, m.maxHp);
       this.hud.hideDeathCard();
@@ -339,11 +342,11 @@ export class Game {
       this.hud.flashToast('LOADOUT UPDATED');
       this.onLoadoutChanged();
     };
-    net.onSuppressed = (on: boolean[]) => {
-      // Barrel change applied right away (just spawned, not fired yet); 'loadout' is followed by this too.
-      const before = s.weapon.suppressed;
-      s.weapon.setSuppressed(on);
-      this.applySuppressor(before);
+    net.onMods = (mods: WeaponMods) => {
+      // Barrel / underbarrel change applied right away (just spawned, not fired yet); 'loadout' is followed by this too.
+      const before = s.weapon.mods;
+      s.weapon.setMods(mods);
+      this.applyMods(before);
       this.onLoadoutChanged();
     };
     net.onClosed = (code: number) => {
@@ -670,7 +673,7 @@ export class Game {
     this.wantSlot = slot;
     const s = this.s;
     const id = s ? s.weapon.loadout[slot]!.id : 'kv47';
-    void this.viewmodel.setWeapon(visualFor(id), !!s?.weapon.st.suppressed[slot], this.opticInSlot(slot));
+    void this.viewmodel.setWeapon(visualFor(id), !!s?.weapon.st.suppressed[slot], this.opticInSlot(slot), s?.weapon.st.grip[slot] || null);
     this.hud.setWeaponName(WEAPONS[id]?.name ?? id);
     if (!silent) this.sfx.dry();
   }
@@ -686,7 +689,7 @@ export class Game {
     const s = this.s;
     if (!s) return;
     if (s.kind === 'practice') {
-      s.weapon.setLoadout(ids, suppressedFrom(this.loadoutAtt()));
+      s.weapon.setLoadout(ids, modsFrom(this.loadoutAtt()));
       this.selectSlot(this.wantSlot, true);
     } else {
       s.net?.sendLoadout(ids);
@@ -718,20 +721,23 @@ export class Game {
     return this.attachmentsFor(s.weapon.loadout[slot]!.id).optic ?? null;
   }
 
-  /** Show the suppressor state of the gun in hand (after a barrel change); click + toast if it changed. */
-  private applySuppressor(before: boolean) {
+  /** Show the stat attachments of the gun in hand after a change (suppressor, foregrip); click + toast if they changed. */
+  private applyMods(before: WeaponMods) {
     const s = this.s;
     if (!s) return;
+    const slot = s.weapon.st.slot;
     void this.viewmodel.setSuppressed(s.weapon.suppressed);
-    if (s.weapon.suppressed !== before) {
-      this.sfx.attach();
-      this.hud.flashToast(s.weapon.suppressed ? 'SUPPRESSOR ON' : 'SUPPRESSOR OFF');
-    }
+    void this.viewmodel.setGrip(s.weapon.grip || null);
+    const supChanged = s.weapon.suppressed !== !!before.suppressed[slot];
+    const gripChanged = s.weapon.grip !== (before.grip[slot] ?? '');
+    if (supChanged || gripChanged) this.sfx.attach();
+    if (supChanged) this.hud.flashToast(s.weapon.suppressed ? 'SUPPRESSOR ON' : 'SUPPRESSOR OFF');
+    else if (gripChanged) this.hud.flashToast(s.weapon.grip ? `${ATTACHMENTS[s.weapon.grip]?.name ?? 'GRIP'} ON`.toUpperCase() : 'GRIP OFF');
   }
 
   /**
-   * Tablet customization: set (or clear) a gun's attachment. Optics apply at once (cosmetic + your zoom). The barrel
-   * (suppressor) changes stats, so online it follows the loadout rule (server decides: now or next respawn).
+   * Tablet customization: set (or clear) a gun's attachment. Optics apply at once (cosmetic + your zoom). Barrel
+   * (suppressor) and underbarrel (foregrip) change stats, so online they follow the loadout rule (server: now or respawn).
    */
   pickAttachment(gunId: string, slot: AttSlot, attId: string | null) {
     const cur = { ...(this.settings.attachments[gunId] ?? {}) };
@@ -742,10 +748,10 @@ export class Game {
     if (s) {
       if (s.weapon.loadout[this.wantSlot]?.id === gunId) void this.viewmodel.setOptic(this.opticInSlot(this.wantSlot));
       const att: [AttachmentSet, AttachmentSet] = [this.attachmentsFor(s.weapon.loadoutIds[0]), this.attachmentsFor(s.weapon.loadoutIds[1])];
-      if (s.kind === 'practice' && slot === 'barrel') {
-        const before = s.weapon.suppressed;
-        s.weapon.setSuppressed(suppressedFrom(att));
-        this.applySuppressor(before);
+      if (s.kind === 'practice' && slot !== 'optic') {
+        const before = s.weapon.mods;
+        s.weapon.setMods(modsFrom(att));
+        this.applyMods(before);
       }
       s.net?.sendAttach(att);
     }
@@ -757,9 +763,8 @@ export class Game {
     const s = this.s;
     if (!s || s.kind === 'practice') return 'ready';
     const same = s.weapon.loadoutIds[0] === this.settings.loadout[0] && s.weapon.loadoutIds[1] === this.settings.loadout[1];
-    const want = suppressedFrom(this.loadoutAtt());
-    const barrelSame = want.every((v, i) => v === !!s.weapon.st.suppressed[i] || s.weapon.loadout[i]?.kind !== 'gun');
-    if (same && barrelSame) return 'ready';
+    const modsSame = same && sameMods(modsFor(s.weapon.loadout, modsFrom(this.loadoutAtt())), s.weapon.mods);
+    if (same && modsSame) return 'ready';
     const canNow = s.alive && !s.firedSinceSpawn && performance.now() - s.spawnedAt < LOADOUT_GRACE_MS;
     return canNow ? 'equipping' : 'pending';
   }

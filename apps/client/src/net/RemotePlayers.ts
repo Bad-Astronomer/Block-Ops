@@ -81,6 +81,7 @@ export class RemotePlayers {
         // Show their real weapon + optic straight away (not only after their first slot switch).
         r.avatar.setWeapon(this.weaponIdOf(r));
         r.avatar.setOptic(this.opticOf(r));
+        r.avatar.setGrip(this.gripOf(r));
         this.remotes.set(id, r);
         this.group.add(r.avatar.root);
       }
@@ -102,6 +103,7 @@ export class RemotePlayers {
         if (info.att) r.att = info.att;
         r.avatar.setWeapon(this.weaponIdOf(r));
         r.avatar.setOptic(this.opticOf(r));
+        r.avatar.setGrip(this.gripOf(r));
         this.tags.setIdentity(id, info.name, info.team);
       }
     }
@@ -162,6 +164,7 @@ export class RemotePlayers {
         r.slot = slot;
         r.avatar.setWeapon(this.weaponIdOf(r));
         r.avatar.setOptic(this.opticOf(r));
+        r.avatar.setGrip(this.gripOf(r));
       }
 
       this.updateTag(r, dt, camera, los);
@@ -192,6 +195,10 @@ export class RemotePlayers {
     const x = (ndc.x * 0.5 + 0.5) * window.innerWidth;
     const y = (0.5 - ndc.y * 0.5) * window.innerHeight;
     this.tags.update(r.id, dt, onScreen, x, y, target, far, !mate);
+  }
+
+  private gripOf(r: Remote): string | null {
+    return r.slot < 2 ? (r.att[r.slot]?.underbarrel ?? null) : null;
   }
 
   private opticOf(r: Remote): string | null {

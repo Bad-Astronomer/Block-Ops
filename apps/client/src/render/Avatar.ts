@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { PLAYER } from '@blockops/shared';
 import { WEAPON_MATERIAL, loadWeaponModel } from './WeaponModels.ts';
 import { visualFor } from '../game/WeaponCatalog.ts';
-import { mountOptic } from './Optics.ts';
+import { mountGrip, mountOptic } from './Optics.ts';
 
 /** How each weapon class sits in an avatar's hands (third person: a bit bigger than the viewmodel for readability). */
 const HOLD: Record<string, { length: number; pos: [number, number, number] }> = {
@@ -109,6 +109,7 @@ export class Avatar {
       if (this.weaponId !== id) return; // switched again while loading
       this.muzzle.copy(wm.muzzle);
       this.applySuppressor();
+      this.applyGrip();
       this.applyOptic();
       this.gun.geometry = wm.geometry;
       this.gun.material = WEAPON_MATERIAL;
@@ -137,6 +138,33 @@ export class Avatar {
       if (!o || this.opticId !== id || this.weaponId !== weapon || this.opticGroup) return;
       this.opticGroup = o.group;
       this.gun.add(o.group);
+    });
+  }
+
+  private gripId: string | null = null;
+  private gripGroup: THREE.Group | null = null;
+
+  /** The foregrip on this player's current gun (roster attachments), or null. */
+  setGrip(id: string | null) {
+    if (id === this.gripId) return;
+    this.gripId = id;
+    this.applyGrip();
+  }
+
+  private applyGrip() {
+    if (this.gripGroup) {
+      this.gun.remove(this.gripGroup);
+      this.gripGroup = null;
+    }
+    const v = visualFor(this.weaponId);
+    const mount = v.mounts?.underbarrel;
+    if (!this.gripId || !mount) return;
+    const hold = HOLD[v.kind] ?? HOLD.rifle!;
+    const id = this.gripId, weapon = this.weaponId;
+    void mountGrip(id, mount, hold.length / v.length).then((g) => {
+      if (!g || this.gripId !== id || this.weaponId !== weapon || this.gripGroup) return;
+      this.gripGroup = g;
+      this.gun.add(g);
     });
   }
 

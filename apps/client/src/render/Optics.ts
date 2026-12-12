@@ -126,6 +126,17 @@ export async function mountOptic(id: string, mount: [number, number, number], k:
   return { group, window, eyeRelief: v.eyeRelief };
 }
 
+/** Hang a foregrip under the handguard: top of the grip at the mount point. */
+export async function mountGrip(id: string, mount: [number, number, number], k: number): Promise<THREE.Group | null> {
+  const v = ATT_VISUALS[id];
+  if (!v) return null;
+  const m = await loadWeaponModel(v.file, v.length * k, { native: true, recolor: v.recolor });
+  const group = new THREE.Group();
+  group.add(new THREE.Mesh(m.geometry, WEAPON_MATERIAL));
+  group.position.set(mount[0] * k, mount[1] * k - m.box.max.y, mount[2] * k);
+  return group;
+}
+
 /** Viewmodel layer for optic bodies (rendered before the scene copy). */
 export const OPTIC_BODY_LAYER = 1;
 

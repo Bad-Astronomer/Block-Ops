@@ -18,6 +18,8 @@ import {
   type WeaponDef,
   type WeaponInput,
   type WeaponState,
+  modsFor,
+  type WeaponMods,
 } from '@blockops/shared';
 import type { Physics } from './Physics.ts';
 
@@ -68,15 +70,25 @@ export class Weapon {
   }
 
   /** New weapons (spawn or loadout change): fresh state, same slot — the server does the same. */
-  setLoadout(ids: LoadoutIds, suppressed: boolean[] = []) {
+  setLoadout(ids: LoadoutIds, mods?: WeaponMods) {
     this.loadoutIds = [ids[0], ids[1]];
     this.loadout = makeLoadout(this.loadoutIds);
-    this.reset(suppressed);
+    this.reset(mods ?? { suppressed: [], grip: [] });
   }
 
-  /** Barrel attachments (suppressor per loadout slot), as the server applied them. */
-  setSuppressed(on: boolean[]) {
-    this.st.suppressed = this.loadout.map((d, i) => d.kind === 'gun' && !!d.suppressor && !!on[i]);
+  /** Attachments that change the sim (suppressor, foregrip per loadout slot), as the server applied them. */
+  setMods(mods: WeaponMods) {
+    Object.assign(this.st, modsFor(this.loadout, mods));
+  }
+
+  /** Current mods (for comparing with what the loadout screen wants). */
+  get mods(): WeaponMods {
+    return { suppressed: [...this.st.suppressed], grip: [...this.st.grip] };
+  }
+
+  /** Foregrip on the gun in hand ('' = none). */
+  get grip(): string {
+    return this.st.grip[this.st.slot] ?? '';
   }
 
   /** Suppressor on for the gun in hand. */
@@ -108,9 +120,9 @@ export class Weapon {
     if (this.st.reloading <= 0 && this.gun) this.st.mags[this.st.slot] = mag;
   }
 
-  reset(suppressed: boolean[] = this.st.suppressed) {
+  reset(mods: WeaponMods = this.mods) {
     const slot = this.st.slot;
-    this.st = createWeaponState(this.loadout, suppressed);
+    this.st = createWeaponState(this.loadout, mods);
     this.st.slot = slot;
     const d = this.loadout[slot];
     if (d?.kind === 'gun') this.st.accuracy = d.accuracy.init;

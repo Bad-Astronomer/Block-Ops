@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { WEAPON_MATERIAL, loadWeaponModel } from './WeaponModels.ts';
-import { OPTIC_BODY_LAYER, mountOptic, setViewmodelLens } from './Optics.ts';
+import { OPTIC_BODY_LAYER, mountGrip, mountOptic, setViewmodelLens } from './Optics.ts';
 import type { WeaponVisual } from '../game/WeaponCatalog.ts';
 
 /**
@@ -86,11 +86,12 @@ export class Viewmodel {
    * Show a catalog weapon: swap the mesh, put the muzzle flash on its barrel tip and
    * derive hip/ADS poses from the measured model (front sight / scope height).
    */
-  async setWeapon(v: WeaponVisual, suppressed = false, optic: string | null = null) {
+  async setWeapon(v: WeaponVisual, suppressed = false, optic: string | null = null, grip: string | null = null) {
     const token = ++this.loadToken;
     // Picks made while the model loads (tablet) update these; the latest wins when it's ready.
     this.opticId = optic;
     this.suppressed = suppressed;
+    this.gripId = grip;
     this.loading = true;
     try {
       const wm = await loadWeaponModel(v.file, v.length);
@@ -147,6 +148,7 @@ export class Viewmodel {
       if (v.pose?.ads) this.adsPos.add(new THREE.Vector3(...v.pose.ads));
       this.ironAds.copy(this.adsPos);
       void this.setOptic(this.opticId);
+      void this.setGrip(this.gripId);
     } catch (err) {
       if (token === this.loadToken) this.loading = false;
       console.warn('[viewmodel] model failed to load', v.file, err);
@@ -203,6 +205,27 @@ export class Viewmodel {
    * Screw the suppressor model onto the barrel tip (or remove it). The muzzle point (flash, tracer origin)
    * moves to the suppressor's end; suppressed shots show no flash.
    */
+  private gripId: string | null = null;
+  private gripGroup: THREE.Group | null = null;
+
+  /** Foregrip under the handguard (or remove it). */
+  async setGrip(id: string | null) {
+    this.gripId = id;
+    if (this.loading) return; // applied when the weapon model is ready
+    if (this.gripGroup) {
+      this.gun.remove(this.gripGroup);
+      this.gripGroup = null;
+    }
+    const mount = this.visual?.mounts?.underbarrel;
+    if (!id || !mount) return;
+    const token = this.loadToken;
+    const g = await mountGrip(id, mount, 1);
+    if (!g || token !== this.loadToken || this.gripId !== id) return;
+    if (this.gripGroup) this.gun.remove(this.gripGroup);
+    this.gripGroup = g;
+    this.gun.add(g);
+  }
+
   async setSuppressed(on: boolean) {
     this.suppressed = on;
     if (this.loading) return; // applied when the weapon model is ready

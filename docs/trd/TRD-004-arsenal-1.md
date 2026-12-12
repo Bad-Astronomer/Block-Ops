@@ -51,5 +51,5 @@ Built ahead of finishing M3, at the owner's request ("give me a place to try all
   roster/spawn/join options; client `LoadoutPanel` (B), icons from `WeaponIcons.ts`, saved in settings. Change applies now
   within 10 s of spawning if you haven't fired, else on respawn (owner decision).
 - Room health setting (`MATCH.hpOptions` 50/75/100/150/200), sent in metadata/match/spawn; HUD vignette relative to it.
-- Done since: suppressors (R4, Whisper) as a barrel attachment, R4 optics with lens shader. Not done: grenades (frag/smoke), shotgun pump animation.
+- Done since: suppressors (R4, Whisper) as a barrel attachment, R4 optics with lens shader, Whisper Micro Dot, R4 foregrips (vertical: less recoil, angled: faster aim-in). Not done: grenades (frag/smoke), shotgun pump animation.
 

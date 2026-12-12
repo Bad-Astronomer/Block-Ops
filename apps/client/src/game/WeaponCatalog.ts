@@ -19,7 +19,8 @@ export interface WeaponVisual {
   /** Screw-on suppressor model (Pichuliru attachments, CC0; girth baked by scripts/fix-attachments.mjs), length in metres. */
   suppressor?: { file: string; length: number };
   /** Attachment mount points (model space at `length`): optic = top of the receiver rail. */
-  mounts?: { optic?: [number, number, number] };
+  /** Attachment points in gun space (metres): optic = bottom of the sight on the rail; underbarrel = top of the grip. */
+  mounts?: { optic?: [number, number, number]; underbarrel?: [number, number, number] };
   /** Eye distance behind the optic window when aiming, overriding the optic's own (pistols are held further out). */
   opticEyeRelief?: number;
 }
@@ -52,6 +53,9 @@ export const ATT_VISUALS: Record<string, AttachmentVisual> = {
   'reddot-b': { file: 'attachments/reddot-b', length: 0.07, reticle: 'dot', eyeRelief: 0.16 },
   'magnified-a': { file: 'attachments/magnified-a', length: 0.12, reticle: 'chevron', lensZoom: 2, eyeRelief: 0.1 },
   'magnified-b': { file: 'attachments/magnified-b', length: 0.12, reticle: 'chevron', lensZoom: 2, eyeRelief: 0.1 },
+  // Foregrips (underbarrel; reticle/eyeRelief unused).
+  'foregrip-a': { file: 'attachments/foregrip-a', length: 0.085, reticle: 'none', eyeRelief: 0 },
+  'foregrip-b': { file: 'attachments/foregrip-b', length: 0.09, reticle: 'none', eyeRelief: 0 },
 };
 
 /** Snipers sit further out so the scope isn't clipped by the screen edge / near plane. */
@@ -64,7 +68,7 @@ const PISTOL_CLOSE_SMALL: WeaponVisual['pose'] = { hip: [-0.03, 0.022, 0.14], ad
 export const CATALOG: WeaponVisual[] = [
   // Rifles
   { id: 'kv47', name: 'KV-47', file: 'assault-rifle-a', length: 0.78, kind: 'rifle' },
-  { id: 'r4', name: 'R4 Carbine', file: 'assault-rifle-c', length: 0.76, kind: 'rifle', pose: { hip: [0, 0.01, -0.1] }, mounts: { optic: [0, 0.098, 0.035] }, suppressor: { file: 'attachments/suppressor-a', length: 0.22 } },
+  { id: 'r4', name: 'R4 Carbine', file: 'assault-rifle-c', length: 0.76, kind: 'rifle', pose: { hip: [0, 0.01, -0.1] }, mounts: { optic: [0, 0.098, 0.035], underbarrel: [0, 0.04, -0.13] }, suppressor: { file: 'attachments/suppressor-a', length: 0.22 } },
   { id: 'kv47s', name: 'KV-47 Folder', file: 'assault-rifle-b', length: 0.74, kind: 'rifle' },
   { id: 'bx', name: 'BX Bullpup', file: 'bullpup', length: 0.68, kind: 'rifle' },
   // Snipers

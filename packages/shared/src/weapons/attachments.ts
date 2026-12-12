@@ -6,16 +6,18 @@
  * don't affect the server simulation; the server still validates them and shares them so other
  * players see your optic. Barrel: the suppressor (R4, Whisper) — it changes damage and spread, so like a gun swap it
  * applies within 10 s of spawning if you haven't fired, otherwise on your next respawn (server: MatchRoom 'attach').
+ * Underbarrel: foregrips (R4) — vertical = less recoil, angled = faster aim-in (owner, 2026-12-12); same rule as the barrel.
  */
-export type AttSlot = 'optic' | 'barrel';
-export const ATT_SLOTS: AttSlot[] = ['optic', 'barrel'];
+export type AttSlot = 'optic' | 'barrel' | 'underbarrel';
+export const ATT_SLOTS: AttSlot[] = ['optic', 'barrel', 'underbarrel'];
 
 export interface AttachmentDef {
   id: string;
   name: string;
   slot: AttSlot;
-  /** dot / holo = 1× with a reticle; magnified = 2× inside the lens; suppressor = barrel (stats in GunDef.suppressor). */
-  kind: 'dot' | 'holo' | 'magnified' | 'suppressor';
+  /** dot / holo = 1× with a reticle; magnified = 2× inside the lens; suppressor = barrel (stats in GunDef.suppressor);
+   *  grip = underbarrel (stats in GRIP_STATS). */
+  kind: 'dot' | 'holo' | 'magnified' | 'suppressor' | 'grip';
   /** Optics: FOV multiplier while aiming (replaces the gun's own adsFov). */
   adsFov?: number;
   /** Optics: zoom label for the UI ("1×", "2×" …). */
@@ -37,8 +39,28 @@ export const ATTACHMENTS: Record<string, AttachmentDef> = Object.fromEntries(
     A('magnified-a', 'Prism 2×', 'magnified', 0.72, '2×'),
     A('magnified-b', 'Combat 2×', 'magnified', 0.72, '2×'),
     { id: SUPPRESSOR, name: 'Suppressor', slot: 'barrel', kind: 'suppressor' } as AttachmentDef,
+    { id: 'foregrip-a', name: 'Vertical Grip', slot: 'underbarrel', kind: 'grip' } as AttachmentDef,
+    { id: 'foregrip-b', name: 'Angled Grip', slot: 'underbarrel', kind: 'grip' } as AttachmentDef,
   ].map((a) => [a.id, a]),
 );
+
+/**
+ * Foregrip effects (owner, 2026-12-12: "two grips, two jobs"). `recoilMul` scales every view kick (punch) the gun
+ * adds per shot; `adsSpeedMul` scales how fast you aim in/out.
+ */
+export interface GripStats {
+  recoilMul: number;
+  adsSpeedMul: number;
+}
+export const GRIP_STATS: Record<string, GripStats> = {
+  'foregrip-a': { recoilMul: 0.8, adsSpeedMul: 1 }, // Vertical Grip: ~20% less recoil
+  'foregrip-b': { recoilMul: 1, adsSpeedMul: 1.2 }, // Angled Grip: ~20% faster aim-in
+};
+const NO_GRIP: GripStats = { recoilMul: 1, adsSpeedMul: 1 };
+export const gripStats = (id: string | undefined): GripStats => (id && GRIP_STATS[id]) || NO_GRIP;
+
+/** Underbarrel slot (foregrips). */
+export const GRIP_SLOT = ['foregrip-a', 'foregrip-b'];
 
 /**
  * Optics that fit rifles (owner pruning 2026-12-12: 1–2× only, no 4×/6× scopes; Micro Dot is too small for
@@ -52,9 +74,25 @@ export const PISTOL_OPTICS = ['reddot-b'];
 /** Barrel slot for guns that have a suppressor. */
 export const SUPPRESSOR_SLOT = [SUPPRESSOR];
 
-/** Suppressor on, per loadout slot [primary, secondary, melee], from the attachments for [primary, secondary]. */
-export function suppressedFrom(att: [AttachmentSet, AttachmentSet]): boolean[] {
-  return [att[0].barrel === SUPPRESSOR, att[1].barrel === SUPPRESSOR, false];
+/**
+ * Attachments that change the weapon simulation, per loadout slot [primary, secondary, melee]. Server and client build
+ * them from the same validated attachments; they're applied at spawn (or within the spawn grace).
+ */
+export interface WeaponMods {
+  suppressed: boolean[];
+  /** Foregrip id per slot ('' = none). */
+  grip: string[];
+}
+
+export function modsFrom(att: [AttachmentSet, AttachmentSet]): WeaponMods {
+  return {
+    suppressed: [att[0].barrel === SUPPRESSOR, att[1].barrel === SUPPRESSOR, false],
+    grip: [att[0].underbarrel ?? '', att[1].underbarrel ?? '', ''],
+  };
+}
+
+export function sameMods(a: WeaponMods, b: WeaponMods): boolean {
+  return [0, 1, 2].every((i) => !!a.suppressed[i] === !!b.suppressed[i] && (a.grip[i] ?? '') === (b.grip[i] ?? ''));
 }
 
 /** Chosen attachment per slot (missing = none / iron sights). */

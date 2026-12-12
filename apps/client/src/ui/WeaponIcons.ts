@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { SUPPRESSOR, type AttSlot, type AttachmentSet } from '@blockops/shared';
 import { ATT_VISUALS, visualFor } from '../game/WeaponCatalog.ts';
 import { WEAPON_MATERIAL, loadWeaponModel } from '../render/WeaponModels.ts';
-import { mountOptic } from '../render/Optics.ts';
+import { mountGrip, mountOptic } from '../render/Optics.ts';
 
 /**
  * Thumbnails rendered once from the real 3D models with a throwaway renderer and cached:
@@ -117,7 +117,7 @@ export interface WeaponPreview {
 }
 
 export function weaponPreview(id: string, att: AttachmentSet): Promise<WeaponPreview> {
-  return queued(`p:${id}:${att.optic ?? ''}:${att.barrel ?? ''}`, async () => {
+  return queued(`p:${id}:${att.optic ?? ''}:${att.barrel ?? ''}:${att.underbarrel ?? ''}`, async () => {
     const W = 640, H = 270;
     const r = getRenderer(W, H);
     const scene = lit();
@@ -144,6 +144,17 @@ export function weaponPreview(id: string, att: AttachmentSet): Promise<WeaponPre
       group.add(mesh);
       barrelAt = mesh.position.clone();
     }
+    // Underbarrel: foregrip hanging under the handguard; marker at the mount (or the grip's middle).
+    const um = v.mounts?.underbarrel;
+    let underAt: THREE.Vector3 | null = um ? new THREE.Vector3(um[0], um[1] - 0.02, um[2]) : null;
+    if (um && att.underbarrel) {
+      const g = await mountGrip(att.underbarrel, um, 1);
+      if (g) {
+        group.add(g);
+        const b = new THREE.Box3().setFromObject(g);
+        underAt = b.getCenter(new THREE.Vector3());
+      }
+    }
     scene.add(group);
     const cam = frame(group, W, H);
     r.render(scene, cam);
@@ -157,6 +168,10 @@ export function weaponPreview(id: string, att: AttachmentSet): Promise<WeaponPre
     if (barrelAt) {
       const p = barrelAt.project(cam);
       markers.barrel = [(p.x + 1) / 2, (1 - p.y) / 2];
+    }
+    if (underAt) {
+      const p = underAt.project(cam);
+      markers.underbarrel = [(p.x + 1) / 2, (1 - p.y) / 2];
     }
     return { url, markers };
   });

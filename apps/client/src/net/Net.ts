@@ -19,6 +19,7 @@ import {
   type ShotMsg,
   type SnapshotMsg,
   type WelcomeMsg,
+  type WeaponMods,
 } from '@blockops/shared';
 
 /** Game server URL: VITE_SERVER_URL, else same host as the page on the default port. */
@@ -105,8 +106,8 @@ export class NetSession {
   onNotice: (text: string) => void = () => {};
   /** The server put a new loadout in our hands right away. */
   onLoadout: (ids: LoadoutIds) => void = () => {};
-  /** The server applied our barrel attachments right away (suppressor per loadout slot). */
-  onSuppressed: (on: boolean[]) => void = () => {};
+  /** The server applied our stat attachments (suppressor, foregrip) right away. */
+  onMods: (mods: WeaponMods) => void = () => {};
   /** DEV: full tuning override set from the server (F4 panel). */
   onTune: (overrides: Record<string, number>) => void = () => {};
   /** Latest match state (arrives right after welcome). */
@@ -145,7 +146,9 @@ export class NetSession {
     });
     this.on('notice', (t: string) => this.onNotice(String(t)));
     this.on('loadout', (ids: LoadoutIds) => this.onLoadout(ids));
-    this.on('suppressed', (on: boolean[]) => this.onSuppressed(Array.isArray(on) ? on.map(Boolean) : []));
+    this.on('mods', (m: WeaponMods) =>
+      this.onMods({ suppressed: Array.isArray(m?.suppressed) ? m.suppressed.map(Boolean) : [], grip: Array.isArray(m?.grip) ? m.grip.map(String) : [] }),
+    );
     this.on('tune', (o: Record<string, number>) => this.onTune(o && typeof o === 'object' ? o : {}));
     this.on('pong', (t: number) => {
       const rtt = performance.now() - t;

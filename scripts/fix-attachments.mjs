@@ -11,6 +11,7 @@
  *   glassOffset    move the glass panes (fraction of the model's length, world axes) — Holo Square's panes are
  *                  modelled below its window
  *   scaleX         narrow the model side-to-side (Tall Reflex is too wide for the M4 rail)
+ *   recolor        material name → linear RGBA (e.g. Micro Dot's red top accent → a lighter R4 blue-grey)
  *   girth          scale the cross-section of suppressors (X and Y), keeping their length
  * Theme (every model except suppressors, which stay black — owner): the pack's black parts take the R4's gun colours,
  * read from its model so they always match: Black → R4 "MainDark", Black_Lighter → R4 "Main".
@@ -46,7 +47,8 @@ const FIXES = {
   'holo-a': { glassOffset: [0, 0.29, 0], stripInWindow: RETICLE },
   'reflex-a': { stripInWindow: RETICLE },
   'reflex-b': { stripInWindow: RETICLE, scaleX: 0.72 },
-  'reddot-b': { stripInWindow: RETICLE },
+  // Owner: the red top accent → a cool dark greyish blue, like the R4 but lighter.
+  'reddot-b': { stripInWindow: RETICLE, recolor: { 'M_PCL_Flat_Red.Brick': [0.05, 0.062, 0.085, 1] } },
   // Magnified optics also carry a black reticle post inside the lens.
   'magnified-a': { stripInWindow: [...RETICLE, 'Black'] },
   'magnified-b': { stripInWindow: [...RETICLE, 'Black'] },
@@ -209,6 +211,14 @@ function fix(name, f) {
       done.push(m.name.replace('M_PCL_Flat_', ''));
     }
     if (done.length) log.push(`R4 colours: ${done.join(', ')}`);
+  }
+  if (f.recolor) {
+    for (const m of json.materials) {
+      const c = f.recolor[m.name];
+      if (!c) continue;
+      m.pbrMetallicRoughness = { ...(m.pbrMetallicRoughness ?? {}), baseColorFactor: [...c] };
+      log.push(`${m.name.replace('M_PCL_Flat_', '')} → ${c.slice(0, 3).join('/')}`);
+    }
   }
 
   for (const { P } of prims) recomputeMinMax(P);

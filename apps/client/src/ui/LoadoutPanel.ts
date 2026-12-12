@@ -6,6 +6,7 @@ import {
   SECONDARIES,
   WEAPONS,
   SUPPRESSOR,
+  GRIP_STATS,
   bulletDamage,
   meleeDamage,
   type GunDef,
@@ -38,8 +39,8 @@ export interface LoadoutHost {
   pickAttachment(gunId: string, slot: AttSlot, attId: string | null): void;
 }
 
-const SLOT_LABEL: Record<AttSlot, string> = { optic: 'Optic', barrel: 'Barrel' };
-const NONE_LABEL: Record<AttSlot, string> = { optic: 'Iron sights', barrel: 'None' };
+const SLOT_LABEL: Record<AttSlot, string> = { optic: 'Optic', barrel: 'Barrel', underbarrel: 'Underbarrel' };
+const NONE_LABEL: Record<AttSlot, string> = { optic: 'Iron sights', barrel: 'None', underbarrel: 'None' };
 
 // ------------------------------------------------------------------ icons (inline SVG, 24×24, stroke = currentColor)
 const svg = (body: string) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">${body}</svg>`;
@@ -59,6 +60,7 @@ const ICON = {
   swap: svg('<path d="M4 8h13l-3-3M20 16H7l3 3"/>'),
   optic: svg('<rect x="4" y="8" width="16" height="8"/><circle cx="12" cy="12" r="2"/><path d="M8 16v3M16 16v3"/>'),
   barrel: svg('<rect x="2" y="10" width="5" height="4"/><rect x="7" y="7" width="15" height="10"/><path d="M11 7v10M15 7v10"/>'),
+  underbarrel: svg('<path d="M2 6h20v4H2z"/><path d="M10 10h5l-1 10h-4z"/>'),
   iron: svg('<path d="M6 17V9l2-2 2 2v8M14 17V9h4v8"/>'),
   battery: svg('<rect x="2" y="8" width="17" height="8"/><path d="M21 11v2"/><rect x="4" y="10" width="11" height="4" fill="currentColor" stroke="none"/>'),
   signal: svg('<path d="M4 20v-3M9 20v-7M14 20v-11M19 20V5"/>'),
@@ -405,6 +407,22 @@ export class LoadoutPanel {
       this.optionInfo.querySelector('b')!.textContent = on ? 'Suppressor' : 'No suppressor';
       this.optionInfo.querySelectorAll('small')[0]!.textContent = on ? 'Quiet shots · no tracer or flash · tighter spread' : 'Full damage · loud';
       this.optionInfo.querySelector('.tab-att-note')!.textContent = 'Applies now if you just spawned and haven’t fired, otherwise on respawn';
+      return;
+    }
+    if (this.activeAttSlot === 'underbarrel') {
+      // Foregrips (owner: two grips, two jobs). Applies like a gun swap.
+      const gs = id ? GRIP_STATS[id] : undefined;
+      const recoil = gs && gs.recoilMul !== 1 ? `${Math.round((gs.recoilMul - 1) * 100)}%` : '';
+      const ads = gs && gs.adsSpeedMul !== 1 ? `+${Math.round((gs.adsSpeedMul - 1) * 100)}%` : '';
+      const stat = recoil
+        ? `<div class="tab-zoom">${ICON.accuracy}<span>${recoil}</span><small>RECOIL</small></div>`
+        : ads
+          ? `<div class="tab-zoom">${ICON.mobility}<span>${ads}</span><small>AIM SPEED</small></div>`
+          : '';
+      this.optionInfo.innerHTML = `<b></b><small></small>${stat}<small class="tab-att-note"></small>`;
+      this.optionInfo.querySelector('b')!.textContent = id ? (ATTACHMENTS[id]?.name ?? '') : 'No grip';
+      this.optionInfo.querySelectorAll('small')[0]!.textContent = recoil ? 'Steadier sprays' : ads ? 'Snappier aim-in' : 'Standard handling';
+      this.optionInfo.querySelector('.tab-att-note')!.textContent = 'Applies now if you just spawned and haven\u2019t fired, otherwise on respawn';
       return;
     }
     const def = id ? ATTACHMENTS[id] : null;
