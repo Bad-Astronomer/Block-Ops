@@ -35,7 +35,7 @@ hard technical rule: **a locked 60 fps on a MacBook Air M4.**
 | 🔫 **Chunky arsenal** | 22 low-poly weapon models baked "chunkier" to fit the blocky style. Minecraft-style **hotbar** (1–9 / mouse wheel) |
 | 🎯 **Gunfeel** | Recoil with recovery, ADS, blocky tracers, muzzle flash, bullet holes, impact cubes, hitmarkers, procedural sound |
 | 🔭 **Scopes** | Snipers switch to a scope overlay with zoom when fully aimed (cheap: no second scene render) |
-| 🧍 **Blocky avatars** | Walk/crouch/slide/aim poses, team-coloured name tags (enemies only when you can see them), holding whatever weapon they have out |
+| 🧍 **Blocky avatars** | Walk/crouch/slide/aim poses, crisp team-coloured name tags (enemies only when you can see them; far players shrink to an arrow until you aim at them), holding whatever weapon they have out |
 | 💥 **Server-authoritative combat** | Lag-compensated hitscan, 100 HP with forgiving regen, KV-47 with a learnable spray pattern, Service pistol, Karambit with backstabs, Orange vs Teal, positional gunshot audio |
 | 💀 **Deaths that feel good** | Cube-burst deaths, killcam toward your killer, death card, 3 s respawn with spawn protection, kill feed, skill pop-ups |
 | 🏆 **Team deathmatch** | Pick time and kill limits when you create a room; live team score + clock, results screen with awards (top fragger, best K/D, headhunter), auto-restart |

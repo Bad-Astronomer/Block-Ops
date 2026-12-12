@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { PF, TICK_RATE, rayHitPlayer, snapSlot, type RosterEntry, type SnapshotMsg } from '@blockops/shared';
 import { Avatar } from '../render/Avatar.ts';
+import { NameTags, TAG_FAR_DIST } from '../ui/NameTags.ts';
 
 /** Render other players this many ticks in the past so we always have two snapshots to blend. */
 const INTERP_DELAY_TICKS = 6; // 100 ms
@@ -46,6 +47,8 @@ export class RemotePlayers {
   private clock = 0;
   private tmpA = new THREE.Vector3();
   private tmpFwd = new THREE.Vector3();
+  private tmpNdc = new THREE.Vector3();
+  readonly tags = new NameTags();
   myId = 0;
   myTeam = 0;
 
@@ -70,8 +73,8 @@ export class RemotePlayers {
       let r = this.remotes.get(id);
       if (!r) {
         const info = roster.get(id);
-        r = { id, avatar: new Avatar(info?.name ?? `Player ${id}`, info?.color ?? 0xcccccc, info?.team ?? 0), buf: [], team: info?.team ?? 0, pos: new THREE.Vector3(x, y, z), crouched: false, dead: false, slot: 0 };
-        r.avatar.tagTarget = 0;
+        r = { id, avatar: new Avatar(info?.color ?? 0xcccccc), buf: [], team: info?.team ?? 0, pos: new THREE.Vector3(x, y, z), crouched: false, dead: false, slot: 0 };
+        this.tags.setIdentity(id, info?.name ?? `Player ${id}`, r.team);
         this.remotes.set(id, r);
         this.group.add(r.avatar.root);
       }
@@ -88,7 +91,8 @@ export class RemotePlayers {
       if (!info) this.remove(id, r);
       else {
         if (r.team !== info.team) r.team = info.team;
-        r.avatar.setIdentity(info.name, info.color, info.team);
+        r.avatar.setColor(info.color);
+        this.tags.setIdentity(id, info.name, info.team);
       }
     }
   }
@@ -96,16 +100,18 @@ export class RemotePlayers {
   private remove(id: number, r: Remote) {
     this.group.remove(r.avatar.root);
     r.avatar.dispose();
+    this.tags.remove(id);
     this.remotes.delete(id);
   }
 
   /**
-   * Pose everyone for this frame. Name tags: teammates always; enemies only when they're in
-   * front of the camera with a clear line of sight to their head or chest (2 cheap map rays each).
+   * Pose everyone for this frame. Name tags (screen space): teammates always (even through walls);
+   * enemies while they're in front of the camera with a clear line of sight to their head or chest
+   * (2 cheap map rays each). Beyond TAG_FAR_DIST a tag collapses to its arrow unless you aim at them.
    */
   update(dt: number, camera: THREE.Camera, los: LosTest | null) {
     if (this.tickOffset === null) return;
-    const cam = camera.position;
+    camera.updateMatrixWorld(); // tags project with this frame's camera (no one-frame lag when turning)
     camera.getWorldDirection(this.tmpFwd);
     this.clock += dt;
     const renderTick = performance.now() / MS_PER_TICK + this.tickOffset - INTERP_DELAY_TICKS;
@@ -142,19 +148,34 @@ export class RemotePlayers {
         r.avatar.setWeapon(slot);
       }
 
-      const mate = r.team === this.myTeam;
-      const dist = cam.distanceTo(this.pos);
-      if (!mate && r.avatar.root.visible) {
-        let seen = false;
-        const a2 = this.tmpA.copy(this.pos).sub(cam);
-        if (a2.dot(this.tmpFwd) > 0) {
-          const headY = r.crouched ? 1.0 : 1.6;
-          seen = !los || los(cam, this.tmpA.set(this.pos.x, this.pos.y + headY, this.pos.z)) || los(cam, this.tmpA.set(this.pos.x, this.pos.y + headY - 0.6, this.pos.z));
-        }
-        r.avatar.tagTarget = seen ? 1 : 0;
-      }
-      r.avatar.updateTag(dt, mate, dist);
+      this.updateTag(r, dt, camera, los);
     }
+  }
+
+  private updateTag(r: Remote, dt: number, camera: THREE.Camera, los: LosTest | null) {
+    const cam = camera.position;
+    const p = this.pos;
+    const mate = r.team === this.myTeam;
+    const inFront = this.tmpA.copy(p).sub(cam).dot(this.tmpFwd) > 0;
+    const headY = r.crouched ? 1.0 : 1.6;
+    let target = 0;
+    if (!r.dead && inFront) {
+      if (mate) target = 1;
+      else if (!los || los(cam, this.tmpA.set(p.x, p.y + headY, p.z)) || los(cam, this.tmpA.set(p.x, p.y + headY - 0.6, p.z))) target = 1;
+    }
+    const dist = cam.distanceTo(p);
+    let far = dist > TAG_FAR_DIST;
+    if (far && target > 0) {
+      // Aiming at a far player brings their name back (generous pad: they're small at range).
+      const hit = rayHitPlayer(cam, this.tmpFwd, dist + 3, { x: p.x, y: p.y, z: p.z, crouched: r.crouched }, 0.15 + dist * 0.006);
+      if (hit) far = false;
+    }
+    // Anchor just above the head, projected to CSS pixels.
+    const ndc = this.tmpNdc.set(p.x, p.y + headY + 0.5, p.z).project(camera);
+    const onScreen = inFront && ndc.z < 1 && Math.abs(ndc.x) < 1.1 && Math.abs(ndc.y) < 1.1;
+    const x = (ndc.x * 0.5 + 0.5) * window.innerWidth;
+    const y = (0.5 - ndc.y * 0.5) * window.innerHeight;
+    this.tags.update(r.id, dt, onScreen, x, y, target, far, !mate);
   }
 
   /** Held loadout slot of a player (shot sound family). */
@@ -187,6 +208,7 @@ export class RemotePlayers {
 
   clear() {
     for (const [id, r] of this.remotes) this.remove(id, r);
+    this.tags.clear();
     this.tickOffset = null;
   }
 }

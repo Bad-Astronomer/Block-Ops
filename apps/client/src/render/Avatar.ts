@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { LOADOUT, PLAYER, TEAMS } from '@blockops/shared';
+import { LOADOUT, PLAYER } from '@blockops/shared';
 import { WEAPON_MATERIAL, loadWeaponModel } from './WeaponModels.ts';
 import { CATALOG } from '../game/WeaponCatalog.ts';
 
@@ -16,8 +16,8 @@ const HOLD: Record<string, { length: number; pos: [number, number, number] }> = 
 const MODEL_ALIAS: Record<string, string> = { karambit: 'knife' };
 
 /**
- * Blocky player avatar for other players: legs, torso, head, arms holding a gun,
- * plus a name tag. Shared geometry; one coloured material per avatar for the shirt.
+ * Blocky player avatar for other players: legs, torso, head, arms holding their current weapon.
+ * (Name tags are screen-space DOM, see ui/NameTags.ts.) Shared geometry; one coloured material per avatar for the shirt.
  * Height matches the 1.8 m capsule so what you see is what you hit (M3 hitboxes).
  */
 const geo = {
@@ -44,17 +44,13 @@ export class Avatar {
   private upper = new THREE.Group(); // torso + head + arms, pitched slightly
   private head: THREE.Mesh;
   private arms = new THREE.Group(); // pitched with aim
-  private tag: THREE.Sprite;
   private gun: THREE.Mesh;
   private slot = -1;
-  /** Tag opacity, eased toward `tagTarget` (enemy tags only show while the player is actually visible). */
-  private tagAlpha = 1;
-  tagTarget = 1;
   private shirt: THREE.MeshLambertMaterial;
   private walkPhase = 0;
   private crouch = 0;
 
-  constructor(name: string, color: number, team: number) {
+  constructor(color: number) {
     this.shirt = new THREE.MeshLambertMaterial({ color });
     const mesh = (g: THREE.BufferGeometry, m: THREE.Material) => {
       const x = new THREE.Mesh(g, m);
@@ -93,17 +89,10 @@ export class Avatar {
     this.hips.add(this.upper);
     this.body.add(this.hips);
     this.root.add(this.body);
-
-    this.tag = makeNameTag(name, team);
-    this.root.add(this.tag);
   }
 
-  setIdentity(name: string, color: number, team: number) {
+  setColor(color: number) {
     this.shirt.color.setHex(color);
-    this.root.remove(this.tag);
-    disposeTag(this.tag);
-    this.tag = makeNameTag(name, team);
-    this.root.add(this.tag);
   }
 
   /** Show the model of whatever loadout slot this player holds (shared, cached geometry). */
@@ -121,25 +110,6 @@ export class Avatar {
       this.gun.material = WEAPON_MATERIAL;
       this.gun.position.set(...hold.pos);
     });
-  }
-
-  /**
-   * Name tag for this frame. Teammates: always on, drawn through walls. Enemies: only while
-   * `tagTarget` is 1 (the caller checks line of sight), depth-tested, quick fade.
-   * Tags grow a little with distance so far names stay readable.
-   */
-  updateTag(dt: number, mate: boolean, dist: number) {
-    const m = this.tag.material;
-    if (m.depthTest === mate) {
-      m.depthTest = !mate;
-      m.needsUpdate = true;
-    }
-    if (mate) this.tagTarget = 1;
-    this.tagAlpha += (this.tagTarget - this.tagAlpha) * Math.min(1, dt * 12);
-    m.opacity = this.tagAlpha;
-    this.tag.visible = this.tagAlpha > 0.02;
-    const k = Math.max(1, dist / 18);
-    this.tag.scale.set(1.2 * k, 0.3 * k, 1);
   }
 
   /** Pose for this frame. */
@@ -163,45 +133,9 @@ export class Avatar {
     this.upper.rotation.x = sliding ? 0.35 : 0;
     this.head.rotation.x = pitch * 0.6;
     this.arms.rotation.x = pitch;
-    this.tag.position.y = PLAYER.standHeight + 0.35 - drop;
   }
 
   dispose() {
     this.shirt.dispose();
-    disposeTag(this.tag);
   }
-}
-
-function makeNameTag(name: string, team: number): THREE.Sprite {
-  const color = TEAMS[team]?.color ?? 0xcccccc;
-  const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 64;
-  const ctx = c.getContext('2d')!;
-  ctx.font = 'bold 30px "Segoe UI", system-ui, sans-serif';
-  const w = Math.min(248, ctx.measureText(name).width + 28);
-  const hex = '#' + color.toString(16).padStart(6, '0');
-  ctx.fillStyle = 'rgba(15,18,24,0.72)';
-  ctx.fillRect((256 - w) / 2, 10, w, 44);
-  // Team colour: frame + thicker underline, so friend/foe reads at a glance.
-  ctx.strokeStyle = hex;
-  ctx.lineWidth = 3;
-  ctx.strokeRect((256 - w) / 2 + 1.5, 11.5, w - 3, 41);
-  ctx.fillStyle = hex;
-  ctx.fillRect((256 - w) / 2, 48, w, 6);
-  ctx.fillStyle = '#fff';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(name, 128, 32);
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false, transparent: true }));
-  sprite.scale.set(1.2, 0.3, 1);
-  sprite.renderOrder = 10;
-  return sprite;
-}
-
-function disposeTag(s: THREE.Sprite) {
-  s.material.map?.dispose();
-  s.material.dispose();
 }

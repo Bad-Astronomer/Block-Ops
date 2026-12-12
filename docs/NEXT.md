@@ -107,11 +107,14 @@ auto ≈ 10/s, reload → 30.
 
 ### B. Rest of the HUD + pistol ✅ (built 2026-12-12)
 - ✅ **Top centre:** `ORANGE 12 · 14:32 · 9 TEAL` in team colours, my team underlined, clock turns red under 30 s.
-- ✅ **Name tags (owner's call, replaces "only while aimed at"):** team-coloured frame + underline. **Teammates: always on, drawn
-  through walls** (`depthTest` off). **Enemies: only while they're actually visible**: in front of the camera and a clear map ray
-  from the camera to their head or chest (`RemotePlayers.update` + `Game.losFor`, Rapier `castRay` excluding my capsule;
-  measured ~1.5 µs per ray, 2 rays per enemy per frame). Fade ~0.1 s. Tags also hide with the avatar (dead / protection shimmer)
-  and grow slightly with distance (`max(1, dist/18)`).
+- ✅ **Name tags (owner's calls, 2026-12-12):** screen-space DOM labels (`ui/NameTags.ts`, `#nametags` in the HUD), styled like
+  Valorant/CoD: uppercase 13px name with a dark outline, team-coloured underline + arrow, no box. Crisp and the same size at any distance.
+  **Teammates: always on, even through walls. Enemies: any enemy you can actually see** (in front of the camera + clear map ray
+  to head or chest; `RemotePlayers.updateTag` + `Game.losFor`, Rapier `castRay` excluding my capsule, ~1.5 µs per ray).
+  **Beyond 35 m (`TAG_FAR_DIST`) a tag collapses to its arrow; aiming at that player** (`rayHitPlayer` from the camera with a
+  distance-scaled pad) **brings the name back.** Fade ~0.07 s; hidden while dead. DOM is only written on change (transform
+  per moving tag, class/opacity rarely, no layout reads). The camera matrix is updated before projecting, so tags don't lag when turning.
+  (The first version used 3D sprites; the owner found them ugly and unreadable at range.)
 - ✅ **Other players' weapons:** snapshot flags carry the held slot (bits 7–8, `snapSlot()`); `Avatar.setWeapon(slot)` swaps to
   the catalog model for that loadout weapon (cached shared geometry) with a per-class hold pose (`HOLD` table in `Avatar.ts`).
   Generic: works for any weapon id that's in `WeaponCatalog` (`MODEL_ALIAS` maps karambit → knife).
