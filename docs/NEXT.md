@@ -269,8 +269,9 @@ Models already exist (`WeaponCatalog.ts`). Replace the `?dev` hotbar with real l
   red dot ×2, holographic ×2, magnified ×2, scopes ×2, lasers ×2, flashlights ×2, foregrips ×2). Originals in
   `assets-src/weapons/pichuliru/`, served from `apps/client/public/models/weapons/attachments/`; `loadWeaponModel` accepts
   `'attachments/<name>'`. Same bake as the guns (one vertex-coloured draw call, longest axis → −Z).
-- **Suppressors (owner: R4 + Whisper, F toggles):** `GunDef.suppressor` with CS silenced stats (M4A1: 33 dmg, range 0.95, standing
-  spread 0.025, attach 2 s; USP: 30 dmg, spread 1.3/0.25/0.125/0.15, attach 3 s). `effectiveGun(def, suppressed)` returns a
+- **Suppressors (owner: R4 + Whisper, F toggles):** `GunDef.suppressor`. **Owner rule: suppressed = a bit less damage, better
+  accuracy** (replaces CS's silenced stats, which were inconsistent): R4 30 dmg (vs 32), standing spread 0.016 (vs 0.02);
+  Whisper 30 dmg (vs 34), spread 1.1/0.2/0.065/0.08 (vs 1.2/0.225/0.08/0.1). Attach times stay CS: 2 s / 3 s. `effectiveGun(def, suppressed)` returns a
   prototype-backed variant whose damage/rangeMod/spread read live from `def.suppressor`; `gunInHand(loadout, st)` for the client.
   `WeaponState.suppressed[]` (per slot) + `attaching` timer (blocks firing/aiming/reloading; switching cancels); `BTN.SUPPRESSOR`
   (bit 14); `PF.SUPPRESSED` (512) in snapshots. Kept through respawn, reset on a loadout change (server + client).

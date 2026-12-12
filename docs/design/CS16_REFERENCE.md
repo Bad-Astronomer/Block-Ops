@@ -16,6 +16,8 @@ CS numbers are the starting point, but **blocky heads are big and easy to hit**,
 - **Weak-vs-armor guns get buffed** by raising their armor ratio so pistols need ~5–6 body shots and SMGs ~6–7
   (AK, M4, AWP, Scout unchanged). Shotguns: tune when ported.
 - **Knife slash 40** (3 slashes through armor); stab 65 and the ×3 backstab stay CS.
+- **Suppressors (R4, Whisper):** a bit less damage and better accuracy (R4 30 dmg / standing spread 0.016; Whisper 30 dmg /
+  ~15% tighter spread). CS's silenced M4A1/USP were less accurate, which the owner reversed. Attach times stay CS (2 s / 3 s).
 - **Only guns that exist both in CS and in our asset pack are ported** (owner: "the intersection is fine"):
   Long Pump, Sawn-Off and the three revolvers are dropped, as are the spare CS guns (FAMAS, SG 552, UMP45).
 

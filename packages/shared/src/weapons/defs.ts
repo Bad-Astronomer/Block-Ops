@@ -166,8 +166,9 @@ export const R4: GunDef = {
   accuracy: { type: 'shots', init: 0.2, base: 0.3, div: 220, pow: 3, cap: 1.0, intDiv: true },
   spread: { air: [0.035, 0.4], move: [0.035, 0.07], moveSpeed: 3.5, stand: [0, 0.02] },
   kick: kick(K_M4), adsFov: 0.72, adsSpreadMul: 0.85,
-  // CS M4A1 silenced: 33 dmg, range modifier 0.95, standing spread 0.025·acc, silencer toggle 2 s.
-  suppressor: { damage: 33, rangeMod: 0.95, spread: { air: [0.035, 0.4], move: [0.035, 0.07], moveSpeed: 3.5, stand: [0, 0.025] }, attachTime: 2.0 },
+  // Owner rule (2026-12-12): suppressed = a bit less damage, better accuracy (CS's silenced M4A1 was the opposite).
+  // 30 dmg (vs 32), same falloff, standing spread 0.016·acc (vs 0.02); attach 2 s (CS).
+  suppressor: { damage: 30, rangeMod: 0.97, spread: { air: [0.035, 0.4], move: [0.035, 0.07], moveSpeed: 3.5, stand: [0, 0.016] }, attachTime: 2.0 },
 };
 /** CS Galil (wpn_galil.cpp). */
 export const KV47S: GunDef = {
@@ -286,8 +287,9 @@ export const WHISPER: GunDef = {
   accuracy: { type: 'time', init: 0.92, recover: 0.3, rate: 0.275, min: 0.6, max: 0.92 },
   spread: { air: [0, 1.2], move: [0, 0.225], moveSpeed: 0.05, duck: [0, 0.08], stand: [0, 0.1] },
   kick: { type: 'punch', up: 2 }, adsFov: 0.8, adsSpreadMul: 0.85,
-  // CS USP silenced: 30 dmg, spread 1.3 / 0.25 / 0.125 / 0.15, silencer toggle 3 s.
-  suppressor: { damage: 30, rangeMod: 0.79, spread: { air: [0, 1.3], move: [0, 0.25], moveSpeed: 0.05, duck: [0, 0.125], stand: [0, 0.15] }, attachTime: 3.0 },
+  // Owner rule: suppressed = less damage, better accuracy. 30 dmg (vs 34, CS), spread ~10–20% tighter than unsuppressed
+  // (air 1.1, moving 0.2, duck 0.065, stand 0.08); attach 3 s (CS).
+  suppressor: { damage: 30, rangeMod: 0.79, spread: { air: [0, 1.1], move: [0, 0.2], moveSpeed: 0.05, duck: [0, 0.065], stand: [0, 0.08] }, attachTime: 3.0 },
 };
 /** CS Glock-18 (wpn_glock18.cpp), semi or 3-round burst. Balance: armor ratio 1.05 → 1.8. */
 export const G18: GunDef = {
