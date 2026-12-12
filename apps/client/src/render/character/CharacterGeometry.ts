@@ -157,8 +157,8 @@ export function characterLayout(slim: boolean): CharacterLayout {
     geometry: b.geometry(),
     bonePos,
     parent,
-    // Grip point sits 1.5 px above the end of the hand.
-    arm: { upper: (22 - (24 - S)) * SKIN_PX, lower: (24 - S - 12) * SKIN_PX, grip: (24 - S - 13.5) * SKIN_PX },
+    // Grip point: the middle of the fist (the last 1.5 px of the arm).
+    arm: { upper: (22 - (24 - S)) * SKIN_PX, lower: (24 - S - 12) * SKIN_PX, grip: (24 - S - 12.75) * SKIN_PX },
     leg: { upper: S * SKIN_PX, lower: (12 - S) * SKIN_PX },
     slim,
   };

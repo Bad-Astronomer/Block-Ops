@@ -157,6 +157,18 @@ Phases CH3 and CH4 are independent after CH1 and can swap order.
 - Known gaps: the flashlight shader term uses the unskinned normal for characters (positions are right; facing is
   approximate on bent limbs). Joint wedges show the cap colour when limbs bend hard.
 
+### Held weapons pass (2026-12-12, owner: "sizing all over the place, they clip")
+- Every gun keeps its real proportions: catalog length × class scale (long guns 1.2, pistols and knife 1.5), so a
+  pistol < SMG < rifle < sniper; attachments and suppressors use the same scale.
+- Placed by the stock: the aim frame pivots at the weapon's back end (long guns: right shoulder pocket, x 0.25 so it
+  clears the head; pistols: held out in front of the chest; knife: low and forward). Looking up / down swings the
+  barrel around the stock instead of the whole gun around the chest (it used to pass through the head).
+- Hands: right hand at the pistol grip, left hand on the handguard, as fractions of the length from the stock
+  (`HOLD` per class + `HOLD_GUN` per gun: bullpup, Hornet, Auto-12, Sixer); the left hand slides back along the
+  handguard until the short blocky arm can reach. Pistols: two hands at the grip. Knife: one hand, half the pitch.
+- Torso twist 0.75 rad for long guns (bladed stance). Hand grip point moved to the middle of the fist.
+- Checked from 4 angles for all 15 weapons, at ±1 rad pitch, crouched, running and from 10 m.
+
 ### CH2 (2026-12-12): skins online + new main menu
 - **Owner ask:** character customization in the menu; overhaul the menu to be nicer and easier for newcomers, with the
   character and skin as the central focus.

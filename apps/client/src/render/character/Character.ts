@@ -13,24 +13,49 @@ import { solveLimb } from './Ik.ts';
  * Replaces the old flat-colour Avatar; same weapon / attachment API.
  */
 
-/** How each weapon class sits in the hands (aim frame: origin at the chest, pitched with the view, −Z forward). */
+/**
+ * How each weapon class sits in the hands. Aim frame: origin at the chest, pitched with the view, −Z forward.
+ * Guns keep their real proportions (catalog length × `scale`), so a pistol is smaller than an SMG is smaller than a
+ * rifle; third person is a bit bigger than real because blocky arms are 22 cm thick and would swallow a real gun.
+ * The gun is placed by its stock (`rear` = z of its back end) so every gun meets the shoulder the same way, and the
+ * hands go to points measured from the stock as fractions of the gun's length.
+ */
 interface Hold {
-  length: number;
-  pos: [number, number, number];
-  /** Torso twist (rad, negative = left shoulder forward) for this class. */
+  scale: number;
+  /** Gun centreline x / y (aim frame) and z of its back end. */
+  x: number;
+  y: number;
+  rear: number;
+  /** Torso twist (rad, negative = left shoulder forward). */
   twist: number;
-  twoHands: boolean;
+  /** Right hand (pistol grip) and left hand (handguard) as fractions of the length from the back end; null = one hand. */
+  grip: number;
+  support: number | null;
+  /** How much the aim pitch tilts the weapon (knife: less). */
+  pitchMul: number;
 }
-// Guns are ~1.3× real size in third person: blocky arms are 22 cm thick and would swallow a real-size rifle.
+// Long guns: stock in the right shoulder pocket beside the head (x clears the 0.225 m half-head), sights at cheek level.
+const LONG = { scale: 1.2, x: 0.25, y: 0.03, rear: 0.06, twist: -0.75, pitchMul: 1 };
 const HOLD: Record<string, Hold> = {
-  rifle: { length: 0.95, pos: [0.1, 0.06, -0.34], twist: -0.7, twoHands: true },
-  sniper: { length: 1.15, pos: [0.1, 0.06, -0.36], twist: -0.7, twoHands: true },
-  shotgun: { length: 1.05, pos: [0.1, 0.06, -0.35], twist: -0.7, twoHands: true },
-  smg: { length: 0.75, pos: [0.1, 0.06, -0.36], twist: -0.6, twoHands: true },
-  pistol: { length: 0.32, pos: [0.0, 0.1, -0.5], twist: 0, twoHands: true },
-  knife: { length: 0.4, pos: [0.2, -0.02, -0.48], twist: -0.15, twoHands: false },
+  rifle: { ...LONG, grip: 0.3, support: 0.62 },
+  sniper: { ...LONG, grip: 0.28, support: 0.55 },
+  shotgun: { ...LONG, grip: 0.24, support: 0.58 },
+  smg: { ...LONG, rear: 0.0, grip: 0.36, support: 0.68 },
+  // Pistols: two hands at the grip, held out in front of the chest, below the eyes so the head stays visible.
+  pistol: { scale: 1.5, x: 0.06, y: -0.06, rear: -0.36, twist: -0.15, grip: 0.3, support: 0.3, pitchMul: 1 },
+  // Knife: one hand, low and forward, blade out.
+  knife: { scale: 1.5, x: 0.3, y: -0.32, rear: -0.22, twist: -0.2, grip: 0.18, support: null, pitchMul: 0.5 },
 };
-/** Chest point the aim frame pivots around (body bone space, metres above the hips). */
+/** Per-gun tweaks where a model's layout differs from its class (bullpup: grip and handguard sit further forward). */
+const HOLD_GUN: Record<string, Partial<Hold>> = {
+  bx: { grip: 0.5, support: 0.76 },
+  hornet: { grip: 0.42, support: 0.72 },
+  auto12: { grip: 0.28 },
+  sixer: { grip: 0.22, support: 0.22 },
+};
+const holdFor = (id: string, kind: string): Hold => ({ ...(HOLD[kind] ?? HOLD.rifle!), ...HOLD_GUN[id] });
+
+/** Chest height the weapon's pivot is measured from (body bone space, metres above the hips). */
 const CHEST_Y = 0.6;
 
 /** Crouch: hips low and back, torso leaning forward with the head kept over the feet (matches CHARACTER.crouch). */
@@ -135,9 +160,9 @@ export class Character {
       return;
     }
     const visual = visualFor(id);
-    const hold = HOLD[visual.kind] ?? HOLD.rifle!;
+    const hold = holdFor(id, visual.kind);
     this.hold = hold;
-    void loadWeaponModel(visual.file, hold.length).then((wm) => {
+    void loadWeaponModel(visual.file, visual.length * hold.scale).then((wm) => {
       if (this.weaponId !== id) return; // switched again while loading
       this.muzzle.copy(wm.muzzle);
       this.gunBox.copy(wm.box);
@@ -147,7 +172,8 @@ export class Character {
       this.applyOptic();
       this.gun.geometry = wm.geometry;
       this.gun.material = WEAPON_MATERIAL;
-      this.gun.position.set(...hold.pos);
+      // The aim frame pivots at the gun's back end (see update), so the model sits in front of it.
+      this.gun.position.set(0, 0, -wm.box.max.z);
       this.gun.visible = true;
     });
   }
@@ -168,9 +194,9 @@ export class Character {
     const v = visualFor(this.weaponId);
     const mount = v.mounts?.optic;
     if (!this.opticId || !mount) return;
-    const hold = HOLD[v.kind] ?? HOLD.rifle!;
+    const hold = holdFor(this.weaponId, v.kind);
     const id = this.opticId, weapon = this.weaponId;
-    void mountOptic(id, mount, hold.length / v.length, false, v.attTheme).then((o) => {
+    void mountOptic(id, mount, hold.scale, false, v.attTheme).then((o) => {
       if (!o || this.opticId !== id || this.weaponId !== weapon || this.opticGroup) return;
       this.opticGroup = o.group;
       this.gun.add(o.group);
@@ -196,9 +222,9 @@ export class Character {
     const v = visualFor(this.weaponId);
     const mount = v.mounts?.underbarrel;
     if (!this.gripId || !mount) return;
-    const hold = HOLD[v.kind] ?? HOLD.rifle!;
+    const hold = holdFor(this.weaponId, v.kind);
     const id = this.gripId, weapon = this.weaponId;
-    void mountGrip(id, mount, hold.length / v.length, v.attTheme).then((g) => {
+    void mountGrip(id, mount, hold.scale, v.attTheme).then((g) => {
       if (!g || this.gripId !== id || this.weaponId !== weapon || this.gripGroup) return;
       this.gripGroup = g;
       this.gun.add(g);
@@ -226,9 +252,9 @@ export class Character {
     const v = visualFor(this.weaponId);
     const mount = v.mounts?.rail;
     if (!this.railId || !mount) return;
-    const hold = HOLD[v.kind] ?? HOLD.rifle!;
+    const hold = holdFor(this.weaponId, v.kind);
     const id = this.railId, weapon = this.weaponId;
-    void mountRail(id, mount, hold.length / v.length, v.attTheme).then((r) => {
+    void mountRail(id, mount, hold.scale, v.attTheme).then((r) => {
       if (!r || this.railId !== id || this.weaponId !== weapon || this.railGroup) return;
       this.railGroup = r.group;
       this.railEmitter = r.emitter;
@@ -265,8 +291,8 @@ export class Character {
     if (!this.hold || !this.weaponId) return;
     const v = visualFor(this.weaponId);
     if (!this.suppressedOn || !v.suppressor) return;
-    const hold = HOLD[v.kind] ?? HOLD.rifle!;
-    const len = v.suppressor.length * (hold.length / v.length);
+    const hold = holdFor(this.weaponId, v.kind);
+    const len = v.suppressor.length * hold.scale;
     const id = this.weaponId;
     void loadWeaponModel(v.suppressor.file, len).then((sm) => {
       if (this.weaponId !== id || !this.suppressedOn || this.suppressor) return;
@@ -327,10 +353,17 @@ export class Character {
       solveLimb(joint, target, POLE_KNEE, this.layout.leg.upper, this.layout.leg.lower, b[hipBone]!, b[hipBone + 1]!);
     }
 
-    // Aim frame: at the chest, pitched with the view (in the pelvis frame, which only has the player's yaw).
+    // Aim frame: pivots at the weapon's back end (stock at the shoulder / pistol in the hands), which follows the
+    // chest through crouch / slide lean, pitched with the view. Pelvis frame = only the player's yaw. Pivoting at the
+    // stock keeps it at the cheek when looking up or down instead of swinging the gun through the head.
     body.updateMatrix();
-    this.aim.position.set(0, CHEST_Y, 0).applyQuaternion(body.quaternion);
-    this.aim.rotation.set(pitch, 0, 0);
+    const hh = this.hold;
+    this.aim.position.set(0, CHEST_Y + (hh?.y ?? 0), 0).applyQuaternion(body.quaternion);
+    if (hh) {
+      this.aim.position.x += hh.x;
+      this.aim.position.z += hh.rear;
+    }
+    this.aim.rotation.set(pitch * (this.hold?.pitchMul ?? 1), 0, 0);
     this.aim.updateMatrix();
 
     // Head: looks along the view, undoing the torso's lean / twist.
@@ -340,19 +373,30 @@ export class Character {
     // Arms.
     const armR = BONE.armRU, armL = BONE.armLU;
     if (this.hold && this.gun.visible) {
-      // Hand points on the gun, moved from the aim frame into the body frame.
+      // Hand points on the gun (measured from its back end), moved from the aim frame into the body frame.
       tmpM2.copy(body.matrix).invert().multiply(this.aim.matrix);
       const g = this.gun.position, box = this.gunBox, h = this.hold;
-      const pistol = h.length < 0.4 && h.twoHands;
-      const gripZ = pistol ? box.max.z * 0.45 : box.max.z * 0.3;
-      target.set(g.x, g.y + box.min.y * 0.55, g.z + gripZ).applyMatrix4(tmpM2);
+      const len = box.max.z - box.min.z, back = g.z + box.max.z;
+      const pistol = h.support !== null && h.support === h.grip;
+      target.set(g.x, g.y + box.min.y * 0.55, back - h.grip * len).applyMatrix4(tmpM2);
       this.arm(armR, target, poleElbowR);
-      if (h.twoHands) {
-        if (pistol) target.set(g.x - 0.04, g.y + box.min.y * 0.6, g.z + gripZ + 0.01);
-        else target.set(g.x, g.y + box.min.y * 0.4, g.z + box.min.z * 0.3);
-        target.applyMatrix4(tmpM2);
+      if (h.support === null) this.restArm(armL, -1, moving);
+      else if (pistol) {
+        // Cupping hand: just left of and under the shooting hand.
+        target.set(g.x - 0.07, g.y + box.min.y * 0.75, back - h.grip * len + 0.02).applyMatrix4(tmpM2);
         this.arm(armL, target, poleElbowL);
-      } else this.restArm(armL, -1, moving);
+      } else {
+        // Handguard: slide back toward the grip until the left arm can reach it (short blocky arms, long guns).
+        const reach = this.layout.arm.upper + this.layout.arm.grip - 0.01;
+        joint.copy(this.layout.bonePos[armL]!);
+        let f = h.support;
+        for (let i = 0; i < 8; i++) {
+          target.set(g.x, g.y + box.min.y * 0.35, back - f * len).applyMatrix4(tmpM2);
+          if (target.distanceTo(joint) <= reach || f <= h.grip + 0.12) break;
+          f -= (h.support - h.grip - 0.12) / 8;
+        }
+        this.arm(armL, target, poleElbowL);
+      }
     } else {
       this.restArm(armR, 1, moving);
       this.restArm(armL, -1, moving);
