@@ -5,6 +5,21 @@ import { PLAYER_GROUPS, PLAYER_MOVE_FILTER } from './world.ts';
 
 /** Max ledge height the player walks up without jumping (stairs are 0.4 m). */
 export const STEP_HEIGHT = 0.45;
+/**
+ * A contact under the capsule counts as ground if its normal points at least this much up. Block maps only have flat
+ * floors and vertical walls; slanted normals come from standing on an edge (e.g. right after stepping onto a stair),
+ * which must count. Walls can't fake ground: the probe casts straight down and only runs while not rising.
+ */
+const MIN_FLOOR_NY = 0.2;
+/** Ground probe reach below the feet (the controller keeps a 0.02 m skin above the floor). */
+const GROUND_PROBE = 0.06;
+/**
+ * A step-up moves at least this far forward, so the capsule's rounded base ends up on the step instead of balanced
+ * on its edge (where it would slide back off). Still limited by the forward cast, so it never passes through walls.
+ */
+const STEP_MIN_FORWARD = 0.2;
+/** Walking off a ledge / down stairs this high keeps you on the ground (our snap-to-ground). */
+const SNAP_DOWN = STEP_HEIGHT;
 
 type V3 = { x: number; y: number; z: number };
 
@@ -57,7 +72,9 @@ export class PlayerBody {
     this.col = world.createCollider(this.capsuleDesc(PLAYER.standHeight), this.body);
     this.controller = world.createCharacterController(0.02);
     this.controller.setUp({ x: 0, y: 1, z: 0 });
-    this.controller.enableSnapToGround(0.35);
+    // Snap-to-ground and the grounded flag are ours (groundProbe): Rapier's grounded flag can turn true mid-air
+    // beside a wall, which killed jumps next to crates and snapped the player down (docs/adr/0002).
+    this.controller.disableSnapToGround();
     this.controller.setMaxSlopeClimbAngle((50 * Math.PI) / 180);
     this.controller.setMinSlopeSlideAngle((55 * Math.PI) / 180);
     this.controller.setSlideEnabled(true);
@@ -152,25 +169,44 @@ export class PlayerBody {
     const desired = { x: v.x * dt, y: v.y * dt, z: v.z * dt };
     this.controller.computeColliderMovement(this.col, desired, undefined, PLAYER_MOVE_FILTER);
     let moved = this.controller.computedMovement();
-    let grounded = this.controller.computedGrounded();
 
     // Rapier quirk: the downward "stick to ground" push occasionally makes the controller
     // treat the floor itself as an obstacle. If blocked and every contact was floor-like, retry flat.
     if (desired.y < 0 && this.move.grounded && Math.hypot(moved.x, moved.z) < Math.hypot(desired.x, desired.z) * 0.9 && this.onlyFloorContacts()) {
       this.controller.computeColliderMovement(this.col, { x: desired.x, y: 0, z: desired.z }, undefined, PLAYER_MOVE_FILTER);
       moved = this.controller.computedMovement();
-      grounded = true;
+    }
+
+    // Rapier quirk #2: moving up or down while pressed against some walls cancels the WHOLE move, vertical included,
+    // with only wall contacts (no ceiling / floor): jumps died against crates and players hung on walls mid-fall.
+    // Redo it in two parts: straight up / down first, then sideways from the new height.
+    const vBlocked =
+      desired.y > 0
+        ? moved.y < desired.y * 0.5 && !this.ceilingContact()
+        : desired.y < 0 && !this.wasGrounded // on the ground, desired.y is just the stick-to-ground push
+          ? moved.y > desired.y * 0.5 && !this.floorContact()
+          : false;
+    if (vBlocked) {
+      this.controller.computeColliderMovement(this.col, { x: 0, y: desired.y, z: 0 }, undefined, PLAYER_MOVE_FILTER);
+      const upY = this.controller.computedMovement().y;
+      if (Math.abs(upY) > Math.abs(moved.y)) {
+        const c = this.col.translation();
+        this.col.setTranslation({ x: c.x, y: c.y + upY, z: c.z });
+        this.controller.computeColliderMovement(this.col, { x: desired.x, y: 0, z: desired.z }, undefined, PLAYER_MOVE_FILTER);
+        const side = this.controller.computedMovement();
+        moved = { x: side.x, y: upY, z: side.z } as typeof moved;
+        this.col.setTranslation(c); // sync() below puts it at the final position
+      }
     }
 
     // Stairs: blocked horizontally while on the ground → try stepping up.
     const wantH = Math.hypot(desired.x, desired.z);
     const gotH = Math.hypot(moved.x, moved.z);
     let stepped = false;
-    if (this.wasGrounded && !this.move.jumped && wantH > 1e-4 && gotH < wantH * 0.9) {
+    if (this.wasGrounded && !this.move.jumped && desired.y <= 0 && wantH > 1e-4 && gotH < wantH * 0.9) {
       const step = this.tryStepUp(desired.x, desired.z, gotH);
       if (step) {
         moved = { x: step.x, y: step.y, z: step.z } as typeof moved;
-        grounded = true;
         stepped = true;
         ev.stepped = step.y;
       }
@@ -179,6 +215,21 @@ export class PlayerBody {
     this.feet.x += moved.x;
     this.feet.y += moved.y;
     this.feet.z += moved.z;
+    this.sync();
+
+    // Ground: only when not rising, and only on a walkable floor right under us. If we were on the ground last tick
+    // and walked off a step / down a ramp, snap down to it (stairs down, slopes) instead of falling.
+    let grounded = false;
+    if (desired.y <= 0) {
+      const gap = this.groundProbe(this.wasGrounded && !this.move.jumped ? SNAP_DOWN : GROUND_PROBE);
+      if (gap !== null && (gap <= GROUND_PROBE || this.wasGrounded)) {
+        if (gap > GROUND_PROBE) {
+          this.feet.y -= gap - 0.02; // snap, keeping the controller's skin
+          moved = { x: moved.x, y: moved.y - (gap - 0.02), z: moved.z } as typeof moved;
+        }
+        grounded = true;
+      }
+    }
 
     if (!stepped) {
       if (Math.abs(moved.x) < Math.abs(desired.x) - 1e-4) v.x = moved.x / dt;
@@ -193,6 +244,42 @@ export class PlayerBody {
 
     this.sync();
     return ev;
+  }
+
+  /**
+   * Distance from the capsule down to a walkable floor within `reach` (null if none). Casts the capsule itself, so
+   * standing on an edge with the feet overhanging still counts while the floor contact is walkable.
+   */
+  private groundProbe(reach: number): number | null {
+    const c = { x: this.feet.x, y: this.feet.y + this.height / 2, z: this.feet.z };
+    const cast = (stopAtPenetration: boolean) =>
+      this.world.castShape(c, { x: 0, y: 0, z: 0, w: 1 }, { x: 0, y: -1, z: 0 }, this.col.shape, 0, reach, stopAtPenetration, undefined, PLAYER_MOVE_FILTER, this.col);
+    // First count a contact we're already touching (resting on a stair edge right after a step-up); if that contact
+    // isn't floor-like (touching a wall), look past it for a floor further down.
+    let hit = cast(true);
+    if (hit && hit.normal1.y < MIN_FLOOR_NY) hit = cast(false);
+    if (!hit || hit.normal1.y < MIN_FLOOR_NY) return null;
+    return hit.time_of_impact;
+  }
+
+  /** Did the last computed move touch something above us (a real ceiling, not a wall)? */
+  private ceilingContact(): boolean {
+    const n = this.controller.numComputedCollisions();
+    for (let i = 0; i < n; i++) {
+      const c = this.controller.computedCollision(i);
+      if (c && c.normal1.y < -0.7) return true;
+    }
+    return false;
+  }
+
+  /** Did the last computed move touch a floor-like surface under us? */
+  private floorContact(): boolean {
+    const n = this.controller.numComputedCollisions();
+    for (let i = 0; i < n; i++) {
+      const c = this.controller.computedCollision(i);
+      if (c && c.normal1.y > 0.7) return true;
+    }
+    return false;
   }
 
   private onlyFloorContacts(): boolean {
@@ -218,8 +305,9 @@ export class PlayerBody {
     const up = upHit ? upHit.time_of_impact : STEP_HEIGHT;
     if (up < 0.05) return null;
 
-    const len = Math.hypot(dx, dz);
-    const dir = { x: dx / len, y: 0, z: dz / len };
+    const want = Math.hypot(dx, dz);
+    const dir = { x: dx / want, y: 0, z: dz / want };
+    const len = Math.max(want, STEP_MIN_FORWARD);
     const raised = { x: c.x, y: c.y + up, z: c.z };
     const fwdHit = cast(raised, dir, len);
     const fwd = fwdHit ? fwdHit.time_of_impact : len;

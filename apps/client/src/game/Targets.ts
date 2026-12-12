@@ -2,7 +2,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import * as THREE from 'three';
 import type { TargetDef } from '@blockops/shared';
 import type { Physics } from './Physics.ts';
-import { CHARACTER, SKIN_PX } from '@blockops/shared';
+import { CHARACTER, GROUP, SKIN_PX, groups } from '@blockops/shared';
 import { Character } from '../render/character/Character.ts';
 import { defaultSkinTexture } from '../render/character/DefaultSkins.ts';
 
@@ -13,6 +13,7 @@ import { defaultSkinTexture } from '../render/character/DefaultSkins.ts';
 const BODY = { w: 16 * SKIN_PX, h: CHARACTER.shoulders, d: 4 * SKIN_PX };
 const HEAD = { s: CHARACTER.headSize };
 const MAX_HP = 100;
+const DUMMY_GROUPS = groups(GROUP.HITBOX, 0xffff);
 const RESPAWN = 2.5;
 
 interface Target {
@@ -44,11 +45,12 @@ export class Targets {
       const yawQ = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), THREE.MathUtils.degToRad(def.yaw));
       body.setRotation(yawQ, true);
       const bodyCol = physics.world.createCollider(
-        RAPIER.ColliderDesc.cuboid(BODY.w / 2, BODY.h / 2, BODY.d / 2).setTranslation(0, BODY.h / 2, 0),
+        // Hitbox group: shots hit dummies, but you walk through them like other players (movement only collides with the map).
+        RAPIER.ColliderDesc.cuboid(BODY.w / 2, BODY.h / 2, BODY.d / 2).setTranslation(0, BODY.h / 2, 0).setCollisionGroups(DUMMY_GROUPS),
         body,
       );
       const headCol = physics.world.createCollider(
-        RAPIER.ColliderDesc.cuboid(HEAD.s / 2, HEAD.s / 2, HEAD.s / 2).setTranslation(0, BODY.h + HEAD.s / 2, 0),
+        RAPIER.ColliderDesc.cuboid(HEAD.s / 2, HEAD.s / 2, HEAD.s / 2).setTranslation(0, BODY.h + HEAD.s / 2, 0).setCollisionGroups(DUMMY_GROUPS),
         body,
       );
       physics.tags.set(bodyCol.handle, { kind: 'target', id, part: 'body' });
