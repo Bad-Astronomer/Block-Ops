@@ -332,7 +332,7 @@ Models already exist (`WeaponCatalog.ts`). Replace the `?dev` hotbar with real l
 - **Fisheye (2×):** magnified lenses bulge (`1 − 0.28 r²`), add a slight colour fringe and a rim vignette.
 - **Alignment:** eye goes behind the rear glass pane (`glassRear`); `aimY` raises Box Reflex 6.5 mm.
 - **Whisper optic (owner, 2026-12-12):** Micro Dot (`reddot-b`, `PISTOL_OPTICS`) on the rear of the slide
-  (`mounts.optic [0, 0.048, 0.05]`), same lens + HUD-dot trick. `WeaponVisual.opticEyeRelief` 0.27 keeps the pistol at
+  (`mounts.optic [0, 0.034, 0.05]`, sunk so its rail clamp sits inside the slide; model length 0.07, 40% up from 0.05 — owner), same lens + HUD-dot trick. `WeaponVisual.opticEyeRelief` 0.27 keeps the pistol at
   its iron-sight distance when aiming (the optic's own 0.16 put it too close to the face).
 - **Future (owner):** reticle choice per optic (like Bodycam).
 - **Next:** optic mount points for the other rifles/SMGs; colours for Holo Hood if the owner wants; laser/grip/muzzle slots.

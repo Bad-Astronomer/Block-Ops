@@ -49,7 +49,7 @@ export const ATT_VISUALS: Record<string, AttachmentVisual> = {
   'holo-a': { file: 'attachments/holo-a', length: 0.075, reticle: 'holo', eyeRelief: 0.16 },
   'reflex-a': { file: 'attachments/reflex-a', length: 0.065, reticle: 'dot', eyeRelief: 0.16, aimY: 0.0065 },
   'reflex-b': { file: 'attachments/reflex-b', length: 0.065, reticle: 'dot', eyeRelief: 0.16 },
-  'reddot-b': { file: 'attachments/reddot-b', length: 0.05, reticle: 'dot', eyeRelief: 0.16 },
+  'reddot-b': { file: 'attachments/reddot-b', length: 0.07, reticle: 'dot', eyeRelief: 0.16 },
   'magnified-a': { file: 'attachments/magnified-a', length: 0.12, reticle: 'chevron', lensZoom: 2, eyeRelief: 0.1 },
   'magnified-b': { file: 'attachments/magnified-b', length: 0.12, reticle: 'chevron', lensZoom: 2, eyeRelief: 0.1 },
 };
@@ -85,7 +85,7 @@ export const CATALOG: WeaponVisual[] = [
   // G-18 / Service: close pose like the Whisper, ~20% smaller (owner tuning).
   { id: 'g18', name: 'G-18', file: 'pistol-b', length: 0.18, kind: 'pistol', pose: PISTOL_CLOSE_SMALL },
   // Whisper already looked right: keep its previous on-screen size (closer than the other pistols).
-  { id: 'whisper', name: 'Whisper', file: 'pistol-d', length: 0.22, kind: 'pistol', pose: PISTOL_CLOSE, mounts: { optic: [0, 0.048, 0.05] }, opticEyeRelief: 0.27, suppressor: { file: 'attachments/suppressor-b', length: 0.17 } },
+  { id: 'whisper', name: 'Whisper', file: 'pistol-d', length: 0.22, kind: 'pistol', pose: PISTOL_CLOSE, mounts: { optic: [0, 0.034, 0.05] }, opticEyeRelief: 0.27, suppressor: { file: 'attachments/suppressor-b', length: 0.17 } },
   { id: 'service', name: 'Service', file: 'pistol-a', length: 0.18, kind: 'pistol', pose: PISTOL_CLOSE_SMALL },
   // Revolvers
   { id: 'sixer', name: 'Sixer', file: 'revolver-c', length: 0.28, kind: 'pistol' },
