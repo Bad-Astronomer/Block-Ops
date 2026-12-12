@@ -23,6 +23,8 @@ export interface WeaponVisual {
 const SNIPER_POSE: WeaponVisual['pose'] = { hip: [0, 0, -0.12], ads: [0, 0, -0.1] };
 /** Closer pistol pose (Whisper's): grip sits just off the bottom of the screen. */
 const PISTOL_CLOSE: WeaponVisual['pose'] = { hip: [-0.03, 0.03, 0.14], ads: [0, 0, 0.12] };
+/** Same, a touch lower so the shorter grips still leave the screen. */
+const PISTOL_CLOSE_SMALL: WeaponVisual['pose'] = { hip: [-0.03, 0.022, 0.14], ads: [0, -0.007, 0.12] };
 
 export const CATALOG: WeaponVisual[] = [
   // Rifles
@@ -45,11 +47,11 @@ export const CATALOG: WeaponVisual[] = [
   { id: 'hornet', name: 'Hornet', file: 'smg-b', length: 0.55, kind: 'smg' },
   // Pistols
   { id: 'handcannon', name: 'Hand Cannon', file: 'pistol-c', length: 0.25, kind: 'pistol' },
-  // G-18 / Service: same close pose as the Whisper, ~10% smaller (owner tuning).
-  { id: 'g18', name: 'G-18', file: 'pistol-b', length: 0.2, kind: 'pistol', pose: PISTOL_CLOSE },
+  // G-18 / Service: close pose like the Whisper, ~20% smaller (owner tuning).
+  { id: 'g18', name: 'G-18', file: 'pistol-b', length: 0.18, kind: 'pistol', pose: PISTOL_CLOSE_SMALL },
   // Whisper already looked right: keep its previous on-screen size (closer than the other pistols).
   { id: 'whisper', name: 'Whisper', file: 'pistol-d', length: 0.22, kind: 'pistol', pose: PISTOL_CLOSE },
-  { id: 'service', name: 'Service', file: 'pistol-a', length: 0.2, kind: 'pistol', pose: PISTOL_CLOSE },
+  { id: 'service', name: 'Service', file: 'pistol-a', length: 0.18, kind: 'pistol', pose: PISTOL_CLOSE_SMALL },
   // Revolvers
   { id: 'sixer', name: 'Sixer', file: 'revolver-c', length: 0.28, kind: 'pistol' },
   { id: 'rev-a', name: 'Classic', file: 'revolver-a', length: 0.26, kind: 'pistol' },
