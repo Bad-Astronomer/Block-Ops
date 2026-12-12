@@ -163,8 +163,9 @@ Phases CH3 and CH4 are independent after CH1 and can swap order.
   claw blade with a bright edge. First person: reverse grip close to the chest, ring on the left of the fist, claw
   curling out to the right; a full spin around the handle when drawn; slashes alternate forehand / backhand with a
   bigger arc; stab punches forward. Third person holds it at the handle (grip point moved off the ring).
-- **Sprint pose:** primaries keep the left tilt; pistols and the knife point down in front instead (first and third
-  person). Firing snaps out of either pose.
+- **Sprint pose:** primaries keep the left tilt; pistols tip down moderately with a subtle turn to the left (owner:
+  the first, steeper version was too much); the knife lowers straight down. First and third person. Firing snaps out
+  of any of them.
 
 ### CH5 (2026-12-12): first-person animation
 - `FirstPersonArms` gained per-frame hand overrides (`leftAt` / `rightAt` gun-local points, `leftAway` blend toward an

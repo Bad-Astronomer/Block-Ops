@@ -599,9 +599,11 @@ export class Viewmodel {
     base.z += rl * rp.z;
     // Sprint: lower the gun and angle it across the body.
     // Primaries swing across to the left; secondaries and the knife point down in front instead (owner).
-    const lowSprint = kind === 'pistol' || kind === 'knife';
-    base.x -= this.sprint * (lowSprint ? 0.0 : 0.04);
-    base.y -= this.sprint * (lowSprint ? 0.07 : 0.05);
+    // Pistols: tipped down a moderate amount with a subtle turn to the left (owner); knife: lowered straight down.
+    const pistolSprint = kind === 'pistol';
+    const lowSprint = kind === 'knife';
+    base.x -= this.sprint * (lowSprint ? 0.0 : pistolSprint ? 0.02 : 0.04);
+    base.y -= this.sprint * (lowSprint ? 0.07 : pistolSprint ? 0.06 : 0.05);
     // Draw: the new weapon swings up from below.
     const d = this.draw * this.draw;
     base.y -= d * 0.18;
@@ -612,9 +614,9 @@ export class Viewmodel {
     base.y += sw.y;
     base.z += sw.z + (this.cycleKind === 'pump' ? cy * 0.025 : 0);
     this.root.rotation.set(
-      this.kick * 0.06 + rl * rp.rx - this.sprint * (lowSprint ? 0.9 : 0.25) - d * 0.6 + sw.rx + (this.cycleKind === 'bolt' ? cy * 0.08 : 0),
-      this.sway.x * 2 + this.sprint * (lowSprint ? 0.1 : 0.7) + sw.ry + rl * rp.ry,
-      rl * rp.rz + this.tilt + this.sprint * (lowSprint ? 0.05 : 0.15) + sw.rz + (this.cycleKind === 'bolt' ? cy * 0.22 : 0),
+      this.kick * 0.06 + rl * rp.rx - this.sprint * (lowSprint ? 0.9 : pistolSprint ? 0.5 : 0.25) - d * 0.6 + sw.rx + (this.cycleKind === 'bolt' ? cy * 0.08 : 0),
+      this.sway.x * 2 + this.sprint * (lowSprint ? 0.1 : pistolSprint ? 0.3 : 0.7) + sw.ry + rl * rp.ry,
+      rl * rp.rz + this.tilt + this.sprint * (lowSprint ? 0.05 : pistolSprint ? 0.1 : 0.15) + sw.rz + (this.cycleKind === 'bolt' ? cy * 0.22 : 0),
     );
     if (kind === 'knife') {
       // Pulling the karambit out: a full spin around the handle (CS-style flip) as it comes up.

@@ -473,12 +473,13 @@ export class Character {
     }
     let ap = pitch * (hh?.pitchMul ?? 1);
     // Sprint: primaries lowered across the chest; secondaries and the knife point down in front (owner).
-    const lowSprint = !!hh && (hh.support === null || hh.support === hh.grip);
-    ap += ((lowSprint ? -1.05 : -0.75) - ap) * this.sprintB;
+    const knifeSprint = !!hh && hh.support === null;
+    const pistolSprint = !!hh && hh.support === hh.grip;
+    ap += ((knifeSprint ? -1.05 : pistolSprint ? -0.8 : -0.75) - ap) * this.sprintB;
     ap += (-0.35 - ap) * rb; // reload: tipped down to see the magazine
     ap += (-1.1 - ap) * lowered;
     ap += 0.12 * this.kickT + sw.pitch;
-    this.aim.rotation.set(ap, (lowSprint ? 0 : 0.55) * this.sprintB + sw.yaw, 0.5 * rb, 'YXZ');
+    this.aim.rotation.set(ap, (knifeSprint ? 0 : pistolSprint ? 0.25 : 0.55) * this.sprintB + sw.yaw, 0.5 * rb, 'YXZ');
     this.aim.updateMatrix();
 
     // Head: looks along the view, undoing the torso's lean / twist.
