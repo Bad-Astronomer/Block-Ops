@@ -224,7 +224,8 @@ kbd { background: #2b3240; border-radius: 3px; padding: 1px 5px; font: 11px ui-m
 .tab-screen {
   position: relative; overflow: hidden; border-radius: 6px; padding: 12px 16px 16px; color: var(--ink); text-shadow: none;
   background: linear-gradient(180deg, var(--scr2), var(--scr)); box-shadow: inset 0 0 0 2px #0a0f0f, inset 0 0 40px rgba(60, 200, 170, 0.08);
-  max-height: calc(100vh - 90px); overflow-y: auto;
+  /* Fixed size: the tablet never changes shape between home and picker (only shrinks on short windows). */
+  height: min(580px, calc(100vh - 90px)); overflow-y: auto; display: flex; flex-direction: column;
 }
 /* screen "shader": scanlines + soft vignette + faint sheen */
 .tab-screen::after {
@@ -248,13 +249,15 @@ kbd { background: #2b3240; border-radius: 3px; padding: 1px 5px; font: 11px ui-m
   background-image: linear-gradient(rgba(0,0,0,.05) 1px, transparent 1px), linear-gradient(90deg, rgba(0,0,0,.05) 1px, transparent 1px), linear-gradient(180deg, #bfcdc7, #9eaea7);
   background-size: 12px 12px, 12px 12px, auto; box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.12); }
 .tab-plate img { width: 92%; height: 100%; object-fit: contain; filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.25)); }
-.tab-home { display: grid; grid-template-columns: 1.35fr 1fr 1fr; gap: 14px; }
-.tab-slot { position: relative; display: grid; gap: 4px; justify-items: start; padding: 10px 12px 12px; text-align: left; font: inherit; color: var(--ink); cursor: pointer;
+.tab-home { flex: 1; min-height: 0; display: grid; grid-template-columns: 1.35fr 1fr 1fr; gap: 14px; }
+.tab-home[hidden], .tab-picker[hidden] { display: none !important; }
+.tab-slot { position: relative; display: grid; grid-template-rows: auto 1fr auto auto; gap: 4px; justify-items: stretch; padding: 10px 12px 12px; text-align: left; font: inherit; color: var(--ink); cursor: pointer;
   background: rgba(255, 255, 255, 0.04); border: 2px solid var(--line); border-radius: 6px; transition: transform 0.08s, border-color 0.08s; }
 .tab-slot:hover { transform: translateY(-3px); border-color: var(--acc); background: rgba(240, 194, 75, 0.06); }
 .tab-slot-n { font-size: 11px; font-weight: 800; letter-spacing: 0.2em; color: var(--dim); }
 .tab-slot-k { position: absolute; top: 9px; right: 10px; font: 700 11px ui-monospace, Menlo, monospace; color: var(--dim); }
-.tab-slot .tab-plate { width: 100%; height: 150px; margin: 4px 0 6px; }
+.tab-slot .tab-plate { width: 100%; min-height: 120px; margin: 4px 0 6px; }
+.tab-slot .tab-plate img { width: 86%; height: 70%; }
 .tab-slot b { font-size: 18px; letter-spacing: 0.04em; }
 .tab-slot small { font-size: 11px; color: var(--dim); min-height: 13px; }
 .tab-pick-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
