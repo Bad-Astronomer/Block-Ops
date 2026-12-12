@@ -16,7 +16,11 @@ const TRACER_THICK = 0.055;
 const MAX_DECALS = 128;
 const MAX_PUFFS = 96;
 
-interface Tracer { start: THREE.Vector3; dir: THREE.Vector3; dist: number; travelled: number }
+interface Tracer { start: THREE.Vector3; dir: THREE.Vector3; dist: number; travelled: number; faint: boolean }
+/** Tracer colours: normal, and suppressed (owner: very slightly fainter, ~15% dimmer and thinner). */
+const TRACER_COLOR = new THREE.Color(0xffc93c);
+const TRACER_FAINT_COLOR = new THREE.Color(0xffc93c).multiplyScalar(0.85);
+const FAINT_THICK = 0.85;
 interface Puff { pos: THREE.Vector3; vel: THREE.Vector3; life: number; size: number }
 interface Gib { pos: THREE.Vector3; vel: THREE.Vector3; rot: THREE.Euler; spin: THREE.Vector3; life: number; size: number; floor: number }
 const MAX_GIBS = 200;
@@ -44,7 +48,7 @@ export class Effects {
   constructor() {
     this.tracers = new THREE.InstancedMesh(
       new THREE.BoxGeometry(1, 1, 1).translate(0, 0, 0.5), // spans local +Z from the bullet head
-      new THREE.MeshBasicMaterial({ color: 0xffc93c, fog: false }),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false }), // colour per instance (normal / suppressed)
       MAX_TRACERS,
     );
     const holeTex = makeHoleTexture();
@@ -58,6 +62,8 @@ export class Effects {
     this.gibs = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({ color: 0xffffff }), MAX_GIBS);
     this.gibs.castShadow = true;
     this.gibs.setColorAt(0, new THREE.Color(0xffffff));
+    // Per-instance tracer colours exist from the start, so the first tracer doesn't recompile the shader.
+    for (let i = 0; i < MAX_TRACERS; i++) this.tracers.setColorAt(i, TRACER_COLOR);
     for (const im of [this.tracers, this.decals, this.puffs, this.gibs]) {
       im.frustumCulled = false;
       im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -66,13 +72,14 @@ export class Effects {
     }
   }
 
-  tracer(start: THREE.Vector3, end: THREE.Vector3) {
+  /** A bullet tracer from the muzzle to the hit point; `faint` for suppressed shots. */
+  tracer(start: THREE.Vector3, end: THREE.Vector3, faint = false) {
     if (this.tracerData.length >= MAX_TRACERS) this.tracerData.shift();
     const dir = new THREE.Vector3().subVectors(end, start);
     const dist = dir.length();
     if (dist < 0.05) return;
     dir.divideScalar(dist);
-    this.tracerData.push({ start: start.clone(), dir, dist, travelled: 0 });
+    this.tracerData.push({ start: start.clone(), dir, dist, travelled: 0, faint });
   }
 
   /**
@@ -180,11 +187,14 @@ export class Effects {
       this.v.copy(t.start).addScaledVector(t.dir, head);
       // Map local -Z onto the travel direction, so the box (local +Z) trails behind the head.
       this.q.setFromUnitVectors(this.back, t.dir);
-      this.s.set(TRACER_THICK, TRACER_THICK, len);
+      const thick = t.faint ? TRACER_THICK * FAINT_THICK : TRACER_THICK;
+      this.s.set(thick, thick, len);
       this.m.compose(this.v, this.q, this.s);
       this.tracers.setMatrixAt(i, this.m);
+      this.tracers.setColorAt(i, t.faint ? TRACER_FAINT_COLOR : TRACER_COLOR);
     }
     this.tracers.instanceMatrix.needsUpdate = true;
+    if (this.tracers.instanceColor) this.tracers.instanceColor.needsUpdate = true;
 
     // Puffs
     this.puffData = this.puffData.filter((p) => (p.life -= dt) > 0);

@@ -93,7 +93,7 @@ Scoped snipers are inaccurate when not scoped (no-scopes are a fun gamble, not r
 | **Sixer** | Revolver (R8-ish) | 60 | 0.45 s | 6 | semi | 2B · 1H | Slow, punchy |
 | **Service** (M3 default secondary) | generic 9 mm | 28 | 0.15 s | 12 | semi | 4B · 2H | Added 2026-12-12 at the owner's request; default numbers, tune with F4 |
 | **Hand Cannon** | Desert Eagle (CS: 54 dmg) | 50 | 0.3 s | 7 | semi | 2B · 1H | Big recoil, rewards aim |
-| **Whisper** | USP-S / silenced USP (CS CZ) | 30 / 34 | 0.15 s | 12 | Barrel slot: suppressor | 4B · 2H | **Suppressor on: better accuracy, quieter, no tracer, slightly less damage** |
+| **Whisper** | USP-S / silenced USP (CS CZ) | 30 / 34 | 0.15 s | 12 | Barrel slot: suppressor | 4B · 2H | **Suppressor on: better accuracy, quieter, slightly fainter tracer, slightly less damage** |
 | **G-18** | Glock-18 (CS: 25 dmg, burst) | 22 | 0.12 s | 20 | semi/burst-3 | 5B · 2H | Burst is deadly up close |
 
 ### Melee
@@ -136,8 +136,8 @@ green/red changes on the gun's stat bars (Damage, Fire rate, Accuracy, Control, 
 | Optic | Breacher, Auto-12 | The four 1× sights | — |
 | Optic | Whisper, Service, G-18, Hand Cannon, Sixer | Micro Dot (1×; 60% bigger on the Hand Cannon and Sixer) | — |
 | Optic | Longbow, Sparrow | — (built-in scopes, ADR-0005 overlay) | — |
-| Barrel | R4, Whisper | Suppressor | Damage −6%, accuracy +20%, quiet, no tracer / flash |
-| Barrel | KV-47, BX, Buzz-5, Hornet, Service, G-18 | Suppressor (R4 model; the Whisper's on pistols) | About −12% damage: 36 → 31 (KV-47), 32 → 28 (BX), 26 → 23 (Buzz-5), 21 → 18 (Hornet), 32 → 28 (Service), 25 → 22 (G-18), **no accuracy change** (keeps them distinct from the R4), quiet, no tracer / flash |
+| Barrel | R4, Whisper | Suppressor | Damage −6%, accuracy +20%, quiet, slightly fainter tracer, no flash |
+| Barrel | KV-47, BX, Buzz-5, Hornet, Service, G-18 | Suppressor (R4 model; the Whisper's on pistols) | About −12% damage: 36 → 31 (KV-47), 32 → 28 (BX), 26 → 23 (Buzz-5), 21 → 18 (Hornet), 32 → 28 (Service), 25 → 22 (G-18), **no accuracy change** (keeps them distinct from the R4), quiet, slightly fainter tracer, no flash |
 | Underbarrel | R4, KV-47, Buzz-5 | Vertical Grip / Angled Grip | Vertical: recoil −20%, aim-in 15% slower. Angled: aim-in 20% faster, recoil +10%. (BX and Hornet: none, they have built-in foregrips) |
 | Rail | R4, KV-47, BX, Buzz-5, Hornet, Longbow, Sparrow (side) | Red / Blue Laser, Flashlight / Compact Light | Laser: hip-fire spread −20%, beam visible to everyone. Light: no stats |
 | Rail | Pistols (under the barrel) | Red / Blue Laser, Compact Light only (owner: no full-size Flashlight on secondaries) | As above |

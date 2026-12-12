@@ -1025,7 +1025,7 @@ export class Game {
         if (!shotSoundDone) this.sfx.shot(s.weapon.suppressed ? 'suppressed' : shotKindOf(s.weapon.def.id)); // one sound per trigger pull (pellets!)
         shotSoundDone = true;
         this.punch = Math.min(0.02, this.punch + 0.006);
-        if (!s.weapon.suppressed) this.effects.tracer(this.muzzleWorld(), shot.end); // suppressed: no tracer
+        this.effects.tracer(this.muzzleWorld(), shot.end, s.weapon.suppressed); // suppressed: slightly fainter (owner)
       }
       // Dummies move and fall over: a hit puff, but no bullet hole stuck in the air.
       if (shot.normal) this.effects.impact(shot.end, shot.normal, shot.targetId !== null ? 0xe8553e : 0xd8d2c4, shot.targetId === null);
@@ -1104,7 +1104,7 @@ export class Game {
     const from = s.remotes.positionOf(shooterId);
     if (from) start.set(from.x, from.y + 1.35, from.z).lerp(start, 0.25); // start near their avatar's gun
     const quiet = s.remotes.suppressedOf(shooterId);
-    if (!quiet) this.effects.tracer(start, end); // suppressed shots leave no tracer
+    this.effects.tracer(start, end, quiet); // suppressed shots: slightly fainter tracer (owner)
     if (m[6] !== 0 || m[7] !== 0 || m[8] !== 0) this.effects.impact(end, new THREE.Vector3(m[6], m[7], m[8]));
     // Positional: panned toward the shooter, quieter and duller with distance.
     const at = from ?? start;

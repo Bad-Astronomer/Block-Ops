@@ -299,7 +299,7 @@ Models already exist (`WeaponCatalog.ts`). Replace the `?dev` hotbar with real l
   `respawn()` applies `suppressedFrom(att)`. `SpawnMsg.suppressed` is authoritative for the client; practice applies at once.
   Tablet: Barrel slot + marker on the gun preview, None / Suppressor cards (per-gun icon), info = damage + "applies now if
   you just spawned…"; the NEXT SPAWN chip also covers a pending barrel change. F in game does nothing now (F = swap on the tablet).
-- **Feel:** suppressed = no tracer, no muzzle flash, quiet "pfft" (others only hear it within 35 m), HUD shows `AUTO · SUPPRESSED`,
+- **Feel:** suppressed = slightly fainter tracer (owner, 2026-12-12; was no tracer), no muzzle flash, quiet "pfft" (others only hear it within 35 m), HUD shows `AUTO · SUPPRESSED`,
   click + toast when it's applied. Model on the barrel tip in first person and on
   other players' avatars (`WeaponCatalog` `suppressor: { file, length, thick }`, 1.2× thicker than the raw model (owner: the 1.5–1.7× version was too chunky)).
 - **Verified:** practice: R4 attach 2 s → AUTO · SUPPRESSED, 0 tracers; Whisper 3 s; each slot keeps its own state. Online: the
