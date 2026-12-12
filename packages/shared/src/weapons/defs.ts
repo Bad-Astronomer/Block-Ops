@@ -45,7 +45,7 @@ export interface TimeAccuracy {
   min: number;
   max: number;
 }
-/** Auto-snipers (G3SG1/SG550): acc = min(cap, base + time since last shot · rate); spread uses 1 − acc. */
+/** Time-based accuracy (CS G3SG1/SG550; owner cut both semi-auto snipers 2026-12-12, kept for the framework): acc = min(cap, base + time since last shot · rate); spread uses 1 − acc. */
 export interface RecoverAccuracy {
   type: 'recover';
   init: number;
@@ -218,26 +218,6 @@ export const SPARROW: GunDef = {
   spread: { air: [0.2, 0], move: [0.075, 0], moveSpeed: 4.25, duck: [0, 0], stand: [0.007, 0], unscoped: 0.025 },
   kick: { type: 'punch', up: 2 }, unscopeOnShot: true, oneHit: 'head', adsFov: 0.4, adsSpreadMul: 1,
 };
-/** CS G3SG1 (wpn_g3sg1.cpp): semi-auto sniper, time-based accuracy. */
-export const HUNTER: GunDef = {
-  kind: 'gun', class: 'sniper', id: 'hunter', name: 'Hunter', cs: 'G3SG1',
-  damage: 80, armorRatio: 1.65, rangeMod: 0.98, rpm: 240, magSize: 20, reloadTime: 3.5, range: 250,
-  modes: ['semi'], drawTime: 0.8, maxSpeed: 210, zoomSpeed: 150,
-  accuracy: { type: 'recover', init: 0.98, base: 0.55, rate: 0.3, cap: 0.98 },
-  spread: { air: [0, 0.45], move: [0, 0.15], moveSpeed: 0.05, duck: [0, 0.035], stand: [0, 0.055], unscoped: 0.025 },
-  kick: { type: 'random', up: [0.75, 1.75], airUp: [0.75, 1.75], side: 0.75 }, adsFov: 0.4, adsSpreadMul: 1,
-  zones: { head: 1.45 }, // balance: 2 headshots (one-taps are only for the AWP / Scout / Sixer)
-};
-/** CS SG 550 (wpn_sg550.cpp). */
-export const TACTICAL: GunDef = {
-  kind: 'gun', class: 'sniper', id: 'tactical', name: 'Tactical', cs: 'SG 550',
-  damage: 70, armorRatio: 1.45, rangeMod: 0.98, rpm: 240, magSize: 30, reloadTime: 3.35, range: 250,
-  modes: ['semi'], drawTime: 0.8, maxSpeed: 210, zoomSpeed: 150,
-  accuracy: { type: 'recover', init: 0.9, base: 0.65, rate: 0.35, cap: 0.98 },
-  spread: { air: [0, 0.45], move: [0.15, 0], moveSpeed: 0.05, duck: [0, 0.04], stand: [0, 0.05], unscoped: 0.025 },
-  kick: { type: 'random', up: [0.75, 1.75], airUp: [0.75, 1.75], side: 0.75 }, adsFov: 0.3, adsSpreadMul: 1,
-  zones: { head: 1.9 }, // balance: 2 headshots
-};
 
 // ------------------------------------------------------------------ shotguns
 /** CS M3 Super 90 (wpn_m3.cpp). Balance: armor ratio 2 (pellets ignore armor) — CS pellets are weak vs kevlar. */
@@ -365,7 +345,7 @@ export function effectiveGun(def: GunDef, suppressed: boolean): GunDef {
 }
 
 // ------------------------------------------------------------------ loadouts
-export const PRIMARIES: GunDef[] = [KV47, R4, BX, LONGBOW, SPARROW, HUNTER, TACTICAL, BREACHER, AUTO12, BUZZ5, HORNET];
+export const PRIMARIES: GunDef[] = [KV47, R4, BX, LONGBOW, SPARROW, BREACHER, AUTO12, BUZZ5, HORNET];
 export const SECONDARIES: GunDef[] = [SERVICE, WHISPER, G18, HANDCANNON, SIXER];
 export const ALL_WEAPONS: WeaponDef[] = [...PRIMARIES, ...SECONDARIES, KARAMBIT];
 export const WEAPONS: Record<string, WeaponDef> = Object.fromEntries(ALL_WEAPONS.map((w) => [w.id, w]));

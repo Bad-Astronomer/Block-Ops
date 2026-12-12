@@ -31,8 +31,8 @@ Per-gun balance values to use in M4 (body shots to kill at ~10 m, kevlar + helme
 | BX Bullpup (AUG) | 1.4 | — | 2 / 5 |
 | Longbow (AWP) | 1.95 | legs ×1 | 1 / 1 anywhere |
 | Sparrow (Scout) | 1.7 | head ×4 | 1 / 2 |
-| Hunter (G3SG1) | 1.65 | head ×1.45 | 2 / 2 |
-| Tactical (SG 550) | 1.45 | head ×1.9 | 2 / 3 |
+| ~~Hunter (G3SG1)~~ (cut) | 1.65 | head ×1.45 | 2 / 2 |
+| ~~Tactical (SG 550)~~ (cut) | 1.45 | head ×1.9 | 2 / 3 |
 | Breacher (M3), Auto-12 (XM1014) | — → **2** (pellets ignore armor) | — | 1 / 1 up close if most pellets hit |
 | Buzz-5 (MP5) | — (1) → **1.55** | — | 4 / 6 |
 | Hornet (P90) | 1.5 → **1.8** | — | 3 / 6 |
@@ -85,8 +85,8 @@ Cycle = seconds between shots (RPM = 60 / cycle). Speed = max speed in units/s (
 | SG 552 | (spare) | 33 | 1.4 | 0.955 | 0.0825 (zoomed 0.135) | 30 | 3.0 | 235 / 200 |
 | AWP | Longbow | 115 | 1.95 | 0.99 | 1.45 | 10 | 2.5 | 210 / 150 |
 | Scout | Sparrow | 75 | 1.7 | 0.98 | 1.25 | 10 | 2.0 | 260 / 220 |
-| G3SG1 | Hunter | 80 | 1.65 | 0.98 | 0.25 | 20 | 3.5 | 210 / 150 |
-| SG 550 | Tactical | 70 | 1.45 | 0.98 | 0.25 | 30 | 3.35 | 210 / 150 |
+| G3SG1 | ~~Hunter~~ (cut) | 80 | 1.65 | 0.98 | 0.25 | 20 | 3.5 | 210 / 150 |
+| SG 550 | ~~Tactical~~ (cut) | 70 | 1.45 | 0.98 | 0.25 | 30 | 3.35 | 210 / 150 |
 | M3 Super 90 | Breacher | 9 × 20 | — | pellet falloff | 0.875 | 8 | shell by shell | 230 |
 | XM1014 | Auto-12 | 6 × 20 | — | pellet falloff | 0.25 | 7 | shell by shell | 240 |
 | MP5 Navy | Buzz-5 | 26 | — | 0.84 | 0.075 | 30 | 2.63 | 250 |

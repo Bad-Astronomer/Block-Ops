@@ -21,7 +21,7 @@ _Last updated 2026-12-12 (M3 closed out; most of M4 done: CS-based arsenal, load
   AWP = one-hit kill anywhere, Scout = one-hit headshot; weak-vs-armor pistols/SMGs buffed via armor ratio; knife slash 40.
   Only guns in both CS and our asset pack get ported (Long Pump, Sawn-Off, revolvers dropped). Table in CS16_REFERENCE.md.
 - **Then: loadouts + the whole arsenal (most of M4), room health setting, Sixer revolver.** B opens the loadout screen
-  (16 guns: rifles, snipers, shotguns, SMGs, pistols + the new Sixer). See "Loadouts and the arsenal" below and TRD-004 progress.
+  (14 guns: rifles, snipers, shotguns, SMGs, pistols + the new Sixer). See "Loadouts and the arsenal" below and TRD-004 progress.
 - **M3 is closed out (2026-12-12).** Latency test done (see D below): prediction exact at 150 ms; lag compensation needed a
   bigger rewind cap (12 → 30 ticks) and now registers 21/21 shots on a strafing player.
 - **Then: weapon customization (M4).** R4 + Whisper attachments (optics with a lens shader, suppressor, grips, lasers /
@@ -411,7 +411,36 @@ Models already exist (`WeaponCatalog.ts`). Replace the `?dev` hotbar with real l
   plaster chips). New `Surface` kinds `sand | plaster | stone | wood | flat`; Saffron picks them in `surfaceFor()` from each
   block's colour. Baked material = block colour × minimal texture (`map`, uv) × lightmap (`lightMap`, uv1), one mesh per surface.
   Textures don't change the lightmap layout, so no rebake is needed when only textures change.
-- **Dev tool:** `/mapview.html` (orbit, T top-down, R roofs, 1–6 views, F walk mode with the real `PlayerBody`).
+- **Day / night per map (owner request, 2026-12-12):** a map can carry a `night` block (`MapMood` = sky, fog, moon as
+  `sun`, ambient, plus `lightmapFile`) and `lights` (`LightDef` lamps). `mapAt(def, time)` in `maps/index.ts` resolves the
+  map for a time of day (same blocks/props/collision; different mood + lightmap; `lampsOn`); `timesOf(def)` lists what a
+  map offers. Room option `CreateRoomOptions.time`, sent back in `WelcomeMsg.time`, shown in the lobby list; the create
+  panel has a **Light** box (Day / Night, night disabled for maps without one) that also sets practice.
+  The bake runs once per time of day (`npm run bake:maps`, or `-- night` / `-- day` for one); at night every texel also
+  gets each lamp it can see. The image range is fitted per bake, so the dark end keeps its precision.
+  Saffron night: low blue moon from the east, very little fill, 19 warm lamps (Kenney Graveyard Kit lamp post + lantern,
+  CC0, in `models/props/lamps/`). **Owner rule: every lamp is fixed to something** (posts against a wall with the arm over
+  the path, lanterns resting on a surface); never free-standing in a street or on a spawn. Lit: yards, bazaar, fountain
+  plazas, street corner by the canal ramp, top of the east alley, bridge, gatehouse, workshop hall. Dark on purpose:
+  canal, quays, back alleys, links, upper workshop rooms.
+  **Planned next (owner): night vision and thermal.** The design leaves room: darkness is real data in the lightmap (not a
+  screen filter), so night vision = a full-screen pass that multiplies brightness and tints green, with lamps blooming;
+  thermal = draw players with a flat hot colour over a desaturated scene. Neither needs a rebake. Known gap to close
+  **Follow-ups done the same day (owner asks):** night made darker (moon 0.4, ambient 0.45, near-black sky and fog);
+  crescent moon + blocky stars in `Sky.ts` (night only; the dome direction is now normalised per pixel); lamp posts recoloured
+  to dark iron in the served `lamps/Textures/colormap.png` (original untouched in `assets-src`); flashlights now light model
+  props (`enableFlashlights` hooks meshes added later; baked props keep their light in an `aLight` attribute applied at the end
+  of the shader, so the flashlight term sees the true colour); players and held weapons are lit by lamps through real
+  `PointLight`s (`Game.setupLamps`; the baked map ignores them, so only avatars pay); the gun's own light rig follows the
+  map's time of day and warms up near lamps (`Viewmodel.setLight`, `Game.lightViewmodel`).
+  Not verified with a second player on screen: lamp light on other players' avatars.
+  **Bake softened (owner: "harsh, high contrast"):** the bake was direct light only, so shade fell straight to black next
+  to lit surfaces. It now adds one gathered bounce (20 rays per texel read the direct light off whatever they hit, tinted by
+  that block's colour, gain 1.5; reworked after it looked blotchy: gathered on a coarse grid, one sample per 3×3 texels
+  with 128 rays each, per-ray clamp, smoothed and interpolated back up) and treats lamps as 0.3 m balls (8 samples) so their shadows have soft edges.
+  Bake time ~40 s per time of day; lightmaps ~700 KB each. Tunables at the top of `scripts/bake-lightmap.ts`
+  (`BOUNCE_GAIN`, `LAMP_RADIUS`, `SUN_SCALE`, `AMBIENT_SCALE`, `AO_FLOOR`).
+- **Dev tool:** `/mapview.html` (`?time=night` for the night version) (orbit, T top-down, R roofs, 1–6 views, F walk mode with the real `PlayerBody`).
 - Walk tests (scripted, both halves): ramps, canal steps, bridge, workshop stairs/balcony, all doors pass.
 - Open: owner playtest feedback; shadow map covers ~107 m on Saffron (coarser than Arena); spawn-yard camping not assessed.
 

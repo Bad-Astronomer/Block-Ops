@@ -36,7 +36,7 @@ hard technical rule: **a locked 60 fps on a MacBook Air M4.**
 | 🎯 **Gunfeel** | Recoil with recovery, ADS, blocky tracers, muzzle flash, bullet holes, impact cubes, hitmarkers, procedural sound |
 | 🔭 **Scopes** | Snipers switch to a scope overlay with zoom when fully aimed (cheap: no second scene render) |
 | 🧍 **Blocky avatars** | Walk/crouch/slide/aim poses, crisp team-coloured name tags (enemies only when you can see them; far players shrink to an arrow until you aim at them), holding whatever weapon they have out |
-| 💥 **Server-authoritative combat** | **Counter-Strike 1.6 / CZ gun feel** (CS damage, armor, range falloff, KickBack recoil and spread; headshots 2.5× since blocky heads are easy to hit), lag-compensated hitscan, 100 HP with regen, 16 guns + Karambit with a loadout screen (B), Orange vs Teal, positional gunshot audio |
+| 💥 **Server-authoritative combat** | **Counter-Strike 1.6 / CZ gun feel** (CS damage, armor, range falloff, KickBack recoil and spread; headshots 2.5× since blocky heads are easy to hit), lag-compensated hitscan, 100 HP with regen, 14 guns + Karambit with a loadout screen (B), Orange vs Teal, positional gunshot audio |
 | 💀 **Deaths that feel good** | Cube-burst deaths, killcam toward your killer, death card, 3 s respawn with spawn protection, kill feed, skill pop-ups |
 | 🏆 **Team deathmatch** | Pick time, kill limit and player health when you create a room; live team score + clock, results screen with awards (top fragger, best K/D, headhunter), auto-restart |
 | 🧪 **Practice mode** | Offline range with head/body hitbox dummies, including strafing ones (try every gun with the `B` loadout screen) |

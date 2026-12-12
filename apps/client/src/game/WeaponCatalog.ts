@@ -92,9 +92,7 @@ export const CATALOG: WeaponVisual[] = [
   { id: 'bx', name: 'BX Bullpup', file: 'bullpup', length: 0.68, kind: 'rifle', mounts: { optic: [0, 0.1, 0.0], rail: { at: [0.027, 0.066, -0.17], side: 'right', laserInset: 0.014, lightInset: 0.004 } }, suppressor: { file: 'attachments/suppressor-a', length: 0.2 } },
   // Snipers
   { id: 'longbow', name: 'Longbow', file: 'sniper-c', length: 1.0, kind: 'sniper', scope: { zoom: 0.25 }, pose: SNIPER_POSE },
-  { id: 'sparrow', name: 'Sparrow', file: 'sniper-d', length: 0.95, kind: 'sniper', scope: { zoom: 0.4 }, pose: SNIPER_POSE },
-  { id: 'hunter', name: 'Hunter', file: 'sniper-a', length: 0.95, kind: 'sniper', scope: { zoom: 0.4 }, pose: SNIPER_POSE },
-  { id: 'tactical', name: 'Tactical', file: 'sniper-b', length: 1.0, kind: 'sniper', scope: { zoom: 0.3 }, pose: SNIPER_POSE },
+  { id: 'sparrow', name: 'Sparrow', file: 'sniper-a', length: 0.95, kind: 'sniper', scope: { zoom: 0.4 }, pose: SNIPER_POSE },
   // Shotguns
   { id: 'breacher', name: 'Breacher', file: 'shotgun-b', length: 0.9, kind: 'shotgun' },
   { id: 'auto12', name: 'Auto-12', file: 'shotgun-short-stock', length: 0.8, kind: 'shotgun' },

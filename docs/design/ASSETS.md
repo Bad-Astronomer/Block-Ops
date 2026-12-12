@@ -40,7 +40,7 @@ All guns still fire the KV-47 profile, and remote players still see the AK.
 | _(spare / skin)_ | `assault-rifle-b` | AK with folding stock |
 | BX Bullpup | `bullpup` | black bullpup with rail |
 | Longbow (AWP) | `sniper-c` | **green AWP, thumbhole stock**: a near-perfect match |
-| Sparrow (Scout) | `sniper-d` (alt: `sniper-a`) | slim scoped bolt-action |
+| Sparrow (Scout) | `sniper-a` (owner, 2026-12-12; was `sniper-d`) | slim scoped bolt-action |
 | _(spare)_ | `sniper-b` | tactical sniper with bipod |
 | Breacher (pump) | `shotgun-b` | wooden pump-action |
 | Auto-12 (semi) | `shotgun-short-stock` | pistol-grip tactical shotgun |
@@ -103,7 +103,7 @@ Also seen: **padadu "Voxel pack 03"** (CC0, .vox; AK, auto shotgun, pistol, rifl
 Owner's pick (2026-12-12) for map dressing and the toon-but-blocky look: [Kenney](https://kenney.nl) kits, all CC0.
 In use on Saffron: **Pirate Kit 2.1** (palms, rowing boats, rocks, stall frame, chest, flags, plants) and
 **Survival Kit 2.0** (boxes, barrels, canvas stall, signposts, workbench, bucket, planks). Only the models a map uses are
-copied to `apps/client/public/models/props/<kit>/` (with the kit's `Textures/colormap.png` and `License.txt`); the full
+(plus **Graveyard Kit** for the lamp post and lantern, in `props/lamps/`) copied to `apps/client/public/models/props/<kit>/` (with the kit's `Textures/colormap.png` and `License.txt`); the full
 zips are kept in `assets-src/props/kenney/`. Pirate Kit is roughly metre scale; Survival Kit needs about ×3–×5.
 
 ## Free option: Quaternius Ultimate Guns Pack (CC0)
