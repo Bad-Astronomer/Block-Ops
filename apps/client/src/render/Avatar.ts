@@ -135,7 +135,7 @@ export class Avatar {
     if (!this.opticId || !mount) return;
     const hold = HOLD[v.kind] ?? HOLD.rifle!;
     const id = this.opticId, weapon = this.weaponId;
-    void mountOptic(id, mount, hold.length / v.length, false).then((o) => {
+    void mountOptic(id, mount, hold.length / v.length, false, v.attTheme).then((o) => {
       if (!o || this.opticId !== id || this.weaponId !== weapon || this.opticGroup) return;
       this.opticGroup = o.group;
       this.gun.add(o.group);
@@ -162,7 +162,7 @@ export class Avatar {
     if (!this.gripId || !mount) return;
     const hold = HOLD[v.kind] ?? HOLD.rifle!;
     const id = this.gripId, weapon = this.weaponId;
-    void mountGrip(id, mount, hold.length / v.length).then((g) => {
+    void mountGrip(id, mount, hold.length / v.length, v.attTheme).then((g) => {
       if (!g || this.gripId !== id || this.weaponId !== weapon || this.gripGroup) return;
       this.gripGroup = g;
       this.gun.add(g);
@@ -191,7 +191,7 @@ export class Avatar {
     if (!this.railId || !mount) return;
     const hold = HOLD[v.kind] ?? HOLD.rifle!;
     const id = this.railId, weapon = this.weaponId;
-    void mountRail(id, mount, hold.length / v.length).then((r) => {
+    void mountRail(id, mount, hold.length / v.length, v.attTheme).then((r) => {
       if (!r || this.railId !== id || this.weaponId !== weapon || this.railGroup) return;
       this.railGroup = r.group;
       this.railEmitter = r.emitter;

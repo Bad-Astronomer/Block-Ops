@@ -70,6 +70,7 @@ Design: [WEAPONS](design/WEAPONS.md) · [CS16_REFERENCE](design/CS16_REFERENCE.m
 - [x] Lens-shader optics (ADR-0006), 1× glass shader, reticle customization (7 shapes × 4 colours, per optic)
 - [x] Lasers (beam + dot for everyone, follow the barrel) and flashlights (T; light on baked maps via a shader term,
       soft beams for others). `Z` toggles aim (trackpad players)
+- [x] KV-47 attachments (R4's set in its own colours, own suppressor: damage only)
 - [ ] Attachment slots on the other rifles / SMGs / pistols
 - [x] Real weapon models from the chosen asset pack
 

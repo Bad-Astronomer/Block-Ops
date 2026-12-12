@@ -32,4 +32,6 @@ pack (CC0). Three technical questions came up while tuning them with the owner:
 - One framebuffer copy per frame while an optic is in hand, and a few ALU per lens / map pixel. Fits the M4 Air budget.
 - Lens view = world + optic housing only, so the tube interior and iron sights never show through the glass.
 - Re-run `npm run assets:attachments` after changing `FIXES`, then commit the regenerated GLBs.
+- Per-gun colours are baked too: `THEMES` writes `attachments/<gun>/` sets in that gun's colours (KV-47 first) and
+  `VARIANTS` builds per-gun suppressors; the client picks a set with `WeaponVisual.attTheme`. ~40 KB per model per gun.
 - Flashlight light can leak slightly through thin walls at close range (no shadows): accepted trade-off.

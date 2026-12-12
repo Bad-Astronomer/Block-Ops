@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { ATTACHMENTS } from '@blockops/shared';
-import { ATT_VISUALS, type WeaponVisual } from '../game/WeaponCatalog.ts';
+import { ATT_VISUALS, attFile, type WeaponVisual } from '../game/WeaponCatalog.ts';
 import { WEAPON_MATERIAL, loadWeaponModel } from './WeaponModels.ts';
 import { RETICLE_STYLE_INDEX, colorHex, type ReticleChoice, type ReticleShape } from './Reticles.ts';
 
@@ -144,12 +144,12 @@ function lensMaterial(zoom: number, style: ReticleShape | 'none', glass: THREE.B
   });
 }
 
-export async function mountOptic(id: string, mount: [number, number, number], k: number, seeThrough: boolean): Promise<MountedOptic | null> {
+export async function mountOptic(id: string, mount: [number, number, number], k: number, seeThrough: boolean, theme?: string): Promise<MountedOptic | null> {
   const v = ATT_VISUALS[id];
   if (!v) return null;
   const len = v.length * k;
   // Native orientation: the pack's optics are authored upright with the window facing +Z (the shooter).
-  const m = await loadWeaponModel(v.file, len, { native: true, stripGlass: seeThrough, recolor: v.recolor });
+  const m = await loadWeaponModel(attFile(id, theme)!, len, { native: true, stripGlass: seeThrough, recolor: v.recolor });
   const group = new THREE.Group();
   const body = new THREE.Group();
   const bodyMesh = new THREE.Mesh(m.geometry, WEAPON_MATERIAL);
@@ -175,10 +175,10 @@ export async function mountOptic(id: string, mount: [number, number, number], k:
 }
 
 /** Hang a foregrip under the handguard: top of the grip at the mount point. */
-export async function mountGrip(id: string, mount: [number, number, number], k: number): Promise<THREE.Group | null> {
+export async function mountGrip(id: string, mount: [number, number, number], k: number, theme?: string): Promise<THREE.Group | null> {
   const v = ATT_VISUALS[id];
   if (!v) return null;
-  const m = await loadWeaponModel(v.file, v.length * k, { native: true, recolor: v.recolor });
+  const m = await loadWeaponModel(attFile(id, theme)!, v.length * k, { native: true, recolor: v.recolor });
   const group = new THREE.Group();
   group.add(new THREE.Mesh(m.geometry, WEAPON_MATERIAL));
   group.position.set(mount[0] * k, mount[1] * k - m.box.max.y, mount[2] * k);
@@ -198,11 +198,11 @@ type RailMount = NonNullable<NonNullable<WeaponVisual['mounts']>['rail']>;
  * Clamp a laser / flashlight to the gun. The pack authors lasers for a top rail (body above the clamp) and lights for
  * an under rail (hanging below), so each is turned to face the gun's side ('right') or to hang under it ('under').
  */
-export async function mountRail(id: string, rail: RailMount, k: number): Promise<MountedRail | null> {
+export async function mountRail(id: string, rail: RailMount, k: number, theme?: string): Promise<MountedRail | null> {
   const v = ATT_VISUALS[id];
   const def = ATTACHMENTS[id];
   if (!v || !def || (def.kind !== 'laser' && def.kind !== 'light')) return null;
-  const m = await loadWeaponModel(v.file, v.length * (rail.scale ?? 1) * k, { native: true, recolor: v.recolor });
+  const m = await loadWeaponModel(attFile(id, theme)!, v.length * (rail.scale ?? 1) * k, { native: true, recolor: v.recolor });
   const inner = new THREE.Group();
   inner.add(new THREE.Mesh(m.geometry, WEAPON_MATERIAL));
   const up = def.kind === 'laser';

@@ -153,14 +153,21 @@ const kick = (t: { move: readonly number[]; air: readonly number[]; duck: readon
 });
 
 // ------------------------------------------------------------------ rifles
-/** CS AK-47 (wpn_ak47.cpp). */
+const KV47_SPREAD: GunDef['spread'] = { air: [0.04, 0.4], move: [0.04, 0.07], moveSpeed: 3.5, stand: [0, 0.0275] };
+/**
+ * CS AK-47 (wpn_ak47.cpp). Attachments (owner, 2026-12-12): the R4's optics / grips / rail, its own suppressor.
+ * Suppressor = stealth for power: 36 -> 31 damage, no spread change (the R4's M4A1-S accuracy bonus isn't copied: the
+ * KV stays the power-vs-control pick). Same spread object, so F4 tuning of the spread applies to both.
+ */
 export const KV47: GunDef = {
   kind: 'gun', class: 'rifle', id: 'kv47', name: 'KV-47', cs: 'AK-47',
   damage: 36, armorRatio: 1.55, rangeMod: 0.98, rpm: 60 / 0.0955, magSize: 30, reloadTime: 2.45, range: 200,
   modes: ['auto', 'semi'], drawTime: 0.45, maxSpeed: 221,
   accuracy: { type: 'shots', init: 0.2, base: 0.35, div: 200, pow: 3, cap: 1.25, intDiv: true },
-  spread: { air: [0.04, 0.4], move: [0.04, 0.07], moveSpeed: 3.5, stand: [0, 0.0275] },
+  spread: KV47_SPREAD,
   kick: kick(K_AK), adsFov: 0.72, adsSpreadMul: 0.85,
+  suppressor: { damage: 31, rangeMod: 0.98, spread: KV47_SPREAD },
+  slots: { optic: RIFLE_OPTICS, barrel: SUPPRESSOR_SLOT, underbarrel: GRIP_SLOT, rail: RAIL_SLOT },
 };
 /** CS M4A1, unsilenced (wpn_m4a1.cpp). */
 export const R4: GunDef = {

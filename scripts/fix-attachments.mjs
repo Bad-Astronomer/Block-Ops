@@ -13,8 +13,10 @@
  *   scaleX         narrow the model side-to-side (Tall Reflex is too wide for the M4 rail)
  *   recolor        material name → linear RGBA (e.g. Micro Dot's red top accent → a lighter R4 blue-grey)
  *   girth          scale the cross-section of suppressors (X and Y), keeping their length
- * Theme (every model except suppressors, which stay black — owner): the pack's black parts take the R4's gun colours,
- * read from its model so they always match: Black → R4 "MainDark", Black_Lighter → R4 "Main".
+ * Theme (every model except suppressors, which stay black — owner): the pack's black parts take the gun's colours,
+ * read from its model so they always match. Default set (attachments/*.glb): the R4's — Black → "MainDark",
+ * Black_Lighter → "Main". Per-gun sets (attachments/<gun>/*.glb, see THEMES): the same fixes in that gun's colours,
+ * plus per-gun suppressor variants (VARIANTS). The client picks a gun's set via WeaponVisual.attTheme.
  * Models are authored upright with the sight window facing +Z (the shooter) in world space; the game loads them in
  * that orientation. The mesh node is rotated −90° about X (FBX Z-up), so world (x, y, z) = local (x, z, −y) × scale.
  *
@@ -34,12 +36,27 @@ const DROP = ['reddot-a'];
 // Theme colours from the R4 (our M4) model.
 const THEME_GUN = join(ROOT, 'apps/client/public/models/weapons/quaternius/assault-rifle-c.glb');
 const KEEP_BLACK = (name) => name.startsWith('suppressor');
-const themeColour = (() => {
-  const { json } = readGlb(readFileSync(THEME_GUN));
+function gunColours(file, dark, light) {
+  const { json } = readGlb(readFileSync(file));
   const col = (n) => json.materials.find((m) => m.name === n).pbrMetallicRoughness.baseColorFactor;
   // Exact material names (M_PCL_Flat_Black must not match Black_Lighter).
-  return { M_PCL_Flat_Black: col('MainDark'), M_PCL_Flat_Black_Lighter: col('Main') };
-})();
+  return { M_PCL_Flat_Black: col(dark), M_PCL_Flat_Black_Lighter: col(light) };
+}
+const R4_COLOURS = gunColours(THEME_GUN, 'MainDark', 'Main');
+
+// Per-gun attachment sets: output folder → the gun's model, which of its materials the pack's Black / Black_Lighter
+// take, and which attachments (only those that fit the gun's slots).
+const RIFLE_SET = ['holo-b', 'holo-a', 'reflex-a', 'reflex-b', 'magnified-a', 'magnified-b', 'foregrip-a', 'foregrip-b', 'laser-a', 'laser-b', 'flashlight-a', 'flashlight-b'];
+const THEMES = {
+  // KV-47 (owner, 2026-12-12): wood furniture + grey metal — attachments take its darkest metal, not the R4's blue-grey.
+  kv47: { gun: 'assault-rifle-a', dark: 'Black', light: 'DarkMetal', files: RIFLE_SET },
+};
+
+// Extra outputs built from another source model: output path → { src, fixes }. Suppressors stay black.
+const VARIANTS = {
+  // KV-47's own suppressor (owner): the Whisper's model (suppressor-b), but chunky.
+  'kv47/suppressor': { src: 'suppressor-b', fixes: { girth: 1.3 } },
+};
 
 const RETICLE = ['Blue', 'Red'];
 // Owner: the sights' red / blue accents far more muted and darker, to match the gun styling (linear RGBA).
@@ -125,8 +142,8 @@ function recomputeMinMax(v) {
 }
 
 // ------------------------------------------------------------------ fixes
-function fix(name, f) {
-  const { json, bin } = readGlb(readFileSync(join(SRC, name + '.glb')));
+function fix(name, f, { src = name, out = name, colours = R4_COLOURS } = {}) {
+  const { json, bin } = readGlb(readFileSync(join(SRC, src + '.glb')));
   const node = json.nodes.find((n) => n.mesh !== undefined);
   const s = node.scale?.[0] ?? 1;
   const mesh = json.meshes[node.mesh];
@@ -208,15 +225,15 @@ function fix(name, f) {
     log.push(`girth ×${f.girth}`);
   }
 
-  if (!KEEP_BLACK(name)) {
+  if (!KEEP_BLACK(src)) {
     const done = [];
     for (const m of json.materials) {
-      const c = themeColour[m.name];
+      const c = colours[m.name];
       if (!c) continue;
       m.pbrMetallicRoughness = { ...(m.pbrMetallicRoughness ?? {}), baseColorFactor: [...c] };
       done.push(m.name.replace('M_PCL_Flat_', ''));
     }
-    if (done.length) log.push(`R4 colours: ${done.join(', ')}`);
+    if (done.length) log.push(`gun colours: ${done.join(', ')}`);
   }
   if (f.recolor) {
     for (const m of json.materials) {
@@ -229,7 +246,8 @@ function fix(name, f) {
 
   for (const { P } of prims) recomputeMinMax(P);
   json.asset = { ...json.asset, extras: { ...(json.asset?.extras ?? {}), blockops: 'fixed by scripts/fix-attachments.mjs' } };
-  writeFileSync(join(OUT, name + '.glb'), writeGlb(json, bin));
+  mkdirSync(dirname(join(OUT, out + '.glb')), { recursive: true });
+  writeFileSync(join(OUT, out + '.glb'), writeGlb(json, bin));
   return log;
 }
 
@@ -243,3 +261,9 @@ for (const file of readdirSync(SRC).filter((f) => f.endsWith('.glb'))) {
   }
   console.log(`${name.padEnd(14)} ${fix(name, FIXES[name] ?? {}).join(' · ') || '(no change)'}`);
 }
+for (const [theme, t] of Object.entries(THEMES)) {
+  const colours = gunColours(join(ROOT, 'apps/client/public/models/weapons/quaternius', t.gun + '.glb'), t.dark, t.light);
+  rmSync(join(OUT, theme), { recursive: true, force: true });
+  for (const name of t.files) console.log(`${(theme + '/' + name).padEnd(22)} ${fix(name, FIXES[name] ?? {}, { out: `${theme}/${name}`, colours }).join(' · ')}`);
+}
+for (const [out, v] of Object.entries(VARIANTS)) console.log(`${out.padEnd(22)} ${fix(v.src, v.fixes, { out }).join(' · ')}`);

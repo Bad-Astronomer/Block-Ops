@@ -192,7 +192,7 @@ export class Viewmodel {
     const mount = this.visual?.mounts?.optic;
     if (!id || !mount) return;
     const token = this.loadToken;
-    const o = await mountOptic(id, mount, 1, true);
+    const o = await mountOptic(id, mount, 1, true, this.visual?.attTheme);
     if (!o || token !== this.loadToken || this.opticId !== id) return;
     if (this.opticGroup) this.gun.remove(this.opticGroup); // a quicker pick of the same optic got here first
     this.opticGroup = o.group;
@@ -234,7 +234,7 @@ export class Viewmodel {
     const mount = this.visual?.mounts?.underbarrel;
     if (!id || !mount) return;
     const token = this.loadToken;
-    const g = await mountGrip(id, mount, 1);
+    const g = await mountGrip(id, mount, 1, this.visual?.attTheme);
     if (!g || token !== this.loadToken || this.gripId !== id) return;
     if (this.gripGroup) this.gun.remove(this.gripGroup);
     this.gripGroup = g;
@@ -257,7 +257,7 @@ export class Viewmodel {
     const mount = this.visual?.mounts?.rail;
     if (!id || !mount) return;
     const token = this.loadToken;
-    const r = await mountRail(id, mount, 1);
+    const r = await mountRail(id, mount, 1, this.visual?.attTheme);
     if (!r || token !== this.loadToken || this.railId !== id) return;
     if (this.railGroup) this.gun.remove(this.railGroup);
     this.railGroup = r.group;

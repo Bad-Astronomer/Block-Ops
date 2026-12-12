@@ -31,6 +31,11 @@ export interface WeaponVisual {
      */
     rail?: { at: [number, number, number]; side: 'right' | 'under'; scale?: number; laserInset?: number; lightInset?: number };
   };
+  /**
+   * Attachment colour set: models from attachments/<attTheme>/ (baked in this gun's colours by
+   * scripts/fix-attachments.mjs, THEMES) instead of the default R4-coloured attachments/.
+   */
+  attTheme?: string;
   /** Eye distance behind the optic window when aiming, overriding the optic's own (pistols are held further out). */
   opticEyeRelief?: number;
 }
@@ -82,7 +87,7 @@ const PISTOL_CLOSE_SMALL: WeaponVisual['pose'] = { hip: [-0.03, 0.022, 0.14], ad
 
 export const CATALOG: WeaponVisual[] = [
   // Rifles
-  { id: 'kv47', name: 'KV-47', file: 'assault-rifle-a', length: 0.78, kind: 'rifle' },
+  { id: 'kv47', name: 'KV-47', file: 'assault-rifle-a', length: 0.78, kind: 'rifle', attTheme: 'kv47', mounts: { optic: [0, 0.112, 0.05], underbarrel: [0, 0.048, -0.15], rail: { at: [0.022, 0.08, -0.16], side: 'right', laserInset: 0.012, lightInset: 0.004 } }, suppressor: { file: 'attachments/kv47/suppressor', length: 0.2 } },
   { id: 'r4', name: 'R4 Carbine', file: 'assault-rifle-c', length: 0.76, kind: 'rifle', pose: { hip: [0, 0.01, -0.1] }, mounts: { optic: [0, 0.098, 0.035], underbarrel: [0, 0.04, -0.13], rail: { at: [0.038, 0.068, -0.15], side: 'right', laserInset: 0.022, lightInset: 0.006 } }, suppressor: { file: 'attachments/suppressor-a', length: 0.22 } },
   { id: 'kv47s', name: 'KV-47 Folder', file: 'assault-rifle-b', length: 0.74, kind: 'rifle' },
   { id: 'bx', name: 'BX Bullpup', file: 'bullpup', length: 0.68, kind: 'rifle' },
@@ -121,4 +126,11 @@ const ALIAS: Record<string, string> = { karambit: 'knife' };
 export function visualFor(id: string): WeaponVisual {
   const key = ALIAS[id] ?? id;
   return CATALOG.find((v) => v.id === key) ?? CATALOG[0]!;
+}
+
+/** Model file of an attachment on a gun: the gun's own colour set when it has one (WeaponVisual.attTheme). */
+export function attFile(id: string, theme?: string): string | undefined {
+  const v = ATT_VISUALS[id];
+  if (!v) return undefined;
+  return theme ? v.file.replace('attachments/', 'attachments/' + theme + '/') : v.file;
 }

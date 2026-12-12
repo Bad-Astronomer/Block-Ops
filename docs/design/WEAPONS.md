@@ -132,17 +132,19 @@ green/red changes on the gun's stat bars (Damage, Fire rate, Accuracy, Control, 
 
 | Slot | Guns | Options | Effect |
 |---|---|---|---|
-| Optic | R4 | Holo Hood, Holo Square, Box Reflex, Tall Reflex (1×); Prism 2×, Combat 2× | 1×: no stat change. 2×: zoom inside the lens, aim-in 10% slower |
+| Optic | R4, KV-47 | Holo Hood, Holo Square, Box Reflex, Tall Reflex (1×); Prism 2×, Combat 2× | 1×: no stat change. 2×: zoom inside the lens, aim-in 10% slower |
 | Optic | Whisper | Micro Dot (1×) | — |
 | Barrel | R4, Whisper | Suppressor | Damage −6%, accuracy +20%, quiet, no tracer / flash |
-| Underbarrel | R4 | Vertical Grip / Angled Grip | Vertical: recoil −20%, aim-in 15% slower. Angled: aim-in 20% faster, recoil +10% |
-| Rail | R4 (side), Whisper (under the barrel) | Red / Blue Laser, Flashlight / Compact Light | Laser: hip-fire spread −20%, beam visible to everyone. Light: no stats |
+| Barrel | KV-47 | Suppressor (its own, chunkier model) | Damage 36 → 31, **no accuracy change** (keeps the KV the power-vs-control pick), quiet, no tracer / flash |
+| Underbarrel | R4, KV-47 | Vertical Grip / Angled Grip | Vertical: recoil −20%, aim-in 15% slower. Angled: aim-in 20% faster, recoil +10% |
+| Rail | R4, KV-47 (side), Whisper (under the barrel) | Red / Blue Laser, Flashlight / Compact Light | Laser: hip-fire spread −20%, beam visible to everyone. Light: no stats |
 
 - **When changes apply:** optics apply at once (looks + aim speed). Barrel, underbarrel and rail change the simulation, so
   like a gun swap they apply within 10 s of spawning if you haven't fired, otherwise on your next respawn.
 - **T** switches the rail device (laser or flashlight) on/off; it starts on, and the laser's bonus only counts while on.
 - **Reticles:** per optic, purely cosmetic: Dot, Circle Dot, Cross, X, > <, T-Dot, Chevron in red / blue / purple / green.
-- **Looks:** all attachments use the R4's colours (suppressors stay black); sight accents are muted. Lasers sit close to
+- **Looks:** attachments take the gun's own colours: the R4's blue-grey by default, the KV-47's dark grey metal on the
+  KV-47 (it has wood furniture). Suppressors stay black; sight accents are muted. Lasers sit close to
   the bore (less divergence); flashlights overlap the gun slightly so they read as one model.
 - **Removed:** 4× / 6× scopes, Tube Red Dot (mesh too complex), the in-game F suppressor toggle.
 
@@ -153,4 +155,4 @@ green/red changes on the gun's stat bars (Damage, Fire rate, Accuracy, Control, 
 | **M3 Combat core** | Health and damage loop with the existing rifle (becomes the KV-47) plus the Karambit |
 | **M4 Arsenal I** | Weapon framework (data-driven defs, fire modes, patterns, pellets, scope overlay, dot sights) + R4, Longbow, Sparrow, Breacher, Buzz-5, Hand Cannon, G-18 + frag and smoke + loadout screen |
 | **Arsenal II** | BX Bullpup, Auto-12, Hornet, Sixer, Whisper, knife variant (most shipped early in M4) |
-| **Customization** | Attachments: R4 + Whisper done in M4 (see Attachments); more guns, mags, colours/camos later |
+| **Customization** | Attachments: R4, KV-47 + Whisper done in M4 (see Attachments); more guns, mags, colours/camos later |

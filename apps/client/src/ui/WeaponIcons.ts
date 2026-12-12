@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { SUPPRESSOR, type AttSlot, type AttachmentSet } from '@blockops/shared';
-import { ATT_VISUALS, visualFor } from '../game/WeaponCatalog.ts';
+import { ATT_VISUALS, attFile, visualFor } from '../game/WeaponCatalog.ts';
 import { WEAPON_MATERIAL, loadWeaponModel } from '../render/WeaponModels.ts';
 import { mountGrip, mountOptic, mountRail } from '../render/Optics.ts';
 
@@ -94,13 +94,14 @@ export function weaponIcon(id: string): Promise<string> {
 /** Option card image. The suppressor is per gun (its own model), so pass the gun for barrel attachments. */
 export function attachmentIcon(id: string, gunId = ''): Promise<string> {
   const sup = id === SUPPRESSOR ? visualFor(gunId).suppressor : undefined;
-  return queued(`a:${id}:${sup?.file ?? ''}`, async () => {
+  const theme = gunId ? visualFor(gunId).attTheme : undefined;
+  return queued(`a:${id}:${sup?.file ?? ''}:${theme ?? ''}`, async () => {
     const W = 160, H = 100;
     const r = getRenderer(W, H);
     const scene = lit();
     const v = ATT_VISUALS[id];
     // Optics: authored upright (native). Suppressors: longest side → barrel, like on the gun.
-    const m = sup ? await loadWeaponModel(sup.file, sup.length) : await loadWeaponModel(v!.file, v!.length, { native: true, recolor: v!.recolor });
+    const m = sup ? await loadWeaponModel(sup.file, sup.length) : await loadWeaponModel(attFile(id, theme)!, v!.length, { native: true, recolor: v!.recolor });
     const mesh = new THREE.Mesh(m.geometry, WEAPON_MATERIAL);
     scene.add(mesh);
     r.render(scene, frame(mesh, W, H, 1.6));
@@ -128,7 +129,7 @@ export function weaponPreview(id: string, att: AttachmentSet): Promise<WeaponPre
     const mount = v.mounts?.optic;
     let opticAt: THREE.Vector3 | null = mount ? new THREE.Vector3(mount[0], mount[1] + 0.03, mount[2]) : null;
     if (mount && att.optic) {
-      const o = await mountOptic(att.optic, mount, 1, false);
+      const o = await mountOptic(att.optic, mount, 1, false, v.attTheme);
       if (o) {
         group.add(o.group);
         opticAt = o.window.clone();
@@ -148,7 +149,7 @@ export function weaponPreview(id: string, att: AttachmentSet): Promise<WeaponPre
     const um = v.mounts?.underbarrel;
     let underAt: THREE.Vector3 | null = um ? new THREE.Vector3(um[0], um[1] - 0.02, um[2]) : null;
     if (um && att.underbarrel) {
-      const g = await mountGrip(att.underbarrel, um, 1);
+      const g = await mountGrip(att.underbarrel, um, 1, v.attTheme);
       if (g) {
         group.add(g);
         const b = new THREE.Box3().setFromObject(g);
@@ -159,7 +160,7 @@ export function weaponPreview(id: string, att: AttachmentSet): Promise<WeaponPre
     const rm = v.mounts?.rail;
     let railAt: THREE.Vector3 | null = rm ? new THREE.Vector3(rm.at[0], rm.at[1] - (rm.side === 'under' ? 0.015 : 0), rm.at[2]) : null;
     if (rm && att.rail) {
-      const r = await mountRail(att.rail, rm, 1);
+      const r = await mountRail(att.rail, rm, 1, v.attTheme);
       if (r) {
         group.add(r.group);
         railAt = new THREE.Box3().setFromObject(r.group).getCenter(new THREE.Vector3());
