@@ -1,7 +1,10 @@
 import * as THREE from 'three';
+import RAPIER from '@dimforge/rapier3d-compat';
 import {
   ARENA,
   COMBAT,
+  LOADOUT,
+  SLOT,
   PLAYER,
   TICK_DT,
   encodeInput,
@@ -23,14 +26,14 @@ import { buildMapMeshes } from '../render/MapBuilder.ts';
 import { createSky } from '../render/Sky.ts';
 import { Viewmodel } from '../render/Viewmodel.ts';
 import { Effects } from '../render/Effects.ts';
-import { Sfx } from '../audio/Sfx.ts';
+import { Sfx, type ShotKind } from '../audio/Sfx.ts';
 import { Hud } from '../ui/Hud.ts';
 import type { Settings } from '../ui/settings.ts';
 import type { NetSession } from '../net/Net.ts';
 import { RemotePlayers } from '../net/RemotePlayers.ts';
 import { Physics } from './Physics.ts';
 import { Player, type PendingInput } from './Player.ts';
-import { Weapon, RIFLE } from './Weapon.ts';
+import { Weapon } from './Weapon.ts';
 import { Targets } from './Targets.ts';
 import { CATALOG, type WeaponVisual } from './WeaponCatalog.ts';
 import { Hotbar } from '../ui/Hotbar.ts';
@@ -61,9 +64,17 @@ interface Session {
   kills: { t: number }[];
 }
 
-const WEAPON_NAMES: Record<string, string> = { kv47: 'KV-47', karambit: 'Karambit', fall: 'the void' };
-/** Catalog index of the knife visual. */
-const KNIFE_VISUAL = CATALOG.findIndex((w) => w.kind === 'knife');
+const WEAPON_NAMES: Record<string, string> = { kv47: 'KV-47', service: 'Service', karambit: 'Karambit', fall: 'the void' };
+/** Catalog model shown for each loadout slot (primary KV-47, secondary Service, melee knife). */
+const SLOT_VISUAL = [
+  CATALOG.findIndex((w) => w.id === 'kv47'),
+  CATALOG.findIndex((w) => w.id === 'service'),
+  CATALOG.findIndex((w) => w.kind === 'knife'),
+];
+/** Loadout slot whose stats a catalog model uses (dev hotbar: pistols fire the Service profile). */
+const slotForVisual = (v: WeaponVisual) => (v.kind === 'knife' ? SLOT.melee : v.kind === 'pistol' ? SLOT.secondary : SLOT.primary);
+/** Shot sound family of a loadout slot. */
+const shotKindOfSlot = (slot: number): ShotKind => (CATALOG[SLOT_VISUAL[slot] ?? 0]?.kind === 'pistol' ? 'pistol' : 'rifle');
 
 /**
  * Game shell: renderer, scene, input, HUD, audio live for the whole page;
@@ -85,8 +96,12 @@ export class Game {
   private scoped = false;
   /** `?dev` route: practice with the showcase hotbar (every model, KV-47 profile). */
   readonly dev = new URLSearchParams(location.search).has('dev');
-  /** Loadout slot the player wants (0 = KV-47, 1 = Karambit). */
+  /** Loadout slot the player wants (0 = primary, 1 = secondary, 2 = melee). */
   private wantSlot = 0;
+  /** Previous slot, for Q (last weapon). */
+  private lastSlot = SLOT.melee as number;
+  private tmpFwd = new THREE.Vector3();
+  private tmpUp = new THREE.Vector3();
   private lastPredictedHit = 0;
   private matchPhase: MatchMsg['phase'] | null = null;
   private killcamYaw = 0;
@@ -259,6 +274,29 @@ export class Game {
     if (net.match) this.onMatch(s, net.match, nameOf);
   }
 
+  private losRay = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 });
+  private losDir = new THREE.Vector3();
+  private losSession: Session | null = null;
+  private losFn: ((from: THREE.Vector3, to: THREE.Vector3) => boolean) | null = null;
+
+  /** Map line-of-sight test for enemy name tags (Rapier ray vs map, ignoring my own capsule). */
+  private losFor(s: Session) {
+    if (this.losSession !== s || !this.losFn) {
+      this.losSession = s;
+      this.losFn = (from, to) => {
+        const d = this.losDir.copy(to).sub(from);
+        const len = d.length();
+        if (len < 0.01) return true;
+        d.multiplyScalar(1 / len);
+        const r = this.losRay;
+        r.origin.x = from.x; r.origin.y = from.y; r.origin.z = from.z;
+        r.dir.x = d.x; r.dir.y = d.y; r.dir.z = d.z;
+        return s.physics.world.castRay(r, len - 0.05, true, undefined, undefined, s.player.colliderHandle) === null;
+      };
+    }
+    return this.losFn;
+  }
+
   /** True while the results screen is up (everyone frozen). */
   private frozen(s: Session): boolean {
     return s.net?.match?.phase === 'results';
@@ -357,10 +395,14 @@ export class Game {
         }
         if (wheel !== 0) this.selectWeapon(this.hotbar.step(wheel));
       } else if (!this.frozen(s)) {
-        // M3 loadout: 1 = KV-47, 3 = Karambit, Q / wheel = swap.
-        if (this.input.consumePressed('Digit1') && this.wantSlot !== 0) this.selectWeapon(0);
-        if (this.input.consumePressed('Digit3') && this.wantSlot !== 1) this.selectWeapon(KNIFE_VISUAL);
-        if (this.input.consumePressed('KeyQ') || wheel !== 0) this.selectWeapon(this.wantSlot === 0 ? KNIFE_VISUAL : 0);
+        // Loadout: 1 primary, 2 secondary, 3 melee, Q = last weapon, wheel cycles.
+        let want = -1;
+        if (this.input.consumePressed('Digit1')) want = SLOT.primary;
+        if (this.input.consumePressed('Digit2')) want = SLOT.secondary;
+        if (this.input.consumePressed('Digit3')) want = SLOT.melee;
+        if (this.input.consumePressed('KeyQ')) want = this.lastSlot;
+        if (wheel !== 0) want = (this.wantSlot + Math.sign(wheel) + LOADOUT.length) % LOADOUT.length;
+        if (want >= 0 && want !== this.wantSlot) this.selectWeapon(SLOT_VISUAL[want]!);
       }
     }
 
@@ -386,7 +428,12 @@ export class Game {
     this.sky.position.copy(this.camera.position);
 
     s?.targets?.render(alpha);
-    s?.remotes?.update(frameDt);
+    s?.remotes?.update(frameDt, this.camera, s ? this.losFor(s) : null);
+    // Audio listener follows the camera (other players' shots are positional).
+    this.camera.getWorldDirection(this.tmpFwd);
+    this.tmpUp.set(0, 1, 0).applyQuaternion(this.camera.quaternion);
+    const cp = this.camera.position;
+    this.sfx.setListener(cp.x, cp.y, cp.z, this.tmpFwd.x, this.tmpFwd.y, this.tmpFwd.z, this.tmpUp.x, this.tmpUp.y, this.tmpUp.z);
     this.effects.update(frameDt);
     if (s) {
       const sliding = s.player.move.slideTime > 0;
@@ -396,7 +443,7 @@ export class Game {
         grounded: s.player.move.grounded,
         mouseDX: dx / Math.max(frameDt * 60, 0.25),
         mouseDY: dy / Math.max(frameDt * 60, 0.25),
-        reload: s.weapon.reloading > 0 ? 1 - s.weapon.reloading / RIFLE.reloadTime : 0,
+        reload: s.weapon.reloading > 0 && s.weapon.gun ? 1 - s.weapon.reloading / s.weapon.gun.reloadTime : 0,
         sliding,
         sprinting: s.player.move.sprinting && s.player.horizontalSpeed > 6,
       });
@@ -414,7 +461,7 @@ export class Game {
       const gun = s.weapon.gun;
       if (gun) this.hud.setAmmo(s.weapon.mag, gun.magSize, s.weapon.reloading > 0);
       else this.hud.setAmmo(0, 0, false);
-      this.hud.setFireMode(gun ? s.weapon.st.mode : 'melee');
+      this.hud.setFireMode(gun ? s.weapon.mode : 'melee');
       if (s.death) this.hud.setDeathTimer((s.death.respawnAt - performance.now()) / 1000);
       this.hud.setSpeed(p.horizontalSpeed);
       this.hud.setSpread(
@@ -507,7 +554,7 @@ export class Game {
   private fovMul(s: Session): number {
     const scope = this.weaponDef.scope;
     if (scope && this.scoped) return scope.zoom;
-    return 1 - s.weapon.ads * (1 - RIFLE.adsFov);
+    return 1 - s.weapon.ads * (1 - (s.weapon.gun?.adsFov ?? 1));
   }
 
   /**
@@ -517,7 +564,9 @@ export class Game {
   selectWeapon(i: number, silent = false) {
     this.hotbar.select(i);
     const def = CATALOG[i]!;
-    this.wantSlot = def.kind === 'knife' ? 1 : 0;
+    const slot = slotForVisual(def);
+    if (slot !== this.wantSlot) this.lastSlot = this.wantSlot;
+    this.wantSlot = slot;
     void this.viewmodel.setWeapon(def);
     this.hud.setWeaponName(def.name);
     if (!silent) this.sfx.dry();
@@ -545,7 +594,7 @@ export class Game {
           crouch: inp.down('KeyC') || inp.down('ControlLeft'),
           // Firing or reloading cancels sprint.
           sprint: (inp.down('ShiftLeft') || inp.down('ShiftRight')) && !inp.fire && s.weapon.reloading <= 0,
-          ads: inp.ads && this.wantSlot === 0,
+          ads: inp.ads && LOADOUT[this.wantSlot]?.kind === 'gun',
           yaw: p.yaw,
         }
       : { ...NEUTRAL, yaw: p.yaw };
@@ -608,13 +657,13 @@ export class Game {
     p.yaw += res.kickYaw;
     if (res.dry) this.sfx.dry();
     if (res.reloadStarted) this.sfx.reload();
-    if (res.modeChanged) this.hud.flashToast(s.weapon.st.mode.toUpperCase());
+    if (res.modeChanged) this.hud.flashToast(s.weapon.mode.toUpperCase());
     for (const shot of res.results) {
       this.viewmodel.onShot();
       if (shot.melee) {
         this.sfx.slide();
       } else {
-        this.sfx.shot();
+        this.sfx.shot(this.weaponDef.kind === 'pistol' ? 'pistol' : 'rifle');
         this.punch = Math.min(0.02, this.punch + 0.006);
         this.effects.tracer(this.muzzleWorld(), shot.end);
       }
@@ -695,8 +744,9 @@ export class Game {
     if (from) start.set(from.x, from.y + 1.35, from.z).lerp(start, 0.25); // start near their avatar's gun
     this.effects.tracer(start, end);
     if (m[6] !== 0 || m[7] !== 0 || m[8] !== 0) this.effects.impact(end, new THREE.Vector3(m[6], m[7], m[8]));
-    const dist = this.camera.position.distanceTo(start);
-    this.sfx.shot(Math.max(0.08, 1 - dist / 60));
+    // Positional: panned toward the shooter, quieter and duller with distance.
+    const at = from ?? start;
+    this.sfx.shotAt(at.x, at.y + 1.4, at.z, this.camera.position.distanceTo(at), shotKindOfSlot(s.remotes.slotOf(shooterId)));
   }
 
   /**

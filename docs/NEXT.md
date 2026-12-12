@@ -1,6 +1,6 @@
 # NEXT: handoff for the next session
 
-_Last updated 2026-12-12 (after M3 steps 1–4 + 6: TDM match flow done). Read this first, then `docs/trd/TRD-003-combat-core.md` (§5 progress,
+_Last updated 2026-12-12 (after M3 steps 1–6: match flow, name tags, remote weapons, positional audio, pistol secondary). Read this first, then `docs/trd/TRD-003-combat-core.md` (§5 progress,
 §7 decisions), `docs/design/*` and `docs/ARCHITECTURE.md`._
 
 ## TL;DR
@@ -9,8 +9,10 @@ _Last updated 2026-12-12 (after M3 steps 1–4 + 6: TDM match flow done). Read t
   (lag-compensated hitscan, health/regen, deaths, killcam, respawn, kill feed, Orange vs Teal teams, KV-47 + Karambit).
 - **Done since the handoff:** **(A) TDM match flow** (room settings, match clock + kill limit, results screen with awards,
   auto-restart, team switch, host restart) and the top-centre score/timer bar from B. Plus **LAN play on fixed ports**.
-- **What's next:** finish M3: **(B) name tags + remote knife visual**, **(C) F4 tuning panel**, **(D) latency test**,
-  **(E) close-out**. Detailed designs are below. Then **M4 Arsenal I** (TRD-004).
+- **Then (step B, owner-requested):** team-coloured name tags (enemy tags only while actually visible), other players hold
+  whatever they hold, **positional audio** for other players' shots, and a **pistol secondary** (loadout = primary / secondary / melee).
+- **Owner confirmed:** 60 fps on the M4 Air and LAN multiplayer between the Mac and this PC both work.
+- **What's next:** finish M3: **(C) F4 tuning panel**, **(D) latency test**, **(E) close-out**. Detailed designs are below. Then **M4 Arsenal I** (TRD-004).
 - Repo: https://github.com/Bad-Astronomer/Block-Ops (public, `main`, last pushed commit `6b973bd`).
 - Run: `npm run dev` (server :2567 + client :5173). Dev showcase hotbar: `http://localhost:5173/?dev` → Practice.
   Model viewer: `/armory.html`.
@@ -103,12 +105,29 @@ auto ≈ 10/s, reload → 30.
   then respawns that player.
 - **Host:** the first player in the room is host (`hostId` in `match`). Host-only "Restart match" and later "Change settings" in the Esc menu.
 
-### B. Rest of the HUD (TRD-003 FR-12, COMBAT_FEEL.md)
+### B. Rest of the HUD + pistol ✅ (built 2026-12-12)
 - ✅ **Top centre:** `ORANGE 12 · 14:32 · 9 TEAL` in team colours, my team underlined, clock turns red under 30 s.
-- **Name tags:** team-coloured tag frame. **Enemy tags only show while aimed at** (ray from the camera hits that avatar's box, using
-  `rayHitPlayer` with a small pad; fade in and out). Teammate tags always show. Never show tags through walls: keep `depthTest`.
-- **Remote weapon visual:** use the snapshot `PF.MELEE` flag to swap the avatar's gun to the knife model (`att-bayonet`) for melee players.
-- Optional polish: remote gunshots panned in stereo (StereoPanner from the shot's angle relative to the camera).
+- ✅ **Name tags (owner's call, replaces "only while aimed at"):** team-coloured frame + underline. **Teammates: always on, drawn
+  through walls** (`depthTest` off). **Enemies: only while they're actually visible**: in front of the camera and a clear map ray
+  from the camera to their head or chest (`RemotePlayers.update` + `Game.losFor`, Rapier `castRay` excluding my capsule;
+  measured ~1.5 µs per ray, 2 rays per enemy per frame). Fade ~0.1 s. Tags also hide with the avatar (dead / protection shimmer)
+  and grow slightly with distance (`max(1, dist/18)`).
+- ✅ **Other players' weapons:** snapshot flags carry the held slot (bits 7–8, `snapSlot()`); `Avatar.setWeapon(slot)` swaps to
+  the catalog model for that loadout weapon (cached shared geometry) with a per-class hold pose (`HOLD` table in `Avatar.ts`).
+  Generic: works for any weapon id that's in `WeaponCatalog` (`MODEL_ALIAS` maps karambit → knife).
+- ✅ **Positional audio:** other players' shots go through a `PannerNode` (equal-power, inverse distance, ref 6 m) at the shooter's
+  avatar plus a distance low-pass (air muffling); the `AudioListener` follows the camera every frame. Pistols have their own
+  lighter "crack" (`ShotKind`). Safari fallback for listener/panner setters included.
+- ✅ **Pistol secondary (owner request):** `SERVICE` in `defs.ts`: 28 dmg ×2.5 head (4 body / 2 head), semi, 400 RPM cap,
+  12 rounds, 1.4 s reload, 0.3 s draw, tighter recoil recovery. **Default numbers, not owner-tuned yet** (F4 panel will cover it).
+  `LOADOUT = [KV47, SERVICE, KARAMBIT]`, `SLOT = { primary: 0, secondary: 1, melee: 2 }`. Keys **1 / 2 / 3**, **Q = last
+  weapon**, wheel cycles. `WeaponState` now keeps **ammo and fire mode per slot** (`mags[]`, `modes[]`); switching resets the
+  cooldown. Inputs carry the slot in 2 bits (`BTN.SLOT_SHIFT` 12). The server keeps the held slot through respawn (matches the
+  client's `Weapon.reset()`), so draw timers stay in sync. In the `?dev` hotbar, every pistol model fires the Service profile.
+- **Verified (two tabs over LAN, 2026-12-12):** Bob on `2` → Alice sees slot 1 and the pistol model; 4 pistol body shots kill
+  (28, 28, 28, 16), kill feed says Service; enemy tag 1 when Bob is in view, 0 when Alice turns away; LOS ray blocked by walls;
+  teammate tag depthTest off + always on; panners created and the listener follows the camera. The owner (playing live) showed up
+  with an AK and an orange teammate tag. Screenshot: other player holding the pistol at arm's length.
 
 ### C. F4 tuning panel (TRD-003 FR-17), the owner's main tool for tuning feel
 - A DOM panel (toggle `F4`) with sliders grouped by **Combat** (`COMBAT.*`), **KV-47** (damage, headMul, rpm, recoil.scale,
@@ -164,11 +183,11 @@ Models already exist (`WeaponCatalog.ts`). Replace the `?dev` hotbar with real l
 ## Protocol cheat sheet
 | Dir | Message | Payload |
 |---|---|---|
-| C→S | `in` | `[seq, buttons, yaw, pitch, renderTick]` every tick |
+| C→S | `in` | `[seq, buttons, yaw, pitch, renderTick]` every tick; buttons bits 12–13 = slot |
 | C→S | `ping` | client time |
 | S→C | `welcome` | `{ id, tick, roomName, spawn }` |
 | S→C | `roster` | `[{ id, name, color, team, kills, deaths, assists }]` |
-| S→C | `snap` (30 Hz) | `[tick, [[id, x, y, z, yaw, pitch, flags, speed], …]]` flags: CROUCHED, GROUNDED, SLIDING, SPRINTING, ADS, DEAD, PROTECTED, MELEE |
+| S→C | `snap` (30 Hz) | `[tick, [[id, x, y, z, yaw, pitch, flags, speed], …]]` flags: CROUCHED, GROUNDED, SLIDING, SPRINTING, ADS, DEAD, PROTECTED, slot (bits 7–8) |
 | S→C | `ack` (30 Hz, owner) | `[lastSeq, BodyState, hp, mag]` |
 | S→C | `shot` | `[shooterId, ox, oy, oz, ex, ey, ez, nx, ny, nz]` (visual) |
 | S→C | `hit` / `dmg` | `[victimId, dmg, head, killed]` / `[attackerId, dmg, ax, az, hpAfter]` |
@@ -213,7 +232,10 @@ Models already exist (`WeaponCatalog.ts`). Replace the `?dev` hotbar with real l
 - Extra players in a test room may be the owner playing live, so don't disturb them.
 
 ## Known issues and tech debt
-- Every `?dev` hotbar gun fires the KV-47 profile. Remote avatars always hold the AK (even with the knife out, see B).
+- Every `?dev` hotbar rifle/sniper/shotgun/SMG fires the KV-47 profile (pistols fire the Service). Remote avatars show the
+  loadout weapon for their slot, not the dev-hotbar model.
+- Movement speed by held weapon (WEAPONS.md: knife ×1.1, pistol ×1.05, rifle ×0.95) isn't implemented yet; it needs the
+  held slot in the shared movement step (M4).
 - Client ammo isn't reconciled from the `ack` `mag` (prediction usually matches; it can drift if the server drops backlog inputs).
 - While dead, the client still replays neutral inputs on reconcile (harmless; respawn snaps the position).
 - Lag compensation is not yet tested under real latency (D). 8–16 player performance not measured.

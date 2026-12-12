@@ -76,7 +76,10 @@ Ships with a **live tuning panel (F4)** so the owner can tune the feel personall
 - [x] Step 6: Karambit slash/stab + backstab, `1`/`3`/`Q`/wheel slots, `V` fire mode. Dev showcase hotbar only on `?dev` practice
 - [x] Step 4: TDM match flow: room settings at creation (time/kill limit/players), server match clock + kill limit, results
   screen (winner, awards) for 10 s, auto-restart, team switch (±1 balance), host restart. LAN play on fixed ports.
-- [~] Step 5 rest: team scores + timer HUD done. **Still to do:** team-coloured name tags (enemy tags only when aimed at), remote knife visual
+- [x] Step 5 rest: team scores + timer HUD, team-coloured name tags (teammates always, enemies only while visible: LOS ray),
+  other players hold their current weapon, positional audio for remote shots.
+- [x] Owner add-on: **Service pistol secondary**; loadout primary / secondary / melee on 1 / 2 / 3, Q = last weapon.
+- [x] Owner verified: 60 fps on the MacBook Air M4 and LAN multiplayer (Mac + PC).
 - [ ] Step 7: F4 tuning panel
 - Verified (two-tab, localhost): 4 body shots kill (31/31/31/7), headshot kill feed ◆, victim HP 69→38→7→0, killcam frames the killer,
   death card "Alice · with KV-47 · RESPAWNING IN 2", respawn at 3 s with protection. Offline: knife kills a dummy in 3 slashes,

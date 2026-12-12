@@ -12,7 +12,7 @@ export interface WeaponInput {
   alt: boolean;
   reload: boolean;
   toggleMode: boolean;
-  /** Desired loadout slot (0 = primary, 1 = melee). */
+  /** Desired loadout slot (0 = primary, 1 = secondary, 2 = melee). */
   slot: number;
 }
 
@@ -25,10 +25,12 @@ export interface MoveCtx {
 export interface WeaponState {
   slot: number;
   draw: number;
-  mag: number;
+  /** Rounds in the magazine, per loadout slot (melee slots stay 0). */
+  mags: number[];
   reloading: number;
   cooldown: number;
-  mode: FireMode;
+  /** Fire mode per loadout slot. */
+  modes: FireMode[];
   sprayIndex: number;
   sinceShot: number;
   bloom: number;
@@ -55,14 +57,13 @@ export interface WeaponTickResult {
 }
 
 export function createWeaponState(loadout: WeaponDef[]): WeaponState {
-  const gun = loadout.find((d) => d.kind === 'gun') as GunDef | undefined;
   return {
     slot: 0,
     draw: 0,
-    mag: gun?.magSize ?? 0,
+    mags: loadout.map((d) => (d.kind === 'gun' ? d.magSize : 0)),
     reloading: 0,
     cooldown: 0,
-    mode: gun?.modes[0] ?? 'auto',
+    modes: loadout.map((d) => (d.kind === 'gun' ? d.modes[0]! : 'semi')),
     sprayIndex: 0,
     sinceShot: 10,
     bloom: 0,
@@ -115,6 +116,7 @@ export function tickWeapon(
     st.reloading = 0;
     st.sprayIndex = 0;
     st.ads = 0;
+    st.cooldown = 0;
     out.switched = true;
   }
   const def = loadout[st.slot]!;
@@ -126,16 +128,17 @@ export function tickWeapon(
 
   // ---- gun ----
   const g = def;
+  const s = st.slot;
   st.bloom = Math.max(0, st.bloom - g.spread.bloomDecay * dt);
   const adsTarget = inp.alt && st.reloading <= 0 && st.draw <= 0 ? 1 : 0;
   st.ads += (adsTarget - st.ads) * Math.min(1, dt * 14);
   if (st.sinceShot > 0.35) st.sprayIndex = 0;
 
   if (inp.toggleMode && g.modes.length > 1) {
-    st.mode = g.modes[(g.modes.indexOf(st.mode) + 1) % g.modes.length]!;
+    st.modes[s] = g.modes[(g.modes.indexOf(st.modes[s]!) + 1) % g.modes.length]!;
     out.modeChanged = true;
   }
-  if (inp.reload && st.reloading <= 0 && st.mag < g.magSize) {
+  if (inp.reload && st.reloading <= 0 && st.mags[s]! < g.magSize) {
     st.reloading = g.reloadTime;
     out.reloadStarted = true;
   }
@@ -143,22 +146,22 @@ export function tickWeapon(
     st.reloading -= dt;
     if (st.reloading <= 0) {
       st.reloading = 0;
-      st.mag = g.magSize;
+      st.mags[s] = g.magSize;
       out.reloaded = true;
     }
     return out;
   }
 
-  const trigger = st.mode === 'semi' ? firePressed : inp.fire;
+  const trigger = st.modes[s] === 'semi' ? firePressed : inp.fire;
   if (trigger && st.cooldown <= 0 && st.draw <= 0) {
-    if (st.mag <= 0) {
+    if (st.mags[s]! <= 0) {
       out.dry = true;
       st.cooldown = 0.25;
       st.reloading = g.reloadTime;
       out.reloadStarted = true;
       return out;
     }
-    st.mag--;
+    st.mags[s]!--;
     st.cooldown += 60 / g.rpm;
     const rng = rngFor(out.shots.length);
     const firstShot = st.sprayIndex === 0 && ctx.speed < 0.5 && ctx.grounded;
@@ -177,7 +180,7 @@ export function tickWeapon(
     st.sprayIndex++;
     st.sinceShot = 0;
     st.bloom = Math.min(g.spread.maxBloom, st.bloom + g.spread.perShot);
-    if (st.mag === 0) {
+    if (st.mags[s] === 0) {
       st.reloading = g.reloadTime;
       out.reloadStarted = true;
     }

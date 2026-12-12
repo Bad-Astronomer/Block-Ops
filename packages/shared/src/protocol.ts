@@ -47,7 +47,8 @@ export const BTN = {
   FIRE: 512,
   RELOAD: 1024,
   MODE: 2048,
-  SLOT_MELEE: 4096,
+  /** Bits 12–13: loadout slot (0 primary, 1 secondary, 2 melee). */
+  SLOT_SHIFT: 12,
 } as const;
 
 /** [seq, buttons, yaw, pitch, renderTick] — renderTick = the server tick the client was seeing (lag compensation). */
@@ -75,7 +76,7 @@ export function encodeInput(seq: number, m: MoveInput, jumpPressed: boolean, pit
   if (x.fire) b |= BTN.FIRE;
   if (x.reload) b |= BTN.RELOAD;
   if (x.toggleMode) b |= BTN.MODE;
-  if (x.slot === 1) b |= BTN.SLOT_MELEE;
+  b |= (x.slot & 3) << BTN.SLOT_SHIFT;
   return [seq, b, m.yaw, pitch, x.renderTick];
 }
 
@@ -108,7 +109,7 @@ export function decodeInput(cmd: InputCmd): DecodedInput {
       alt: (b & BTN.ADS) !== 0,
       reload: (b & BTN.RELOAD) !== 0,
       toggleMode: (b & BTN.MODE) !== 0,
-      slot: b & BTN.SLOT_MELEE ? 1 : 0,
+      slot: (b >> BTN.SLOT_SHIFT) & 3,
     },
     renderTick,
   };
@@ -135,8 +136,11 @@ export const PF = {
   ADS: 16,
   DEAD: 32,
   PROTECTED: 64,
-  MELEE: 128,
+  /** Bits 7–8: held loadout slot (remote weapon model, shot sound). */
+  SLOT_SHIFT: 7,
 } as const;
+
+export const snapSlot = (flags: number) => (flags >> PF.SLOT_SHIFT) & 3;
 
 /** [id, x, y, z, yaw, pitch, flags, horizontalSpeed] */
 export type SnapPlayer = [number, number, number, number, number, number, number, number];

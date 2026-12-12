@@ -2,7 +2,6 @@ import { Room, type Client } from 'colyseus';
 import {
   ARENA,
   COMBAT,
-  KV47,
   LOADOUT,
   MATCH,
   MAX_PLAYERS,
@@ -263,7 +262,10 @@ export class MatchRoom extends Room {
     p.alive = true;
     p.protectedUntil = this.serverTick + Math.round(COMBAT.spawnProtection * TICK_RATE);
     p.damageLog.clear();
+    // Keep the held slot (the client's Weapon.reset() does the same), so draw timers stay in sync.
+    const slot = p.weapon.slot;
     p.weapon = createWeaponState(LOADOUT);
+    p.weapon.slot = slot;
     const msg: SpawnMsg = { x: best.p[0], y: best.p[1], z: best.p[2], yaw: p.yaw, protectedFor: COMBAT.spawnProtection };
     if (notify) p.client.send('spawn', msg);
     return msg;
@@ -336,17 +338,16 @@ export class MatchRoom extends Room {
 
     const f = p.body.feet;
     const eye = eyeOf(f.x, f.y, f.z, m.crouched);
-    for (const shot of res.shots) {
-      const dir = aimDir(cmd.move.yaw, cmd.pitch, shot.spreadX, shot.spreadY);
-      this.fireHitscan(p, eye, dir, KV47.range, cmd.renderTick, (head) => KV47.damage * (head ? KV47.headMul : 1), KV47.id, true);
-    }
-    if (res.swing) {
-      const knife = LOADOUT[1]!;
-      if (knife.kind === 'melee') {
-        const spec = res.swing === 'stab' ? knife.stab : knife.slash;
-        const dir = aimDir(cmd.move.yaw, cmd.pitch);
-        this.fireHitscan(p, eye, dir, spec.range, cmd.renderTick, () => spec.damage, knife.id, false, res.swing === 'stab' && knife.backstabKills);
+    const def = LOADOUT[p.weapon.slot]!;
+    if (def.kind === 'gun') {
+      for (const shot of res.shots) {
+        const dir = aimDir(cmd.move.yaw, cmd.pitch, shot.spreadX, shot.spreadY);
+        this.fireHitscan(p, eye, dir, def.range, cmd.renderTick, (head) => def.damage * (head ? def.headMul : 1), def.id, true);
       }
+    } else if (res.swing) {
+      const spec = res.swing === 'stab' ? def.stab : def.slash;
+      const dir = aimDir(cmd.move.yaw, cmd.pitch);
+      this.fireHitscan(p, eye, dir, spec.range, cmd.renderTick, () => spec.damage, def.id, false, res.swing === 'stab' && def.backstabKills);
     }
   }
 
@@ -559,14 +560,14 @@ export class MatchRoom extends Room {
         (p.ads ? PF.ADS : 0) |
         (!p.alive ? PF.DEAD : 0) |
         (this.serverTick < p.protectedUntil ? PF.PROTECTED : 0) |
-        (p.weapon.slot === 1 ? PF.MELEE : 0);
+        ((p.weapon.slot & 3) << PF.SLOT_SHIFT);
       const f = p.body.feet;
       list.push([p.id, round(f.x), round(f.y), round(f.z), round(p.yaw, 1e4), round(p.pitch, 1e4), flags, round(Math.hypot(m.vel.x, m.vel.z), 100)]);
     }
     const snap: SnapshotMsg = [this.serverTick, list];
     this.broadcast('snap', snap);
     for (const p of this.players.values()) {
-      const ack: AckMsg = [p.lastSeq, p.body.getState(), Math.round(p.hp), p.weapon.mag];
+      const ack: AckMsg = [p.lastSeq, p.body.getState(), Math.round(p.hp), p.weapon.mags[p.weapon.slot] ?? 0];
       p.client.send('ack', ack);
     }
   }

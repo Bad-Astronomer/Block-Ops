@@ -84,6 +84,7 @@ Scoped snipers are inaccurate when not scoped (no-scopes are a fun gamble, not r
 | Name | Based on | Dmg | Fire interval | Mag | Modes | TTK | Notes |
 |---|---|---|---|---|---|---|---|
 | **Sixer** | Revolver (R8-ish) | 60 | 0.45 s | 6 | semi | 2B · 1H | Slow, punchy |
+| **Service** (M3 default secondary) | generic 9 mm | 28 | 0.15 s | 12 | semi | 4B · 2H | Added 2026-12-12 at the owner's request; default numbers, tune with F4 |
 | **Hand Cannon** | Desert Eagle (CS: 54 dmg) | 50 | 0.3 s | 7 | semi | 2B · 1H | Big recoil, rewards aim |
 | **Whisper** | USP-S / silenced USP (CS CZ) | 30 / 34 | 0.15 s | 12 | `V` = suppressor on/off | 4B · 2H | **Suppressor on: better accuracy, quieter, no tracer, slightly less damage** |
 | **G-18** | Glock-18 (CS: 25 dmg, burst) | 22 | 0.12 s | 20 | semi/burst-3 | 5B · 2H | Burst is deadly up close |

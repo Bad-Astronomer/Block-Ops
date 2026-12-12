@@ -67,6 +67,29 @@ export const KV47: GunDef = {
   adsFov: 0.72,
 };
 
+/** Small kick per shot, mostly up; semi-auto pistols reset between taps. */
+const PISTOL_PATTERN: [number, number][] = [
+  [0.014, 0], [0.016, 0.0015], [0.016, -0.0015], [0.015, 0.002], [0.015, -0.002], [0.014, 0.0015],
+];
+
+/** Default secondary: a plain semi-auto service pistol (4 body / 2 head shots). Tune with F4 later. */
+export const SERVICE: GunDef = {
+  kind: 'gun',
+  id: 'service',
+  name: 'Service',
+  damage: 28,
+  headMul: 2.5,
+  rpm: 400,
+  magSize: 12,
+  reloadTime: 1.4,
+  range: 150,
+  modes: ['semi'],
+  drawTime: 0.3,
+  spread: { base: 0.005, move: 0.02, air: 0.05, adsMul: 0.35, crouchMul: 0.75, perShot: 0.01, maxBloom: 0.03, bloomDecay: 0.12 },
+  recoil: { pattern: PISTOL_PATTERN, scale: 1, jitter: 0.15, recover: 0.35, adsMul: 0.7 },
+  adsFov: 0.8,
+};
+
 export const KARAMBIT: MeleeDef = {
   kind: 'melee',
   id: 'karambit',
@@ -77,5 +100,6 @@ export const KARAMBIT: MeleeDef = {
   drawTime: 0.3,
 };
 
-/** M3 loadout: slot 0 = primary, slot 1 = melee. */
-export const LOADOUT: WeaponDef[] = [KV47, KARAMBIT];
+/** M3 loadout: slot 0 = primary, 1 = secondary, 2 = melee (keys 1 / 2 / 3). Real loadouts arrive in M4. */
+export const LOADOUT: WeaponDef[] = [KV47, SERVICE, KARAMBIT];
+export const SLOT = { primary: 0, secondary: 1, melee: 2 } as const;

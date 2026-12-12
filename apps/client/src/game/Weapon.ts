@@ -69,7 +69,10 @@ export class Weapon {
     return this.st.ads;
   }
   get mag() {
-    return this.st.mag;
+    return this.st.mags[this.st.slot] ?? 0;
+  }
+  get mode() {
+    return this.st.modes[this.st.slot] ?? 'semi';
   }
   get reloading() {
     return this.st.reloading;
@@ -80,7 +83,7 @@ export class Weapon {
 
   /** Authoritative ammo from the server ack (keeps the counter honest). */
   syncMag(mag: number) {
-    if (this.st.reloading <= 0 && this.gun) this.st.mag = mag;
+    if (this.st.reloading <= 0 && this.gun) this.st.mags[this.st.slot] = mag;
   }
 
   reset() {

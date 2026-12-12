@@ -35,8 +35,8 @@ hard technical rule: **a locked 60 fps on a MacBook Air M4.**
 | 🔫 **Chunky arsenal** | 22 low-poly weapon models baked "chunkier" to fit the blocky style. Minecraft-style **hotbar** (1–9 / mouse wheel) |
 | 🎯 **Gunfeel** | Recoil with recovery, ADS, blocky tracers, muzzle flash, bullet holes, impact cubes, hitmarkers, procedural sound |
 | 🔭 **Scopes** | Snipers switch to a scope overlay with zoom when fully aimed (cheap: no second scene render) |
-| 🧍 **Blocky avatars** | Walk/crouch/slide/aim poses, name tags, player colours, holding the real gun model |
-| 💥 **Server-authoritative combat** | Lag-compensated hitscan, 100 HP with forgiving regen, KV-47 with a learnable spray pattern, Karambit with backstabs, Orange vs Teal |
+| 🧍 **Blocky avatars** | Walk/crouch/slide/aim poses, team-coloured name tags (enemies only when you can see them), holding whatever weapon they have out |
+| 💥 **Server-authoritative combat** | Lag-compensated hitscan, 100 HP with forgiving regen, KV-47 with a learnable spray pattern, Service pistol, Karambit with backstabs, Orange vs Teal, positional gunshot audio |
 | 💀 **Deaths that feel good** | Cube-burst deaths, killcam toward your killer, death card, 3 s respawn with spawn protection, kill feed, skill pop-ups |
 | 🏆 **Team deathmatch** | Pick time and kill limits when you create a room; live team score + clock, results screen with awards (top fragger, best K/D, headhunter), auto-restart |
 | 🧪 **Practice mode** | Offline range with head/body hitbox dummies, including strafing ones (`?dev` adds the 22-gun showcase hotbar) |
@@ -109,7 +109,7 @@ by itself. Esc menu: **Switch team**, and **Restart match** for the host (whoeve
 |---|---|---|---|---|
 | `WASD` | Move | | `LMB` / `RMB` | Fire / aim down sights |
 | `Space` | Jump | | `R` | Reload |
-| `Shift` | Sprint (forward) | | `1` / `3` / `Q` | KV-47 / Karambit / swap |
+| `Shift` | Sprint (forward) | | `1` / `2` / `3` / `Q` | KV-47 / Service pistol / Karambit / last weapon |
 | `C` / `Ctrl` | Crouch (while sprinting: **slide**) | | `Tab` | Player list (online) |
 | `V` | Fire mode (auto/semi) | | `F3` | Performance overlay |
 | `Esc` | Menu, settings, room code | | `?dev` URL | Practice with the 22-gun hotbar (`1`–`9` / wheel) |
@@ -188,7 +188,7 @@ docs/             vision, roadmap, design docs, TRDs, ADRs, performance & art gu
 |---|---|---|
 | ✅ | **M1 Single-player sandbox** | Movement, rifle, targets, perf tooling |
 | ✅ | **M2 Online rooms** | Lobby, codes, prediction/reconciliation, avatars |
-| 🚧 | **M3 Combat core** | ✅ health/regen, lag-compensated hits, deaths/killcam/respawn, kill feed, TDM match flow + results · ⏳ name tags, F4 tuning panel |
+| 🚧 | **M3 Combat core** | ✅ health/regen, lag-compensated hits, deaths/killcam/respawn, kill feed, TDM match flow + results, name tags, pistol · ⏳ F4 tuning panel, lag test |
 | 💤 | **M4 Arsenal I** | Real per-weapon stats, fire modes, loadouts, frag + smoke |
 | 💤 | **M5 Deploy** | VPS / office LAN hosting with Docker + Caddy |
 | 💤 | **M6 Arsenal II & customization** | Attachments, more guns, blocky character customization |

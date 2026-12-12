@@ -44,7 +44,9 @@ Design: [COMBAT_FEEL](design/COMBAT_FEEL.md) · [GAME_MODES](design/GAME_MODES.m
 - [x] KV-47 with a learnable spray pattern (seeded jitter), auto/semi toggle, plus the Karambit
 - [x] Death: cube burst, killcam, death card (killer + weapon), 3 s respawn, 2 s spawn protection (cancelled when you fire)
 - [x] Teams + no friendly fire, TDM match flow: room settings (15 min / 75 kills default), results screen, auto-restart, team switch, host restart
-- [~] Kill feed, team scoreboard, team scores/timer HUD, directional damage glow, skill pop-ups done. **Still to do:** team name tags
+- [x] Kill feed, team scoreboard, team scores/timer HUD, team name tags (enemies only when visible), directional damage glow, skill pop-ups
+- [x] Service pistol secondary (1 / 2 / 3 loadout), other players hold their current weapon, positional gunshot audio
+- [x] Owner check: 60 fps on the M4 Air, LAN play Mac ↔ PC
 - [ ] **F4 live tuning panel** so the owner can tune the feel
 
 ## M4 — Arsenal I 💤 → [TRD-004](trd/TRD-004-arsenal-1.md)

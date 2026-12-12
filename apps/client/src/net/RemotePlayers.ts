@@ -1,10 +1,13 @@
 import * as THREE from 'three';
-import { PF, TICK_RATE, rayHitPlayer, type RosterEntry, type SnapshotMsg } from '@blockops/shared';
+import { PF, TICK_RATE, rayHitPlayer, snapSlot, type RosterEntry, type SnapshotMsg } from '@blockops/shared';
 import { Avatar } from '../render/Avatar.ts';
 
 /** Render other players this many ticks in the past so we always have two snapshots to blend. */
 const INTERP_DELAY_TICKS = 6; // 100 ms
 const MS_PER_TICK = 1000 / TICK_RATE;
+
+/** Map line-of-sight test (true = nothing in the way). Provided by the game (Rapier ray vs map). */
+export type LosTest = (from: THREE.Vector3, to: THREE.Vector3) => boolean;
 
 interface Sample {
   tick: number;
@@ -26,6 +29,8 @@ interface Remote {
   pos: THREE.Vector3;
   crouched: boolean;
   dead: boolean;
+  /** Held loadout slot (from snapshot flags). */
+  slot: number;
 }
 
 /**
@@ -39,6 +44,8 @@ export class RemotePlayers {
   private tickOffset: number | null = null;
   private pos = new THREE.Vector3();
   private clock = 0;
+  private tmpA = new THREE.Vector3();
+  private tmpFwd = new THREE.Vector3();
   myId = 0;
   myTeam = 0;
 
@@ -63,7 +70,8 @@ export class RemotePlayers {
       let r = this.remotes.get(id);
       if (!r) {
         const info = roster.get(id);
-        r = { id, avatar: new Avatar(info?.name ?? `Player ${id}`, info?.color ?? 0xcccccc), buf: [], team: info?.team ?? 0, pos: new THREE.Vector3(x, y, z), crouched: false, dead: false };
+        r = { id, avatar: new Avatar(info?.name ?? `Player ${id}`, info?.color ?? 0xcccccc, info?.team ?? 0), buf: [], team: info?.team ?? 0, pos: new THREE.Vector3(x, y, z), crouched: false, dead: false, slot: 0 };
+        r.avatar.tagTarget = 0;
         this.remotes.set(id, r);
         this.group.add(r.avatar.root);
       }
@@ -80,7 +88,7 @@ export class RemotePlayers {
       if (!info) this.remove(id, r);
       else {
         if (r.team !== info.team) r.team = info.team;
-        r.avatar.setIdentity(info.name, info.color);
+        r.avatar.setIdentity(info.name, info.color, info.team);
       }
     }
   }
@@ -91,8 +99,14 @@ export class RemotePlayers {
     this.remotes.delete(id);
   }
 
-  update(dt: number) {
+  /**
+   * Pose everyone for this frame. Name tags: teammates always; enemies only when they're in
+   * front of the camera with a clear line of sight to their head or chest (2 cheap map rays each).
+   */
+  update(dt: number, camera: THREE.Camera, los: LosTest | null) {
     if (this.tickOffset === null) return;
+    const cam = camera.position;
+    camera.getWorldDirection(this.tmpFwd);
     this.clock += dt;
     const renderTick = performance.now() / MS_PER_TICK + this.tickOffset - INTERP_DELAY_TICKS;
     for (const r of this.remotes.values()) {
@@ -122,7 +136,30 @@ export class RemotePlayers {
       const protectedNow = (s.flags & PF.PROTECTED) !== 0;
       r.avatar.root.visible = !r.dead && (!protectedNow || Math.sin(this.clock * 30) > -0.3);
       r.avatar.update(dt, this.pos, yaw, pitch, a.speed + (c.speed - a.speed) * t, r.crouched, (s.flags & PF.GROUNDED) !== 0, (s.flags & PF.SLIDING) !== 0);
+      const slot = snapSlot(s.flags);
+      if (slot !== r.slot) {
+        r.slot = slot;
+        r.avatar.setWeapon(slot);
+      }
+
+      const mate = r.team === this.myTeam;
+      const dist = cam.distanceTo(this.pos);
+      if (!mate && r.avatar.root.visible) {
+        let seen = false;
+        const a2 = this.tmpA.copy(this.pos).sub(cam);
+        if (a2.dot(this.tmpFwd) > 0) {
+          const headY = r.crouched ? 1.0 : 1.6;
+          seen = !los || los(cam, this.tmpA.set(this.pos.x, this.pos.y + headY, this.pos.z)) || los(cam, this.tmpA.set(this.pos.x, this.pos.y + headY - 0.6, this.pos.z));
+        }
+        r.avatar.tagTarget = seen ? 1 : 0;
+      }
+      r.avatar.updateTag(dt, mate, dist);
     }
+  }
+
+  /** Held loadout slot of a player (shot sound family). */
+  slotOf(id: number): number {
+    return this.remotes.get(id)?.slot ?? 0;
   }
 
   /**

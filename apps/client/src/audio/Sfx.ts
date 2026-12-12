@@ -1,6 +1,11 @@
+/** Gun sound family: rifles boom, pistols crack. */
+export type ShotKind = 'rifle' | 'pistol';
+
 /**
  * Procedural WebAudio sound effects — zero asset files for Milestone 1.
  * Swap for recorded samples later (see docs/ART_PIPELINE.md); the API stays the same.
+ * Other players' shots are positional (PannerNode at the shooter + a listener that follows
+ * the camera), so you can hear where fire comes from.
  */
 export class Sfx {
   private ctx: AudioContext | null = null;
@@ -28,7 +33,53 @@ export class Sfx {
     if (this.master) this.master.gain.value = v;
   }
 
-  private noise(dur: number, freq: number, q: number, gain: number, type: BiquadFilterType = 'bandpass', delay = 0) {
+  /** Move the listener to the camera (call once per frame). Forward/up are unit vectors. */
+  setListener(px: number, py: number, pz: number, fx: number, fy: number, fz: number, ux: number, uy: number, uz: number) {
+    if (!this.ctx) return;
+    const l = this.ctx.listener;
+    if (l.positionX) {
+      const t = this.ctx.currentTime;
+      l.positionX.setValueAtTime(px, t);
+      l.positionY.setValueAtTime(py, t);
+      l.positionZ.setValueAtTime(pz, t);
+      l.forwardX.setValueAtTime(fx, t);
+      l.forwardY.setValueAtTime(fy, t);
+      l.forwardZ.setValueAtTime(fz, t);
+      l.upX.setValueAtTime(ux, t);
+      l.upY.setValueAtTime(uy, t);
+      l.upZ.setValueAtTime(uz, t);
+    } else {
+      // Older Safari: deprecated setters.
+      (l as unknown as { setPosition(x: number, y: number, z: number): void }).setPosition(px, py, pz);
+      (l as unknown as { setOrientation(...a: number[]): void }).setOrientation(fx, fy, fz, ux, uy, uz);
+    }
+  }
+
+  /** A panner at a world position (equal-power: cheap; we do our own distance falloff). */
+  private spatial(x: number, y: number, z: number, muffle: number): AudioNode {
+    const c = this.ctx!;
+    const p = c.createPanner();
+    p.panningModel = 'equalpower';
+    p.distanceModel = 'inverse';
+    p.refDistance = 6;
+    p.rolloffFactor = 0.9;
+    p.maxDistance = 200;
+    if (p.positionX) {
+      p.positionX.value = x;
+      p.positionY.value = y;
+      p.positionZ.value = z;
+    } else {
+      (p as unknown as { setPosition(x: number, y: number, z: number): void }).setPosition(x, y, z);
+    }
+    // Far shots lose their high end (air absorption) — also helps judge distance.
+    const lp = c.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 12000 - 9500 * muffle;
+    lp.connect(p).connect(this.master!);
+    return lp;
+  }
+
+  private noise(dur: number, freq: number, q: number, gain: number, type: BiquadFilterType = 'bandpass', delay = 0, dest?: AudioNode) {
     const c = this.ctx!;
     const t = c.currentTime + delay;
     const src = c.createBufferSource();
@@ -40,11 +91,11 @@ export class Sfx {
     const g = c.createGain();
     g.gain.setValueAtTime(gain, t);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    src.connect(f).connect(g).connect(this.master!);
+    src.connect(f).connect(g).connect(dest ?? this.master!);
     src.start(t, Math.random() * 0.3, dur + 0.05);
   }
 
-  private tone(freq: number, dur: number, gain: number, type: OscillatorType = 'sine', endFreq?: number, delay = 0) {
+  private tone(freq: number, dur: number, gain: number, type: OscillatorType = 'sine', endFreq?: number, delay = 0, dest?: AudioNode) {
     const c = this.ctx!;
     const t = c.currentTime + delay;
     const o = c.createOscillator();
@@ -54,7 +105,7 @@ export class Sfx {
     const g = c.createGain();
     g.gain.setValueAtTime(gain, t);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(g).connect(this.master!);
+    o.connect(g).connect(dest ?? this.master!);
     o.start(t);
     o.stop(t + dur + 0.02);
   }
@@ -63,12 +114,28 @@ export class Sfx {
     return this.ctx !== null && this.ctx.state === 'running';
   }
 
-  /** `vol` < 1 for other players' shots (distance attenuation). */
-  shot(vol = 1) {
+  /** My own shot (centred). */
+  shot(kind: ShotKind = 'rifle') {
     if (!this.ok) return;
-    this.noise(0.09, 2200, 0.7, 0.55 * vol);
-    this.noise(0.22, 600, 0.5, 0.5 * vol, 'lowpass');
-    this.tone(150, 0.12, 0.55 * vol, 'triangle', 45);
+    this.shotVoice(kind, 1);
+  }
+
+  /** Another player's shot at a world position: panned + distance falloff + air muffling. */
+  shotAt(x: number, y: number, z: number, dist: number, kind: ShotKind = 'rifle') {
+    if (!this.ok) return;
+    this.shotVoice(kind, 1, this.spatial(x, y, z, Math.min(1, dist / 70)));
+  }
+
+  private shotVoice(kind: ShotKind, vol: number, dest?: AudioNode) {
+    if (kind === 'pistol') {
+      this.noise(0.06, 3000, 0.8, 0.5 * vol, 'bandpass', 0, dest);
+      this.noise(0.14, 900, 0.5, 0.35 * vol, 'lowpass', 0, dest);
+      this.tone(260, 0.07, 0.35 * vol, 'triangle', 90, 0, dest);
+      return;
+    }
+    this.noise(0.09, 2200, 0.7, 0.55 * vol, 'bandpass', 0, dest);
+    this.noise(0.22, 600, 0.5, 0.5 * vol, 'lowpass', 0, dest);
+    this.tone(150, 0.12, 0.55 * vol, 'triangle', 45, 0, dest);
   }
   hit(head: boolean) {
     if (!this.ok) return;
