@@ -332,6 +332,9 @@ Models already exist (`WeaponCatalog.ts`). Replace the `?dev` hotbar with real l
 - **Centring:** native attachments keep their authored x (the pack centres each sight on its glass; side knobs make the
   bounding box lopsided, which put optics up to 7 mm right of the gun's centreline). Tall Reflex's width bake scales about
   x = 0 for the same reason. Viewmodel: optic/suppressor picks made while a gun model loads are kept and applied when ready.
+- **1× glass (owner: sights felt like cut-outs from the hip):** subtle lens look — hair of refraction at the rim, cool
+  coating tint, rim darkening, sky reflection + diagonal glint scaled by a Fresnel term (strong side-on at the hip, nearly
+  gone when aiming straight through). Lens-local coords from the rear glass box (`uCenter` / `uHalf`).
 - **Fisheye (2×):** magnified lenses bulge (`1 − 0.28 r²`), add a slight colour fringe and a rim vignette.
 - **Alignment:** eye goes behind the rear glass pane (`glassRear`); `aimY` raises Box Reflex 6.5 mm.
 - **Whisper optic (owner, 2026-12-12):** Micro Dot (`reddot-b`, `PISTOL_OPTICS`) on the rear of the slide

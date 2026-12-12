@@ -55,21 +55,40 @@ export function captureScene(renderer: THREE.WebGLRenderer) {
 const STYLE = { dot: 0, holo: 1, chevron: 2, none: 3 } as const;
 
 /** Lens surface: shows the captured world (zoomed) + a screen-centre reticle. */
-function lensMaterial(zoom: number, style: keyof typeof STYLE): THREE.ShaderMaterial {
+function lensMaterial(zoom: number, style: keyof typeof STYLE, glass: THREE.Box3): THREE.ShaderMaterial {
+  const center = glass.getCenter(new THREE.Vector3());
+  const half = glass.getSize(new THREE.Vector3()).multiplyScalar(0.5);
   return new THREE.ShaderMaterial({
     uniforms: {
       ...shared,
       uZoom: { value: zoom },
       uStyle: { value: STYLE[style] },
       uColor: { value: new THREE.Color(0xff2a1f) },
+      uCenter: { value: center },
+      uHalf: { value: new THREE.Vector2(Math.max(half.x, 1e-4), Math.max(half.y, 1e-4)) },
     },
-    vertexShader: /* glsl */ `void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    vertexShader: /* glsl */ `
+      uniform vec3 uCenter;
+      uniform vec2 uHalf;
+      varying vec2 vLocal;   // -1..1 across the glass
+      varying vec3 vViewN;
+      varying vec3 vViewPos;
+      void main() {
+        vLocal = (position.xy - uCenter.xy) / uHalf;
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        vViewPos = mv.xyz;
+        vViewN = normalMatrix * normal;
+        gl_Position = projectionMatrix * mv;
+      }`,
     fragmentShader: /* glsl */ `
       uniform sampler2D tScene;
       uniform vec2 uRes;
       uniform float uPx, uZoom;
       uniform int uStyle;
       uniform vec3 uColor;
+      varying vec2 vLocal;
+      varying vec3 vViewN;
+      varying vec3 vViewPos;
       float seg(vec2 p, vec2 a, vec2 b) { vec2 pa = p - a, ba = b - a; float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0); return length(pa - ba * h); }
       void main() {
         vec2 uv = gl_FragCoord.xy / uRes;
@@ -86,7 +105,18 @@ function lensMaterial(zoom: number, style: keyof typeof STYLE): THREE.ShaderMate
           col *= 1.0 - 0.6 * smoothstep(0.62, 1.05, r);
           col = mix(col, col * vec3(0.95, 0.98, 1.0), 0.5);
         } else {
-          col = texture2D(tScene, uv).rgb;
+          // 1× glass (subtle, so the sight doesn't read as a cut-out): a hair of refraction at the rim, a cool coating
+          // tint, rim darkening, and a sky reflection + diagonal glint that grow when you see the glass side-on (hip,
+          // walking) and nearly vanish when you look straight through it (aiming).
+          float r = length(vLocal);
+          vec2 refr = vLocal * 0.0035 * r * r * r * vec2(uRes.y / uRes.x, 1.0);
+          col = texture2D(tScene, uv - refr).rgb;
+          float fres = pow(1.0 - abs(dot(normalize(vViewN), normalize(-vViewPos))), 3.0);
+          col *= vec3(0.94, 0.985, 1.0);
+          col *= 1.0 - 0.3 * smoothstep(0.55, 1.08, r);
+          vec3 sky = mix(vec3(0.5, 0.6, 0.72), vec3(0.95, 0.97, 1.0), smoothstep(-0.7, 0.9, vLocal.y));
+          float glint = smoothstep(0.22, 0.0, abs((vLocal.x + vLocal.y) * 0.7 - 0.45));
+          col += sky * (0.035 + 0.5 * fres) + glint * (0.025 + 0.3 * fres);
         }
         vec2 p = (gl_FragCoord.xy - 0.5 * uRes) / uPx;      // pixels from the aim point (1080p scale)
         float d = length(p), a = 0.0;
@@ -113,7 +143,7 @@ export async function mountOptic(id: string, mount: [number, number, number], k:
   if (seeThrough && m.glassGeometry) {
     // Magnified lenses draw their reticle in the shader; 1× sights use the HUD reticle (see Hud.setReticle).
     const zoom = v.lensZoom ?? 1;
-    body.add(new THREE.Mesh(m.glassGeometry, lensMaterial(zoom, zoom > 1 ? v.reticle : 'none')));
+    body.add(new THREE.Mesh(m.glassGeometry, lensMaterial(zoom, zoom > 1 ? v.reticle : 'none', m.glassRear ?? m.glass ?? m.box)));
   }
   group.add(body);
   // Base on the rail: bottom of the model at the mount height.
