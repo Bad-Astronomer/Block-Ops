@@ -44,10 +44,15 @@ async function render(id: string): Promise<string> {
   mesh.rotation.x = -0.12;
   scene.add(mesh);
   // Look from the gun's right side (+X): barrel (−Z) points to the right of the icon.
-  const half = (v.length * 1.12) / 2;
-  const cam = new THREE.OrthographicCamera(-half, half, half / 2, -half / 2, 0.01, 10);
-  cam.position.set(3, 0.35, 0);
-  cam.lookAt(0, 0, 0);
+  // Frame the model's real bounding box (pistols are tall for their length) in the 2:1 icon, with a margin.
+  mesh.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(mesh);
+  const size = box.getSize(new THREE.Vector3());
+  const center = box.getCenter(new THREE.Vector3());
+  const halfW = Math.max(size.z / 2, size.y) * 1.08; // icon is 2:1 → height half = halfW / 2 must cover size.y / 2
+  const cam = new THREE.OrthographicCamera(-halfW, halfW, halfW / 2, -halfW / 2, 0.01, 10);
+  cam.position.set(center.x + 3, center.y, center.z);
+  cam.lookAt(center);
   renderer.render(scene, cam);
   const url = renderer.domElement.toDataURL('image/png');
   // Free the context shortly after the last icon.

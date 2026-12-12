@@ -234,6 +234,7 @@ export class LoadoutPanel {
     this.grid.replaceChildren();
     this.cards.clear();
     const list: WeaponDef[] = slot === 0 ? PRIMARIES : slot === 1 ? SECONDARIES : [KARAMBIT];
+    this.grid.classList.toggle('few', slot !== 0);
     let lastClass = '';
     for (const w of list) {
       if (slot === 0 && w.kind === 'gun' && w.class !== lastClass) {
