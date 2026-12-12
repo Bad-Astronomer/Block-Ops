@@ -41,6 +41,7 @@ import { Viewmodel } from '../render/Viewmodel.ts';
 import { OPTIC_BODY_LAYER, captureScene, lensActive } from '../render/Optics.ts';
 import { Effects } from '../render/Effects.ts';
 import { Beams } from '../render/Beams.ts';
+import { MAX_LIGHTS, clearFlashlights, enableFlashlights, setFlashlight } from '../render/Flashlights.ts';
 import { Sfx, type ShotKind } from '../audio/Sfx.ts';
 import { Hud } from '../ui/Hud.ts';
 import type { Settings } from '../ui/settings.ts';
@@ -197,7 +198,7 @@ export class Game {
       this.sun.shadow.map = null;
     };
 
-    this.scene.add(buildMapMeshes(map, this.renderer.maxAnisotropy));
+    this.scene.add(enableFlashlights(buildMapMeshes(map, this.renderer.maxAnisotropy)));
     this.scene.add(this.effects.group);
     this.scene.add(this.beams.group);
     this.viewmodel = new Viewmodel(sunDir);
@@ -287,7 +288,7 @@ export class Game {
         }
       });
     }
-    this.scene.add(buildMapMeshes(map, this.renderer.maxAnisotropy));
+    this.scene.add(enableFlashlights(buildMapMeshes(map, this.renderer.maxAnisotropy)));
   }
 
   // ---------------------------------------------------------------- sessions
@@ -473,7 +474,7 @@ export class Game {
     }
     this.beams.begin();
     this.beams.end();
-    this.beams.ownLight(false);
+    clearFlashlights();
     if (s.net) await s.net.leave();
     s.physics.dispose();
     // Tuning overrides belong to the session (server or practice): back to the shipped defaults.
@@ -1050,7 +1051,7 @@ export class Game {
     const b = this.beams;
     b.begin();
     const def = ATTACHMENTS[s.weapon.rail];
-    let ownLight = false;
+    let lights = 0;
     if (s.alive && def && this.railOn && (def.kind === 'laser' || def.kind === 'light')) {
       const cam = this.camera.position;
       const fwd = this.camera.getWorldDirection(this.railFwd);
@@ -1064,13 +1065,8 @@ export class Game {
       const dir = van ? this.railDir.set(van.x, van.y, 0.5).unproject(this.camera).sub(cam).normalize() : this.railDir.copy(fwd);
       const dist = this.railCast(s, this.railFrom, dir, this.railTo, this.railNormal);
       if (def.kind === 'laser') b.laser(this.railFrom, this.railTo, def.beam ?? 0xff3b2f, dist >= 0);
-      else {
-        ownLight = true;
-        b.ownLight(true, this.railFrom, dir);
-        if (dist >= 0) b.pool(this.railTo, this.railNormal, dist);
-      }
+      else setFlashlight(lights++, this.railFrom, dir);
     }
-    if (!ownLight) b.ownLight(false);
     s.remotes?.forEachRail((from, dir, railId, laser, light) => {
       const d = ATTACHMENTS[railId];
       if (laser && d?.kind === 'laser') {
@@ -1079,10 +1075,10 @@ export class Game {
       }
       if (light && d?.kind === 'light') {
         b.cone(from, dir);
-        const dist = this.railCast(s, from, dir, this.railTo, this.railNormal);
-        if (dist >= 0) b.pool(this.railTo, this.railNormal, dist);
+        if (lights < MAX_LIGHTS) setFlashlight(lights++, from, dir, 0.85);
       }
     });
+    clearFlashlights(lights);
     b.end();
   }
 
