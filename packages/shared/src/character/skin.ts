@@ -101,3 +101,30 @@ export function validateSkinPng(bytes: Uint8Array): string | null {
   if (be32(16) !== SKIN_SIZE || be32(20) !== SKIN_SIZE) return 'skin must be 64 × 64';
   return null;
 }
+
+/**
+ * What a player wears (docs/design/CHARACTERS.md → Skins):
+ *  null            = their team side's default outfit (Teal operators, Orange insurgents)
+ *  { preset }      = one of our default skins
+ *  { png, slim }   = their own uploaded skin (canonical 64 × 64 PNG)
+ * Network: C→S `skin` SkinChoice; S→C `skin` [playerId, SkinChoice] to everyone, plus one per player on join.
+ */
+export type SkinChoice = { preset: string } | { png: Uint8Array; slim: boolean } | null;
+
+/** Our default skins a player can pick (ids match the client's DefaultSkins). */
+export const SKIN_PRESETS = ['swat', 'sas', 'insurgent', 'militia', 'street'] as const;
+
+/** Seconds between skin changes a player may send (server rate limit). */
+export const SKIN_CHANGE_COOLDOWN = 1;
+
+/** Validate a skin message from the network. Returns undefined if it must be rejected. */
+export function sanitizeSkinChoice(m: unknown): SkinChoice | undefined {
+  if (m === null) return null;
+  if (typeof m !== 'object' || m === undefined) return undefined;
+  const o = m as Record<string, unknown>;
+  if (typeof o.preset === 'string') return (SKIN_PRESETS as readonly string[]).includes(o.preset) ? { preset: o.preset } : undefined;
+  const png = o.png;
+  const bytes = png instanceof Uint8Array ? png : ArrayBuffer.isView(png) ? new Uint8Array((png as ArrayBufferView).buffer, (png as ArrayBufferView).byteOffset, (png as ArrayBufferView).byteLength) : null;
+  if (!bytes || validateSkinPng(bytes) !== null) return undefined;
+  return { png: bytes, slim: o.slim === true };
+}

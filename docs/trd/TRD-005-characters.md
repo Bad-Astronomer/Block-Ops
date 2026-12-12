@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | In progress (CH1 built 2026-12-12) |
+| Status | In progress (CH1 + CH2 built 2026-12-12) |
 | Milestone | CH — Characters |
 | Owner | Owner decides look and feel; engineering ours |
 | Last updated | 2026-12-12 |
@@ -156,3 +156,29 @@ Phases CH3 and CH4 are independent after CH1 and can swap order.
 - Not yet: the owner's look check on the Mac; perf with 16 characters (expected 1 draw call each + shadow).
 - Known gaps: the flashlight shader term uses the unskinned normal for characters (positions are right; facing is
   approximate on bent limbs). Joint wedges show the cap colour when limbs bend hard.
+
+### CH2 (2026-12-12): skins online + new main menu
+- **Owner ask:** character customization in the menu; overhaul the menu to be nicer and easier for newcomers, with the
+  character and skin as the central focus.
+- **Menu** (`index.html`, `style.css`, `main.ts`): three columns over the map backdrop. Left = Play: **Quick Play**
+  (joins the busiest room with space, or creates a room with the defaults; the subtitle says how many are on),
+  **Practice**, join by code, open rooms (fold), create a room (fold). Centre = your character on a pedestal
+  (`ui/Locker.ts` `CharacterStage`: own small WebGL canvas, renders only while the menu shows, drag to turn, low-ready
+  pose with the head up, a spin + hop when you change skin), your name as an editable plate (pulses while empty;
+  read-only in a match), a chip with your guns that opens the loadout tablet (now works from the main menu too).
+  Right = Character: tiles for Team outfit, the 5 default skins, your uploads (× to remove) and Upload; Classic / Slim
+  arms for uploads; drop a PNG anywhere on the menu. Top bar: logo, room + code + COPY INVITE when paused, How to play
+  and Settings (modals). Bottom: a short controls strip + All controls. Pause uses the same layout (left = Resume,
+  Loadout, Switch team, Restart, Leave). Stacks into one column under 1050 px.
+- **Settings:** `skin` (`team` / `preset` / `upload` index) + `skinUploads` (≤ 6, canonical PNG data URLs, name,
+  slim), validated on load.
+- **Network:** shared `SkinChoice` + `SKIN_PRESETS` + `sanitizeSkinChoice` in `character/skin.ts`; C→S `skin` (sent on
+  joining and on every change), S→C `skin` `[id, choice]` to everyone and one per player to late joiners
+  (`apps/server/src/rooms/skins.ts` `SkinRelay`: validates PNG header / size, 1 change per second, memory only, dropped
+  on leave). Server transport `maxPayload` raised to 32 KB (Colyseus default 4 KB is smaller than a skin).
+- **Client store** `net/Skins.ts`: decodes uploads off the frame loop, owns their textures, `look(id, team)` /
+  `palette(id, team)`; `RemotePlayers` re-dresses when its version changes; death cubes use the victim's real skin.
+- **Verified** (two tabs, two browser profiles): Quick Play creates a room, the second Quick Play joins it; an uploaded
+  slim skin and a preset reach the other player (remote character uses the relayed texture with slim arms); a
+  mid-match switch to Desert Militia arrives; pause screen, How to play, Create room, and the loadout tablet from the
+  main menu all checked in screenshots; typecheck clean.

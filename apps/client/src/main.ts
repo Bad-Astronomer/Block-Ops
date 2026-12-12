@@ -1,8 +1,9 @@
 import './style.css';
-import { MATCH, MAX_PLAYERS, mapById, sanitizeName, timesOf, type TimeOfDay } from '@blockops/shared';
+import { MATCH, MAX_PLAYERS, WEAPONS, mapById, sanitizeName, timesOf, type TimeOfDay } from '@blockops/shared';
 import { Game } from './game/Game.ts';
 import { Lobby, type NetSession } from './net/Net.ts';
 import { LoadoutPanel } from './ui/LoadoutPanel.ts';
+import { Locker } from './ui/Locker.ts';
 import { loadSettings, saveSettings, type Settings } from './ui/settings.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -41,6 +42,7 @@ const createBtn = $<HTMLButtonElement>('create-room');
 const joinCode = $<HTMLInputElement>('join-code');
 const joinBtn = $<HTMLButtonElement>('join-room');
 const practiceBtn = $<HTMLButtonElement>('practice');
+const quickBtn = $<HTMLButtonElement>('quick-play');
 const menuError = $('menu-error');
 const playBtn = $<HTMLButtonElement>('play');
 const leaveBtn = $<HTMLButtonElement>('leave');
@@ -81,6 +83,51 @@ function onSettingsChange() {
 for (const el of [sens, fov, quality, vol, showfps]) el.addEventListener('input', onSettingsChange);
 syncForm(settings);
 
+// ------------------------------------------------------------------ character (locker + stage)
+const locker = new Locker(
+  {
+    settings: game.settings,
+    save: () => saveSettings(game.settings),
+    team: () => {
+      const net = game.session;
+      return net ? (net.roster.get(net.myId)?.team ?? null) : null;
+    },
+    onChange: (choice) => game.session?.sendSkin(choice),
+  },
+  $('skin-grid'),
+  $('stage'),
+  $('skin-arms'),
+  $('locker-msg'),
+  $<HTMLInputElement>('skin-file'),
+  menu,
+);
+const stageLoadoutText = $('stage-loadout-text');
+function syncStageWeapon() {
+  const [p, sec] = game.settings.loadout;
+  locker.stage.setWeapon(p);
+  stageLoadoutText.textContent = `${WEAPONS[p]?.name ?? p} · ${WEAPONS[sec]?.name ?? sec}`;
+}
+syncStageWeapon();
+// The stage renders only while the menu is showing.
+new MutationObserver(() => (menu.hidden ? locker.stage.stop() : locker.stage.start())).observe(menu, { attributes: true, attributeFilter: ['hidden'] });
+
+// Settings / help modals.
+const modals = [$('settings-modal'), $('help-modal')];
+const openModal = (m: HTMLElement) => {
+  for (const x of modals) x.hidden = x !== m;
+};
+$('settings-btn').addEventListener('click', () => openModal(modals[0]!));
+$('help-btn').addEventListener('click', () => openModal(modals[1]!));
+$('all-keys').addEventListener('click', () => openModal(modals[1]!));
+for (const m of modals) {
+  m.addEventListener('click', (e) => {
+    if (e.target === m || (e.target as HTMLElement).closest('[data-close]')) m.hidden = true;
+  });
+}
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !menu.hidden) for (const m of modals) m.hidden = true;
+});
+
 nameInput.value = settings.playerName;
 nameInput.addEventListener('input', () => {
   game.settings.playerName = nameInput.value;
@@ -106,8 +153,13 @@ function showMenu() {
     $('pause-room-code').textContent = net.code;
     restartBtn.hidden = !net.isHost;
   }
-  playBtn.textContent = 'CLICK TO PLAY';
   leaveBtn.textContent = net ? 'LEAVE ROOM' : 'BACK TO MENU';
+  for (const m of modals) m.hidden = true;
+  // Your name goes to the room when you join; change it from the main menu.
+  nameInput.readOnly = inMatch;
+  nameInput.title = inMatch ? 'Change your name from the main menu' : '';
+  locker.refreshTeam();
+  syncStageWeapon();
 }
 
 function showError(msg: string) {
@@ -118,7 +170,7 @@ function showError(msg: string) {
 let busy = false;
 function setBusy(b: boolean) {
   busy = b;
-  for (const el of [createBtn, joinBtn, practiceBtn]) el.disabled = b;
+  for (const el of [createBtn, joinBtn, practiceBtn, quickBtn]) el.disabled = b;
 }
 
 const lock = () => {
@@ -139,13 +191,13 @@ const loadoutPanel = new LoadoutPanel({
   pickAttachment: (gunId, slot, attId) => game.pickAttachment(gunId, slot, attId),
   reticle: (opticId) => game.reticleFor(opticId),
   pickReticle: (opticId, r) => game.pickReticle(opticId, r),
-  enabled: () => game.inMatch,
+  enabled: () => true,
   unlock: () => {
-    menu.hidden = true;
+    if (game.inMatch) menu.hidden = true;
     if (document.pointerLockElement) document.exitPointerLock();
   },
   relock: () => {
-    if (!game.inMatch) return;
+    if (!game.inMatch) return syncStageWeapon();
     lock();
     window.setTimeout(() => {
       if (!game.input.locked && !loadoutPanel.open && !devPanel?.open) {
@@ -157,6 +209,7 @@ const loadoutPanel = new LoadoutPanel({
 });
 game.onLoadoutChanged = () => {
   saveSettings(game.settings);
+  syncStageWeapon();
   if (loadoutPanel.open) loadoutPanel.refresh();
   // The server may answer a moment later ("Equipping…" → "In your hands now.").
   window.setTimeout(() => loadoutPanel.open && loadoutPanel.refresh(), 400);
@@ -187,6 +240,13 @@ game.onDisconnected = (reason) => {
 // ------------------------------------------------------------------ lobby / room list
 function renderRooms() {
   const rooms = [...lobby.rooms.values()];
+  const players = rooms.reduce((n, r) => n + r.clients, 0);
+  $('rooms-count').textContent = rooms.length ? String(rooms.length) : '';
+  $('quick-play-sub').textContent = !lobby.connected
+    ? 'Game server offline'
+    : players > 0
+      ? `${players} player${players === 1 ? '' : 's'} on: join the busiest room`
+      : 'Nobody on yet: starts a room your friends can join';
   if (!lobby.connected) {
     roomList.innerHTML = '<p class="empty">Game server offline — start it with <code>npm run dev</code>.</p>';
     return;
@@ -234,6 +294,7 @@ async function enterOnline(open: () => Promise<NetSession>) {
   try {
     const net = await open();
     await game.startOnline(net);
+    net.sendSkin(locker.choice());
     history.replaceState(null, '', `?room=${net.code}`);
     showMenu();
     lock();
@@ -261,6 +322,20 @@ createBtn.addEventListener('click', () => {
   const matchSeconds = Number(new URLSearchParams(location.search).get('matchsecs')) || undefined; // testing
   const maxHp = Number(newRoomHp.value) || MATCH.defaultHp;
   void enterOnline(() => lobby.create({ roomName, maxPlayers, map: newRoomMap.value, time: newRoomLight.value as TimeOfDay, playerName: name, timeLimit, killLimit, maxHp, matchSeconds, loadout: game.settings.loadout, att: game.loadoutAtt() }));
+});
+/** Quick play: the busiest room that has space, or a new room with the default settings. */
+quickBtn.addEventListener('click', () => {
+  if (!lobby.connected) return showError('Could not reach the game server.');
+  const room = [...lobby.rooms.values()].filter((r) => r.clients < r.maxClients).sort((a, b) => b.clients - a.clients)[0];
+  const name = playerName();
+  if (room) return void enterOnline(() => lobby.join(room.roomId, { playerName: name, loadout: game.settings.loadout, att: game.loadoutAtt() }));
+  void enterOnline(() =>
+    lobby.create({
+      roomName: `${name}'s room`, maxPlayers: 8, map: 'saffron', time: 'day', playerName: name,
+      timeLimit: MATCH.defaultTimeLimit, killLimit: MATCH.defaultKillLimit, maxHp: MATCH.defaultHp,
+      loadout: game.settings.loadout, att: game.loadoutAtt(),
+    }),
+  );
 });
 joinBtn.addEventListener('click', () => {
   const code = joinCode.value.trim();
@@ -298,9 +373,8 @@ copyBtn.addEventListener('click', async () => {
   setTimeout(() => (copyBtn.textContent = 'COPY'), 1500);
 });
 
-$('open-loadout').addEventListener('click', () => {
-  if (game.inMatch) loadoutPanel.toggle();
-});
+$('open-loadout').addEventListener('click', () => loadoutPanel.toggle());
+$('stage-loadout').addEventListener('click', () => loadoutPanel.toggle());
 switchTeamBtn.addEventListener('click', () => {
   game.session?.switchTeam();
   lock();
@@ -381,3 +455,4 @@ void connectLobby();
 // Expose for debugging in the console / automated tests.
 (window as unknown as { blockops: Game; blockopsLobby: Lobby }).blockops = game;
 (window as unknown as { blockopsLobby: Lobby }).blockopsLobby = lobby;
+(window as unknown as { blockopsLocker: Locker }).blockopsLocker = locker;

@@ -55,95 +55,160 @@
     </div>
 
     <div id="menu" hidden>
-      <div class="panel">
-        <h1>BLOCK<span>OPS</span></h1>
-
-        <!-- Main menu: name, room browser, create / join, practice -->
-        <section id="screen-main">
-          <label class="field">Your name <input id="player-name" maxlength="16" placeholder="Player" autocomplete="off" /></label>
-
-          <div class="rooms">
-            <div class="rooms-head"><span>ROOMS</span><span id="server-status" class="status">connecting…</span></div>
-            <div id="room-list" class="room-list"><p class="empty">Looking for rooms…</p></div>
-          </div>
-
-          <div class="create-box">
-            <div class="row">
-              <input id="new-room-name" maxlength="16" placeholder="Room name" autocomplete="off" />
-              <button id="create-room" class="btn">CREATE</button>
-            </div>
-            <div class="create-opts">
-              <label>Map<select id="new-room-map"><option value="saffron" selected>Saffron</option><option value="arena">Arena</option></select></label>
-              <label>Light<select id="new-room-light"><option value="day" selected>Day</option><option value="night">Night</option></select></label>
-              <label>Time<select id="new-room-time">
-                <option value="5">5 min</option><option value="10">10 min</option><option value="15" selected>15 min</option><option value="20">20 min</option><option value="30">30 min</option>
-              </select></label>
-              <label>Kills<select id="new-room-kills">
-                <option value="25">25</option><option value="50">50</option><option value="75" selected>75</option><option value="100">100</option><option value="150">150</option>
-              </select></label>
-              <label>Health<select id="new-room-hp">
-                <option value="50">50</option><option value="75">75</option><option value="100" selected>100</option><option value="150">150</option><option value="200">200</option>
-              </select></label>
-              <label>Players<select id="new-room-max">
-                <option value="4">4</option><option value="8" selected>8</option><option value="12">12</option><option value="16">16</option>
-              </select></label>
-            </div>
-          </div>
-          <div class="row">
-            <input id="join-code" maxlength="5" placeholder="ROOM CODE" autocomplete="off" class="code" />
-            <button id="join-room" class="btn">JOIN</button>
-          </div>
-          <p id="menu-error" class="error" hidden></p>
-          <button id="practice" class="btn secondary wide">PRACTICE OFFLINE</button>
-        </section>
-
-        <!-- In-match pause menu -->
-        <section id="screen-pause" hidden>
+      <div class="mm">
+        <header class="mm-top">
+          <h1 class="logo">BLOCK<span>OPS</span></h1>
           <div id="pause-room" class="pause-room" hidden>
-            <div><small>ROOM</small><b id="pause-room-name"></b></div>
-            <div><small>CODE</small><b id="pause-room-code" class="code"></b><button id="copy-code" class="btn tiny">COPY</button></div>
+            <span><small>ROOM</small><b id="pause-room-name"></b></span>
+            <span><small>CODE</small><b id="pause-room-code" class="code"></b><button id="copy-code" class="btn tiny">COPY INVITE</button></span>
           </div>
-          <button id="play" class="btn wide">CLICK TO PLAY</button>
-          <button id="open-loadout" class="btn secondary wide">LOADOUT (B)</button>
-          <div id="match-actions" class="row" hidden>
-            <button id="switch-team" class="btn secondary">SWITCH TEAM</button>
-            <button id="restart-match" class="btn secondary" hidden>RESTART MATCH</button>
-          </div>
-          <button id="leave" class="btn secondary wide">LEAVE</button>
-        </section>
+          <nav class="mm-nav">
+            <button id="help-btn" class="icon-btn" title="How to play"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5V14M12 17.5v.01"/></svg><span>How to play</span></button>
+            <button id="settings-btn" class="icon-btn" title="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span>Settings</span></button>
+          </nav>
+        </header>
 
-        <details class="settings-box">
-          <summary>Settings</summary>
+        <!-- Left: how to get into a game (main menu) or match actions (paused) -->
+        <aside class="mm-left card">
+          <section id="screen-main">
+            <h2>Play</h2>
+            <button id="quick-play" class="btn big"><b>QUICK PLAY</b><small id="quick-play-sub">Jump into a game</small></button>
+            <button id="practice" class="btn big secondary"><b>PRACTICE</b><small>Try the guns on straw dummies</small></button>
+            <p id="menu-error" class="error" hidden></p>
+
+            <div class="mm-label">Got a code from a friend?</div>
+            <div class="row">
+              <input id="join-code" maxlength="5" placeholder="ROOM CODE" autocomplete="off" class="code" />
+              <button id="join-room" class="btn">JOIN</button>
+            </div>
+
+            <details class="fold" id="rooms-fold" open>
+              <summary><span>Open rooms <b id="rooms-count"></b></span><span id="server-status" class="status">connecting…</span></summary>
+              <div id="room-list" class="room-list"><p class="empty">Looking for rooms…</p></div>
+            </details>
+
+            <details class="fold" id="create-fold">
+              <summary><span>Create a room</span></summary>
+              <div class="create-box">
+                <input id="new-room-name" maxlength="16" placeholder="Room name (optional)" autocomplete="off" />
+                <div class="create-opts">
+                  <label>Map<select id="new-room-map"><option value="saffron" selected>Saffron</option><option value="arena">Arena</option></select></label>
+                  <label>Light<select id="new-room-light"><option value="day" selected>Day</option><option value="night">Night</option></select></label>
+                  <label>Time<select id="new-room-time">
+                    <option value="5">5 min</option><option value="10">10 min</option><option value="15" selected>15 min</option><option value="20">20 min</option><option value="30">30 min</option>
+                  </select></label>
+                  <label>Kills<select id="new-room-kills">
+                    <option value="25">25</option><option value="50">50</option><option value="75" selected>75</option><option value="100">100</option><option value="150">150</option>
+                  </select></label>
+                  <label>Health<select id="new-room-hp">
+                    <option value="50">50</option><option value="75">75</option><option value="100" selected>100</option><option value="150">150</option><option value="200">200</option>
+                  </select></label>
+                  <label>Players<select id="new-room-max">
+                    <option value="4">4</option><option value="8" selected>8</option><option value="12">12</option><option value="16">16</option>
+                  </select></label>
+                </div>
+                <button id="create-room" class="btn wide">CREATE ROOM</button>
+              </div>
+            </details>
+          </section>
+
+          <section id="screen-pause" hidden>
+            <h2>Paused</h2>
+            <button id="play" class="btn big"><b>RESUME</b><small>Click to jump back in</small></button>
+            <button id="open-loadout" class="btn big secondary"><b>LOADOUT</b><small>Pick your guns <kbd>B</kbd></small></button>
+            <div id="match-actions" class="row" hidden>
+              <button id="switch-team" class="btn secondary">SWITCH TEAM</button>
+              <button id="restart-match" class="btn secondary" hidden>RESTART</button>
+            </div>
+            <button id="leave" class="btn secondary wide">LEAVE</button>
+          </section>
+        </aside>
+
+        <!-- Centre: you -->
+        <main class="mm-stage">
+          <div id="stage" class="stage"></div>
+          <div class="nameplate">
+            <input id="player-name" maxlength="16" placeholder="TYPE YOUR NAME" autocomplete="off" spellcheck="false" />
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM14 6l4 4"/></svg>
+          </div>
+          <button id="stage-loadout" class="loadout-chip" title="Change your guns"><span id="stage-loadout-text"></span><em>CHANGE</em></button>
+          <p class="stage-hint">Drag to turn</p>
+        </main>
+
+        <!-- Right: what you wear -->
+        <aside class="mm-right card" id="locker">
+          <h2>Character</h2>
+          <div id="skin-grid" class="skin-grid"></div>
+          <div class="locker-row">
+            <span class="mm-label">Arms</span>
+            <div id="skin-arms" class="seg"><button data-arms="classic">Classic</button><button data-arms="slim">Slim</button></div>
+          </div>
+          <p id="locker-msg" class="locker-msg"></p>
+          <p class="locker-tip">Any 64×64 player skin PNG from a skin website works. Click <b>Upload</b> or drop the file anywhere on this screen.</p>
+          <input id="skin-file" type="file" accept="image/png" hidden />
+        </aside>
+
+        <footer class="mm-keys">
+          <span><kbd>WASD</kbd> move</span>
+          <span><kbd>Mouse</kbd> look</span>
+          <span><kbd>LMB</kbd> shoot</span>
+          <span><kbd>RMB</kbd>/<kbd>Z</kbd> aim</span>
+          <span><kbd>R</kbd> reload</span>
+          <span><kbd>B</kbd> loadout</span>
+          <span><kbd>Esc</kbd> menu</span>
+          <button id="all-keys" class="link">All controls</button>
+        </footer>
+      </div>
+
+      <div id="drop-hint">Drop your skin PNG to wear it</div>
+
+      <div id="settings-modal" class="modal" hidden>
+        <div class="modal-card">
+          <header><h2>Settings</h2><button class="icon-btn close" data-close>✕</button></header>
           <div class="settings">
-            <label>Sensitivity <output id="sens-out"></output><input id="sens" type="range" min="0.2" max="5" step="0.05" /></label>
+            <label>Mouse sensitivity <output id="sens-out"></output><input id="sens" type="range" min="0.2" max="5" step="0.05" /></label>
             <label>Field of view <output id="fov-out"></output><input id="fov" type="range" min="70" max="110" step="1" /></label>
-            <label>Quality
+            <label>Volume <output id="vol-out"></output><input id="vol" type="range" min="0" max="1" step="0.05" /></label>
+            <label>Graphics
               <select id="quality">
-                <option value="auto">Auto (adaptive resolution)</option>
+                <option value="auto">Auto (keeps it smooth)</option>
                 <option value="high">High</option>
                 <option value="medium">Medium</option>
                 <option value="low">Low</option>
               </select>
             </label>
-            <label>Volume <output id="vol-out"></output><input id="vol" type="range" min="0" max="1" step="0.05" /></label>
             <label class="row-check"><input id="showfps" type="checkbox" /> Show performance stats (F3)</label>
           </div>
-        </details>
+        </div>
+      </div>
 
-        <div class="keys">
-          <span><kbd>WASD</kbd> move</span>
-          <span><kbd>Space</kbd> jump</span>
-          <span><kbd>Shift</kbd> sprint</span>
-          <span><kbd>C</kbd>/<kbd>Ctrl</kbd> crouch (while sprinting: slide)</span>
-          <span><kbd>LMB</kbd> fire</span>
-          <span><kbd>RMB</kbd> / <kbd>Z</kbd> aim</span>
-          <span><kbd>T</kbd> laser / light</span>
-          <span><kbd>R</kbd> reload</span>
-          <span><kbd>1</kbd> primary · <kbd>2</kbd> secondary · <kbd>3</kbd> knife · <kbd>Q</kbd> last</span>
-          <span><kbd>B</kbd> loadout</span>
-          <span><kbd>V</kbd> fire mode</span>
-          <span><kbd>Tab</kbd> players</span>
-          <span><kbd>Esc</kbd> menu</span>
+      <div id="help-modal" class="modal" hidden>
+        <div class="modal-card wide">
+          <header><h2>How to play</h2><button class="icon-btn close" data-close>✕</button></header>
+          <div class="help">
+            <div class="help-text">
+              <p><b>Team deathmatch.</b> Orange vs Teal. Every kill scores a point for your team; the first team to the kill limit, or the most kills when time runs out, wins.</p>
+              <p><b>Health comes back</b> on its own a few seconds after you stop taking damage. Headshots hit hardest.</p>
+              <p><b>Pick your guns</b> with <kbd>B</kbd>: a primary, a pistol and your knife. Click a gun on the tablet to add sights, grips, lasers and more.</p>
+              <p><b>Play with friends:</b> create a room and send them the code or the invite link, or use Quick Play to join whoever's on.</p>
+              <p><b>New?</b> Hit <b>Practice</b> first to try the guns on straw dummies.</p>
+            </div>
+            <div class="keys">
+              <span><kbd>WASD</kbd> move</span>
+              <span><kbd>Space</kbd> jump</span>
+              <span><kbd>Shift</kbd> sprint</span>
+              <span><kbd>C</kbd>/<kbd>Ctrl</kbd> crouch (while sprinting: slide)</span>
+              <span><kbd>LMB</kbd> fire</span>
+              <span><kbd>RMB</kbd> / <kbd>Z</kbd> aim (Z toggles: handy on a trackpad)</span>
+              <span><kbd>R</kbd> reload</span>
+              <span><kbd>1</kbd> primary · <kbd>2</kbd> pistol · <kbd>3</kbd> knife · <kbd>Q</kbd> last</span>
+              <span><kbd>V</kbd> fire mode</span>
+              <span><kbd>T</kbd> laser / flashlight</span>
+              <span><kbd>B</kbd> loadout</span>
+              <span><kbd>Tab</kbd> scoreboard</span>
+              <span><kbd>Esc</kbd> menu</span>
+            </div>
+          </div>
         </div>
       </div>
     </div>

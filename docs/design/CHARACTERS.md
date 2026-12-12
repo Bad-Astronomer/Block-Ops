@@ -138,12 +138,17 @@ you; **first person** = your own arms on the gun.
 | Movement | today's bob / sway / sprint / land stay; arms follow the gun | — |
 | Later | inspect key, grenade throw | TACZ |
 
-## Locker screen
+## Main menu = the locker (built in CH2)
 
-A **CHARACTER** page on the tablet (beside the loadout), also reachable from the main menu:
-- big 3D preview of your character holding your current primary; drag to turn; plays idle / walk
-- **UPLOAD SKIN** (file picker + drag-and-drop), classic / slim toggle, the gallery of default skins
-- Orange / Teal toggle to preview how your skin looks with each team's markings
+Owner (2026-12-12): character customization lives in the **main menu**, with your character as the centre of it, and
+the menu should be easy for newcomers:
+- **Centre:** your character on a pedestal holding your primary (drag to turn), your name on a plate under it, and a
+  chip with your guns that opens the loadout tablet.
+- **Right (Character):** Team outfit (Teal operators / Orange insurgents), our 5 skins, your uploads (up to 6), Upload.
+  Drop a skin PNG anywhere on the menu. Classic / Slim arms for uploads.
+- **Left (Play):** Quick Play (busiest open room, or a new one), Practice, join by code, open rooms, create a room.
+- The same layout is the pause menu (left column = Resume / Loadout / Switch team / Restart / Leave), so you can
+  change skin mid-match; everyone in the room sees the change.
 
 ## Default skins (CH1)
 

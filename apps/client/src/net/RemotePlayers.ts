@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { DEFAULT_LOADOUT, PF, TICK_RATE, rayHitPlayer, snapSlot, type AttachmentSet, type HitZone, type LoadoutIds, type RosterEntry, type SnapshotMsg } from '@blockops/shared';
 import { Character } from '../render/character/Character.ts';
-import { defaultSkinFor, defaultSkinTexture } from '../render/character/DefaultSkins.ts';
+import { skinStore } from './Skins.ts';
 import { NameTags, TAG_FAR_DIST } from '../ui/NameTags.ts';
 
 /** Render other players this many ticks in the past so we always have two snapshots to blend. */
@@ -82,7 +82,7 @@ export class RemotePlayers {
       let r = this.remotes.get(id);
       if (!r) {
         const info = roster.get(id);
-        r = { id, avatar: new Character(defaultSkinTexture(defaultSkinFor(info?.team ?? 0, id))), buf: [], team: info?.team ?? 0, pos: new THREE.Vector3(x, y, z), crouched: false, dead: false, slot: 0, loadout: info?.loadout ?? [...DEFAULT_LOADOUT], suppressed: false, att: info?.att ?? [{}, {}], laser: false, light: false, yaw: 0, pitch: 0 };
+        r = { id, avatar: new Character(skinStore.look(id, info?.team ?? 0).tex, skinStore.look(id, info?.team ?? 0).slim), buf: [], team: info?.team ?? 0, pos: new THREE.Vector3(x, y, z), crouched: false, dead: false, slot: 0, loadout: info?.loadout ?? [...DEFAULT_LOADOUT], suppressed: false, att: info?.att ?? [{}, {}], laser: false, light: false, yaw: 0, pitch: 0 };
         this.tags.setIdentity(id, info?.name ?? `Player ${id}`, r.team);
         // Show their real weapon + optic straight away (not only after their first slot switch).
         r.avatar.setWeapon(this.weaponIdOf(r));
@@ -106,7 +106,8 @@ export class RemotePlayers {
       else {
         if (r.team !== info.team) {
           r.team = info.team;
-          r.avatar.setSkin(defaultSkinTexture(defaultSkinFor(info.team, id)), false); // until custom skins (CH2)
+          const look = skinStore.look(id, info.team); // team outfit changes with the team
+          r.avatar.setSkin(look.tex, look.slim);
         }
         if (info.loadout) r.loadout = info.loadout;
         if (info.att) r.att = info.att;
@@ -131,8 +132,18 @@ export class RemotePlayers {
    * enemies while they're in front of the camera with a clear line of sight to their head or chest
    * (2 cheap map rays each). Beyond TAG_FAR_DIST a tag collapses to its arrow unless you aim at them.
    */
+  private skinVersion = -1;
+
   update(dt: number, camera: THREE.Camera, los: LosTest | null) {
     if (this.tickOffset === null) return;
+    if (this.skinVersion !== skinStore.version) {
+      // A skin arrived or changed (decoded off the frame loop): re-dress everyone; only changed looks swap textures.
+      this.skinVersion = skinStore.version;
+      for (const [id, r] of this.remotes) {
+        const look = skinStore.look(id, r.team);
+        r.avatar.setSkin(look.tex, look.slim);
+      }
+    }
     camera.updateMatrixWorld(); // tags project with this frame's camera (no one-frame lag when turning)
     camera.getWorldDirection(this.tmpFwd);
     this.clock += dt;

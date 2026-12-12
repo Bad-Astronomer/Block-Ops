@@ -70,6 +70,8 @@ export class Character {
   private air = 0;
   private idleT = Math.random() * 10;
   private flashT = 0;
+  /** When set, the head looks at this pitch instead of following the aim (menu stage: gun low, eyes up). */
+  headPitch: number | null = null;
 
   constructor(texture: THREE.Texture, slim = false) {
     this.layout = characterLayout(slim);
@@ -333,7 +335,7 @@ export class Character {
 
     // Head: looks along the view, undoing the torso's lean / twist.
     tmpQ.copy(body.quaternion).invert();
-    head.quaternion.setFromEuler(tmpE.set(pitch * 0.8, 0, 0)).premultiply(tmpQ);
+    head.quaternion.setFromEuler(tmpE.set(this.headPitch ?? pitch * 0.8, 0, 0)).premultiply(tmpQ);
 
     // Arms.
     const armR = BONE.armRU, armL = BONE.armLU;

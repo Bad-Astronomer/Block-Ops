@@ -9,7 +9,8 @@ const PORT = Number(process.env.PORT ?? DEFAULT_PORT);
 
 const server = defineServer({
   greet: false,
-  transport: new WebSocketTransport(),
+  // 32 KB: room messages carry uploaded skins (≤ 16 KB PNG); Colyseus' default cap is 4 KB.
+  transport: new WebSocketTransport({ maxPayload: 32 * 1024 }),
   rooms: {
     [ROOM_LOBBY]: defineRoom(LobbyRoom),
     [ROOM_MATCH]: defineRoom(MatchRoom).enableRealtimeListing(),

@@ -1,4 +1,5 @@
 import { Client, type Room, type RoomAvailable } from '@colyseus/sdk';
+import { skinStore } from './Skins.ts';
 import {
   DEFAULT_PORT,
   ROOM_LOBBY,
@@ -17,6 +18,7 @@ import {
   type RoomMetadata,
   type RosterEntry,
   type ShotMsg,
+  type SkinChoice,
   type SnapshotMsg,
   type WelcomeMsg,
   type WeaponMods,
@@ -121,6 +123,10 @@ export class NetSession {
   private closed = false;
 
   constructor(readonly room: Room) {
+    skinStore.clear();
+    this.on('skin', (m: [number, SkinChoice]) => {
+      if (Array.isArray(m) && typeof m[0] === 'number') skinStore.set(m[0], m[1] ?? null);
+    });
     this.welcome = new Promise((resolve) => {
       this.on('welcome', (w: WelcomeMsg) => {
         this.myId = w.id;
@@ -162,6 +168,7 @@ export class NetSession {
     room.onLeave((code: number) => {
       this.closed = true;
       clearInterval(this.pingTimer);
+      skinStore.clear();
       this.onClosed(code);
     });
     this.pingTimer = window.setInterval(() => this.send('ping', performance.now()), 1000);
@@ -231,6 +238,11 @@ export class NetSession {
     if (!this.closed) this.send('loadout', ids);
   }
 
+  /** What you wear (null = your team's outfit). Everyone in the room gets it, including later joiners. */
+  sendSkin(choice: SkinChoice) {
+    if (!this.closed) this.send('skin', choice);
+  }
+
   /** DEV only (F4 panel); production servers ignore it. */
   sendTune(msg: { path: string; value: number } | { reset: true }) {
     if (!this.closed) this.send('tune', msg);
@@ -240,5 +252,6 @@ export class NetSession {
     clearInterval(this.pingTimer);
     if (!this.closed) await this.room.leave(true).catch(() => {});
     this.closed = true;
+    skinStore.clear();
   }
 }

@@ -48,7 +48,10 @@ _Last updated 2026-12-12 (M3 closed out; most of M4 done: CS-based arsenal, load
 - **Owner decisions:** no team markings (name tags; maybe a bandana later), hitboxes as proposed, death cubes in skin
   colours, default skins = SWAT / SAS operators + insurgents (original designs). Teal wears operators, Orange insurgents.
 - **CH1 built** (see TRD-005 §9): `render/character/*` replaces `render/Avatar.ts`; dummies are characters; shared
-  hitboxes follow the model; `/characters.html` viewer. Next: the owner looks at it, then **CH2** (upload + relay + locker).
+  hitboxes follow the model; `/characters.html` viewer.
+- **CH2 built** (TRD-005 §9): new main menu with your character in the centre (Quick Play, Practice, rooms, create;
+  locker with skins + uploads + drop-anywhere; How to play + Settings modals); skins relayed to everyone in the room
+  (`net/Skins.ts`, server `rooms/skins.ts`, `maxPayload` 32 KB). Next: **CH3** first-person arms.
 
 ## Working agreement with the owner (important)
 

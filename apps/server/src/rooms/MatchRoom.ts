@@ -68,6 +68,7 @@ import {
   type WeaponState,
   type WelcomeMsg,
 } from '@blockops/shared';
+import { SkinRelay } from './skins.ts';
 
 /** Max queued input commands processed per player per server tick (anti speed-hack + catch-up). */
 const MAX_INPUTS_PER_TICK = 4;
@@ -168,6 +169,8 @@ export class MatchRoom extends Room {
   private maxHp = MATCH.defaultHp;
   private matchSeconds = MATCH.defaultTimeLimit * 60;
   private hostId = 0;
+  /** Player skins (relayed, in memory only). */
+  private skins = new SkinRelay(this);
   private winner = -1;
   private awards: MatchAwards | null = null;
 
@@ -204,6 +207,11 @@ export class MatchRoom extends Room {
       if (!p || !isValidInput(cmd) || cmd[0] <= p.lastSeq) return;
       p.queue.push(cmd);
       if (p.queue.length > MAX_INPUT_BACKLOG) p.queue.splice(0, p.queue.length - MAX_INPUT_BACKLOG);
+    });
+
+    this.onMessage('skin', (client, m: unknown) => {
+      const p = this.players.get(client.sessionId);
+      if (p) this.skins.set(p.id, m);
     });
 
     this.onMessage('team', (client) => {
@@ -314,6 +322,7 @@ export class MatchRoom extends Room {
     client.send('welcome', welcome);
     this.broadcastRoster();
     this.sendMatch(client);
+    this.skins.sendAll(client);
     if (DEV_TUNING && Object.keys(tuneOverrides).length) client.send('tune', tuneOverrides);
     console.log(`[room ${this.roomId}] ${p.name} joined ${TEAMS[p.team]!.name} (${this.players.size}/${this.maxClients})`);
   }
@@ -323,6 +332,7 @@ export class MatchRoom extends Room {
     if (!p) return;
     p.body.dispose();
     this.players.delete(client.sessionId);
+    this.skins.drop(p.id);
     if (p.id === this.hostId) {
       // Host leaves: the longest-staying player takes over (Map keeps join order).
       this.hostId = this.players.values().next().value?.id ?? 0;

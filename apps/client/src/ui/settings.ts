@@ -1,4 +1,4 @@
-import { DEFAULT_LOADOUT, isValidLoadout, type AttachmentSet, type LoadoutIds } from '@blockops/shared';
+import { DEFAULT_LOADOUT, SKIN_PRESETS, isValidLoadout, type AttachmentSet, type LoadoutIds } from '@blockops/shared';
 import { isReticleColor, isReticleShape, type ReticleChoice } from '../render/Reticles.ts';
 
 export type Quality = 'auto' | 'high' | 'medium' | 'low';
@@ -16,7 +16,19 @@ export interface Settings {
   attachments: Record<string, AttachmentSet>;
   /** Reticle per optic id (shape + colour; cosmetic). */
   reticles: Record<string, ReticleChoice>;
+  /** What you wear (docs/design/CHARACTERS.md): your team's outfit, one of our skins, or one of your uploads. */
+  skin: SkinSetting;
+  /** Your uploaded skins (newest first, at most MAX_UPLOADS): canonical 64 × 64 PNG as a data URL. */
+  skinUploads: SkinUpload[];
 }
+
+export type SkinSetting = { kind: 'team' } | { kind: 'preset'; id: string } | { kind: 'upload'; index: number };
+export interface SkinUpload {
+  png: string;
+  slim: boolean;
+  name: string;
+}
+export const MAX_UPLOADS = 6;
 
 const KEY = 'blockops.settings.v1';
 
@@ -30,6 +42,8 @@ export const DEFAULT_SETTINGS: Settings = {
   loadout: [...DEFAULT_LOADOUT],
   attachments: {},
   reticles: {},
+  skin: { kind: 'team' },
+  skinUploads: [],
 };
 
 export function loadSettings(): Settings {
@@ -41,6 +55,17 @@ export function loadSettings(): Settings {
       if (!s.attachments || typeof s.attachments !== 'object') s.attachments = {};
       if (!s.reticles || typeof s.reticles !== 'object') s.reticles = {};
       for (const [k, r] of Object.entries(s.reticles)) if (!isReticleShape(r?.shape) || !isReticleColor(r?.color)) delete s.reticles[k];
+      if (!Array.isArray(s.skinUploads)) s.skinUploads = [];
+      s.skinUploads = s.skinUploads
+        .filter((u) => u && typeof u.png === 'string' && u.png.startsWith('data:image/png;base64,'))
+        .map((u) => ({ png: u.png, slim: u.slim === true, name: String(u.name ?? 'Skin').slice(0, 32) }))
+        .slice(0, MAX_UPLOADS);
+      const k = s.skin as SkinSetting | undefined;
+      const ok =
+        k?.kind === 'team' ||
+        (k?.kind === 'preset' && (SKIN_PRESETS as readonly string[]).includes(k.id)) ||
+        (k?.kind === 'upload' && Number.isInteger(k.index) && k.index >= 0 && k.index < s.skinUploads.length);
+      if (!ok) s.skin = { kind: 'team' };
       return s;
     }
   } catch {
