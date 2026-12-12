@@ -12,6 +12,8 @@
  *                  modelled below its window
  *   scaleX         narrow the model side-to-side (Tall Reflex is too wide for the M4 rail)
  *   girth          scale the cross-section of suppressors (X and Y), keeping their length
+ * Theme (every model except suppressors, which stay black — owner): the pack's black parts take the R4's gun colours,
+ * read from its model so they always match: Black → R4 "MainDark", Black_Lighter → R4 "Main".
  * Models are authored upright with the sight window facing +Z (the shooter) in world space; the game loads them in
  * that orientation. The mesh node is rotated −90° about X (FBX Z-up), so world (x, y, z) = local (x, z, −y) × scale.
  *
@@ -27,6 +29,16 @@ const OUT = join(ROOT, 'apps/client/public/models/weapons/attachments');
 
 // Not shipped (owner: removed from the game). Tube Red Dot: mesh too complex.
 const DROP = ['reddot-a'];
+
+// Theme colours from the R4 (our M4) model.
+const THEME_GUN = join(ROOT, 'apps/client/public/models/weapons/quaternius/assault-rifle-c.glb');
+const KEEP_BLACK = (name) => name.startsWith('suppressor');
+const themeColour = (() => {
+  const { json } = readGlb(readFileSync(THEME_GUN));
+  const col = (n) => json.materials.find((m) => m.name === n).pbrMetallicRoughness.baseColorFactor;
+  // Exact material names (M_PCL_Flat_Black must not match Black_Lighter).
+  return { M_PCL_Flat_Black: col('MainDark'), M_PCL_Flat_Black_Lighter: col('Main') };
+})();
 
 const RETICLE = ['Blue', 'Red'];
 const FIXES = {
@@ -188,6 +200,17 @@ function fix(name, f) {
     log.push(`girth ×${f.girth}`);
   }
 
+  if (!KEEP_BLACK(name)) {
+    const done = [];
+    for (const m of json.materials) {
+      const c = themeColour[m.name];
+      if (!c) continue;
+      m.pbrMetallicRoughness = { ...(m.pbrMetallicRoughness ?? {}), baseColorFactor: [...c] };
+      done.push(m.name.replace('M_PCL_Flat_', ''));
+    }
+    if (done.length) log.push(`R4 colours: ${done.join(', ')}`);
+  }
+
   for (const { P } of prims) recomputeMinMax(P);
   json.asset = { ...json.asset, extras: { ...(json.asset?.extras ?? {}), blockops: 'fixed by scripts/fix-attachments.mjs' } };
   writeFileSync(join(OUT, name + '.glb'), writeGlb(json, bin));
@@ -202,9 +225,5 @@ for (const file of readdirSync(SRC).filter((f) => f.endsWith('.glb'))) {
     console.log(`${name.padEnd(14)} dropped (not shipped)`);
     continue;
   }
-  if (FIXES[name]) console.log(`${name.padEnd(14)} ${fix(name, FIXES[name]).join(' · ') || '(no change)'}`);
-  else {
-    writeFileSync(join(OUT, file), readFileSync(join(SRC, file)));
-    console.log(`${name.padEnd(14)} copied as-is`);
-  }
+  console.log(`${name.padEnd(14)} ${fix(name, FIXES[name] ?? {}).join(' · ') || '(no change)'}`);
 }
