@@ -159,7 +159,8 @@ export class Weapon {
       const knife = this.def as MeleeDef;
       const spec = res.swing === 'stab' ? knife.stab : knife.slash;
       const d = aimDir(ctx.yaw, ctx.pitch);
-      out.results.push(this.trace(ctx, new THREE.Vector3(d.x, d.y, d.z), spec.range, 0.15, (zone) => meleeDamage(spec.damage, zone, knife.armorRatio), onTargetHit, remoteHit, true));
+      // Same as the server: reach to the body surface, the pad only adds sideways forgiveness.
+      out.results.push(this.trace(ctx, new THREE.Vector3(d.x, d.y, d.z), spec.range - knife.hitPad, knife.hitPad, (zone) => meleeDamage(spec.damage, zone, knife.armorRatio), onTargetHit, remoteHit, true));
     }
     return out;
   }
@@ -188,6 +189,18 @@ export class Weapon {
         r.targetId = tag.id;
         r.head = tag.part === 'head';
         r.killed = onTargetHit(tag.id, r.head, damageFor(r.head ? 'head' : 'chest', mapT));
+      }
+    }
+    if (melee && r.targetId === null) {
+      // Practice dummies: the same forgiving hit volume as players get (a ball swept along the swing).
+      const sweep = this.physics.world.castShape(origin, { x: 0, y: 0, z: 0, w: 1 }, dir, new RAPIER.Ball(pad), 0, mapT, false, undefined, undefined, ctx.exclude);
+      const tag = sweep ? this.physics.tags.get(sweep.collider.handle) : undefined;
+      if (sweep && tag?.kind === 'target') {
+        r.targetId = tag.id;
+        r.head = tag.part === 'head';
+        r.end.copy(origin).addScaledVector(dir, sweep.time_of_impact + pad);
+        r.normal = null;
+        r.killed = onTargetHit(tag.id, r.head, damageFor(r.head ? 'head' : 'chest', sweep.time_of_impact));
       }
     }
     if (remoteHit && r.targetId === null) {

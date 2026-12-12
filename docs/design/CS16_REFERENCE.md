@@ -98,6 +98,8 @@ Cycle = seconds between shots (RPM = 60 / cycle). Speed = max speed in units/s (
 | Desert Eagle | Hand Cannon | 54 | 1.5 | 0.81 | 0.225 | 7 | 2.2 | 250 |
 | Knife | **Karambit** ✅ | slash 15 / stab 65 | 1.7 | — | slash 0.4 / stab 1.1 | — | — | 250 |
 
+Knife reach (owner, 2026-12-13): CS's 48 / 32 units (1.2 / 0.8 m) are measured from the eye and felt like "I need to be inside the enemy". Ours: slash 1.9 m, stab 1.5 m to the body surface, plus a 0.35 m hit volume around the aim line (`KARAMBIT.hitPad`, like CS's hull trace). Players: slash hits from ~2.1 m centre to centre, stab ~1.6–1.8 m, even 17° off target. Tunable in F4 → Karambit.
+
 Not ported (no CS equivalent; owner: intersection only): Long Pump, Sawn-Off, Sixer / Classic / Snub revolvers.
 
 ## Accuracy and spread

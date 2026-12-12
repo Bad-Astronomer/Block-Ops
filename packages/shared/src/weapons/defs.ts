@@ -129,6 +129,11 @@ export interface MeleeDef {
   cs: string;
   slash: { damage: number; interval: number; range: number };
   stab: { damage: number; interval: number; range: number };
+  /**
+   * Hit volume: a swing hits anything within this distance of the aim line (a swept ball, CS's hull trace), so the
+   * knife only has to be roughly on target.
+   */
+  hitPad: number;
   /** Stab from behind (facing dot > 0.8) multiplies damage (CS: ×3). */
   backstabMul: number;
   armorRatio: number;
@@ -315,11 +320,16 @@ export const SIXER: GunDef = {
 };
 
 // ------------------------------------------------------------------ melee
-/** CS knife (wpn_knife.cpp): 48-unit swing, 32-unit stab, backstab ×3. Balance: slash 15 → 40 (owner: 3 slashes). */
+/**
+ * CS knife (wpn_knife.cpp): backstab ×3. Balance: slash 15 → 40 (owner: 3 slashes).
+ * Reach (owner, 2026-12-13: "I need to be inside the enemy"): measured from the eye, so CS's 48 / 32 units
+ * (1.2 / 0.8 m) only reached ~0.9 / 0.5 m past the front of a body; now 1.9 / 1.5 m with a 0.35 m hit volume.
+ */
 export const KARAMBIT: MeleeDef = {
   kind: 'melee', id: 'karambit', name: 'Karambit', cs: 'Knife',
-  slash: { damage: 40, interval: 0.4, range: 1.2 },
-  stab: { damage: 65, interval: 1.1, range: 0.8 },
+  slash: { damage: 40, interval: 0.4, range: 1.9 },
+  stab: { damage: 65, interval: 1.1, range: 1.5 },
+  hitPad: 0.35,
   backstabMul: 3, armorRatio: 1.7, drawTime: 0.3, maxSpeed: 250,
 };
 

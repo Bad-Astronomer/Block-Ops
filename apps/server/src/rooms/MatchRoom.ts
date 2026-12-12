@@ -525,7 +525,8 @@ export class MatchRoom extends Room {
       p.swingStab = res.swing === 'stab';
       const spec = res.swing === 'stab' ? def.stab : def.slash;
       const dir = aimDir(cmd.move.yaw, cmd.pitch);
-      this.fireHitscan(p, eye, dir, spec.range, cmd.renderTick, (zone) => meleeDamage(spec.damage, zone, def.armorRatio), def.id, false, res.swing === 'stab' ? def.backstabMul : 1);
+      // Reach is to the body surface: the hit volume (pad) gives sideways forgiveness, not extra reach.
+      this.fireHitscan(p, eye, dir, spec.range - def.hitPad, cmd.renderTick, (zone) => meleeDamage(spec.damage, zone, def.armorRatio), def.id, false, res.swing === 'stab' ? def.backstabMul : 1, def.hitPad);
     }
   }
 
@@ -558,6 +559,7 @@ export class MatchRoom extends Room {
     weapon: string,
     visual: boolean,
     backstabMul = 1,
+    meleePad = 0.15,
   ) {
     const ray = new RAPIER.Ray(eye, dir);
     const mapHit = this.world.castRayAndGetNormal(ray, range, true, undefined, PLAYER_MOVE_FILTER);
@@ -569,7 +571,7 @@ export class MatchRoom extends Room {
       if (o === shooter || !o.alive || o.team === shooter.team) continue;
       const pose = this.poseAt(o, t);
       if (!pose || !pose.alive) continue;
-      const hit = rayHitPlayer(eye, dir, mapT, pose, visual ? 0 : 0.15);
+      const hit = rayHitPlayer(eye, dir, mapT, pose, visual ? 0 : meleePad);
       if (hit && (!best || hit.t < best.t)) best = { victim: o, t: hit.t, head: hit.head, zone: hit.zone };
     }
 

@@ -93,6 +93,7 @@ export const TUNABLES: Tunable[] = [
   { path: 'karambit.stab.damage', group: 'Karambit', label: 'Stab damage', min: 1, max: 150, step: 1 },
   { path: 'karambit.stab.interval', group: 'Karambit', label: 'Stab interval (s)', min: 0.1, max: 3, step: 0.05 },
   { path: 'karambit.stab.range', group: 'Karambit', label: 'Stab reach (m)', min: 0.3, max: 4, step: 0.05 },
+  { path: 'karambit.hitPad', group: 'Karambit', label: 'Hit volume (m around the aim line)', min: 0, max: 1, step: 0.01 },
   { path: 'karambit.backstabMul', group: 'Karambit', label: 'Backstab multiplier', min: 1, max: 6, step: 0.1 },
   { path: 'karambit.armorRatio', group: 'Karambit', label: 'Armor penetration ratio', min: 0.5, max: 2, step: 0.05 },
   { path: 'karambit.maxSpeed', group: 'Karambit', label: 'Move speed (CS units)', min: 100, max: 300, step: 1 },
