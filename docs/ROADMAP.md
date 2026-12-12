@@ -71,7 +71,8 @@ Design: [WEAPONS](design/WEAPONS.md) · [CS16_REFERENCE](design/CS16_REFERENCE.m
 - [x] Lasers (beam + dot for everyone, follow the barrel) and flashlights (T; light on baked maps via a shader term,
       soft beams for others). `Z` toggles aim (trackpad players)
 - [x] KV-47 attachments (R4's set in its own colours, R4 suppressor model, damage only)
-- [ ] Attachment slots on the other rifles / SMGs / pistols
+- [x] BX Bullpup attachments (optic, R4 suppressor model: damage only, rail; no grip: built-in foregrip)
+- [ ] Attachment slots on the snipers / shotguns / SMGs / other pistols
 - [x] Real weapon models from the chosen asset pack
 
 ## M5 — Deploy & play with the office 💤

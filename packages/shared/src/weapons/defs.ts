@@ -182,14 +182,21 @@ export const R4: GunDef = {
   suppressor: { damage: 30, rangeMod: 0.97, spread: { air: [0.035, 0.4], move: [0.035, 0.07], moveSpeed: 3.5, stand: [0, 0.016] } },
   slots: { optic: RIFLE_OPTICS, barrel: SUPPRESSOR_SLOT, underbarrel: GRIP_SLOT, rail: RAIL_SLOT },
 };
-/** CS AUG (wpn_aug.cpp). CS zooms it; ours aims a bit tighter instead. */
+const BX_SPREAD: GunDef['spread'] = { air: [0.035, 0.4], move: [0.035, 0.07], moveSpeed: 3.5, stand: [0, 0.02] };
+/**
+ * CS AUG (wpn_aug.cpp). CS zooms it; ours aims a bit tighter instead.
+ * Attachments (2026-12-12): optics, the R4's suppressor model (damage only, like the KV-47: 32 -> 28), rail. No
+ * underbarrel slot: the model has a built-in vertical foregrip.
+ */
 export const BX: GunDef = {
   kind: 'gun', class: 'rifle', id: 'bx', name: 'BX Bullpup', cs: 'AUG',
   damage: 32, armorRatio: 1.4, rangeMod: 0.96, rpm: 60 / 0.0825, magSize: 30, reloadTime: 3.3, range: 200,
   modes: ['auto', 'semi'], drawTime: 0.45, maxSpeed: 240,
   accuracy: { type: 'shots', init: 0.2, base: 0.3, div: 215, pow: 3, cap: 1.0, intDiv: true },
-  spread: { air: [0.035, 0.4], move: [0.035, 0.07], moveSpeed: 3.5, stand: [0, 0.02] },
+  spread: BX_SPREAD,
   kick: kick(K_AUG), adsFov: 0.6, adsSpreadMul: 0.8,
+  suppressor: { damage: 28, rangeMod: 0.96, spread: BX_SPREAD },
+  slots: { optic: RIFLE_OPTICS, barrel: SUPPRESSOR_SLOT, rail: RAIL_SLOT },
 };
 
 // ------------------------------------------------------------------ snipers
