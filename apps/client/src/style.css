@@ -133,19 +133,6 @@ kbd { background: #2b3240; border-radius: 3px; padding: 1px 5px; font: 11px ui-m
 #scoreboard li i { width: 12px; height: 12px; border-radius: 2px; display: inline-block; }
 #scoreboard .hint { margin: 10px 0 0; font-size: 11px; opacity: 0.5; }
 
-/* ---------- Hotbar (Minecraft-style weapon showcase) ---------- */
-#hotbar { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); display: grid; justify-items: center; gap: 6px; }
-.hotbar-row { display: flex; gap: 4px; align-items: center; padding: 4px; background: rgba(12, 14, 19, 0.55); border: 2px solid rgba(0, 0, 0, 0.6); border-radius: 4px; }
-.hotbar-page { font-size: 11px; font-weight: 800; opacity: 0.7; width: 26px; text-align: center; }
-.slot { position: relative; width: 66px; height: 44px; background: rgba(255, 255, 255, 0.07); border: 2px solid rgba(255, 255, 255, 0.12); border-radius: 3px; display: grid; place-items: center; }
-.slot img { width: 62px; height: 31px; object-fit: contain; image-rendering: auto; filter: drop-shadow(0 1px 0 rgba(0,0,0,.6)); }
-.slot .key { position: absolute; left: 3px; top: 1px; font-size: 10px; font-weight: 800; opacity: 0.75; }
-.slot.selected { border-color: var(--accent); background: rgba(240, 194, 75, 0.18); box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.6); transform: translateY(-2px); }
-.slot.empty { opacity: 0.35; }
-.hotbar-name { font-size: 15px; font-weight: 800; letter-spacing: 0.08em; opacity: 0; transition: opacity 0.35s; }
-.hotbar-name.show { opacity: 1; transition: none; }
-#bottom-left, #bottom-right { bottom: 84px; }
-
 /* ---------- Sniper scope overlay (ADR-0005) ---------- */
 #scope { position: absolute; inset: 0; background: radial-gradient(circle at 50% 50%, transparent 0 40vmin, rgba(0, 0, 0, 0.85) 40.4vmin, #000 41.5vmin); }
 #scope i { position: absolute; background: rgba(0, 0, 0, 0.9); }
@@ -198,7 +185,7 @@ kbd { background: #2b3240; border-radius: 3px; padding: 1px 5px; font: 11px ui-m
 #results em { font-style: normal; font-size: 12px; color: var(--accent); margin-top: 8px; font-weight: 700; letter-spacing: 0.12em; }
 @keyframes resin { from { opacity: 0; transform: translate(-50%, -10px); } }
 .create-box { display: grid; gap: 6px; }
-.create-opts { display: grid; grid-template-columns: 1.6fr 1fr 1fr 1fr; gap: 6px; }
+.create-opts { display: grid; grid-template-columns: 1.5fr 1fr 1fr 1fr 1fr; gap: 6px; }
 .create-opts label { display: grid; gap: 3px; font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; opacity: 0.75; }
 .create-opts select { background: #0f131a; color: #fff; border: 1px solid #39414f; border-radius: 5px; padding: 6px; font: inherit; font-size: 13px; letter-spacing: 0; text-transform: none; }
 .create-opts select:disabled { opacity: 0.7; }
@@ -219,3 +206,26 @@ kbd { background: #2b3240; border-radius: 3px; padding: 1px 5px; font: 11px ui-m
 .ntag.far { gap: 0; }
 .ntag.far .nm { display: none; }
 .ntag.far .chev { border-left-width: 0.5em; border-right-width: 0.5em; border-top-width: 0.62em; }
+
+/* ---------- Loadout picker (B) ---------- */
+#loadout { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; background: rgba(8, 10, 14, 0.55); }
+.lo-panel { width: min(860px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow-y: auto; padding: 16px 18px; background: rgba(18, 22, 29, 0.96);
+  border: 2px solid #2b3240; border-radius: 10px; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5); color: #fff; text-shadow: none; }
+.lo-head { display: flex; align-items: baseline; gap: 12px; margin-bottom: 6px; }
+.lo-head b { font-size: 20px; letter-spacing: 0.12em; }
+.lo-head span { font-size: 12px; opacity: 0.65; }
+.lo-head .lo-x { margin-left: auto; cursor: pointer; font-size: 18px; opacity: 0.7; }
+.lo-sec { display: flex; align-items: center; gap: 8px; margin: 12px 0 6px; font-size: 12px; letter-spacing: 0.15em; }
+.lo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.lo-class { grid-column: 1 / -1; font-size: 10px; letter-spacing: 0.18em; opacity: 0.5; margin-top: 4px; font-weight: 800; }
+.lo-card { display: grid; justify-items: start; gap: 1px; padding: 6px 8px 8px; background: rgba(255, 255, 255, 0.05); border: 2px solid rgba(255, 255, 255, 0.08);
+  border-radius: 6px; color: #fff; cursor: pointer; text-align: left; font: inherit; }
+.lo-card:hover { background: rgba(255, 255, 255, 0.09); }
+.lo-card.selected { border-color: var(--accent); background: rgba(240, 194, 75, 0.14); }
+.lo-card img { width: 100%; height: 56px; object-fit: contain; filter: drop-shadow(0 1px 0 rgba(0,0,0,.6)); }
+.lo-card b { font-size: 13px; }
+.lo-card small { font-size: 10px; opacity: 0.55; }
+.lo-card .lo-stats { font-size: 10px; opacity: 0.8; font-variant-numeric: tabular-nums; margin-top: 2px; }
+.lo-card em { font-style: normal; font-size: 9px; font-weight: 800; letter-spacing: 0.08em; color: #1a1a1a; background: #ff8a5a; border-radius: 3px; padding: 1px 5px; margin-top: 3px; }
+.lo-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; font-size: 12px; opacity: 0.9; }
+#death-card .dc-hint { margin-top: 6px; font-size: 10px; letter-spacing: 0.1em; opacity: 0.6; }

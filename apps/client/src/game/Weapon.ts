@@ -1,8 +1,9 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import * as THREE from 'three';
 import {
-  LOADOUT,
+  DEFAULT_LOADOUT,
   aimDir,
+  makeLoadout,
   bulletDamage,
   meleeDamage,
   createWeaponState,
@@ -11,7 +12,9 @@ import {
   tickWeapon,
   type GunDef,
   type HitZone,
+  type LoadoutIds,
   type MeleeDef,
+  type WeaponDef,
   type WeaponInput,
   type WeaponState,
 } from '@blockops/shared';
@@ -52,12 +55,22 @@ export type RemoteHitTest = (o: THREE.Vector3, d: THREE.Vector3, maxT: number, p
  * state's view punch (the camera adds it; it decays by itself), not a change to the player's aim.
  */
 export class Weapon {
-  st: WeaponState = createWeaponState(LOADOUT);
+  /** Weapons in hand: slot 0 primary, 1 secondary, 2 melee. */
+  loadout: WeaponDef[] = makeLoadout(DEFAULT_LOADOUT);
+  loadoutIds: LoadoutIds = [...DEFAULT_LOADOUT];
+  st: WeaponState = createWeaponState(this.loadout);
 
   constructor(private readonly physics: Physics) {}
 
   get def(): GunDef | MeleeDef {
-    return LOADOUT[this.st.slot]!;
+    return this.loadout[this.st.slot]!;
+  }
+
+  /** New weapons (spawn or loadout change): fresh state, same slot — the server does the same. */
+  setLoadout(ids: LoadoutIds) {
+    this.loadoutIds = [ids[0], ids[1]];
+    this.loadout = makeLoadout(this.loadoutIds);
+    this.reset();
   }
   get gun(): GunDef | null {
     const d = this.def;
@@ -86,9 +99,9 @@ export class Weapon {
 
   reset() {
     const slot = this.st.slot;
-    this.st = createWeaponState(LOADOUT);
+    this.st = createWeaponState(this.loadout);
     this.st.slot = slot;
-    const d = LOADOUT[slot];
+    const d = this.loadout[slot];
     if (d?.kind === 'gun') this.st.accuracy = d.accuracy.init;
   }
 
@@ -104,7 +117,7 @@ export class Weapon {
     onTargetHit: (targetId: number, head: boolean, damage: number) => boolean,
     remoteHit: RemoteHitTest | null,
   ) {
-    const res = tickWeapon(LOADOUT, this.st, inp, { speed: ctx.speed, grounded: ctx.grounded, crouched: ctx.crouched }, dt, (k) => shotRng(ctx.playerId, ctx.seq, k));
+    const res = tickWeapon(this.loadout, this.st, inp, { speed: ctx.speed, grounded: ctx.grounded, crouched: ctx.crouched }, dt, (k) => shotRng(ctx.playerId, ctx.seq, k));
     const out = { ...res, results: [] as ShotResult[] };
 
     for (const s of res.shots) {

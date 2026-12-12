@@ -1,6 +1,7 @@
 import type { MoveInput } from './movement.ts';
 import type { BodyState } from './physics/PlayerBody.ts';
 import type { WeaponInput } from './weapons/WeaponState.ts';
+import type { LoadoutIds } from './weapons/defs.ts';
 
 /**
  * Network protocol (Colyseus messages, msgpack-encoded). Hot-path messages use
@@ -12,6 +13,7 @@ import type { WeaponInput } from './weapons/WeaponState.ts';
  *   'ping' number (client timestamp)
  *   'team'    (no payload)                   ask to switch team (allowed if teams stay within ±1)
  *   'restart' (no payload)                   host only: restart the match
+ *   'loadout' LoadoutIds                     choose [primary, secondary]; applied now if just spawned (≤10 s, not fired), else on respawn
  *   'tune'    { path, value } | { reset }   DEV ONLY (F4 panel): change a tunable; ignored on production servers
  * Server → client
  *   'welcome' WelcomeMsg                    once after joining
@@ -25,6 +27,7 @@ import type { WeaponInput } from './weapons/WeaponState.ts';
  *   'spawn'   SpawnMsg                      to the player: (re)spawned
  *   'match'   MatchMsg                      on join, on every phase/score change, and every 5 s (timer resync)
  *   'notice'  string                        short toast for one player (e.g. team switch refused)
+ *   'loadout' LoadoutIds                    to the player: this loadout is now in your hands (applied immediately)
  *   'tune'    Record<path, number>          DEV ONLY: full set of tuning overrides (on join + every change), see tuning.ts
  *   'pong'    number (echo)
  */
@@ -173,13 +176,17 @@ export interface SpawnMsg {
   z: number;
   yaw: number;
   protectedFor: number;
+  /** The loadout you spawned with. */
+  loadout: LoadoutIds;
+  /** Your max health (room setting). */
+  maxHp: number;
 }
 
 export interface WelcomeMsg {
   id: number;
   tick: number;
   roomName: string;
-  spawn: { x: number; y: number; z: number; yaw: number };
+  spawn: SpawnMsg;
 }
 
 export interface RosterEntry {
@@ -190,25 +197,30 @@ export interface RosterEntry {
   kills: number;
   deaths: number;
   assists: number;
+  /** Current [primary, secondary] (other players' weapon models + shot sounds). */
+  loadout: LoadoutIds;
 }
 
 /** [ox, oy, oz, ex, ey, ez, nx, ny, nz] — normal is 0,0,0 when the shot hit nothing. */
 export type ShotMsg = [number, number, number, number, number, number, number, number, number];
 
-export interface CreateRoomOptions {
+export interface CreateRoomOptions extends JoinRoomOptions {
   roomName: string;
   maxPlayers: number;
-  playerName: string;
   /** Minutes (one of MATCH.timeLimits). */
   timeLimit: number;
   /** Team kills to win (one of MATCH.killLimits). */
   killLimit: number;
+  /** Health per player (one of MATCH.hpOptions). */
+  maxHp: number;
   /** Testing only (`?matchsecs=N` URL): match clock in seconds instead of timeLimit minutes. */
   matchSeconds?: number;
 }
 
 export interface JoinRoomOptions {
   playerName: string;
+  /** Saved loadout to spawn with. */
+  loadout?: LoadoutIds;
 }
 
 export interface RoomMetadata {
@@ -217,6 +229,7 @@ export interface RoomMetadata {
   mode: 'TDM';
   timeLimit: number;
   killLimit: number;
+  maxHp: number;
 }
 
 export type MatchPhase = 'playing' | 'results';
@@ -239,6 +252,8 @@ export interface MatchMsg {
   remaining: number;
   timeLimit: number;
   killLimit: number;
+  /** Health per player in this room. */
+  maxHp: number;
   hostId: number;
   /** Results only: winning team id, or -1 for a draw. */
   winner?: number;

@@ -2,7 +2,9 @@ import { Room, type Client } from 'colyseus';
 import {
   ARENA,
   COMBAT,
-  LOADOUT,
+  DEFAULT_LOADOUT,
+  isValidLoadout,
+  makeLoadout,
   MATCH,
   MAX_PLAYERS,
   PF,
@@ -41,6 +43,8 @@ import {
   type InputCmd,
   type RoomMetadata,
   type JoinRoomOptions,
+  type LoadoutIds,
+  type WeaponDef,
   type MatchAwards,
   type MatchMsg,
   type MatchPhase,
@@ -87,6 +91,9 @@ interface HistoryEntry extends HitboxPose {
   alive: boolean;
 }
 
+/** A loadout change is applied immediately within this window after spawning, if the player hasn't fired (CS buy time). */
+const LOADOUT_GRACE_TICKS = 10 * TICK_RATE;
+
 interface ServerPlayer {
   id: number;
   client: Client;
@@ -94,6 +101,12 @@ interface ServerPlayer {
   color: number;
   team: number;
   body: PlayerBody;
+  /** Weapons in hand (slot 0 primary, 1 secondary, 2 melee) and their ids; `pendingLoadout` waits for the next spawn. */
+  loadout: WeaponDef[];
+  loadoutIds: LoadoutIds;
+  pendingLoadout: LoadoutIds | null;
+  spawnTick: number;
+  firedSinceSpawn: boolean;
   weapon: WeaponState;
   queue: InputCmd[];
   lastSeq: number;
@@ -134,6 +147,8 @@ export class MatchRoom extends Room {
   private scores: [number, number] = [0, 0];
   private timeLimit = MATCH.defaultTimeLimit;
   private killLimit = MATCH.defaultKillLimit;
+  /** Health per player (host setting). AWP / Scout / Sixer one-shot rules ignore it. */
+  private maxHp = MATCH.defaultHp;
   private matchSeconds = MATCH.defaultTimeLimit * 60;
   private hostId = 0;
   private winner = -1;
@@ -148,12 +163,14 @@ export class MatchRoom extends Room {
     this.maxClients = Number.isFinite(max) ? Math.max(2, Math.min(MAX_PLAYERS, Math.round(max))) : 8;
     this.timeLimit = pick(MATCH.timeLimits, options?.timeLimit, MATCH.defaultTimeLimit);
     this.killLimit = pick(MATCH.killLimits, options?.killLimit, MATCH.defaultKillLimit);
+    this.maxHp = pick(MATCH.hpOptions, options?.maxHp, MATCH.defaultHp);
     const meta: RoomMetadata = {
       roomName: sanitizeName(options?.roomName, 'BlockOps room'),
       map: this.map.name,
       mode: 'TDM',
       timeLimit: this.timeLimit,
       killLimit: this.killLimit,
+      maxHp: this.maxHp,
     };
     await this.setMetadata(meta);
     const secs = Number(options?.matchSeconds);
@@ -193,6 +210,17 @@ export class MatchRoom extends Room {
       });
     }
 
+    this.onMessage('loadout', (client, ids: unknown) => {
+      const p = this.players.get(client.sessionId);
+      if (!p || !isValidLoadout(ids)) return;
+      const canNow = p.alive && !p.firedSinceSpawn && this.serverTick - p.spawnTick <= LOADOUT_GRACE_TICKS;
+      if (canNow) {
+        this.applyLoadout(p, ids);
+        client.send('loadout', ids);
+        this.broadcastRoster();
+      } else p.pendingLoadout = [ids[0], ids[1]];
+    });
+
     this.onMessage('ping', (client, t: unknown) => {
       if (Number.isFinite(t)) client.send('pong', t);
     });
@@ -215,13 +243,18 @@ export class MatchRoom extends Room {
       color,
       team: teamCounts[0]! <= teamCounts[1]! ? 0 : 1,
       body: new PlayerBody(this.world),
-      weapon: createWeaponState(LOADOUT),
+      weapon: createWeaponState(makeLoadout(DEFAULT_LOADOUT)),
+      loadout: makeLoadout(DEFAULT_LOADOUT),
+      loadoutIds: [...DEFAULT_LOADOUT],
+      pendingLoadout: isValidLoadout(options?.loadout) ? [options.loadout[0], options.loadout[1]] : null,
+      spawnTick: 0,
+      firedSinceSpawn: false,
       queue: [],
       lastSeq: 0,
       yaw: 0,
       pitch: 0,
       ads: false,
-      hp: COMBAT.maxHp,
+      hp: this.maxHp,
       alive: true,
       respawnTick: 0,
       protectedUntil: 0,
@@ -294,17 +327,41 @@ export class MatchRoom extends Room {
     }
     p.body.teleport(...best.p);
     p.yaw = (best.yaw * Math.PI) / 180;
-    p.hp = COMBAT.maxHp;
+    p.hp = this.maxHp;
     p.alive = true;
+    p.spawnTick = this.serverTick;
+    p.firedSinceSpawn = false;
+    if (p.pendingLoadout) {
+      p.loadoutIds = p.pendingLoadout;
+      p.loadout = makeLoadout(p.pendingLoadout);
+      p.pendingLoadout = null;
+      if (notify) this.broadcastRoster();
+    }
     p.protectedUntil = this.serverTick + Math.round(COMBAT.spawnProtection * TICK_RATE);
     p.damageLog.clear();
     // Keep the held slot (the client's Weapon.reset() does the same), so draw timers stay in sync.
     const slot = p.weapon.slot;
-    p.weapon = createWeaponState(LOADOUT);
+    p.weapon = createWeaponState(p.loadout);
     p.weapon.slot = slot;
-    const msg: SpawnMsg = { x: best.p[0], y: best.p[1], z: best.p[2], yaw: p.yaw, protectedFor: COMBAT.spawnProtection };
+    p.weapon.accuracy = p.loadout[slot]?.kind === 'gun' ? (p.loadout[slot] as { accuracy: { init: number } }).accuracy.init : 0;
+    const msg: SpawnMsg = {
+      x: best.p[0], y: best.p[1], z: best.p[2], yaw: p.yaw, protectedFor: COMBAT.spawnProtection,
+      loadout: [p.loadoutIds[0], p.loadoutIds[1]], maxHp: this.maxHp,
+    };
     if (notify) p.client.send('spawn', msg);
     return msg;
+  }
+
+  /** Swap weapons right now (fresh weapon state, same slot) — client does the same when it gets 'loadout'. */
+  private applyLoadout(p: ServerPlayer, ids: LoadoutIds) {
+    p.loadoutIds = [ids[0], ids[1]];
+    p.loadout = makeLoadout(p.loadoutIds);
+    p.pendingLoadout = null;
+    const slot = p.weapon.slot;
+    p.weapon = createWeaponState(p.loadout);
+    p.weapon.slot = slot;
+    const d = p.loadout[slot];
+    p.weapon.accuracy = d?.kind === 'gun' ? d.accuracy.init : 0;
   }
 
   // ------------------------------------------------------------------ simulation
@@ -325,8 +382,8 @@ export class MatchRoom extends Room {
 
       if (p.alive) {
         // Regen (COD-style, forgiving).
-        if (p.hp < COMBAT.maxHp && tick - p.lastDamageTick > COMBAT.regenDelay * TICK_RATE) {
-          p.hp = Math.min(COMBAT.maxHp, p.hp + COMBAT.regenRate * TICK_DT);
+        if (p.hp < this.maxHp && tick - p.lastDamageTick > COMBAT.regenDelay * TICK_RATE) {
+          p.hp = Math.min(this.maxHp, p.hp + COMBAT.regenRate * TICK_DT);
         }
         if (p.body.feet.y < -25) this.kill(p, null, 'fall', false);
       } else if (tick >= p.respawnTick && this.phase === 'playing') {
@@ -359,23 +416,26 @@ export class MatchRoom extends Room {
     }
 
     p.ads = cmd.move.ads;
-    cmd.move.speedMul = speedMulOf(LOADOUT[p.weapon.slot]); // CS: speed from the held weapon (client does the same)
+    cmd.move.speedMul = speedMulOf(p.loadout[p.weapon.slot], p.weapon.ads); // CS: speed from the held weapon (client does the same)
     p.body.tick(cmd.move, cmd.jumpPressed, TICK_DT);
 
     const m = p.body.move;
     const res = tickWeapon(
-      LOADOUT,
+      p.loadout,
       p.weapon,
       cmd.weapon,
       { speed: Math.hypot(m.vel.x, m.vel.z), grounded: m.grounded, crouched: m.crouched },
       TICK_DT,
       (k) => shotRng(p.id, cmd.seq, k),
     );
-    if (res.shots.length || res.swing) p.protectedUntil = 0; // firing cancels spawn protection
+    if (res.shots.length || res.swing) {
+      p.protectedUntil = 0; // firing cancels spawn protection
+      p.firedSinceSpawn = true;
+    }
 
     const f = p.body.feet;
     const eye = eyeOf(f.x, f.y, f.z, m.crouched);
-    const def = LOADOUT[p.weapon.slot]!;
+    const def = p.loadout[p.weapon.slot]!;
     if (def.kind === 'gun') {
       for (const shot of res.shots) {
         // CS: bullets go where view + punch points, plus spread.
@@ -573,6 +633,7 @@ export class MatchRoom extends Room {
       remaining: Math.max(0, (this.phaseEndsTick - this.serverTick) / TICK_RATE),
       timeLimit: this.timeLimit,
       killLimit: this.killLimit,
+      maxHp: this.maxHp,
       hostId: this.hostId,
     };
     if (this.phase === 'results') {
@@ -618,6 +679,7 @@ export class MatchRoom extends Room {
       kills: p.kills,
       deaths: p.deaths,
       assists: p.assists,
+      loadout: [p.loadoutIds[0], p.loadoutIds[1]],
     }));
     this.broadcast('roster', roster);
   }

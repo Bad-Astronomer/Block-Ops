@@ -29,9 +29,9 @@ Per-gun balance values to use in M4 (body shots to kill at ~10 m, kevlar + helme
 | BX Bullpup (AUG) | 1.4 | — | 2 / 5 |
 | Longbow (AWP) | 1.95 | legs ×1 | 1 / 1 anywhere |
 | Sparrow (Scout) | 1.7 | head ×4 | 1 / 2 |
-| Hunter (G3SG1) | 1.65 | — | 1 / 2 |
-| Tactical (SG 550) | 1.45 | — | 2 / 2 |
-| Breacher (M3), Auto-12 (XM1014) | — → tune | — | decide when ported (CS pellets are weak vs armor) |
+| Hunter (G3SG1) | 1.65 | head ×1.45 | 2 / 2 |
+| Tactical (SG 550) | 1.45 | head ×1.9 | 2 / 3 |
+| Breacher (M3), Auto-12 (XM1014) | — → **2** (pellets ignore armor) | — | 1 / 1 up close if most pellets hit |
 | Buzz-5 (MP5) | — (1) → **1.55** | — | 4 / 6 |
 | Hornet (P90) | 1.5 → **1.8** | — | 3 / 6 |
 | Service (P228) ✅ | 1.25 → **1.5** | — | 2–3 / 5–6 |
@@ -39,6 +39,9 @@ Per-gun balance values to use in M4 (body shots to kill at ~10 m, kevlar + helme
 | G-18 (Glock-18) | 1.05 → **1.8** | — | 3 / 6 |
 | Hand Cannon (Desert Eagle) | 1.5 | — | 2 / 3 |
 | Karambit (knife) ✅ | 1.7 | — | slash 3, stab 2, backstab 1 |
+| **Sixer** (ours, no CS gun) | 1.5 | one headshot kills | 1 / 2 · 80 dmg, 92 rpm, 6 rounds, one-round reload (0.35 + 0.45 s/round), firing cancels |
+
+All of the above are implemented (✅ = in the game since M3; the rest since the loadout update the same day).
 
 ## Owner choices for the port
 

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { LOADOUT, PLAYER } from '@blockops/shared';
+import { PLAYER } from '@blockops/shared';
 import { WEAPON_MATERIAL, loadWeaponModel } from './WeaponModels.ts';
-import { CATALOG } from '../game/WeaponCatalog.ts';
+import { visualFor } from '../game/WeaponCatalog.ts';
 
 /** How each weapon class sits in an avatar's hands (third person: a bit bigger than the viewmodel for readability). */
 const HOLD: Record<string, { length: number; pos: [number, number, number] }> = {
@@ -12,8 +12,6 @@ const HOLD: Record<string, { length: number; pos: [number, number, number] }> = 
   pistol: { length: 0.24, pos: [0.08, 0.05, -0.54] },
   knife: { length: 0.32, pos: [0.2, 0.02, -0.56] },
 };
-/** Loadout weapon id → catalog model (ids match except the knife). */
-const MODEL_ALIAS: Record<string, string> = { karambit: 'knife' };
 
 /**
  * Blocky player avatar for other players: legs, torso, head, arms holding their current weapon.
@@ -45,7 +43,7 @@ export class Avatar {
   private head: THREE.Mesh;
   private arms = new THREE.Group(); // pitched with aim
   private gun: THREE.Mesh;
-  private slot = -1;
+  private weaponId = '';
   private shirt: THREE.MeshLambertMaterial;
   private walkPhase = 0;
   private crouch = 0;
@@ -81,7 +79,7 @@ export class Avatar {
     const gun = mesh(geo.gun, mats.dark);
     gun.position.set(0.12, 0.06, -0.25);
     this.gun = gun;
-    this.setWeapon(0);
+    this.setWeapon('kv47');
     this.arms.add(armL, armR, gun);
     this.arms.position.y = 0.5;
 
@@ -95,17 +93,14 @@ export class Avatar {
     this.shirt.color.setHex(color);
   }
 
-  /** Show the model of whatever loadout slot this player holds (shared, cached geometry). */
-  setWeapon(slot: number) {
-    if (slot === this.slot) return;
-    this.slot = slot;
-    const def = LOADOUT[slot];
-    if (!def) return;
-    const visual = CATALOG.find((v) => v.id === (MODEL_ALIAS[def.id] ?? def.id));
-    if (!visual) return;
+  /** Show the model of the weapon this player holds (shared, cached geometry). */
+  setWeapon(id: string) {
+    if (id === this.weaponId) return;
+    this.weaponId = id;
+    const visual = visualFor(id);
     const hold = HOLD[visual.kind] ?? HOLD.rifle!;
     void loadWeaponModel(visual.file, hold.length).then((wm) => {
-      if (this.slot !== slot) return; // switched again while loading
+      if (this.weaponId !== id) return; // switched again while loading
       this.gun.geometry = wm.geometry;
       this.gun.material = WEAPON_MATERIAL;
       this.gun.position.set(...hold.pos);

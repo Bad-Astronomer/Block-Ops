@@ -36,3 +36,20 @@ Arsenal II weapons (BX Bullpup, Auto-12, Hornet, Sixer, Whisper), attachments, c
 - [ ] Longbow one-hit kills anywhere. Sparrow 1H/2B
 - [ ] Grenades bounce identically on the client prediction and the server result; smoke blocks vision
 - [ ] 60 fps on the M4 Air with real models and 8 players
+
+## Progress (2026-12-12)
+Built ahead of finishing M3, at the owner's request ("give me a place to try all guns or just implement loadouts"):
+- Weapon framework in `packages/shared/src/weapons/` on the CS 1.6 model (see `docs/design/CS16_REFERENCE.md`): accuracy types
+  `shots` / `time` / `recover` / `fixed`, spread branches (air, moving, walking, duck, stand, unscoped), kick types
+  `kickback` / `punch` / `random`, pellets with CS pellet falloff, `shellReload` (one round at a time, firing cancels), `burst`
+  (G-18), `unscopeOnShot` (AWP/Scout), `zoomSpeed`, `oneHit` ('any' AWP, 'head' Scout + Sixer), per-gun `zones`.
+- 17 guns in `PRIMARIES` / `SECONDARIES`, ids = catalog model ids. **Sixer** revolver (owner spec: slower than the Deagle,
+  harder hitting, one headshot kills, loads one round at a time with cancel; model revolver-c chosen by the owner).
+- Balance per the owner's pass: headshot ×2.5; AWP one hit anywhere; Scout/Sixer one headshot; auto-snipers 2 headshots
+  (zone override); shotguns/pistols/SMGs buffed via armor ratio.
+- Loadouts: per-player on the server (`loadout`, `loadoutIds`, `pendingLoadout`), `'loadout'` message both ways, loadout in
+  roster/spawn/join options; client `LoadoutPanel` (B), icons from `WeaponIcons.ts`, saved in settings. Change applies now
+  within 10 s of spawning if you haven't fired, else on respawn (owner decision).
+- Room health setting (`MATCH.hpOptions` 50/75/100/150/200), sent in metadata/match/spawn; HUD vignette relative to it.
+- Not done: grenades (frag/smoke), dot sights, Whisper suppressor, shotgun pump animation.
+

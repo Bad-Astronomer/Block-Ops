@@ -1,8 +1,7 @@
 /**
- * Visual weapon catalog for the hotbar showcase: which model, how long it is in-game,
- * which class (for viewmodel pose), and whether it has a magnified scope (overlay, ADR-0005).
- * Names/mapping follow docs/design/ASSETS.md. Stats are NOT here yet — every gun still fires
- * the KV-47 profile until the M4 weapon framework lands.
+ * Visual weapon catalog: which model, how long it is in-game, which class (for viewmodel pose),
+ * and whether it has a magnified scope (overlay, ADR-0005). Ids match the shared weapon defs
+ * (packages/shared/src/weapons/defs.ts); stats live there. Some models here aren't in any loadout.
  */
 export type WeaponKind = 'rifle' | 'sniper' | 'shotgun' | 'smg' | 'pistol' | 'knife';
 
@@ -35,8 +34,8 @@ export const CATALOG: WeaponVisual[] = [
   // Snipers
   { id: 'longbow', name: 'Longbow', file: 'sniper-c', length: 1.0, kind: 'sniper', scope: { zoom: 0.25 }, pose: SNIPER_POSE },
   { id: 'sparrow', name: 'Sparrow', file: 'sniper-d', length: 0.95, kind: 'sniper', scope: { zoom: 0.4 }, pose: SNIPER_POSE },
-  { id: 'sniper-a', name: 'Hunter', file: 'sniper-a', length: 0.95, kind: 'sniper', scope: { zoom: 0.4 }, pose: SNIPER_POSE },
-  { id: 'sniper-b', name: 'Tactical', file: 'sniper-b', length: 1.0, kind: 'sniper', scope: { zoom: 0.3 }, pose: SNIPER_POSE },
+  { id: 'hunter', name: 'Hunter', file: 'sniper-a', length: 0.95, kind: 'sniper', scope: { zoom: 0.4 }, pose: SNIPER_POSE },
+  { id: 'tactical', name: 'Tactical', file: 'sniper-b', length: 1.0, kind: 'sniper', scope: { zoom: 0.3 }, pose: SNIPER_POSE },
   // Shotguns
   { id: 'breacher', name: 'Breacher', file: 'shotgun-b', length: 0.9, kind: 'shotgun' },
   { id: 'auto12', name: 'Auto-12', file: 'shotgun-short-stock', length: 0.8, kind: 'shotgun' },
@@ -59,3 +58,12 @@ export const CATALOG: WeaponVisual[] = [
   // Melee
   { id: 'knife', name: 'Knife', file: 'att-bayonet', length: 0.3, kind: 'knife' },
 ];
+
+/** Loadout weapon id → catalog model id (same ids except the knife). */
+const ALIAS: Record<string, string> = { karambit: 'knife' };
+
+/** Visual for a shared weapon def id. */
+export function visualFor(id: string): WeaponVisual {
+  const key = ALIAS[id] ?? id;
+  return CATALOG.find((v) => v.id === key) ?? CATALOG[0]!;
+}

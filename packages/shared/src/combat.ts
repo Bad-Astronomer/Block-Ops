@@ -13,6 +13,7 @@ export const COMBAT = {
   armor: true,
   /** CS ARMOR_RATIO: with armor, health damage = damage × armorBase × weapon armor ratio (≤ 1). */
   armorBase: 0.5,
+  /** Default health (practice). Online rooms use the host's setting (MATCH.hpOptions). */
   maxHp: 100,
   regenDelay: 3,
   regenRate: 25,
@@ -32,6 +33,9 @@ export const MATCH = {
   defaultKillLimit: 75,
   /** Seconds the results screen stays up before the next match starts. */
   resultsTime: 10,
+  /** Health per player, chosen by the host at room creation. Ground rules (AWP/Scout/Sixer one-shots) ignore it. */
+  hpOptions: [50, 75, 100, 150, 200] as const,
+  defaultHp: 100,
 };
 
 export const TEAMS = [
@@ -72,9 +76,18 @@ function armorFactor(zone: HitZone, weaponArmorRatio: number): number {
   return COMBAT.armor && zone !== 'legs' ? Math.min(1, COMBAT.armorBase * weaponArmorRatio) : 1;
 }
 
-/** Health damage of one bullet: CS range falloff (integer, like FireBullets3) × hit zone × armor. */
+/** Damage that always kills (ground rules: AWP anywhere, Scout/Sixer headshots), whatever the room's health. */
+export const ONE_HIT_KILL = 1e6;
+
+/**
+ * Health damage of one bullet (or pellet): CS range falloff (integer, like FireBullets3) × hit zone × armor.
+ * Shotgun pellets use CS's pellet falloff `damage × (1 − distance / pelletRange)` instead.
+ */
 export function bulletDamage(gun: GunDef, distance: number, zone: HitZone): number {
-  const base = Math.floor(gun.damage * Math.pow(gun.rangeMod, distance / CS_RANGE_STEP));
+  if (gun.oneHit === 'any' || (gun.oneHit === 'head' && zone === 'head')) return ONE_HIT_KILL;
+  const base = gun.pellets
+    ? Math.floor(gun.damage * Math.max(0, 1 - distance / (gun.pelletRange ?? gun.range)))
+    : Math.floor(gun.damage * Math.pow(gun.rangeMod, distance / CS_RANGE_STEP));
   return base * zoneMul(zone, gun.zones) * armorFactor(zone, gun.armorRatio);
 }
 

@@ -188,9 +188,11 @@ export class Hud {
     this.scoreboardList.replaceChildren(...nodes);
   }
 
-  setHealth(hp: number) {
+  /** Health readout + low-health vignette (relative to the room's max health). */
+  setHealth(hp: number, maxHp = 100) {
     this.set($('health-val'), 'hp', String(Math.max(0, Math.round(hp))));
-    const low = Math.max(0, Math.min(1, (45 - hp) / 45));
+    const lowAt = maxHp * 0.45;
+    const low = Math.max(0, Math.min(1, (lowAt - hp) / lowAt));
     $('lowhp').style.opacity = low.toFixed(2);
   }
 

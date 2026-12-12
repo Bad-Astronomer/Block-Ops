@@ -20,7 +20,9 @@ _Last updated 2026-12-12 (after M3 steps 1–6: match flow, name tags, remote we
 - **Then: balance pass (owner).** Blocky heads are easy to hit, so headshot ×2.5 for everything (CS ×4), with ground rules
   AWP = one-hit kill anywhere, Scout = one-hit headshot; weak-vs-armor pistols/SMGs buffed via armor ratio; knife slash 40.
   Only guns in both CS and our asset pack get ported (Long Pump, Sawn-Off, revolvers dropped). Table in CS16_REFERENCE.md.
-- **What's next:** finish M3: **(D) latency test**, **(E) close-out**. Detailed designs are below. Then **M4 Arsenal I** (TRD-004).
+- **Then: loadouts + the whole arsenal (most of M4), room health setting, Sixer revolver.** B opens the loadout screen
+  (17 guns: rifles, snipers, shotguns, SMGs, pistols + the new Sixer). See "Loadouts and the arsenal" below and TRD-004 progress.
+- **What's next:** finish M3: **(D) latency test**, **(E) close-out**. Then the rest of M4: grenades, dot sights. Detailed designs are below. Then **M4 Arsenal I** (TRD-004).
 - Repo: https://github.com/Bad-Astronomer/Block-Ops (public, `main`, last pushed commit `6b973bd`).
 - Run: `npm run dev` (server :2567 + client :5173). Dev showcase hotbar: `http://localhost:5173/?dev` → Practice.
   Model viewer: `/armory.html`.
@@ -232,6 +234,26 @@ Models already exist (`WeaponCatalog.ts`). Replace the `?dev` hotbar with real l
 - **Not yet:** the other 19 guns (M4) should be ported straight from the reference tables; snipers/shotguns need their own
   accuracy/kick types (documented in the reference). Long Pump, Sawn-Off and the revolvers have no CS equivalent (ask the owner).
 
+## Loadouts and the arsenal (2026-12-12)
+- **Owner asks:** room setting for health (rules hold regardless: AWP one-taps anywhere, Scout one-taps heads); a revolver
+  (Sixer, model revolver-c) slower than the Deagle with more damage, one-tap headshots, one-round-at-a-time reload with cancel;
+  "a place to try all guns or straight-up loadouts" → loadouts. Loadout changes: right away within 10 s of spawning if you
+  haven't fired, otherwise on respawn. Only guns in both CS and our asset pack (Long Pump, Sawn-Off, Classic, Snub dropped).
+- **Shared:** `defs.ts` (`GunDef.class/cs/shellReload/burst/zoomSpeed/pellets/pelletRange/unscopeOnShot/oneHit/zones`,
+  `PRIMARIES`, `SECONDARIES`, `WEAPONS`, `makeLoadout`, `isValidLoadout`, `DEFAULT_LOADOUT`, `speedMulOf(def, ads)`),
+  `WeaponState.ts` (`shellReloading`, `burstLeft/burstTimer`, `fire()` helper, recover/fixed accuracy, random kick, pellets),
+  `combat.ts` (`ONE_HIT_KILL`, pellet falloff, `MATCH.hpOptions`), protocol (`loadout` msgs; `SpawnMsg.loadout/maxHp`;
+  `RosterEntry.loadout`; `CreateRoomOptions extends JoinRoomOptions` with `loadout`; `maxHp` in options/metadata/match).
+- **Server:** per-player loadout; pending loadout applied at respawn; `LOADOUT_GRACE_TICKS` = 10 s; `firedSinceSpawn`;
+  per-room `maxHp`; pellets → one `fireHitscan` per pellet (one `shot` visual each).
+- **Client:** `Weapon.loadout` / `setLoadout`; `Game.selectSlot`, `pickLoadout`, `loadoutStatus`; `ui/LoadoutPanel.ts` (B, Esc
+  menu button, death-card hint) + `ui/WeaponIcons.ts`; avatars show the remote player's actual weapon (roster loadout +
+  snapshot slot); new shot sounds (sniper, shotgun, SMG) + shell-insert click; one sound per shotgun blast; HUD counts shells
+  up during shell reloads. **The `?dev` showcase hotbar is gone** (models are still in `/armory.html`).
+- **Verified:** numeric roster table (hits to kill at 10 m); Sixer reload + cancel; G-18 burst timing; Breacher 9 pellets;
+  AWP unscopes after a shot. Live: loadout screen 17 cards with icons, practice swap; online room with 200 HP: spawn with saved
+  loadout, quick swap applied (LOADOUT UPDATED), swap after firing saved for respawn; **Longbow body shot killed a 200 HP player**.
+
 ## Protocol cheat sheet
 | Dir | Message | Payload |
 |---|---|---|
@@ -247,6 +269,7 @@ Models already exist (`WeaponCatalog.ts`). Replace the `?dev` hotbar with real l
 | C→S | `team` / `restart` | no payload (switch team / host restarts the match) |
 | S→C | `match` | `{ phase, scores: [o, t], remaining (s), timeLimit, killLimit, hostId, winner?, awards? }` |
 | S→C | `notice` | string toast (team switch refused, match restarted) |
+| C→S / S→C | `loadout` | `[primaryId, secondaryId]`; S→C only when applied immediately |
 | C→S / S→C | `tune` (dev only) | C→S `{ path, value }` or `{ reset: true }`; S→C full override map `{ path: value }` |
 
 ## Key files

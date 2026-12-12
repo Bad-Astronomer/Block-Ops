@@ -1,6 +1,6 @@
 import { COMBAT } from './combat.ts';
 import { MOVE } from './movement.ts';
-import { KARAMBIT, KV47, SERVICE, type GunDef } from './weapons/defs.ts';
+import { ALL_WEAPONS, PRIMARIES, SECONDARIES, type GunDef } from './weapons/defs.ts';
 
 /**
  * Dev-only live tuning (F4 panel, TRD-003 FR-17). A whitelist of numeric fields on the shared
@@ -18,53 +18,59 @@ export interface Tunable {
   bool?: boolean;
 }
 
-const ROOTS: Record<string, object> = { COMBAT, MOVE, KV47, SERVICE, KARAMBIT };
+/** Roots for paths like `kv47.damage` (weapon ids) and `COMBAT.headMul`. */
+const ROOTS: Record<string, object> = { COMBAT, MOVE, ...Object.fromEntries(ALL_WEAPONS.map((w) => [w.id, w])) };
 
-/** Per-gun sliders, shaped by the gun's CS model (shot-count vs time-based accuracy, KickBack vs fixed punch). */
-const gun = (id: 'KV47' | 'SERVICE', def: GunDef, group: string): Tunable[] => {
+/** Per-gun sliders, shaped by the gun's CS model (accuracy type, kick type, pellets, shell reload). */
+const gun = (def: GunDef): Tunable[] => {
+  const id = def.id;
+  const group = `${def.name} (${def.cs})`;
+  const fixed = def.accuracy.type === 'fixed';
+  const term = (k: 'stand' | 'move' | 'air' | 'duck') => (fixed ? `${id}.spread.${k}.0` : `${id}.spread.${k}.1`);
   const t: Tunable[] = [
-    { path: `${id}.damage`, group, label: 'Damage per bullet (CS)', min: 1, max: 150, step: 1 },
+    { path: `${id}.damage`, group, label: def.pellets ? 'Damage per pellet' : 'Damage per bullet', min: 1, max: 200, step: 1 },
     { path: `${id}.armorRatio`, group, label: 'Armor penetration ratio', min: 0.5, max: 2, step: 0.05 },
-    { path: `${id}.rangeMod`, group, label: 'Range modifier (per 12.5 m)', min: 0.5, max: 1, step: 0.005 },
-    { path: `${id}.rpm`, group, label: 'Fire rate (RPM)', min: 60, max: 1200, step: 1 },
+    { path: `${id}.rpm`, group, label: 'Fire rate (RPM)', min: 20, max: 1200, step: 1 },
     { path: `${id}.magSize`, group, label: 'Magazine size', min: 1, max: 100, step: 1 },
-    { path: `${id}.reloadTime`, group, label: 'Reload time (s)', min: 0.3, max: 5, step: 0.05 },
     { path: `${id}.drawTime`, group, label: 'Draw time (s)', min: 0, max: 2, step: 0.05 },
     { path: `${id}.maxSpeed`, group, label: 'Move speed (CS units, 250 = knife)', min: 100, max: 300, step: 1 },
-    { path: `${id}.spread.stand.1`, group, label: 'Spread standing (× accuracy)', min: 0, max: 0.3, step: 0.0005 },
-    { path: `${id}.spread.move.0`, group, label: 'Spread moving (base)', min: 0, max: 0.3, step: 0.001 },
-    { path: `${id}.spread.move.1`, group, label: 'Spread moving (× accuracy)', min: 0, max: 0.5, step: 0.001 },
-    { path: `${id}.spread.air.0`, group, label: 'Spread in air (base)', min: 0, max: 0.5, step: 0.005 },
-    { path: `${id}.spread.air.1`, group, label: 'Spread in air (× accuracy)', min: 0, max: 2, step: 0.01 },
-    { path: `${id}.adsSpreadMul`, group, label: 'Spread while aiming (×, ours)', min: 0.3, max: 1, step: 0.05 },
-    { path: `${id}.adsFov`, group, label: 'Aim zoom (FOV ×, ours)', min: 0.3, max: 1, step: 0.01 },
+    { path: term('stand'), group, label: 'Spread standing', min: 0, max: 0.3, step: 0.0005 },
+    { path: term('move'), group, label: 'Spread moving', min: 0, max: 0.5, step: 0.001 },
+    { path: term('air'), group, label: 'Spread in the air', min: 0, max: 2, step: 0.005 },
+    { path: `${id}.adsFov`, group, label: 'Aim zoom (FOV ×)', min: 0.1, max: 1, step: 0.01 },
   ];
-  if (def.spread.duck) t.push({ path: `${id}.spread.duck.1`, group, label: 'Spread crouched (× accuracy)', min: 0, max: 0.3, step: 0.0005 });
-  if (def.accuracy.type === 'shots') {
+  if (def.pellets) t.push({ path: `${id}.pellets`, group, label: 'Pellets', min: 1, max: 20, step: 1 }, { path: `${id}.pelletRange`, group, label: 'Pellet range (m)', min: 5, max: 150, step: 1 });
+  else t.push({ path: `${id}.rangeMod`, group, label: 'Range modifier (per 12.5 m)', min: 0.5, max: 1, step: 0.005 });
+  if (def.shellReload) t.push({ path: `${id}.shellReload.perShell`, group, label: 'Reload per round (s)', min: 0.1, max: 2, step: 0.05 });
+  else t.push({ path: `${id}.reloadTime`, group, label: 'Reload time (s)', min: 0.3, max: 6, step: 0.05 });
+  if (def.spread.duck) t.push({ path: term('duck'), group, label: 'Spread crouched', min: 0, max: 0.3, step: 0.0005 });
+  if (def.spread.unscoped) t.push({ path: `${id}.spread.unscoped`, group, label: 'Extra spread unscoped', min: 0, max: 0.3, step: 0.005 });
+  const a = def.accuracy;
+  if (a.type === 'shots') {
     t.push(
       { path: `${id}.accuracy.init`, group, label: 'First-shot accuracy factor', min: 0, max: 1.5, step: 0.01 },
       { path: `${id}.accuracy.base`, group, label: 'Accuracy factor while spraying', min: 0, max: 1.5, step: 0.01 },
-      { path: `${id}.accuracy.div`, group, label: 'Spray divisor (higher = stays accurate longer)', min: 50, max: 1000, step: 5 },
+      { path: `${id}.accuracy.div`, group, label: 'Spray divisor (higher = accurate longer)', min: 20, max: 1000, step: 5 },
       { path: `${id}.accuracy.cap`, group, label: 'Max inaccuracy factor', min: 0.2, max: 2, step: 0.05 },
     );
-  } else {
+  } else if (a.type === 'time') {
     t.push(
-      { path: `${id}.accuracy.recover`, group, label: 'Tap interval for full accuracy (s)', min: 0.05, max: 1, step: 0.005 },
+      { path: `${id}.accuracy.recover`, group, label: 'Tap interval for full accuracy (s)', min: 0.05, max: 1.5, step: 0.005 },
       { path: `${id}.accuracy.rate`, group, label: 'Accuracy loss rate', min: 0, max: 1, step: 0.01 },
-      { path: `${id}.accuracy.min`, group, label: 'Worst accuracy', min: 0, max: 1, step: 0.01 },
-      { path: `${id}.accuracy.max`, group, label: 'Best accuracy', min: 0, max: 1, step: 0.01 },
     );
+  } else if (a.type === 'recover') {
+    t.push({ path: `${id}.accuracy.rate`, group, label: 'Accuracy recovery rate', min: 0, max: 2, step: 0.01 });
   }
-  if (def.kick.type === 'kickback') {
+  const k = def.kick;
+  if (k.type === 'kickback') {
     t.push(
       { path: `${id}.kick.stand.0`, group, label: 'Kick up, first shot (°)', min: 0, max: 5, step: 0.025 },
       { path: `${id}.kick.stand.2`, group, label: 'Kick up added per shot (°)', min: 0, max: 1, step: 0.005 },
       { path: `${id}.kick.stand.4`, group, label: 'Max kick up (°)', min: 0, max: 15, step: 0.25 },
-      { path: `${id}.kick.stand.1`, group, label: 'Kick sideways, first shot (°)', min: 0, max: 3, step: 0.025 },
       { path: `${id}.kick.stand.5`, group, label: 'Max kick sideways (°)', min: 0, max: 10, step: 0.25 },
-      { path: `${id}.kick.stand.6`, group, label: 'Side flip chance (1 in n+1)', min: 0, max: 20, step: 1 },
     );
-  } else t.push({ path: `${id}.kick.up`, group, label: 'Kick up per shot (°)', min: 0, max: 10, step: 0.1 });
+  } else if (k.type === 'punch') t.push({ path: `${id}.kick.up`, group, label: 'Kick up per shot (°)', min: 0, max: 10, step: 0.1 });
+  else t.push({ path: `${id}.kick.up.1`, group, label: 'Max kick up (°)', min: 0, max: 15, step: 0.25 });
   return t;
 };
 
@@ -75,23 +81,21 @@ export const TUNABLES: Tunable[] = [
   { path: 'COMBAT.legsMul', group: 'Combat', label: 'Legs multiplier', min: 0.25, max: 3, step: 0.05 },
   { path: 'COMBAT.armor', group: 'Combat', label: 'Everyone wears kevlar + helmet', min: 0, max: 1, step: 1, bool: true },
   { path: 'COMBAT.armorBase', group: 'Combat', label: 'Armor ratio (CS 0.5)', min: 0.1, max: 1, step: 0.05 },
-  { path: 'COMBAT.maxHp', group: 'Combat', label: 'Max health', min: 50, max: 250, step: 5 },
   { path: 'COMBAT.regenDelay', group: 'Combat', label: 'Regen delay (s)', min: 0, max: 10, step: 0.5 },
   { path: 'COMBAT.regenRate', group: 'Combat', label: 'Regen speed (HP/s)', min: 0, max: 100, step: 5 },
   { path: 'COMBAT.respawnTime', group: 'Combat', label: 'Respawn time (s)', min: 0.5, max: 10, step: 0.5 },
   { path: 'COMBAT.spawnProtection', group: 'Combat', label: 'Spawn protection (s)', min: 0, max: 5, step: 0.25 },
   { path: 'COMBAT.assistDamage', group: 'Combat', label: 'Assist damage needed', min: 5, max: 100, step: 5 },
-  ...gun('KV47', KV47, 'KV-47 (AK-47)'),
-  ...gun('SERVICE', SERVICE, 'Service (P228)'),
-  { path: 'KARAMBIT.slash.damage', group: 'Karambit', label: 'Slash damage', min: 1, max: 150, step: 1 },
-  { path: 'KARAMBIT.slash.interval', group: 'Karambit', label: 'Slash interval (s)', min: 0.1, max: 2, step: 0.05 },
-  { path: 'KARAMBIT.slash.range', group: 'Karambit', label: 'Slash reach (m)', min: 0.3, max: 4, step: 0.05 },
-  { path: 'KARAMBIT.stab.damage', group: 'Karambit', label: 'Stab damage', min: 1, max: 150, step: 1 },
-  { path: 'KARAMBIT.stab.interval', group: 'Karambit', label: 'Stab interval (s)', min: 0.1, max: 3, step: 0.05 },
-  { path: 'KARAMBIT.stab.range', group: 'Karambit', label: 'Stab reach (m)', min: 0.3, max: 4, step: 0.05 },
-  { path: 'KARAMBIT.backstabMul', group: 'Karambit', label: 'Backstab multiplier', min: 1, max: 6, step: 0.1 },
-  { path: 'KARAMBIT.armorRatio', group: 'Karambit', label: 'Armor penetration ratio', min: 0.5, max: 2, step: 0.05 },
-  { path: 'KARAMBIT.maxSpeed', group: 'Karambit', label: 'Move speed (CS units)', min: 100, max: 300, step: 1 },
+  ...[...PRIMARIES, ...SECONDARIES].flatMap(gun),
+  { path: 'karambit.slash.damage', group: 'Karambit', label: 'Slash damage', min: 1, max: 150, step: 1 },
+  { path: 'karambit.slash.interval', group: 'Karambit', label: 'Slash interval (s)', min: 0.1, max: 2, step: 0.05 },
+  { path: 'karambit.slash.range', group: 'Karambit', label: 'Slash reach (m)', min: 0.3, max: 4, step: 0.05 },
+  { path: 'karambit.stab.damage', group: 'Karambit', label: 'Stab damage', min: 1, max: 150, step: 1 },
+  { path: 'karambit.stab.interval', group: 'Karambit', label: 'Stab interval (s)', min: 0.1, max: 3, step: 0.05 },
+  { path: 'karambit.stab.range', group: 'Karambit', label: 'Stab reach (m)', min: 0.3, max: 4, step: 0.05 },
+  { path: 'karambit.backstabMul', group: 'Karambit', label: 'Backstab multiplier', min: 1, max: 6, step: 0.1 },
+  { path: 'karambit.armorRatio', group: 'Karambit', label: 'Armor penetration ratio', min: 0.5, max: 2, step: 0.05 },
+  { path: 'karambit.maxSpeed', group: 'Karambit', label: 'Move speed (CS units)', min: 100, max: 300, step: 1 },
   { path: 'MOVE.walkSpeed', group: 'Movement', label: 'Run speed with knife (m/s)', min: 1, max: 15, step: 0.1 },
   { path: 'MOVE.sprintSpeed', group: 'Movement', label: 'Sprint speed with knife (m/s)', min: 1, max: 20, step: 0.1 },
   { path: 'MOVE.crouchSpeed', group: 'Movement', label: 'Crouch speed (m/s)', min: 0.5, max: 10, step: 0.1 },

@@ -11,6 +11,7 @@ import {
   type SpawnMsg,
   type InputCmd,
   type JoinRoomOptions,
+  type LoadoutIds,
   type MatchMsg,
   type RoomMetadata,
   type RosterEntry,
@@ -90,6 +91,8 @@ export class NetSession {
   onSpawn: (m: SpawnMsg) => void = () => {};
   onMatch: (m: MatchMsg) => void = () => {};
   onNotice: (text: string) => void = () => {};
+  /** The server put a new loadout in our hands right away. */
+  onLoadout: (ids: LoadoutIds) => void = () => {};
   /** DEV: full tuning override set from the server (F4 panel). */
   onTune: (overrides: Record<string, number>) => void = () => {};
   /** Latest match state (arrives right after welcome). */
@@ -127,6 +130,7 @@ export class NetSession {
       this.onMatch(m);
     });
     room.onMessage('notice', (t: string) => this.onNotice(String(t)));
+    room.onMessage('loadout', (ids: LoadoutIds) => this.onLoadout(ids));
     room.onMessage('tune', (o: Record<string, number>) => this.onTune(o && typeof o === 'object' ? o : {}));
     room.onMessage('pong', (t: number) => {
       const rtt = performance.now() - t;
@@ -164,6 +168,11 @@ export class NetSession {
 
   restartMatch() {
     if (!this.closed) this.room.send('restart');
+  }
+
+  /** Choose [primary, secondary]: applied now if just spawned, otherwise on the next respawn. */
+  sendLoadout(ids: LoadoutIds) {
+    if (!this.closed) this.room.send('loadout', ids);
   }
 
   /** DEV only (F4 panel); production servers ignore it. */

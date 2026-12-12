@@ -55,6 +55,11 @@ export interface WeaponState {
   /** View punch in degrees (pitch: + = up, yaw: + = left). Bullets go where view + punch points. */
   punchPitch: number;
   punchYaw: number;
+  /** Reloading one round at a time (shotguns, Sixer); `reloading` counts down to the next round. */
+  shellReloading: boolean;
+  /** Burst rounds still to fire, and time until the next one. */
+  burstLeft: number;
+  burstTimer: number;
   ads: number;
   prevFire: boolean;
   prevAlt: boolean;
@@ -98,6 +103,9 @@ export function createWeaponState(loadout: WeaponDef[]): WeaponState {
     direction: 0,
     punchPitch: 0,
     punchYaw: 0,
+    shellReloading: false,
+    burstLeft: 0,
+    burstTimer: 0,
     ads: 0,
     prevFire: false,
     prevAlt: false,
@@ -107,9 +115,19 @@ export function createWeaponState(loadout: WeaponDef[]): WeaponState {
 /** Current spread (CS vecSpread) for a gun in this state — also drives the crosshair. */
 export function currentSpread(def: GunDef, st: WeaponState, ctx: MoveCtx): number {
   const s = def.spread;
-  const f = def.accuracy.type === 'shots' ? st.accuracy : 1 - st.accuracy;
-  const term = !ctx.grounded ? s.air : ctx.speed > s.moveSpeed ? s.move : ctx.crouched && s.duck ? s.duck : s.stand;
-  const spread = term[0] + term[1] * f;
+  const t = def.accuracy.type;
+  const f = t === 'shots' ? st.accuracy : t === 'fixed' ? 1 : 1 - st.accuracy;
+  const term = !ctx.grounded
+    ? s.air
+    : ctx.speed > s.moveSpeed
+      ? s.move
+      : s.walk && ctx.speed > (s.walkSpeed ?? 0)
+        ? s.walk
+        : ctx.crouched && s.duck
+          ? s.duck
+          : s.stand;
+  let spread = term[0] + term[1] * f;
+  if (s.unscoped) spread += s.unscoped * (1 - st.ads);
   return spread * (1 - st.ads * (1 - def.adsSpreadMul));
 }
 
@@ -176,6 +194,8 @@ export function tickWeapon(
     st.accuracy = initAccuracy(loadout[slot]);
     st.lastFire = 0;
     st.delayFire = false;
+    st.shellReloading = false;
+    st.burstLeft = 0;
     out.switched = true;
   }
   const def = loadout[st.slot]!;
@@ -187,8 +207,10 @@ export function tickWeapon(
   // ---- gun ----
   const g = def;
   const s = st.slot;
-  const adsTarget = inp.alt && st.reloading <= 0 && st.draw <= 0 ? 1 : 0;
-  st.ads += (adsTarget - st.ads) * Math.min(1, dt * 14);
+  // Bolt snipers drop out of the scope until the next round is chambered (CS AWP/Scout).
+  const scopeBlocked = !!g.unscopeOnShot && st.cooldown > 0 && st.lastFire > 0;
+  const adsTarget = inp.alt && st.reloading <= 0 && st.draw <= 0 && !scopeBlocked ? 1 : 0;
+  st.ads = scopeBlocked ? 0 : st.ads + (adsTarget - st.ads) * Math.min(1, dt * 14);
 
   // Trigger released (CS ItemPostFrame): pistols reset the shot count; others decay it.
   if (!inp.fire) {
@@ -197,11 +219,11 @@ export function tickWeapon(
       if (st.shots > 15) st.shots = 15;
       st.decreaseShotsAt = st.time + 0.4;
     }
-    if (g.accuracy.type === 'time') st.shots = 0;
+    if (g.class === 'pistol') st.shots = 0;
     else if (st.shots > 0 && st.decreaseShotsAt < st.time) {
       st.decreaseShotsAt = st.time + 0.0225;
       st.shots--;
-      if (st.shots === 0) st.accuracy = g.accuracy.init; // (ReGameDLL fix: fresh first shot after a full recovery)
+      if (st.shots === 0 && g.accuracy.type === 'shots') st.accuracy = g.accuracy.init; // (ReGameDLL fix)
     }
   }
 
@@ -210,23 +232,57 @@ export function tickWeapon(
     out.modeChanged = true;
   }
   const startReload = () => {
-    st.reloading = g.reloadTime;
-    st.shots = 0;
-    st.accuracy = g.accuracy.init;
+    st.burstLeft = 0;
+    if (g.shellReload) {
+      st.shellReloading = true;
+      st.reloading = g.shellReload.start + g.shellReload.perShell;
+    } else st.reloading = g.reloadTime;
+    if (g.accuracy.type === 'shots') {
+      st.shots = 0;
+      st.accuracy = g.accuracy.init;
+    }
     out.reloadStarted = true;
   };
+  const trigger = st.modes[s] === 'auto' ? inp.fire : firePressed;
+
+  // Shell reloads: pressing fire with at least one round loaded cancels the reload (CS shotguns; owner's Sixer spec).
+  if (st.shellReloading && st.reloading > 0 && firePressed && st.mags[s]! > 0) {
+    st.shellReloading = false;
+    st.reloading = 0;
+  }
   if (inp.reload && st.reloading <= 0 && st.mags[s]! < g.magSize) startReload();
   if (st.reloading > 0) {
     st.reloading -= dt;
     if (st.reloading <= 0) {
-      st.reloading = 0;
-      st.mags[s] = g.magSize;
-      out.reloaded = true;
+      if (st.shellReloading) {
+        st.mags[s]!++;
+        if (st.mags[s]! < g.magSize) st.reloading += g.shellReload!.perShell;
+        else {
+          st.reloading = 0;
+          st.shellReloading = false;
+          out.reloaded = true;
+        }
+      } else {
+        st.reloading = 0;
+        st.mags[s] = g.magSize;
+        out.reloaded = true;
+      }
+    }
+    if (st.reloading > 0) return out;
+  }
+
+  // Remaining burst rounds (G-18).
+  if (st.burstLeft > 0) {
+    st.burstTimer -= dt;
+    if (st.burstTimer <= 0) {
+      if (st.mags[s]! > 0) fire(g, st, ctx, out, rngFor, g.burst!.spread);
+      st.burstLeft = st.mags[s]! > 0 ? st.burstLeft - 1 : 0;
+      st.burstTimer += g.burst!.interval;
+      if (st.mags[s] === 0) startReload();
     }
     return out;
   }
 
-  const trigger = st.modes[s] === 'semi' ? firePressed : inp.fire;
   if (trigger && st.cooldown <= 0 && st.draw <= 0) {
     if (st.mags[s]! <= 0) {
       out.dry = true;
@@ -234,31 +290,55 @@ export function tickWeapon(
       startReload();
       return out;
     }
-    // Spread uses the accuracy from before this shot (CS computes it in PrimaryAttack, then Fire updates it).
-    const spread = currentSpread(g, st, ctx);
-    st.mags[s]!--;
-    st.cooldown += 60 / g.rpm;
-    st.shots++;
-    st.delayFire = true;
-    const a = g.accuracy;
-    if (a.type === 'shots') {
-      const p = Math.pow(st.shots, a.pow) / a.div;
-      st.accuracy = Math.min(a.cap, (a.intDiv ? Math.floor(p) : p) + a.base);
-    } else {
-      if (st.lastFire !== 0) st.accuracy = Math.min(a.max, Math.max(a.min, st.accuracy - (a.recover - (st.time - st.lastFire)) * a.rate));
-      st.lastFire = st.time;
+    fire(g, st, ctx, out, rngFor);
+    if (st.modes[s] === 'burst' && g.burst) {
+      st.burstLeft = g.burst.count - 1;
+      st.burstTimer = g.burst.interval;
+      st.cooldown = g.burst.cycle;
     }
+    if (st.mags[s] === 0) startReload();
+  }
+  return out;
+}
+
+/** One trigger pull: spread from the pre-shot accuracy, accuracy update, bullet/pellets, then the kick. */
+function fire(g: GunDef, st: WeaponState, ctx: MoveCtx, out: WeaponTickResult, rngFor: (k: number) => () => number, fixedSpread?: number) {
+  const s = st.slot;
+  // Spread uses the accuracy from before this shot (CS computes it in PrimaryAttack, then Fire updates it).
+  const spread = fixedSpread ?? currentSpread(g, st, ctx);
+  st.mags[s]!--;
+  st.cooldown += 60 / g.rpm;
+  st.shots++;
+  st.delayFire = true;
+  const a = g.accuracy;
+  if (a.type === 'shots') {
+    const p = Math.pow(st.shots, a.pow) / a.div;
+    st.accuracy = Math.min(a.cap, (a.intDiv ? Math.floor(p) : p) + a.base);
+  } else if (a.type === 'time') {
+    if (st.lastFire !== 0) st.accuracy = Math.min(a.max, Math.max(a.min, st.accuracy - (a.recover - (st.time - st.lastFire)) * a.rate));
+  } else if (a.type === 'recover') {
+    st.accuracy = st.lastFire === 0 ? a.init : Math.min(a.cap, a.base + (st.time - st.lastFire) * a.rate);
+  }
+  st.lastFire = st.time;
+  const aimPitch = st.punchPitch * DEG, aimYaw = st.punchYaw * DEG;
+  const n = g.pellets ?? 1;
+  for (let k = 0; k < n; k++) {
     const rng = rngFor(out.shots.length);
     // FireBullets3: x, y each the sum of two uniforms in [−0.5, 0.5] ("circular gaussian").
     const x = rng() - 0.5 + (rng() - 0.5);
     const y = rng() - 0.5 + (rng() - 0.5);
-    out.shots.push({ spreadX: x * spread, spreadY: y * spread, aimPitch: st.punchPitch * DEG, aimYaw: st.punchYaw * DEG });
-    // Kick after the bullet (CS order), so it moves the NEXT shot.
-    if (g.kick.type === 'kickback') kickBack(st, g.kick[kickCond(g.kick.order, ctx)], rng);
-    else st.punchPitch += g.kick.up;
-    if (st.mags[s] === 0) startReload();
+    out.shots.push({ spreadX: x * spread, spreadY: y * spread, aimPitch, aimYaw });
   }
-  return out;
+  // Kick after the bullet (CS order), so it moves the NEXT shot.
+  const kr = rngFor(1000 + out.shots.length);
+  const kk = g.kick;
+  if (kk.type === 'kickback') kickBack(st, kk[kickCond(kk.order, ctx)], kr);
+  else if (kk.type === 'punch') st.punchPitch += kk.up;
+  else {
+    const [lo, hi] = ctx.grounded ? kk.up : kk.airUp;
+    st.punchPitch += lo + (hi - lo) * kr();
+    st.punchYaw += (kr() * 2 - 1) * kk.side;
+  }
 }
 
 function tickMelee(def: MeleeDef, st: WeaponState, inp: WeaponInput, altPressed: boolean, out: WeaponTickResult): WeaponTickResult {

@@ -36,10 +36,10 @@ hard technical rule: **a locked 60 fps on a MacBook Air M4.**
 | 🎯 **Gunfeel** | Recoil with recovery, ADS, blocky tracers, muzzle flash, bullet holes, impact cubes, hitmarkers, procedural sound |
 | 🔭 **Scopes** | Snipers switch to a scope overlay with zoom when fully aimed (cheap: no second scene render) |
 | 🧍 **Blocky avatars** | Walk/crouch/slide/aim poses, crisp team-coloured name tags (enemies only when you can see them; far players shrink to an arrow until you aim at them), holding whatever weapon they have out |
-| 💥 **Server-authoritative combat** | **Counter-Strike 1.6 / CZ gun feel** (CS damage, armor, range falloff, KickBack recoil and spread; headshots 2.5× since blocky heads are easy to hit), lag-compensated hitscan, 100 HP with regen, KV-47 (AK) / Service (P228) / Karambit, Orange vs Teal, positional gunshot audio |
+| 💥 **Server-authoritative combat** | **Counter-Strike 1.6 / CZ gun feel** (CS damage, armor, range falloff, KickBack recoil and spread; headshots 2.5× since blocky heads are easy to hit), lag-compensated hitscan, 100 HP with regen, 17 guns + Karambit with a loadout screen (B), Orange vs Teal, positional gunshot audio |
 | 💀 **Deaths that feel good** | Cube-burst deaths, killcam toward your killer, death card, 3 s respawn with spawn protection, kill feed, skill pop-ups |
-| 🏆 **Team deathmatch** | Pick time and kill limits when you create a room; live team score + clock, results screen with awards (top fragger, best K/D, headhunter), auto-restart |
-| 🧪 **Practice mode** | Offline range with head/body hitbox dummies, including strafing ones (`?dev` adds the 22-gun showcase hotbar) |
+| 🏆 **Team deathmatch** | Pick time, kill limit and player health when you create a room; live team score + clock, results screen with awards (top fragger, best K/D, headhunter), auto-restart |
+| 🧪 **Practice mode** | Offline range with head/body hitbox dummies, including strafing ones (try every gun with the `B` loadout screen) |
 | 📈 **Built for 60 fps** | ~28 draw calls for the whole map, instanced effects, adaptive resolution, F3 perf overlay |
 
 <table>
@@ -101,7 +101,7 @@ Open **http://localhost:5173** in **Chrome** (it supports raw mouse input), ente
 interface. On start the server prints `LAN: play at http://<your-PC-ip>:5173`. Open that on any other machine on the
 same network (Chrome or Safari on a Mac both work). Allow Node through the firewall for those two ports when prompted.
 
-**Creating a room:** pick Time (5–30 min, default 15) and Kills (25–150, default 75). Orange vs Teal; the first team to
+**Creating a room:** pick Time (5–30 min, default 15), Kills (25–150, default 75) and Health (50–200, default 100; the AWP, Scout and Sixer one-shot rules ignore it). Orange vs Teal; the first team to
 the kill limit, or the leading team when time runs out, wins. A 10 s results screen follows, then the next match starts
 by itself. Esc menu: **Switch team**, and **Restart match** for the host (whoever created the room).
 
@@ -109,10 +109,11 @@ by itself. Esc menu: **Switch team**, and **Restart match** for the host (whoeve
 |---|---|---|---|---|
 | `WASD` | Move | | `LMB` / `RMB` | Fire / aim down sights |
 | `Space` | Jump | | `R` | Reload |
-| `Shift` | Sprint (forward) | | `1` / `2` / `3` / `Q` | KV-47 / Service pistol / Karambit / last weapon |
+| `Shift` | Sprint (forward) | | `1` / `2` / `3` / `Q` | Primary / secondary / knife / last weapon |
+| `B` | Loadout (pick your guns) | | | |
 | `C` / `Ctrl` | Crouch (while sprinting: **slide**) | | `Tab` | Player list (online) |
 | `V` | Fire mode (auto/semi) | | `F3` | Performance overlay |
-| `Esc` | Menu, settings, room code | | `?dev` URL | Practice with the 22-gun hotbar (`1`–`9` / wheel) |
+| `Esc` | Menu, settings, room code | | `/armory.html` | Model viewer (dev) |
 | `F4` or `` ` `` | Tuning panel (dev server only) | | | |
 
 <details>

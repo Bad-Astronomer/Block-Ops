@@ -2,6 +2,7 @@ import './style.css';
 import { MATCH, MAX_PLAYERS, sanitizeName } from '@blockops/shared';
 import { Game } from './game/Game.ts';
 import { Lobby, type NetSession } from './net/Net.ts';
+import { LoadoutPanel } from './ui/LoadoutPanel.ts';
 import { loadSettings, saveSettings, type Settings } from './ui/settings.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -22,6 +23,7 @@ const newRoomName = $<HTMLInputElement>('new-room-name');
 const newRoomMax = $<HTMLSelectElement>('new-room-max');
 const newRoomTime = $<HTMLSelectElement>('new-room-time');
 const newRoomKills = $<HTMLSelectElement>('new-room-kills');
+const newRoomHp = $<HTMLSelectElement>('new-room-hp');
 const matchActions = $('match-actions');
 const switchTeamBtn = $<HTMLButtonElement>('switch-team');
 const restartBtn = $<HTMLButtonElement>('restart-match');
@@ -117,13 +119,42 @@ const lock = () => {
 /** DEV-only F4 tuning panel (see bottom of file); null in production builds. */
 let devPanel: { open: boolean; setOpen(v: boolean): void } | null = null;
 
+/** Loadout picker (B / death screen). Takes the mouse like the tuning panel; the game keeps running behind it. */
+const loadoutPanel = new LoadoutPanel({
+  current: () => game.loadoutIds,
+  onPick: (ids) => game.pickLoadout(ids),
+  status: () => game.loadoutStatus(),
+  enabled: () => game.inMatch,
+  unlock: () => {
+    menu.hidden = true;
+    if (document.pointerLockElement) document.exitPointerLock();
+  },
+  relock: () => {
+    if (!game.inMatch) return;
+    lock();
+    window.setTimeout(() => {
+      if (!game.input.locked && !loadoutPanel.open && !devPanel?.open) {
+        game.setPaused(true);
+        showMenu();
+      }
+    }, 300);
+  },
+});
+game.onLoadoutChanged = () => {
+  saveSettings(game.settings);
+  if (loadoutPanel.open) loadoutPanel.refresh();
+  // The server may answer a moment later ("Equipping…" → "In your hands now.").
+  window.setTimeout(() => loadoutPanel.open && loadoutPanel.refresh(), 400);
+};
+
 game.input.onLockChange = (locked) => {
   if (locked) {
     menu.hidden = true;
     game.setPaused(false);
     devPanel?.setOpen(false);
-  } else if (devPanel?.open) {
-    // The tuning panel took the mouse: keep the game running and visible behind it.
+    if (loadoutPanel.open) loadoutPanel.setOpen(false);
+  } else if (devPanel?.open || loadoutPanel.open) {
+    // An overlay took the mouse: keep the game running and visible behind it.
   } else {
     game.setPaused(true);
     saveSettings(game.settings);
@@ -158,10 +189,10 @@ function renderRooms() {
       el.querySelector('.name')!.textContent = r.metadata?.roomName ?? 'Room';
       const m = r.metadata;
       el.querySelector('.meta')!.textContent = m?.timeLimit
-        ? `TDM · ${m.map} · ${m.timeLimit} min · ${m.killLimit} kills · ${r.roomId}`
+        ? `TDM · ${m.map} · ${m.timeLimit} min · ${m.killLimit} kills${m.maxHp && m.maxHp !== 100 ? ` · ${m.maxHp} HP` : ''} · ${r.roomId}`
         : `${m?.map ?? ''} · ${r.roomId}`;
       el.querySelector('.count')!.textContent = `${r.clients}/${r.maxClients}`;
-      if (!full) el.addEventListener('click', () => void enterOnline(() => lobby.join(r.roomId, { playerName: playerName() })));
+      if (!full) el.addEventListener('click', () => void enterOnline(() => lobby.join(r.roomId, { playerName: playerName(), loadout: game.settings.loadout })));
       return el;
     }),
   );
@@ -213,12 +244,13 @@ createBtn.addEventListener('click', () => {
   const timeLimit = Number(newRoomTime.value) || MATCH.defaultTimeLimit;
   const killLimit = Number(newRoomKills.value) || MATCH.defaultKillLimit;
   const matchSeconds = Number(new URLSearchParams(location.search).get('matchsecs')) || undefined; // testing
-  void enterOnline(() => lobby.create({ roomName, maxPlayers, playerName: name, timeLimit, killLimit, matchSeconds }));
+  const maxHp = Number(newRoomHp.value) || MATCH.defaultHp;
+  void enterOnline(() => lobby.create({ roomName, maxPlayers, playerName: name, timeLimit, killLimit, maxHp, matchSeconds, loadout: game.settings.loadout }));
 });
 joinBtn.addEventListener('click', () => {
   const code = joinCode.value.trim();
   if (code.length < 5) return showError('Enter the 5-character room code.');
-  void enterOnline(() => lobby.join(code, { playerName: playerName() }));
+  void enterOnline(() => lobby.join(code, { playerName: playerName(), loadout: game.settings.loadout }));
 });
 joinCode.addEventListener('keydown', (e) => {
   if (e.key === 'Enter') joinBtn.click();
@@ -251,6 +283,9 @@ copyBtn.addEventListener('click', async () => {
   setTimeout(() => (copyBtn.textContent = 'COPY'), 1500);
 });
 
+$('open-loadout').addEventListener('click', () => {
+  if (game.inMatch) loadoutPanel.toggle();
+});
 switchTeamBtn.addEventListener('click', () => {
   game.session?.switchTeam();
   lock();
@@ -301,6 +336,7 @@ if (import.meta.env.DEV) {
       },
       unlock: () => {
         if (game.inMatch) menu.hidden = true;
+        if (loadoutPanel.open) loadoutPanel.setOpen(false);
         if (document.pointerLockElement) document.exitPointerLock();
       },
       relock: () => {
@@ -308,7 +344,7 @@ if (import.meta.env.DEV) {
         lock();
         // Pointer lock can be refused (e.g. closed with Esc): fall back to the pause menu.
         window.setTimeout(() => {
-          if (!game.input.locked && !panel.open) {
+          if (!game.input.locked && !panel.open && !loadoutPanel.open) {
             game.setPaused(true);
             showMenu();
           }

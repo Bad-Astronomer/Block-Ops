@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { PF, TICK_RATE, rayHitPlayer, snapSlot, type HitZone, type RosterEntry, type SnapshotMsg } from '@blockops/shared';
+import { DEFAULT_LOADOUT, PF, TICK_RATE, rayHitPlayer, snapSlot, type HitZone, type LoadoutIds, type RosterEntry, type SnapshotMsg } from '@blockops/shared';
 import { Avatar } from '../render/Avatar.ts';
 import { NameTags, TAG_FAR_DIST } from '../ui/NameTags.ts';
 
@@ -30,8 +30,9 @@ interface Remote {
   pos: THREE.Vector3;
   crouched: boolean;
   dead: boolean;
-  /** Held loadout slot (from snapshot flags). */
+  /** Held loadout slot (from snapshot flags) and the player's loadout (roster). */
   slot: number;
+  loadout: LoadoutIds;
 }
 
 /**
@@ -73,7 +74,7 @@ export class RemotePlayers {
       let r = this.remotes.get(id);
       if (!r) {
         const info = roster.get(id);
-        r = { id, avatar: new Avatar(info?.color ?? 0xcccccc), buf: [], team: info?.team ?? 0, pos: new THREE.Vector3(x, y, z), crouched: false, dead: false, slot: 0 };
+        r = { id, avatar: new Avatar(info?.color ?? 0xcccccc), buf: [], team: info?.team ?? 0, pos: new THREE.Vector3(x, y, z), crouched: false, dead: false, slot: 0, loadout: info?.loadout ?? [...DEFAULT_LOADOUT] };
         this.tags.setIdentity(id, info?.name ?? `Player ${id}`, r.team);
         this.remotes.set(id, r);
         this.group.add(r.avatar.root);
@@ -92,6 +93,8 @@ export class RemotePlayers {
       else {
         if (r.team !== info.team) r.team = info.team;
         r.avatar.setColor(info.color);
+        if (info.loadout) r.loadout = info.loadout;
+        r.avatar.setWeapon(this.weaponIdOf(r));
         this.tags.setIdentity(id, info.name, info.team);
       }
     }
@@ -145,7 +148,7 @@ export class RemotePlayers {
       const slot = snapSlot(s.flags);
       if (slot !== r.slot) {
         r.slot = slot;
-        r.avatar.setWeapon(slot);
+        r.avatar.setWeapon(this.weaponIdOf(r));
       }
 
       this.updateTag(r, dt, camera, los);
@@ -178,9 +181,14 @@ export class RemotePlayers {
     this.tags.update(r.id, dt, onScreen, x, y, target, far, !mate);
   }
 
-  /** Held loadout slot of a player (shot sound family). */
-  slotOf(id: number): number {
-    return this.remotes.get(id)?.slot ?? 0;
+  private weaponIdOf(r: Remote): string {
+    return r.slot === 2 ? 'karambit' : (r.loadout[r.slot] ?? 'kv47');
+  }
+
+  /** Weapon a player is holding right now (shot sound family). */
+  weaponOf(id: number): string {
+    const r = this.remotes.get(id);
+    return r ? this.weaponIdOf(r) : 'kv47';
   }
 
   /**

@@ -3,8 +3,8 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import {
   ARENA,
   COMBAT,
-  LOADOUT,
   SLOT,
+  WEAPONS,
   PLAYER,
   TICK_DT,
   applyTuning,
@@ -15,6 +15,7 @@ import {
   type DamageMsg,
   type DeathMsg,
   type HitMsg,
+  type LoadoutIds,
   type MatchMsg,
   type MapDef,
   type MoveInput,
@@ -38,8 +39,7 @@ import { Physics } from './Physics.ts';
 import { Player, type PendingInput } from './Player.ts';
 import { Weapon } from './Weapon.ts';
 import { Targets } from './Targets.ts';
-import { CATALOG, type WeaponVisual } from './WeaponCatalog.ts';
-import { Hotbar } from '../ui/Hotbar.ts';
+import { visualFor, type WeaponVisual } from './WeaponCatalog.ts';
 
 const MAX_PITCH = Math.PI / 2 - 0.01;
 /** Radians per mouse count at sensitivity 1.0 (≈ CS:GO/Valorant-ish scale). */
@@ -65,19 +65,22 @@ interface Session {
   death: { killer: number; at: THREE.Vector3; respawnAt: number } | null;
   lastKiller: number;
   kills: { t: number }[];
+  /** Health per player (room setting; practice 100). */
+  maxHp: number;
+  /** For "loadout changes apply right away just after spawning" (CS buy time, mirrored on the server). */
+  spawnedAt: number;
+  firedSinceSpawn: boolean;
 }
 
-const WEAPON_NAMES: Record<string, string> = { kv47: 'KV-47', service: 'Service', karambit: 'Karambit', fall: 'the void' };
-/** Catalog model shown for each loadout slot (primary KV-47, secondary Service, melee knife). */
-const SLOT_VISUAL = [
-  CATALOG.findIndex((w) => w.id === 'kv47'),
-  CATALOG.findIndex((w) => w.id === 'service'),
-  CATALOG.findIndex((w) => w.kind === 'knife'),
-];
-/** Loadout slot whose stats a catalog model uses (dev hotbar: pistols fire the Service profile). */
-const slotForVisual = (v: WeaponVisual) => (v.kind === 'knife' ? SLOT.melee : v.kind === 'pistol' ? SLOT.secondary : SLOT.primary);
-/** Shot sound family of a loadout slot. */
-const shotKindOfSlot = (slot: number): ShotKind => (CATALOG[SLOT_VISUAL[slot] ?? 0]?.kind === 'pistol' ? 'pistol' : 'rifle');
+/** Kill-feed name for a weapon id. */
+const weaponName = (id: string) => (id === 'fall' ? 'the void' : (WEAPONS[id]?.name ?? id));
+/** Shot sound family of a weapon id. */
+const shotKindOf = (id: string): ShotKind => {
+  const d = WEAPONS[id];
+  return d?.kind === 'gun' ? d.class : 'rifle';
+};
+/** Loadout changes apply immediately within this window after spawning, if you haven't fired (server: LOADOUT_GRACE_TICKS). */
+const LOADOUT_GRACE_MS = 10_000;
 
 /**
  * Game shell: renderer, scene, input, HUD, audio live for the whole page;
@@ -95,10 +98,7 @@ export class Game {
   private sun: THREE.DirectionalLight;
   private effects = new Effects();
   private viewmodel: Viewmodel;
-  private hotbar = new Hotbar(CATALOG);
   private scoped = false;
-  /** `?dev` route: practice with the showcase hotbar (every model, KV-47 profile). */
-  readonly dev = new URLSearchParams(location.search).has('dev');
   /** Loadout slot the player wants (0 = primary, 1 = secondary, 2 = melee). */
   private wantSlot = 0;
   /** Previous slot, for Q (last weapon). */
@@ -106,6 +106,7 @@ export class Game {
   private tmpFwd = new THREE.Vector3();
   private tmpUp = new THREE.Vector3();
   private lastPredictedHit = 0;
+  private lastRemoteShot = new Map<number, number>();
   private matchPhase: MatchMsg['phase'] | null = null;
   private killcamYaw = 0;
   private killcamPitch = 0;
@@ -163,7 +164,7 @@ export class Game {
     this.scene.add(buildMapMeshes(map, this.renderer.maxAnisotropy));
     this.scene.add(this.effects.group);
     this.viewmodel = new Viewmodel(sunDir);
-    this.selectWeapon(0, true);
+    void this.viewmodel.setWeapon(visualFor('kv47'));
     this.scene.add(this.camera);
 
     this.applySettings(settings);
@@ -198,13 +199,15 @@ export class Game {
     const targets = new Targets(physics, this.map.targets);
     this.scene.add(targets.group);
     physics.step();
-    this.s = { kind: 'practice', physics, player, weapon: new Weapon(physics), targets, net: null, remotes: null, pending: [], seq: 0, alive: true, hp: COMBAT.maxHp, death: null, lastKiller: 0, kills: [] };
+    const weapon = new Weapon(physics);
+    weapon.setLoadout(this.settings.loadout);
+    this.s = { kind: 'practice', physics, player, weapon, targets, net: null, remotes: null, pending: [], seq: 0, alive: true, hp: COMBAT.maxHp, death: null, lastKiller: 0, kills: [], maxHp: COMBAT.maxHp, spawnedAt: performance.now(), firedSinceSpawn: false };
     this.score = 0;
     this.hud.setMode('practice');
-    this.hotbar.el.hidden = !this.dev;
-    this.selectWeapon(this.dev ? this.hotbar.index : 0, true);
+    this.wantSlot = SLOT.primary;
+    this.selectSlot(SLOT.primary, true);
     this.hud.setScore(0);
-    this.hud.setHealth(COMBAT.maxHp);
+    this.hud.setHealth(COMBAT.maxHp, COMBAT.maxHp);
   }
 
   async startOnline(net: NetSession) {
@@ -216,10 +219,12 @@ export class Game {
     const welcome = await net.welcome;
     remotes.myId = welcome.id;
     player.spawn(welcome.spawn.x, welcome.spawn.y, welcome.spawn.z, welcome.spawn.yaw);
-    const s: Session = { kind: 'online', physics, player, weapon: new Weapon(physics), targets: null, net, remotes, pending: [], seq: 0, alive: true, hp: COMBAT.maxHp, death: null, lastKiller: 0, kills: [] };
+    const weapon = new Weapon(physics);
+    weapon.setLoadout(welcome.spawn.loadout);
+    const maxHp = welcome.spawn.maxHp;
+    const s: Session = { kind: 'online', physics, player, weapon, targets: null, net, remotes, pending: [], seq: 0, alive: true, hp: maxHp, death: null, lastKiller: 0, kills: [], maxHp, spawnedAt: performance.now(), firedSinceSpawn: false };
     this.s = s;
-    this.hotbar.el.hidden = true;
-    this.hud.setHealth(COMBAT.maxHp);
+    this.hud.setHealth(maxHp, maxHp);
     const nameOf = (id: number) => net.roster.get(id)?.name ?? (id === 0 ? 'the void' : `Player ${id}`);
 
     net.onSnapshot = (snap: SnapshotMsg) => remotes.onSnapshot(snap, net.roster);
@@ -233,7 +238,7 @@ export class Game {
       this.stats.lastErr = player.reconcile(state, s.pending);
       if (s.alive) {
         s.hp = hp;
-        this.hud.setHealth(hp);
+        this.hud.setHealth(hp, s.maxHp);
       }
     };
     net.onShot = (id: number, shot: ShotMsg) => this.remoteShot(id, shot);
@@ -246,7 +251,7 @@ export class Game {
     };
     net.onDamage = ([, , ax, az, hpAfter]: DamageMsg) => {
       s.hp = hpAfter;
-      this.hud.setHealth(hpAfter);
+      this.hud.setHealth(hpAfter, s.maxHp);
       const f = player.feet;
       const attackerYaw = Math.atan2(-(ax - f.x), -(az - f.z));
       let rel = attackerYaw - player.yaw;
@@ -265,11 +270,22 @@ export class Game {
       player.spawn(m.x, m.y, m.z, m.yaw);
       s.alive = true;
       s.death = null;
-      s.hp = COMBAT.maxHp;
-      s.weapon.reset();
-      this.hud.setHealth(COMBAT.maxHp);
+      s.maxHp = m.maxHp;
+      s.hp = m.maxHp;
+      s.spawnedAt = performance.now();
+      s.firedSinceSpawn = false;
+      s.weapon.setLoadout(m.loadout);
+      this.selectSlot(this.wantSlot, true);
+      this.hud.setHealth(m.maxHp, m.maxHp);
       this.hud.hideDeathCard();
       this.viewmodel.setHidden(false);
+    };
+    net.onLoadout = (ids: LoadoutIds) => {
+      // The server swapped our weapons right away (just spawned, not fired yet).
+      s.weapon.setLoadout(ids);
+      this.selectSlot(this.wantSlot, true);
+      this.hud.flashToast('LOADOUT UPDATED');
+      this.onLoadoutChanged();
     };
     net.onClosed = (code: number) => {
       if (this.s === s) {
@@ -278,7 +294,7 @@ export class Game {
       }
     };
     this.hud.setMode('online');
-    this.selectWeapon(this.hotbar.index, true);
+    this.selectSlot(this.wantSlot, true);
     this.hud.setRoom(net.roomName, net.code);
     // The first roster can arrive before these handlers exist: apply it now (my team drives tag logic).
     net.onRoster();
@@ -399,24 +415,15 @@ export class Game {
       }
       this.hud.showScoreboard(s.kind === 'online' && this.input.down('Tab'));
       const wheel = this.input.consumeWheel();
-      if (this.dev && s.kind === 'practice') {
-        // Dev showcase hotbar: 1–9 picks a slot on the current page, the wheel cycles through everything.
-        for (let k = 1; k <= 9; k++) {
-          if (this.input.consumePressed(`Digit${k}`)) {
-            const i = this.hotbar.slotIndex(k - 1);
-            if (i !== null && i !== this.hotbar.index) this.selectWeapon(i);
-          }
-        }
-        if (wheel !== 0) this.selectWeapon(this.hotbar.step(wheel));
-      } else if (!this.frozen(s)) {
+      if (!this.frozen(s)) {
         // Loadout: 1 primary, 2 secondary, 3 melee, Q = last weapon, wheel cycles.
         let want = -1;
         if (this.input.consumePressed('Digit1')) want = SLOT.primary;
         if (this.input.consumePressed('Digit2')) want = SLOT.secondary;
         if (this.input.consumePressed('Digit3')) want = SLOT.melee;
         if (this.input.consumePressed('KeyQ')) want = this.lastSlot;
-        if (wheel !== 0) want = (this.wantSlot + Math.sign(wheel) + LOADOUT.length) % LOADOUT.length;
-        if (want >= 0 && want !== this.wantSlot) this.selectWeapon(SLOT_VISUAL[want]!);
+        if (wheel !== 0) want = (this.wantSlot + Math.sign(wheel) + 3) % 3;
+        if (want >= 0 && want !== this.wantSlot) this.selectSlot(want);
       }
     }
 
@@ -457,7 +464,7 @@ export class Game {
         grounded: s.player.move.grounded,
         mouseDX: dx / Math.max(frameDt * 60, 0.25),
         mouseDY: dy / Math.max(frameDt * 60, 0.25),
-        reload: s.weapon.reloading > 0 && s.weapon.gun ? 1 - s.weapon.reloading / s.weapon.gun.reloadTime : 0,
+        reload: s.weapon.reloading > 0 && s.weapon.gun ? reloadPhase(s.weapon.gun, s.weapon.reloading) : 0,
         sliding,
         sprinting: s.player.move.sprinting && s.player.horizontalSpeed > 6,
       });
@@ -473,7 +480,8 @@ export class Game {
     if (s && !this.paused) {
       const p = s.player;
       const gun = s.weapon.gun;
-      if (gun) this.hud.setAmmo(s.weapon.mag, gun.magSize, s.weapon.reloading > 0);
+      // Shell reloads count up round by round instead of showing "··".
+      if (gun) this.hud.setAmmo(s.weapon.mag, gun.magSize, s.weapon.reloading > 0 && !s.weapon.st.shellReloading);
       else this.hud.setAmmo(0, 0, false);
       this.hud.setFireMode(gun ? s.weapon.mode : 'melee');
       if (s.death) this.hud.setDeathTimer((s.death.respawnAt - performance.now()) / 1000);
@@ -562,8 +570,10 @@ export class Game {
     }
   }
 
+  /** Model/scope info of the weapon in hand. */
   get weaponDef(): WeaponVisual {
-    return CATALOG[this.hotbar.index]!;
+    const s = this.s;
+    return visualFor(s ? s.weapon.loadout[this.wantSlot]!.id : 'kv47');
   }
 
   /** Field-of-view multiplier for the current aim state (also scales mouse sensitivity). */
@@ -573,20 +583,47 @@ export class Game {
     return 1 - s.weapon.ads * (1 - (s.weapon.gun?.adsFov ?? 1));
   }
 
-  /**
-   * Switch weapon. Visual = catalog model; gameplay slot = KV-47 (0) or Karambit (1).
-   * In the dev showcase every gun model fires the KV-47 profile.
-   */
-  selectWeapon(i: number, silent = false) {
-    this.hotbar.select(i);
-    const def = CATALOG[i]!;
-    const slot = slotForVisual(def);
+  /** Switch to a loadout slot (0 primary, 1 secondary, 2 melee): viewmodel + HUD; the sim switches via the input. */
+  selectSlot(slot: number, silent = false) {
     if (slot !== this.wantSlot) this.lastSlot = this.wantSlot;
     this.wantSlot = slot;
-    void this.viewmodel.setWeapon(def);
-    this.hud.setWeaponName(def.name);
+    const s = this.s;
+    const id = s ? s.weapon.loadout[slot]!.id : 'kv47';
+    void this.viewmodel.setWeapon(visualFor(id));
+    this.hud.setWeaponName(WEAPONS[id]?.name ?? id);
     if (!silent) this.sfx.dry();
   }
+
+  /** Current loadout ids (settings) — what the loadout screen shows as selected. */
+  get loadoutIds(): LoadoutIds {
+    return this.settings.loadout;
+  }
+
+  /** Called by the loadout screen. Saves the choice; applies now if allowed, otherwise on respawn. */
+  pickLoadout(ids: LoadoutIds) {
+    this.settings.loadout = [ids[0], ids[1]];
+    const s = this.s;
+    if (!s) return;
+    if (s.kind === 'practice') {
+      s.weapon.setLoadout(ids);
+      this.selectSlot(this.wantSlot, true);
+    } else s.net?.sendLoadout(ids);
+    this.onLoadoutChanged();
+  }
+
+  /** Text for the loadout screen's status line. */
+  loadoutStatus(): string {
+    const s = this.s;
+    if (!s) return '';
+    const same = s.weapon.loadoutIds[0] === this.settings.loadout[0] && s.weapon.loadoutIds[1] === this.settings.loadout[1];
+    if (same) return 'In your hands now.';
+    if (s.kind === 'practice') return 'In your hands now.';
+    const canNow = s.alive && !s.firedSinceSpawn && performance.now() - s.spawnedAt < LOADOUT_GRACE_MS;
+    return canNow ? 'Equipping…' : 'Saved. You get it when you respawn.';
+  }
+
+  /** Hook for main.ts (persist settings, refresh the loadout screen). */
+  onLoadoutChanged: () => void = () => {};
 
   // ---------------------------------------------------------------- tick
 
@@ -610,11 +647,11 @@ export class Game {
           crouch: inp.down('KeyC') || inp.down('ControlLeft'),
           // Firing or reloading cancels sprint.
           sprint: (inp.down('ShiftLeft') || inp.down('ShiftRight')) && !inp.fire && s.weapon.reloading <= 0,
-          ads: inp.ads && LOADOUT[this.wantSlot]?.kind === 'gun',
+          ads: inp.ads && s.weapon.loadout[this.wantSlot]?.kind === 'gun',
           yaw: p.yaw,
-          speedMul: speedMulOf(LOADOUT[s.weapon.slot]),
+          speedMul: speedMulOf(s.weapon.def, s.weapon.ads),
         }
-      : { ...NEUTRAL, yaw: p.yaw, speedMul: speedMulOf(LOADOUT[s.weapon.slot]) };
+      : { ...NEUTRAL, yaw: p.yaw, speedMul: speedMulOf(s.weapon.def, s.weapon.ads) };
     const jumpPressed = live && inp.consumePressed('Space');
     p.tick(move, jumpPressed, dt);
 
@@ -653,6 +690,7 @@ export class Game {
     }
 
     // Weapon: shared deterministic sim (same seed as the server) + local feedback.
+    const lastMag = s.weapon.mag;
     const res = s.weapon.tick(
       dt,
       wInput,
@@ -673,12 +711,16 @@ export class Game {
     if (res.dry) this.sfx.dry();
     if (res.reloadStarted) this.sfx.reload();
     if (res.modeChanged) this.hud.flashToast(s.weapon.mode.toUpperCase());
+    if (res.results.length) s.firedSinceSpawn = true;
+    if (res.reloaded || (s.weapon.st.shellReloading && s.weapon.mag !== lastMag)) this.sfx.shell();
+    let shotSoundDone = false;
     for (const shot of res.results) {
-      this.viewmodel.onShot();
+      if (!shotSoundDone) this.viewmodel.onShot();
       if (shot.melee) {
         this.sfx.slide();
       } else {
-        this.sfx.shot(this.weaponDef.kind === 'pistol' ? 'pistol' : 'rifle');
+        if (!shotSoundDone) this.sfx.shot(shotKindOf(s.weapon.def.id)); // one sound per trigger pull (pellets!)
+        shotSoundDone = true;
         this.punch = Math.min(0.02, this.punch + 0.006);
         this.effects.tracer(this.muzzleWorld(), shot.end);
       }
@@ -710,7 +752,7 @@ export class Game {
   private onDeath(s: Session, m: DeathMsg, nameOf: (id: number) => string) {
     const net = s.net!;
     const me = net.myId;
-    const weapon = WEAPON_NAMES[m.weapon] ?? m.weapon;
+    const weapon = weaponName(m.weapon);
     const victimColor = net.roster.get(m.victim)?.color ?? 0xcccccc;
     this.hud.killFeed(m.killer ? nameOf(m.killer) : '', nameOf(m.victim), m.killer ? weapon : 'fell', m.head, m.killer === me || m.victim === me);
     this.effects.cubeBurst(new THREE.Vector3(m.x, m.y, m.z), victimColor);
@@ -722,7 +764,7 @@ export class Game {
       s.death = { killer: m.killer, at: new THREE.Vector3(m.x, m.y, m.z), respawnAt: performance.now() + COMBAT.respawnTime * 1000 };
       this.killcamYaw = s.player.yaw;
       this.killcamPitch = 0;
-      this.hud.setHealth(0);
+      this.hud.setHealth(0, s.maxHp);
       this.hud.showDeathCard(m.killer ? nameOf(m.killer) : 'the void', m.killer ? weapon : '');
       this.sfx.land(12);
       return;
@@ -761,7 +803,11 @@ export class Game {
     if (m[6] !== 0 || m[7] !== 0 || m[8] !== 0) this.effects.impact(end, new THREE.Vector3(m[6], m[7], m[8]));
     // Positional: panned toward the shooter, quieter and duller with distance.
     const at = from ?? start;
-    this.sfx.shotAt(at.x, at.y + 1.4, at.z, this.camera.position.distanceTo(at), shotKindOfSlot(s.remotes.slotOf(shooterId)));
+    // Shotguns send one 'shot' per pellet: only play the sound once per blast.
+    const now = performance.now();
+    if (this.lastRemoteShot.get(shooterId) !== undefined && now - this.lastRemoteShot.get(shooterId)! < 30) return;
+    this.lastRemoteShot.set(shooterId, now);
+    this.sfx.shotAt(at.x, at.y + 1.4, at.z, this.camera.position.distanceTo(at), shotKindOf(s.remotes.weaponOf(shooterId)));
   }
 
   /**
@@ -814,4 +860,10 @@ export class Game {
       }
     }
   }
+}
+
+/** 0→1 progress of the reload animation (per round for shell reloads). */
+function reloadPhase(g: { reloadTime: number; shellReload?: { perShell: number } }, left: number): number {
+  if (g.shellReload) return 1 - Math.min(1, left / g.shellReload.perShell);
+  return 1 - left / g.reloadTime;
 }

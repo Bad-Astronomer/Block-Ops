@@ -34,7 +34,7 @@ Each milestone has a TRD in [`trd/`](trd/) that defines its scope and acceptance
 - [x] Design docs from owner decisions: [WEAPONS](design/WEAPONS.md), [COMBAT_FEEL](design/COMBAT_FEEL.md), [GAME_MODES](design/GAME_MODES.md), [ASSETS](design/ASSETS.md)
 - [x] Quaternius Ultimate Guns Pack (CC0) imported. "Chunkify" bake pipeline (`npm run assets:weapons`)
 - [x] All 22 models wired in: per-class viewmodel poses + per-weapon nudges, muzzle flash on the barrel tip, sniper scope overlay
-- [x] Minecraft-style **showcase hotbar** (1–9 / wheel). Every gun still fires the KV-47 profile (stats come in M4)
+- [x] Minecraft-style **showcase hotbar** (1–9 / wheel) — replaced by real loadouts in M4
 - [x] Avatars hold the AK model. `/armory.html` dev viewer. README with screenshots + attributions, pushed to GitHub
 
 ## M3 — Combat core 🚧 → [TRD-003](trd/TRD-003-combat-core.md)
@@ -49,14 +49,20 @@ Design: [COMBAT_FEEL](design/COMBAT_FEEL.md) · [GAME_MODES](design/GAME_MODES.m
 - [x] Owner check: 60 fps on the M4 Air, LAN play Mac ↔ PC
 - [x] **F4 / ` live tuning panel** (dev server only) so the owner can tune the feel; Copy JSON to bake values in
 
-## M4 — Arsenal I 💤 → [TRD-004](trd/TRD-004-arsenal-1.md)
+## M4 — Arsenal I 🚧 → [TRD-004](trd/TRD-004-arsenal-1.md)
 
-Design: [WEAPONS](design/WEAPONS.md) · Assets: [ASSETS](design/ASSETS.md)
-- Data-driven weapon framework (fire modes, patterns, pellets, falloff, scopes)
-- R4 Carbine, Longbow (AWP), Sparrow (Scout), Breacher (pump), Buzz-5 (SMG), Hand Cannon, G-18 (burst)
-- Dot sights + sniper scope overlay (ADR-0005)
-- Loadout screen: primary / secondary / melee / grenade. Frag + smoke, 2 per life
-- Real weapon models from the chosen asset pack
+Design: [WEAPONS](design/WEAPONS.md) · [CS16_REFERENCE](design/CS16_REFERENCE.md) · Assets: [ASSETS](design/ASSETS.md)
+- [x] Data-driven weapon framework on the CS 1.6 model: fire modes incl. burst, pellets + pellet falloff, shell-by-shell
+      reloads (cancel by firing), bolt snipers that unscope after each shot, scoped move speed, one-shot ground rules
+- [x] 17 guns (owner: only those in both CS and our asset pack + our Sixer revolver): KV-47, R4, KV-47 Folder, BX,
+      Longbow (AWP), Sparrow (Scout), Hunter, Tactical, Breacher, Auto-12, Buzz-5, Hornet, Service, Whisper, G-18, Hand Cannon, **Sixer**
+- [x] Sniper scope overlay (ADR-0005) on the four snipers
+- [x] **Loadout screen** (B / death screen / Esc menu): primary + secondary, remembered; applies right away within 10 s of
+      spawning if you haven't fired, otherwise on respawn. Replaces the dev showcase hotbar.
+- [x] Room setting: health per player (50–200); AWP / Scout / Sixer one-shot rules ignore it
+- [ ] Frag + smoke grenades, 2 per life
+- [ ] Dot sights; Whisper suppressor toggle
+- [x] Real weapon models from the chosen asset pack
 
 ## M5 — Deploy & play with the office 💤
 

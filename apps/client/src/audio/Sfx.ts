@@ -1,5 +1,5 @@
-/** Gun sound family: rifles boom, pistols crack. */
-export type ShotKind = 'rifle' | 'pistol';
+/** Gun sound family (from the shared GunClass): rifles boom, pistols crack, snipers thunder, shotguns blast. */
+export type ShotKind = 'rifle' | 'pistol' | 'sniper' | 'shotgun' | 'smg';
 
 /**
  * Procedural WebAudio sound effects — zero asset files for Milestone 1.
@@ -127,6 +127,24 @@ export class Sfx {
   }
 
   private shotVoice(kind: ShotKind, vol: number, dest?: AudioNode) {
+    if (kind === 'sniper') {
+      this.noise(0.12, 1800, 0.6, 0.7 * vol, 'bandpass', 0, dest);
+      this.noise(0.6, 380, 0.4, 0.65 * vol, 'lowpass', 0, dest);
+      this.tone(110, 0.35, 0.7 * vol, 'triangle', 30, 0, dest);
+      return;
+    }
+    if (kind === 'shotgun') {
+      this.noise(0.1, 1400, 0.5, 0.7 * vol, 'bandpass', 0, dest);
+      this.noise(0.4, 450, 0.4, 0.7 * vol, 'lowpass', 0, dest);
+      this.tone(90, 0.2, 0.6 * vol, 'triangle', 35, 0, dest);
+      return;
+    }
+    if (kind === 'smg') {
+      this.noise(0.06, 2600, 0.8, 0.45 * vol, 'bandpass', 0, dest);
+      this.noise(0.14, 750, 0.5, 0.35 * vol, 'lowpass', 0, dest);
+      this.tone(200, 0.07, 0.35 * vol, 'triangle', 70, 0, dest);
+      return;
+    }
     if (kind === 'pistol') {
       this.noise(0.06, 3000, 0.8, 0.5 * vol, 'bandpass', 0, dest);
       this.noise(0.14, 900, 0.5, 0.35 * vol, 'lowpass', 0, dest);
@@ -150,6 +168,11 @@ export class Sfx {
   dry() {
     if (!this.ok) return;
     this.tone(2400, 0.025, 0.15, 'square');
+  }
+  /** One round going in (shell-by-shell reloads). */
+  shell() {
+    if (!this.ok) return;
+    this.noise(0.05, 2600, 2, 0.3, 'bandpass');
   }
   reload() {
     if (!this.ok) return;
