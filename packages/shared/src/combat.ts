@@ -1,6 +1,7 @@
 import { PLAYER } from './constants.ts';
 import type { Vec3 } from './movement.ts';
 import type { GunDef } from './weapons/defs.ts';
+import { CHARACTER } from './character/skin.ts';
 
 /** Combat tuning (docs/design/COMBAT_FEEL.md). Live-tunable via the F4 panel (dev). */
 export const COMBAT = {
@@ -97,13 +98,14 @@ export function meleeDamage(base: number, zone: HitZone, armorRatio: number): nu
 }
 
 /**
- * Player hitboxes, axis-aligned (rotation-invariant), matching the blocky avatar:
+ * Player hitboxes, axis-aligned (rotation-invariant), matching the skinned character (docs/design/CHARACTERS.md):
  * body column feet→shoulders (split into legs / stomach / chest by height), head cube on top.
- * Crouching drops everything by 0.6 m.
+ * The column is 0.6 m square, wider than the 0.45 × 0.225 m body on purpose (arms, and so a side-on player isn't
+ * harder to hit). Crouched: the deep-crouch pose's heights (CHARACTER.crouch*).
  */
 const BODY_HALF = 0.3;
-const HEAD_HALF = 0.22;
-const STAND_SHOULDER = 1.38;
+const HEAD_HALF = CHARACTER.headSize / 2;
+const STAND_SHOULDER = CHARACTER.shoulders;
 
 export interface HitboxPose {
   x: number;
@@ -129,8 +131,7 @@ function rayBox(o: Vec3, d: Vec3, min: [number, number, number], max: [number, n
 
 /** Ray vs one player's hitboxes. Returns distance, zone, and whether the head was hit (nearest box wins). */
 export function rayHitPlayer(o: Vec3, d: Vec3, maxT: number, p: HitboxPose, pad = 0): { t: number; head: boolean; zone: HitZone } | null {
-  const drop = p.crouched ? PLAYER.standHeight - PLAYER.crouchHeight : 0;
-  const shoulder = p.y + STAND_SHOULDER - drop;
+  const shoulder = p.y + (p.crouched ? CHARACTER.crouchShoulders : STAND_SHOULDER);
   const bh = BODY_HALF + pad, hh = HEAD_HALF + pad;
   const body = rayBox(o, d, [p.x - bh, p.y, p.z - bh], [p.x + bh, shoulder, p.z + bh], maxT);
   const head = rayBox(o, d, [p.x - hh, shoulder, p.z - hh], [p.x + hh, shoulder + hh * 2, p.z + hh], maxT);
@@ -138,8 +139,8 @@ export function rayHitPlayer(o: Vec3, d: Vec3, maxT: number, p: HitboxPose, pad 
   if (body !== null) {
     // Zone by the height where the ray entered: legs below the hips, stomach just above, chest up to the shoulders.
     const hy = o.y + d.y * body - p.y;
-    const hips = 0.8 - drop * 0.6;
-    const zone: HitZone = hy < hips ? 'legs' : hy < hips + 0.25 ? 'stomach' : 'chest';
+    const hips = p.crouched ? CHARACTER.crouchHips : CHARACTER.hips;
+    const zone: HitZone = hy < hips ? 'legs' : hy < hips + (CHARACTER.stomachTop - CHARACTER.hips) ? 'stomach' : 'chest';
     return { t: body, head: false, zone };
   }
   return null;

@@ -52,6 +52,7 @@ import { Physics } from './Physics.ts';
 import { Player, type PendingInput } from './Player.ts';
 import { Weapon } from './Weapon.ts';
 import { Targets } from './Targets.ts';
+import { defaultSkinFor, defaultSkinPalette } from '../render/character/DefaultSkins.ts';
 import { ATT_VISUALS, visualFor, type WeaponVisual } from './WeaponCatalog.ts';
 
 const MAX_PITCH = Math.PI / 2 - 0.01;
@@ -995,9 +996,9 @@ export class Game {
     const net = s.net!;
     const me = net.myId;
     const weapon = weaponName(m.weapon);
-    const victimColor = net.roster.get(m.victim)?.color ?? 0xcccccc;
+    const victimTeam = net.roster.get(m.victim)?.team ?? 0;
     this.hud.killFeed(m.killer ? nameOf(m.killer) : '', nameOf(m.victim), m.killer ? weapon : 'fell', m.head, m.killer === me || m.victim === me);
-    this.effects.cubeBurst(new THREE.Vector3(m.x, m.y, m.z), victimColor);
+    this.effects.cubeBurst(new THREE.Vector3(m.x, m.y, m.z), defaultSkinPalette(defaultSkinFor(victimTeam, m.victim)));
 
     if (m.victim === me) {
       s.alive = false;

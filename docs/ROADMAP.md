@@ -80,7 +80,7 @@ Design: [WEAPONS](design/WEAPONS.md) · [CS16_REFERENCE](design/CS16_REFERENCE.m
 Design: [CHARACTERS](design/CHARACTERS.md) · Rendering: [ADR-0007](adr/0007-character-rendering.md).
 Owner direction 2026-12-12: blocky characters wearing **Minecraft-format skins** (PNG upload, classic + slim arms), animated
 in code with TACZ / Punchy / Fresh Animations as visual references. Replaces the outfit plan (M6) and "real character models" (M8).
-- [ ] CH1 Character + skins (local): skin layout, bending limbs, both layers, default skins, dummies, hitboxes, `/characters.html`
+- [x] CH1 Character + skins (local): skin layout, bending limbs, both layers, default skins (SWAT, SAS, 3 insurgents, dummy), dummies, hitboxes, `/characters.html` (owner to check the look)
 - [ ] CH2 Skins online + locker screen: upload, relay to everyone, saved, team markings, skin-coloured death cubes
 - [ ] CH3 First-person arms from your skin on every gun and the knife
 - [ ] CH4 Third-person animation: idle, strafe, sprint, crouch, air, slide, hold per class, fire, reload, cycle, switch, melee

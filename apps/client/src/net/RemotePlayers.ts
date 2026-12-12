@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { DEFAULT_LOADOUT, PF, TICK_RATE, rayHitPlayer, snapSlot, type AttachmentSet, type HitZone, type LoadoutIds, type RosterEntry, type SnapshotMsg } from '@blockops/shared';
-import { Avatar } from '../render/Avatar.ts';
+import { Character } from '../render/character/Character.ts';
+import { defaultSkinFor, defaultSkinTexture } from '../render/character/DefaultSkins.ts';
 import { NameTags, TAG_FAR_DIST } from '../ui/NameTags.ts';
 
 /** Render other players this many ticks in the past so we always have two snapshots to blend. */
@@ -23,7 +24,7 @@ interface Sample {
 
 interface Remote {
   id: number;
-  avatar: Avatar;
+  avatar: Character;
   buf: Sample[];
   team: number;
   /** Last rendered pose (for predicted hit tests). */
@@ -81,7 +82,7 @@ export class RemotePlayers {
       let r = this.remotes.get(id);
       if (!r) {
         const info = roster.get(id);
-        r = { id, avatar: new Avatar(info?.color ?? 0xcccccc), buf: [], team: info?.team ?? 0, pos: new THREE.Vector3(x, y, z), crouched: false, dead: false, slot: 0, loadout: info?.loadout ?? [...DEFAULT_LOADOUT], suppressed: false, att: info?.att ?? [{}, {}], laser: false, light: false, yaw: 0, pitch: 0 };
+        r = { id, avatar: new Character(defaultSkinTexture(defaultSkinFor(info?.team ?? 0, id))), buf: [], team: info?.team ?? 0, pos: new THREE.Vector3(x, y, z), crouched: false, dead: false, slot: 0, loadout: info?.loadout ?? [...DEFAULT_LOADOUT], suppressed: false, att: info?.att ?? [{}, {}], laser: false, light: false, yaw: 0, pitch: 0 };
         this.tags.setIdentity(id, info?.name ?? `Player ${id}`, r.team);
         // Show their real weapon + optic straight away (not only after their first slot switch).
         r.avatar.setWeapon(this.weaponIdOf(r));
@@ -103,8 +104,10 @@ export class RemotePlayers {
       const info = roster.get(id);
       if (!info) this.remove(id, r);
       else {
-        if (r.team !== info.team) r.team = info.team;
-        r.avatar.setColor(info.color);
+        if (r.team !== info.team) {
+          r.team = info.team;
+          r.avatar.setSkin(defaultSkinTexture(defaultSkinFor(info.team, id)), false); // until custom skins (CH2)
+        }
         if (info.loadout) r.loadout = info.loadout;
         if (info.att) r.att = info.att;
         r.avatar.setWeapon(this.weaponIdOf(r));

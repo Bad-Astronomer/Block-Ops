@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft (planned 2026-12-12) |
+| Status | In progress (CH1 built 2026-12-12) |
 | Milestone | CH — Characters |
 | Owner | Owner decides look and feel; engineering ours |
 | Last updated | 2026-12-12 |
@@ -135,4 +135,24 @@ Phases CH3 and CH4 are independent after CH1 and can swap order.
 - HD skins lose detail when scaled to 64 × 64 (acceptable; a later option could keep 128 × 128).
 
 ## 9. Results
-_Not started._
+
+### CH1 (2026-12-12): built, waiting for the owner's look
+- Shared: `character/skin.ts` (layout tables, `faceRect`, `guessSlim`, `validateSkinPng`, `CHARACTER` heights).
+  `combat.ts` hitboxes use them: head 0.45 m from 1.35 m, zones legs < 0.675 / stomach < 0.95; crouched heights from
+  the deep-crouch pose (hips 0.30, shoulders 0.86). The server picks this up through `rayHitPlayer` (no server change).
+- Client: `render/character/`: `CharacterGeometry` (both layers, split limbs with joint caps, rigid skin weights,
+  12 bones, shared per arm width), `Ik` (two-bone limb IK), `Character` (replaces `render/Avatar.ts`: legs IK'd to the
+  feet, arms IK'd onto the gun, torso lean / twist, head look, breathing; same weapon / attachment API), `SkinTexture`
+  (decode PNG, 64 × 32 conversion, HD downscale, base forced opaque, palette, PNG export), `DefaultSkins`.
+- Third-person guns are ~1.3× real size (blocky arms swallow real-size rifles); rifles held in a bladed stance
+  (torso twisted 0.7 rad), pistols two-handed at eye level, knife one-handed.
+- Remote players wear their team side's default skin; practice dummies are characters in the dummy skin with
+  colliders matching the model (16 × 12 × 4 px body incl. arms, 8 px head). Death cubes use the skin palette.
+- `/characters.html` dev viewer: all skins, poses (idle / walk / run / crouch / crouch walk / air / slide), weapons,
+  pitch, turn, hitbox wireframes, drop-in custom skin with slim toggle.
+- Verified: typecheck; dev viewer screenshots (front, side, crouch, slide, pistol, knife, look-up, run, hitboxes over
+  models); practice: dummies stand empty-handed, headshot 100 → 32, body shot 100 → 73; online (two tabs): the Teal
+  joiner renders as the SWAT character holding their rifle, no console errors.
+- Not yet: the owner's look check on the Mac; perf with 16 characters (expected 1 draw call each + shadow).
+- Known gaps: the flashlight shader term uses the unskinned normal for characters (positions are right; facing is
+  approximate on bent limbs). Joint wedges show the cap colour when limbs bend hard.

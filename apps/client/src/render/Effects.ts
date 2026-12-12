@@ -94,8 +94,11 @@ export class Effects {
     (this.puffs.material as THREE.MeshLambertMaterial).color.setHex(color);
   }
 
-  /** A player bursts into cubes of their colour (plus a few skin/dark cubes). */
-  cubeBurst(at: THREE.Vector3, color: number) {
+  /**
+   * A player bursts into cubes: one colour (plus a few skin/dark cubes), or a skin palette
+   * ([head, body, armR, armL, legR, legL] averages, see skinPalette) weighted by how much of the body each part is.
+   */
+  cubeBurst(at: THREE.Vector3, color: number | readonly number[]) {
     const c = new THREE.Color();
     for (let i = 0; i < 46; i++) {
       const slot = this.gibCursor;
@@ -112,7 +115,8 @@ export class Effects {
       };
       this.gibData[slot] = gib;
       const r = Math.random();
-      c.setHex(r < 0.7 ? color : r < 0.85 ? 0xf1c27d : 0x2f3542);
+      if (typeof color === 'number') c.setHex(r < 0.7 ? color : r < 0.85 ? 0xf1c27d : 0x2f3542);
+      else c.setHex(color[r < 0.15 ? 0 : r < 0.45 ? 1 : r < 0.55 ? 2 : r < 0.65 ? 3 : r < 0.82 ? 4 : 5] ?? 0xcccccc);
       this.gibs.setColorAt(slot, c);
     }
     if (this.gibs.instanceColor) this.gibs.instanceColor.needsUpdate = true;

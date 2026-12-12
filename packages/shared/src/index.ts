@@ -4,6 +4,7 @@ export * from './map.ts';
 export * from './lightmap.ts';
 export * from './protocol.ts';
 export * from './combat.ts';
+export * from './character/skin.ts';
 export * from './weapons/defs.ts';
 export * from './weapons/attachments.ts';
 export * from './weapons/rng.ts';

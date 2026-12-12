@@ -10,6 +10,13 @@ _Owner decisions 2026-12-12. Tech spec: [TRD-005](../trd/TRD-005-characters.md).
 - **Skins come from a PNG upload only.** No username lookup (no calls to Mojang's servers).
 - **Both arm widths:** classic (4 px, "Steve") and slim (3 px, "Alex"). Many downloaded skins are slim.
 - **No host switch to turn custom skins off.** Not needed for our office crowd.
+- **Teams:** no team markings for now; name tags do the job. A team-coloured bandana is an idea for later.
+- **Hitboxes:** as proposed below (owner: "whatever you say").
+- **Death cubes** take the victim's skin colours (cheap: averaged once per skin).
+- **Default skins (owner):** counter-terror operators (SWAT, SAS) and terrorist / insurgent skins, like the two
+  sides in CS: CZ. We draw **original** skins from those real-world archetypes, not copies of the CS faction models
+  or names. Players without a skin of their own wear their team's side: **Teal = operators, Orange = insurgents**
+  (a free readability hint, since there are no team markings).
 - **Animation references:** Minecraft animation mods are a *visual* reference for poses and timing. We write our own
   code and copy no code, models or files from them.
 
@@ -48,7 +55,7 @@ Built on the standard skin layout. **Scale: the 32 px tall character is 1.8 m ta
 - **Eyes:** our eye height is 1.62 m = 28.8 px, inside the head, right where Minecraft skins paint the eyes.
 - It lines up with today's hitboxes almost exactly: head 0.45 m (now 0.44 m) and shoulders at 1.35 m (now 1.38 m).
 
-### Hitboxes (owner sign-off needed: changes damage zones slightly)
+### Hitboxes (owner OK 2026-12-12)
 
 | | Today | Proposed |
 |---|---|---|
@@ -57,14 +64,16 @@ Built on the standard skin layout. **Scale: the 32 px tall character is 1.8 m ta
 | Legs zone | below 0.80 m | **below 0.675 m** (the real hips) |
 | Stomach zone | 0.80–1.05 m | **0.675–0.95 m** |
 | Chest zone | above 1.05 m | above 0.95 m |
+| Crouched | everything 0.6 m lower (head top 1.22 m) | **the deep-crouch pose's heights: hips 0.30 m, shoulders 0.86 m, head top 1.31 m** |
 
 Keeping the body column generous means a player seen side-on isn't harder to hit than today.
 
 ### Crouch
 
-Our crouch lowers the hitbox by 0.6 m (1.8 → 1.2 m). Minecraft's sneak is much shallower, so we pose a **deep
-crouch**: knees bent hard, hips back, torso leaning forward, so the head sits where the crouched head hitbox is. Only
-possible with bending legs, which is one reason we split the limbs.
+Our crouch capsule is 1.2 m (standing 1.8 m). Minecraft's sneak is much shallower, so we pose a **deep crouch**:
+knees bent hard, hips 0.3 m back, torso leaning 0.6 rad forward, head kept level over the feet. No natural pose of
+this body fits in 1.2 m, so the crouched head sits ~10 cm higher than the old crouch hitbox and the hitbox follows the
+pose (table above). Only possible with bending legs, which is one reason we split the limbs.
 
 ## Skins
 
@@ -97,13 +106,11 @@ left (u+d+w, v+d, d × h) · back (u+2d+w, v+d, w × h).
 "Right" is the character's own right. Slim arms use w = 3. Old 64 × 32 skins only have the top half (no second
 layer except the hat; left limbs mirror the right).
 
-## Team readability (owner decision pending)
+## Team readability (owner: name tags for now)
 
-Today your shirt is your team colour. With any skin allowed, teams must stay readable at a glance. Options:
-1. **Team armbands (recommended):** a team-coloured band on both upper arms plus a small shoulder patch, painted into
-   the second layer of each player's skin when it loads. Costs nothing at runtime; reads well from front, back and side.
-2. Team-coloured outline / rim glow around enemies and teammates (costs a render pass, can look noisy).
-3. Name tags only (teammates always tagged; enemies only when visible). Cheapest, weakest.
+With any skin allowed, the shirt no longer says your team. Owner's call: rely on name tags (teammates always tagged,
+enemies when visible) plus the default-skin sides. Later idea: a team-coloured bandana painted into the skin's second
+layer (costs nothing at runtime).
 
 ## Animation list
 
@@ -138,9 +145,17 @@ A **CHARACTER** page on the tablet (beside the loadout), also reachable from the
 - **UPLOAD SKIN** (file picker + drag-and-drop), classic / slim toggle, the gallery of default skins
 - Orange / Teal toggle to preview how your skin looks with each team's markings
 
-## Owner decisions still open
+## Default skins (CH1)
 
-1. Team readability: armbands (recommended), outline, or tags only.
-2. Hitbox numbers in the table above.
-3. Death burst cubes in your skin's colours (recommended) or team colour.
-4. Default skins: how many and what theme (suggested: 8 original "operators" in a clean blocky style).
+Painted in code (`render/character/DefaultSkins.ts`), all classic arms:
+
+| Skin | Side | Look |
+|---|---|---|
+| SWAT | operator (Teal) | navy uniform, black balaclava, helmet, plate carrier with ID panel, knee pads, thigh holster |
+| SAS | operator (Teal) | all-black kit, respirator with round lenses + filter, charcoal vest, brown belt |
+| Insurgent | insurgent (Orange) | black knit balaclava, olive jacket, khaki chest rig, jeans |
+| Desert Militia | insurgent (Orange) | checked headscarf over head and face, tan shirt, brown open vest, khaki trousers |
+| Street Crew | insurgent (Orange) | grey hoodie up, dark glasses, red bandana, dark jeans, white trainers |
+| Training Dummy | practice dummies | burlap, stitched X eyes, red-and-white target on chest and back, rope bands |
+
+Owner to judge on screen; easy to repaint or add more.

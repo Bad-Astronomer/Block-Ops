@@ -45,8 +45,10 @@ _Last updated 2026-12-12 (M3 closed out; most of M4 done: CS-based arsenal, load
 - Owner chose **Minecraft-format skins** for players and dummies (PNG upload only, classic + slim arms, no host switch).
   Plan: `docs/design/CHARACTERS.md` (owner decisions, skin layout, animation list), `docs/trd/TRD-005-characters.md`
   (phases CH1–CH6), `docs/adr/0007-character-rendering.md` (one rigid-skinned mesh per character).
-- **Waiting on the owner:** team markings (armbands recommended), hitbox numbers, death-cube colours, default skins.
-- Start with CH1 once those are answered.
+- **Owner decisions:** no team markings (name tags; maybe a bandana later), hitboxes as proposed, death cubes in skin
+  colours, default skins = SWAT / SAS operators + insurgents (original designs). Teal wears operators, Orange insurgents.
+- **CH1 built** (see TRD-005 §9): `render/character/*` replaces `render/Avatar.ts`; dummies are characters; shared
+  hitboxes follow the model; `/characters.html` viewer. Next: the owner looks at it, then **CH2** (upload + relay + locker).
 
 ## Working agreement with the owner (important)
 
