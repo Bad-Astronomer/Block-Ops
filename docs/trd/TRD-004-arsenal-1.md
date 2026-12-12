@@ -51,5 +51,8 @@ Built ahead of finishing M3, at the owner's request ("give me a place to try all
   roster/spawn/join options; client `LoadoutPanel` (B), icons from `WeaponIcons.ts`, saved in settings. Change applies now
   within 10 s of spawning if you haven't fired, else on respawn (owner decision).
 - Room health setting (`MATCH.hpOptions` 50/75/100/150/200), sent in metadata/match/spawn; HUD vignette relative to it.
-- Done since: suppressors (R4, Whisper) as a barrel attachment, R4 optics with lens shader, Whisper Micro Dot, R4 foregrips (vertical: less recoil, angled: faster aim-in), rail lasers + flashlights (R4, Whisper). Not done: grenades (frag/smoke), shotgun pump animation.
+- Weapon customization (2026-12-12, details in WEAPONS.md → Attachments, ADR-0006): R4 optic / barrel / underbarrel / rail
+  slots, Whisper optic / barrel / rail; trade-offs shown as stat bar changes; lens-shader optics with reticle
+  customization; lasers + flashlights (T); model fixes baked by `scripts/fix-attachments.mjs`; `Z` aim toggle.
+- Not done: frag / smoke grenades, attachment slots for the rest of the roster, shotgun pump animation.
 

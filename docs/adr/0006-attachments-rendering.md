@@ -1,0 +1,35 @@
+# ADR-0006 — Attachments: lens-shader optics, baked model fixes, shader flashlights
+
+- **Status:** Accepted (refines [ADR-0005](0005-scope-rendering.md) for 1–2× optics)
+- **Date:** 2026-12-12
+
+## Context
+M4 weapon customization added optics, suppressors, grips, lasers and flashlights from the Pichuliru "Gun Attachments"
+pack (CC0). Three technical questions came up while tuning them with the owner:
+
+1. **1–2× optics.** The full-screen 2× overlay from ADR-0005 felt wrong for low-power sights (the owner disliked it).
+   Bodycam's devs described a cheap shader trick for "real" lenses.
+2. **Fixing the pack's models.** Built-in reticles, misplaced glass, wrong widths and colours needed changing. Patching
+   them at load time spread asset fixes through the code. The owner asked for fixes to live in the models themselves.
+3. **Flashlights on baked maps.** Saffron uses baked lightmaps on unlit materials, which ignore three.js lights.
+
+## Decision
+1. **Lens shader, no second scene render.** Each frame, after the world (and the optic's own housing, on viewmodel
+   layer 1) is drawn, the framebuffer is copied into a texture once (`copyFramebufferToTexture`). The optic's glass is
+   drawn with a shader that samples that copy at its own screen position, zoomed around the screen centre for 2×, with a
+   mild fisheye. 1× glass gets a subtle Fresnel reflection / tint / rim so it reads as glass. Reticles sit at the exact
+   screen centre: a HUD SVG for 1× sights, drawn in the lens shader for 2×. The 4× / 6× scopes were dropped (owner:
+   1–2× only); snipers keep the ADR-0005 overlay.
+2. **Model fixes are baked into the files.** `scripts/fix-attachments.mjs` reads the untouched originals in
+   `assets-src/weapons/pichuliru/` and writes the served GLBs: removes built-in reticles, moves misplaced glass, narrows
+   or thickens models, recolours (the R4's gun colours, muted accents) and drops unused models. Code only handles
+   rendering (glass → lens), native orientation and placement on each gun.
+3. **Flashlights are a shader term on map materials.** Every map material gets a small spotlight calculation
+   (`onBeforeCompile`), added on top of baked or dynamic light, for up to 4 lights (yours plus the nearest others').
+   No shadows (short range). Other players' beams are soft camera-facing light shafts.
+
+## Consequences
+- One framebuffer copy per frame while an optic is in hand, and a few ALU per lens / map pixel. Fits the M4 Air budget.
+- Lens view = world + optic housing only, so the tube interior and iron sights never show through the glass.
+- Re-run `npm run assets:attachments` after changing `FIXES`, then commit the regenerated GLBs.
+- Flashlight light can leak slightly through thin walls at close range (no shadows): accepted trade-off.

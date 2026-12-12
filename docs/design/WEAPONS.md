@@ -93,7 +93,7 @@ Scoped snipers are inaccurate when not scoped (no-scopes are a fun gamble, not r
 | **Sixer** | Revolver (R8-ish) | 60 | 0.45 s | 6 | semi | 2B · 1H | Slow, punchy |
 | **Service** (M3 default secondary) | generic 9 mm | 28 | 0.15 s | 12 | semi | 4B · 2H | Added 2026-12-12 at the owner's request; default numbers, tune with F4 |
 | **Hand Cannon** | Desert Eagle (CS: 54 dmg) | 50 | 0.3 s | 7 | semi | 2B · 1H | Big recoil, rewards aim |
-| **Whisper** | USP-S / silenced USP (CS CZ) | 30 / 34 | 0.15 s | 12 | `V` = suppressor on/off | 4B · 2H | **Suppressor on: better accuracy, quieter, no tracer, slightly less damage** |
+| **Whisper** | USP-S / silenced USP (CS CZ) | 30 / 34 | 0.15 s | 12 | Barrel slot: suppressor | 4B · 2H | **Suppressor on: better accuracy, quieter, no tracer, slightly less damage** |
 | **G-18** | Glock-18 (CS: 25 dmg, burst) | 22 | 0.12 s | 20 | semi/burst-3 | 5B · 2H | Burst is deadly up close |
 
 ### Melee
@@ -119,15 +119,32 @@ Shift sprint (ours) is ≈1.35× on top. Implemented for the M3 loadout (`speedM
 
 ## Optics
 
-- **Iron sights / dot sights (red dot, holo):** a real 3D sight on the gun with a glowing reticle. When
-  aiming down sights the sight lines up with the screen centre. Cheap, no extra rendering, so it can always be on.
-- **Magnified scopes (snipers, later 2×/4× optics):** **full-screen scope overlay** (black vignette with a
-  reticle image) plus a FOV zoom and the viewmodel hidden. No second scene render, so it's cheap.
-- **Future research:** picture-in-picture "real" scopes (render a magnified view only inside the lens, like
-  Bodycam or Escape from Tarkov). Needs a render target or shader trick. Revisit once the performance budget is known
-  with real assets. See [ADR-0005](../adr/0005-scope-rendering.md).
-- **More guns vs attachments for scope variety:** attachments win. A sight slot (irons / red dot / holo / 2× / 4×)
-  on rifles and SMGs multiplies variety without new gun models. Planned with weapon customization (later milestone).
+- **1× sights and 2× optics:** real 3D sights on the gun with a **lens shader** (ADR-0006): the glass shows the world
+  behind it (2× zoomed, with a mild fisheye, only inside the lens), and the reticle sits at the exact screen centre.
+- **Snipers:** keep the full-screen scope overlay ([ADR-0005](../adr/0005-scope-rendering.md)).
+- **No 4× / 6× scopes** on rifles (owner: 1–2× only).
+
+## Attachments (owner decisions, 2026-12-12)
+
+Bodycam-style customization: click a gun on the loadout tablet to customize it (F / SWAP changes the gun). Each gun has
+fixed slots; each gun remembers its own setup. **Rule: big gains must cost something**, and every effect shows up as
+green/red changes on the gun's stat bars (Damage, Fire rate, Accuracy, Control, Handling, Mobility, Reload, Range).
+
+| Slot | Guns | Options | Effect |
+|---|---|---|---|
+| Optic | R4 | Holo Hood, Holo Square, Box Reflex, Tall Reflex (1×); Prism 2×, Combat 2× | 1×: no stat change. 2×: zoom inside the lens, aim-in 10% slower |
+| Optic | Whisper | Micro Dot (1×) | — |
+| Barrel | R4, Whisper | Suppressor | Damage −6%, accuracy +20%, quiet, no tracer / flash |
+| Underbarrel | R4 | Vertical Grip / Angled Grip | Vertical: recoil −20%, aim-in 15% slower. Angled: aim-in 20% faster, recoil +10% |
+| Rail | R4 (side), Whisper (under the barrel) | Red / Blue Laser, Flashlight / Compact Light | Laser: hip-fire spread −20%, beam visible to everyone. Light: no stats |
+
+- **When changes apply:** optics apply at once (looks + aim speed). Barrel, underbarrel and rail change the simulation, so
+  like a gun swap they apply within 10 s of spawning if you haven't fired, otherwise on your next respawn.
+- **T** switches the rail device (laser or flashlight) on/off; it starts on, and the laser's bonus only counts while on.
+- **Reticles:** per optic, purely cosmetic: Dot, Circle Dot, Cross, X, > <, T-Dot, Chevron in red / blue / purple / green.
+- **Looks:** all attachments use the R4's colours (suppressors stay black); sight accents are muted. Lasers sit close to
+  the bore (less divergence); flashlights overlap the gun slightly so they read as one model.
+- **Removed:** 4× / 6× scopes, Tube Red Dot (mesh too complex), the in-game F suppressor toggle.
 
 ## Delivery plan
 
@@ -135,5 +152,5 @@ Shift sprint (ours) is ≈1.35× on top. Implemented for the M3 loadout (`speedM
 |---|---|
 | **M3 Combat core** | Health and damage loop with the existing rifle (becomes the KV-47) plus the Karambit |
 | **M4 Arsenal I** | Weapon framework (data-driven defs, fire modes, patterns, pellets, scope overlay, dot sights) + R4, Longbow, Sparrow, Breacher, Buzz-5, Hand Cannon, G-18 + frag and smoke + loadout screen |
-| **Arsenal II** | BX Bullpup, Auto-12, Hornet, Sixer, Whisper (suppressor toggle), knife variant |
-| **Customization** | Attachments (sights, suppressors, mags, grips), colours/camos |
+| **Arsenal II** | BX Bullpup, Auto-12, Hornet, Sixer, Whisper, knife variant (most shipped early in M4) |
+| **Customization** | Attachments: R4 + Whisper done in M4 (see Attachments); more guns, mags, colours/camos later |

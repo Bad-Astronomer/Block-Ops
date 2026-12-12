@@ -64,8 +64,13 @@ Design: [WEAPONS](design/WEAPONS.md) · [CS16_REFERENCE](design/CS16_REFERENCE.m
 - [ ] Frag + smoke grenades, 2 per life
 - [x] Suppressors on the R4 and Whisper (barrel attachment on the tablet; was an F toggle): quieter, less damage, better accuracy, no tracer/flash, visible on the gun
 - [x] Weapon customization (Bodycam-style): click a gun on the tablet to customize it, F/swap icon to change it; fixed
-      attachment slots per gun — **R4 optic slot** (iron, 4 red dots, 2 holos, 2× ×2, 4× and 6× scopes)
-- [ ] Optic slots on the other rifles/SMGs; more slot types (laser, grip, muzzle)
+      attachment slots per gun ([WEAPONS → Attachments](design/WEAPONS.md#attachments-owner-decisions-2026-12-12))
+- [x] R4: optic (4× 1× sights, 2× ×2 with lens shader + fisheye), barrel (suppressor), underbarrel (vertical / angled
+      grip), rail (red / blue laser or flashlight). Whisper: Micro Dot, suppressor, rail. Trade-offs shown as stat changes
+- [x] Lens-shader optics (ADR-0006), 1× glass shader, reticle customization (7 shapes × 4 colours, per optic)
+- [x] Lasers (beam + dot for everyone, follow the barrel) and flashlights (T; light on baked maps via a shader term,
+      soft beams for others). `Z` toggles aim (trackpad players)
+- [ ] Attachment slots on the other rifles / SMGs / pistols
 - [x] Real weapon models from the chosen asset pack
 
 ## M5 — Deploy & play with the office 💤
@@ -78,7 +83,7 @@ Design: [WEAPONS](design/WEAPONS.md) · [CS16_REFERENCE](design/CS16_REFERENCE.m
 ## M6 — Arsenal II & customization 💤
 
 - BX Bullpup (burst), Auto-12 (semi shotgun), Hornet (P90), Sixer (revolver), Whisper (suppressor toggle), knife variant
-- **Weapon attachments:** sight slot (irons / red dot / holo / 2× / 4×), suppressors, mags, grips; colours/camos
+- **Weapon attachments** for the rest of the roster (started in M4 on the R4 + Whisper); mags; colours/camos
 - **Character customization:** blocky avatar colours, outfits, headwear; locker screen with 3D preview
 - Optional host setting: weapon ban list
 
@@ -96,4 +101,4 @@ Design: [WEAPONS](design/WEAPONS.md) · [CS16_REFERENCE](design/CS16_REFERENCE.m
 ## Ideas parking lot 💭
 
 Grapple hook · Gun Game mode · In-browser map editor · Flashbangs (only if the group wants them) ·
-Spectator cam · Kill-cam · Custom crosshairs · Squad voice (WebRTC) · Destructible blocks
+Spectator cam · Kill-cam · Custom crosshairs (reticles done for optics) · Squad voice (WebRTC) · Destructible blocks

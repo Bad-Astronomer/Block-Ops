@@ -214,7 +214,7 @@ docs/             vision, roadmap, design docs, TRDs, ADRs, performance & art gu
 | ✅ | **M1 Single-player sandbox** | Movement, rifle, targets, perf tooling |
 | ✅ | **M2 Online rooms** | Lobby, codes, prediction/reconciliation, avatars |
 | ✅ | **M3 Combat core** | Health/regen, lag-compensated hits (tested at 150 ms), deaths/killcam/respawn, kill feed, TDM match flow + results, name tags, F4 dev tuning panel |
-| 🚧 | **M4 Arsenal I** | ✅ 17 CS-based guns + Sixer, loadout tablet (B), room health, weapon customization (R4 optics, R4/Whisper suppressor barrel) · ⏳ more optic slots, frag/smoke grenades |
+| 🚧 | **M4 Arsenal I** | ✅ 17 CS-based guns + Sixer, loadout tablet (B), room health, Bodycam-style weapon customization (R4 + Whisper: optics with lens shader, suppressor, grips, lasers / flashlights, reticles) · ⏳ frag/smoke grenades, attachments for more guns |
 | 💤 | **M5 Deploy** | VPS / office LAN hosting with Docker + Caddy |
 | 💤 | **M6 Arsenal II & customization** | Attachments, more guns, blocky character customization |
 | 💤 | **M7 Zombies** | Co-op wave survival |

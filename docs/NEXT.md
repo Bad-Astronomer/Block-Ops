@@ -1,6 +1,6 @@
 # NEXT: handoff for the next session
 
-_Last updated 2026-12-12 (M3 closed out; most of M4 done: CS-based arsenal, loadout tablet, room health). Read this first, then `docs/trd/TRD-003-combat-core.md` (§5 progress,
+_Last updated 2026-12-12 (M3 closed out; most of M4 done: CS-based arsenal, loadout tablet, room health, Bodycam-style weapon customization). Read this first, then `docs/trd/TRD-003-combat-core.md` (§5 progress,
 §7 decisions), `docs/design/*` and `docs/ARCHITECTURE.md`._
 
 ## TL;DR
@@ -24,8 +24,14 @@ _Last updated 2026-12-12 (M3 closed out; most of M4 done: CS-based arsenal, load
   (17 guns: rifles, snipers, shotguns, SMGs, pistols + the new Sixer). See "Loadouts and the arsenal" below and TRD-004 progress.
 - **M3 is closed out (2026-12-12).** Latency test done (see D below): prediction exact at 150 ms; lag compensation needed a
   bigger rewind cap (12 → 30 ticks) and now registers 21/21 shots on a strafing player.
+- **Then: weapon customization (M4).** R4 + Whisper attachments (optics with a lens shader, suppressor, grips, lasers /
+  flashlights), trade-offs on the stat bars, reticle customization, `Z` aim toggle. Owner decisions in
+  `docs/design/WEAPONS.md` → Attachments; tech in ADR-0006; details in "Attachments" below.
+- **Heads-up: a second Claude session works on maps** (Saffron, lightmaps, props) in this repo. Stage only your own files
+  (never `git add -A`). The Vite watcher sometimes misses edits on this PC: if the browser serves old code, restart
+  `npm run dev` (kill whatever holds ports 5173 / 2567 first).
 - **What's next (owner to choose):** the rest of **M4** (frag + smoke grenades as a 5th tile in the tablet's equipment strip,
-  dot sights, Whisper suppressor), then **M5 deploy** (production build with NODE_ENV=production so the dev tuning is off,
+  attachment slots for more guns), then **M5 deploy** (production build with NODE_ENV=production so the dev tuning is off,
   hosting, HTTPS). Owner-side: 60 fps in Safari on the Air, a licence for the public repo, 8-player perf in the first office game. Detailed designs are below. Then **M4 Arsenal I** (TRD-004).
 - Repo: https://github.com/Bad-Astronomer/Block-Ops (public, `main`, last pushed commit `6b973bd`).
 - Run: `npm run dev` (server :2567 + client :5173). Dev showcase hotbar: `http://localhost:5173/?dev` → Practice.
@@ -374,7 +380,7 @@ Models already exist (`WeaponCatalog.ts`). Replace the `?dev` hotbar with real l
   (`render/Reticles.ts`). 1× sights: HUD SVG at the aim point (`Hud.setReticle`); 2×: lens shader styles (`uStyle` 0–7,
   `setLensReticle`). Defaults = the optic's own style, red. Tablet: a RETICLE row under the optic options (shape tiles drawn
   with the same SVG + colour swatches), shown when the equipped optic has a reticle.
-- **Next:** optic mount points for the other rifles/SMGs; colours for Holo Hood if the owner wants; laser/grip/muzzle slots.
+- **Next:** attachment mounts for the other rifles / SMGs / pistols (each gun needs `mounts` in WeaponCatalog + `slots` in defs).
 
 ## Maps: Saffron + map selection (2026-12-12, built by a second session)
 - **Saffron** (`packages/shared/src/maps/saffron.ts`): original three-lane market town, 84 × 72 m, mirrored north/south
