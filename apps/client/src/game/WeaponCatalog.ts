@@ -87,7 +87,7 @@ const PISTOL_CLOSE_SMALL: WeaponVisual['pose'] = { hip: [-0.03, 0.022, 0.14], ad
 
 export const CATALOG: WeaponVisual[] = [
   // Rifles
-  { id: 'kv47', name: 'KV-47', file: 'assault-rifle-a', length: 0.78, kind: 'rifle', attTheme: 'kv47', mounts: { optic: [0, 0.112, 0.05], underbarrel: [0, 0.048, -0.15], rail: { at: [0.022, 0.08, -0.16], side: 'right', laserInset: 0.012, lightInset: 0.004 } }, suppressor: { file: 'attachments/kv47/suppressor', length: 0.2 } },
+  { id: 'kv47', name: 'KV-47', file: 'assault-rifle-a', length: 0.78, kind: 'rifle', attTheme: 'kv47', mounts: { optic: [0, 0.112, 0.05], underbarrel: [0, 0.048, -0.15], rail: { at: [0.022, 0.08, -0.16], side: 'right', laserInset: 0.012, lightInset: 0.004 } }, suppressor: { file: 'attachments/suppressor-a', length: 0.22 } },
   { id: 'r4', name: 'R4 Carbine', file: 'assault-rifle-c', length: 0.76, kind: 'rifle', pose: { hip: [0, 0.01, -0.1] }, mounts: { optic: [0, 0.098, 0.035], underbarrel: [0, 0.04, -0.13], rail: { at: [0.038, 0.068, -0.15], side: 'right', laserInset: 0.022, lightInset: 0.006 } }, suppressor: { file: 'attachments/suppressor-a', length: 0.22 } },
   { id: 'kv47s', name: 'KV-47 Folder', file: 'assault-rifle-b', length: 0.74, kind: 'rifle' },
   { id: 'bx', name: 'BX Bullpup', file: 'bullpup', length: 0.68, kind: 'rifle' },

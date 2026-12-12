@@ -135,7 +135,7 @@ green/red changes on the gun's stat bars (Damage, Fire rate, Accuracy, Control, 
 | Optic | R4, KV-47 | Holo Hood, Holo Square, Box Reflex, Tall Reflex (1×); Prism 2×, Combat 2× | 1×: no stat change. 2×: zoom inside the lens, aim-in 10% slower |
 | Optic | Whisper | Micro Dot (1×) | — |
 | Barrel | R4, Whisper | Suppressor | Damage −6%, accuracy +20%, quiet, no tracer / flash |
-| Barrel | KV-47 | Suppressor (its own model) | Damage 36 → 31, **no accuracy change** (keeps the KV the power-vs-control pick), quiet, no tracer / flash |
+| Barrel | KV-47 | Suppressor (same model as the R4) | Damage 36 → 31, **no accuracy change** (keeps the KV the power-vs-control pick), quiet, no tracer / flash |
 | Underbarrel | R4, KV-47 | Vertical Grip / Angled Grip | Vertical: recoil −20%, aim-in 15% slower. Angled: aim-in 20% faster, recoil +10% |
 | Rail | R4, KV-47 (side), Whisper (under the barrel) | Red / Blue Laser, Flashlight / Compact Light | Laser: hip-fire spread −20%, beam visible to everyone. Light: no stats |
 

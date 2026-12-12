@@ -52,11 +52,9 @@ const THEMES = {
   kv47: { gun: 'assault-rifle-a', dark: 'Black', light: 'DarkMetal', files: RIFLE_SET },
 };
 
-// Extra outputs built from another source model: output path → { src, fixes }. Suppressors stay black.
-const VARIANTS = {
-  // KV-47's own suppressor (owner): the Whisper's model (suppressor-b), a little thicker (owner: 1.3 was way too chunky).
-  'kv47/suppressor': { src: 'suppressor-b', fixes: { girth: 0.95 } },
-};
+// Extra outputs built from another source model: output path -> { src, fixes }. Suppressors stay black.
+// (Empty: the KV-47 tried its own suppressor variant; owner preferred the R4's suppressor-a.)
+const VARIANTS = {};
 
 const RETICLE = ['Blue', 'Red'];
 // Owner: the sights' red / blue accents far more muted and darker, to match the gun styling (linear RGBA).
