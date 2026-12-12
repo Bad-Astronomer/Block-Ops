@@ -1027,13 +1027,14 @@ export class Game {
         this.punch = Math.min(0.02, this.punch + 0.006);
         if (!s.weapon.suppressed) this.effects.tracer(this.muzzleWorld(), shot.end); // suppressed: no tracer
       }
-      if (shot.normal) this.effects.impact(shot.end, shot.normal, shot.targetId !== null ? 0xe8553e : 0xd8d2c4);
+      // Dummies move and fall over: a hit puff, but no bullet hole stuck in the air.
+      if (shot.normal) this.effects.impact(shot.end, shot.normal, shot.targetId !== null ? 0xe8553e : 0xd8d2c4, shot.targetId === null);
       if (shot.playerId !== null) {
         // Predicted hit on another player: instant feedback, the server confirms damage.
         this.lastPredictedHit = performance.now();
         this.hud.hit(shot.head);
         this.sfx.hit(shot.head);
-        this.effects.impact(shot.end, shot.dir.clone().negate(), 0xe8553e);
+        this.effects.impact(shot.end, shot.dir.clone().negate(), 0xe8553e, false); // no hole on a moving player
       }
       if (shot.targetId !== null) {
         this.hud.hit(shot.head);

@@ -75,8 +75,22 @@ export class Effects {
     this.tracerData.push({ start: start.clone(), dir, dist, travelled: 0 });
   }
 
-  impact(point: THREE.Vector3, normal: THREE.Vector3, color = 0xd8d2c4) {
-    // Bullet hole
+  /**
+   * Bullet impact: puffs, plus a bullet hole stuck to the surface. `hole` = false for hits on players and dummies:
+   * they move (and die), so a hole would be left floating in the air.
+   */
+  impact(point: THREE.Vector3, normal: THREE.Vector3, color = 0xd8d2c4, hole = true) {
+    if (hole) this.bulletHole(point, normal);
+    // Puffs
+    for (let i = 0; i < 5; i++) {
+      if (this.puffData.length >= MAX_PUFFS) this.puffData.shift();
+      const vel = normal.clone().multiplyScalar(1.5 + Math.random() * 2).add(new THREE.Vector3((Math.random() - 0.5) * 2.5, Math.random() * 2, (Math.random() - 0.5) * 2.5));
+      this.puffData.push({ pos: point.clone().addScaledVector(normal, 0.05), vel, life: 0.35 + Math.random() * 0.2, size: 0.04 + Math.random() * 0.04 });
+    }
+    (this.puffs.material as THREE.MeshLambertMaterial).color.setHex(color);
+  }
+
+  private bulletHole(point: THREE.Vector3, normal: THREE.Vector3) {
     this.q.setFromUnitVectors(this.up, normal);
     this.v.copy(point).addScaledVector(normal, 0.003);
     const sc = 0.8 + Math.random() * 0.5;
@@ -85,13 +99,6 @@ export class Effects {
     this.decals.setMatrixAt(this.decalIdx, this.m);
     this.decalIdx = (this.decalIdx + 1) % MAX_DECALS;
     this.decals.instanceMatrix.needsUpdate = true;
-    // Puffs
-    for (let i = 0; i < 5; i++) {
-      if (this.puffData.length >= MAX_PUFFS) this.puffData.shift();
-      const vel = normal.clone().multiplyScalar(1.5 + Math.random() * 2).add(new THREE.Vector3((Math.random() - 0.5) * 2.5, Math.random() * 2, (Math.random() - 0.5) * 2.5));
-      this.puffData.push({ pos: point.clone().addScaledVector(normal, 0.05), vel, life: 0.35 + Math.random() * 0.2, size: 0.04 + Math.random() * 0.04 });
-    }
-    (this.puffs.material as THREE.MeshLambertMaterial).color.setHex(color);
   }
 
   /**
