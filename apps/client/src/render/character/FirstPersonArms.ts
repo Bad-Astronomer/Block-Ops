@@ -28,8 +28,8 @@ const POLE_L = new THREE.Vector3(-0.9, -1, 0.2);
 /** How far down the gun the fists sit (0 = centreline, 1 = bottom of the model). */
 const FP_GRIP_DROP = 0.3;
 const FP_SUPPORT_DROP = 0.05;
-const FP_PISTOL_GRIP_DROP = 0.95;
-const FP_PISTOL_SUPPORT_DROP = 1.4;
+const FP_PISTOL_GRIP_DROP = 0.6;
+const FP_PISTOL_SUPPORT_DROP = 1.2;
 
 /** Off-screen point (viewmodel-camera space) the left hand drops to when swapping a mag or fetching a shell. */
 const LEFT_AWAY = new THREE.Vector3(-0.12, -0.42, -0.2);
@@ -133,8 +133,8 @@ export class FirstPersonArms {
       // Cupping hand under and slightly behind the shooting hand (it poked through some pistols' frames).
       const len = this.box.max.z - this.box.min.z;
       handPoint(this.box, h.grip, FP_PISTOL_SUPPORT_DROP, out);
-      out.x -= 0.22 * len;
-      out.z += 0.08 * len;
+      out.x -= 0.1 * len;
+      out.z += 0.04 * len;
       return out;
     }
     handPoint(this.box, h.support, FP_SUPPORT_DROP, out);
