@@ -276,7 +276,7 @@ Models already exist (`WeaponCatalog.ts`). Replace the `?dev` hotbar with real l
   (bit 14); `PF.SUPPRESSED` (512) in snapshots. Kept through respawn, reset on a loadout change (server + client).
 - **Feel:** suppressed = no tracer, no muzzle flash, quiet "pfft" (others only hear it within 35 m), HUD shows `AUTO · SUPPRESSED`
   / `ATTACHING…`, attach click sound, the reload dip plays while screwing it on. Model on the barrel tip in first person and on
-  other players' avatars (`WeaponCatalog` `suppressor: { file, length, thick }`, thickened 1.5–1.7× to match the chunky guns).
+  other players' avatars (`WeaponCatalog` `suppressor: { file, length, thick }`, 1.2× thicker than the raw model (owner: the 1.5–1.7× version was too chunky)).
 - **Verified:** practice: R4 attach 2 s → AUTO · SUPPRESSED, 0 tracers; Whisper 3 s; each slot keeps its own state. Online: the
   other player sees the flag + the suppressor on the avatar, hears only "suppressed" shots, 0 tracers; server damage 16/20 at
   12 m (suppressed Whisper, chest/stomach). Screenshots in the session scratchpad.
