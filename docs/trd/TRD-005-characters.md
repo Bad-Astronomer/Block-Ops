@@ -157,6 +157,15 @@ Phases CH3 and CH4 are independent after CH1 and can swap order.
 - Known gaps: the flashlight shader term uses the unskinned normal for characters (positions are right; facing is
   approximate on bent limbs). Joint wedges show the cap colour when limbs bend hard.
 
+### Knife + sprint follow-ups (2026-12-12, owner)
+- **Karambit:** the knife is now a blocky karambit built in code (`render/ProcModels.ts`, loaded as `proc:karambit`
+  through `loadWeaponModel`; replaces the asset pack's bayonet): finger ring, dark grip with a yellow liner, curved
+  claw blade with a bright edge. First person: reverse grip close to the chest, ring on the left of the fist, claw
+  curling out to the right; a full spin around the handle when drawn; slashes alternate forehand / backhand with a
+  bigger arc; stab punches forward. Third person holds it at the handle (grip point moved off the ring).
+- **Sprint pose:** primaries keep the left tilt; pistols and the knife point down in front instead (first and third
+  person). Firing snaps out of either pose.
+
 ### CH5 (2026-12-12): first-person animation
 - `FirstPersonArms` gained per-frame hand overrides (`leftAt` / `rightAt` gun-local points, `leftAway` blend toward an
   off-screen point) plus `gripPoint` / `supportPoint`; `Viewmodel` drives them each frame.

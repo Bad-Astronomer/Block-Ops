@@ -1,0 +1,88 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import type { WeaponModel } from './WeaponModels.ts';
+
+/**
+ * Weapon models built in code (blocky, vertex-coloured, one geometry like the baked GLBs) for things the asset pack
+ * doesn't have. Model space matches the GLB bake: front (blade / barrel end) toward −Z, up +Y, scaled so the longest
+ * side is `length`.
+ */
+type Part = { size: [number, number, number]; pos: [number, number, number]; rotX?: number; color: number };
+
+const STEEL = 0xc9d2db;
+const STEEL_DARK = 0x7f8b97;
+const EDGE = 0xeef4fa;
+const GRIP = 0x23262c;
+const GRIP_LIGHT = 0x3a3f48;
+const ACCENT = 0xf0c24b; // BlockOps yellow
+
+/**
+ * Karambit (owner: make the knife a lot cooler): a short handle with a finger ring at the back and a curved claw
+ * blade sweeping forward and curling up at the front (in the hand's reverse grip it curls forward from under the
+ * fist). Units: arbitrary, normalised afterwards.
+ */
+function karambitParts(): Part[] {
+  const p: Part[] = [];
+  // Handle (along Z, ring end at +Z): dark grip with lighter scales and a yellow liner.
+  p.push({ size: [0.024, 0.034, 0.11], pos: [0, 0, 0.0], color: GRIP });
+  p.push({ size: [0.026, 0.012, 0.022], pos: [0, 0.006, -0.025], color: GRIP_LIGHT });
+  p.push({ size: [0.026, 0.012, 0.022], pos: [0, 0.006, 0.02], color: GRIP_LIGHT });
+  p.push({ size: [0.027, 0.004, 0.1], pos: [0, -0.012, 0.0], color: ACCENT });
+  // Finger ring at the back (square loop around a hole), steel.
+  const rz = 0.085, rr = 0.03, t = 0.011;
+  p.push({ size: [0.02, t, rr * 2 + t], pos: [0, rr, rz], color: STEEL });
+  p.push({ size: [0.02, t, rr * 2 + t], pos: [0, -rr, rz], color: STEEL });
+  p.push({ size: [0.02, rr * 2 - t, t], pos: [0, 0, rz + rr], color: STEEL });
+  p.push({ size: [0.02, rr * 2 - t, t], pos: [0, 0, rz - rr + 0.004], color: STEEL_DARK });
+  // Guard between handle and blade.
+  p.push({ size: [0.03, 0.05, 0.012], pos: [0, 0.004, -0.06], color: STEEL_DARK });
+  // Claw blade: segments along an arc from the guard, curving up (+Y) toward the tip, tapering, bright edge on the
+  // inside of the curve.
+  const segs = 7;
+  let z = -0.066, y = -0.004, ang = 0;
+  for (let i = 0; i < segs; i++) {
+    const k = i / (segs - 1);
+    const len = 0.026 - k * 0.006;
+    const h = 0.032 - k * 0.022;
+    ang = k * 1.15; // radians: the blade curls up
+    const cz = z - (Math.cos(ang) * len) / 2, cy = y + (Math.sin(ang) * len) / 2;
+    p.push({ size: [0.009, h, len + 0.004], pos: [0, cy, cz], rotX: ang, color: i % 2 ? STEEL : 0xd6dde4 });
+    // Cutting edge on the inside (upper side) of the curve.
+    p.push({ size: [0.011, 0.004, len], pos: [0, cy + Math.cos(ang) * (h / 2), cz - Math.sin(ang) * (h / 2)], rotX: ang, color: EDGE });
+    z -= Math.cos(ang) * len;
+    y += Math.sin(ang) * len;
+  }
+  return p;
+}
+
+const BUILDERS: Record<string, () => Part[]> = { karambit: karambitParts };
+
+export function buildProcModel(name: string, length: number): WeaponModel {
+  const parts = (BUILDERS[name] ?? karambitParts)();
+  const geos: THREE.BufferGeometry[] = [];
+  const c = new THREE.Color();
+  for (const pt of parts) {
+    const g = new THREE.BoxGeometry(...pt.size).toNonIndexed();
+    if (pt.rotX) g.rotateX(pt.rotX);
+    g.translate(...pt.pos);
+    c.setHex(pt.color).convertSRGBToLinear();
+    const n = g.getAttribute('position').count;
+    const cols = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) cols.set([c.r, c.g, c.b], i * 3);
+    g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+    g.deleteAttribute('uv');
+    geos.push(g);
+  }
+  const geo = mergeGeometries(geos)!;
+  geo.computeBoundingBox();
+  const size = geo.boundingBox!.getSize(new THREE.Vector3());
+  const s = length / Math.max(size.x, size.y, size.z);
+  geo.scale(s, s, s);
+  geo.computeBoundingBox();
+  const ctr = geo.boundingBox!.getCenter(new THREE.Vector3());
+  geo.translate(-ctr.x, -ctr.y, -ctr.z);
+  geo.computeBoundingBox();
+  geo.computeBoundingSphere();
+  const box = geo.boundingBox!.clone();
+  return { geometry: geo, length, muzzle: new THREE.Vector3(0, 0, box.min.z), sightY: box.max.y, box, glass: null, glassRear: null, glassGeometry: null };
+}

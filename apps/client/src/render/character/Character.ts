@@ -44,7 +44,7 @@ const HOLD: Record<string, Hold> = {
   // Pistols: two hands at the grip, held out in front of the chest, below the eyes so the head stays visible.
   pistol: { scale: 1.5, x: 0.06, y: -0.06, rear: -0.36, twist: -0.15, grip: 0.3, support: 0.3, pitchMul: 1 },
   // Knife: one hand, low and forward, blade out.
-  knife: { scale: 1.5, x: 0.3, y: -0.32, rear: -0.22, twist: -0.2, grip: 0.18, support: null, pitchMul: 0.5 },
+  knife: { scale: 1.5, x: 0.3, y: -0.32, rear: -0.22, twist: -0.2, grip: 0.36, support: null, pitchMul: 0.5 }, // grip: on the karambit handle, ahead of the finger ring
 };
 /** Per-gun tweaks where a model's layout differs from its class (bullpup: grip and handguard sit further forward). */
 const HOLD_GUN: Record<string, Partial<Hold>> = {
@@ -472,11 +472,13 @@ export class Character {
       this.aim.position.z += hh.rear + 0.035 * this.kickT + sw.z;
     }
     let ap = pitch * (hh?.pitchMul ?? 1);
-    ap += (-0.75 - ap) * this.sprintB; // sprint: gun lowered across the chest
+    // Sprint: primaries lowered across the chest; secondaries and the knife point down in front (owner).
+    const lowSprint = !!hh && (hh.support === null || hh.support === hh.grip);
+    ap += ((lowSprint ? -1.05 : -0.75) - ap) * this.sprintB;
     ap += (-0.35 - ap) * rb; // reload: tipped down to see the magazine
     ap += (-1.1 - ap) * lowered;
     ap += 0.12 * this.kickT + sw.pitch;
-    this.aim.rotation.set(ap, 0.55 * this.sprintB + sw.yaw, 0.5 * rb, 'YXZ');
+    this.aim.rotation.set(ap, (lowSprint ? 0 : 0.55) * this.sprintB + sw.yaw, 0.5 * rb, 'YXZ');
     this.aim.updateMatrix();
 
     // Head: looks along the view, undoing the torso's lean / twist.

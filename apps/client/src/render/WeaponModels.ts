@@ -50,7 +50,10 @@ export function loadWeaponModel(file: string, length: number, opts: BakeOptions 
   const key = `${file}@${length}${JSON.stringify(o)}`;
   let p = cache.get(key);
   if (!p) {
-    p = loader.loadAsync(url(file)).then((gltf) => bake(gltf.scene, length, o));
+    // `proc:<name>`: a model built in code (render/ProcModels.ts), e.g. the karambit.
+    p = file.startsWith('proc:')
+      ? import('./ProcModels.ts').then((m) => m.buildProcModel(file.slice(5), length))
+      : loader.loadAsync(url(file)).then((gltf) => bake(gltf.scene, length, o));
     cache.set(key, p);
   }
   return p;

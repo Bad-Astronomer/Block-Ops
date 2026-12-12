@@ -54,6 +54,8 @@ export class Viewmodel {
   private swingT = 99;
   private swingStab = false;
   private reloadB = 0;
+  private knifeRot = new THREE.Euler();
+  private slashDir = 1;
   private lastOpts: Parameters<Viewmodel['update']>[1] | null = null;
   /** Reload pose offsets (position m, rotation rad) at full blend. */
   // Rolled toward the left hand, which works the magazine / loads the shells (owner).
@@ -181,10 +183,11 @@ export class Viewmodel {
           this.adsPos.set(0, -wm.sightY - 0.032, -0.44);
           break;
         case 'knife':
-          // Up and out a little so the fist holding it is on screen (first-person arms).
-          this.hip.set(0.16, -0.12, -0.36);
+          // Reverse grip close to the chest (owner): ring on the left of the fist, claw curling out to the right.
+          this.hip.set(0.08, -0.11, -0.42);
           this.adsPos.copy(this.hip);
-          this.gun.rotation.set(0.35, 0.2, 0.15); // blade tilted up and inward
+          this.knifeRot.set(-Math.PI / 2 + 0.45, -1.35, -0.2);
+          this.gun.rotation.copy(this.knifeRot);
           break;
         case 'sniper': {
           // Scope tube centre ≈ just under the top of the model; the overlay takes over when fully aimed.
@@ -395,6 +398,7 @@ export class Viewmodel {
   onSwing(stab: boolean) {
     this.swingT = 0;
     this.swingStab = stab;
+    if (!stab) this.slashDir = -this.slashDir; // slashes alternate: right-to-left, then back the other way
   }
 
   onShot() {
@@ -462,12 +466,15 @@ export class Viewmodel {
     if (u >= 1) return o;
     const wind = u < 0.28 ? ease(u / 0.28) : 1 - ease((u - 0.28) / 0.25);
     const sweep = u < 0.28 ? 0 : u < 0.6 ? ease((u - 0.28) / 0.32) : 1 - ease((u - 0.6) / 0.4);
-    o.x = 0.06 * wind - 0.32 * sweep;
-    o.y = 0.07 * wind - 0.1 * sweep;
-    o.z = 0.04 * wind - 0.1 * sweep;
-    o.rz = -0.5 * wind + 0.9 * sweep;
-    o.ry = -0.3 * wind + 0.7 * sweep;
-    o.rx = 0.3 * wind - 0.2 * sweep;
+    // Forehand (wind up right, rip across to the left) and backhand (wind up left, back across to the right) alternate.
+    const f = this.slashDir > 0;
+    const dir = this.slashDir;
+    o.x = (f ? 0.07 : -0.2) * wind + (f ? -0.36 : 0.16) * sweep;
+    o.y = 0.08 * wind - 0.11 * sweep;
+    o.z = 0.04 * wind - 0.12 * sweep;
+    o.rz = dir * (-0.6 * wind + 1.1 * sweep);
+    o.ry = dir * (-0.35 * wind + 0.8 * sweep);
+    o.rx = 0.4 * wind - 0.25 * sweep;
     return o;
   }
 
@@ -591,8 +598,10 @@ export class Viewmodel {
     base.y += rl * rp.y;
     base.z += rl * rp.z;
     // Sprint: lower the gun and angle it across the body.
-    base.x -= this.sprint * 0.04;
-    base.y -= this.sprint * 0.05;
+    // Primaries swing across to the left; secondaries and the knife point down in front instead (owner).
+    const lowSprint = kind === 'pistol' || kind === 'knife';
+    base.x -= this.sprint * (lowSprint ? 0.0 : 0.04);
+    base.y -= this.sprint * (lowSprint ? 0.07 : 0.05);
     // Draw: the new weapon swings up from below.
     const d = this.draw * this.draw;
     base.y -= d * 0.18;
@@ -603,10 +612,15 @@ export class Viewmodel {
     base.y += sw.y;
     base.z += sw.z + (this.cycleKind === 'pump' ? cy * 0.025 : 0);
     this.root.rotation.set(
-      this.kick * 0.06 + rl * rp.rx - this.sprint * 0.25 - d * 0.6 + sw.rx + (this.cycleKind === 'bolt' ? cy * 0.08 : 0),
-      this.sway.x * 2 + this.sprint * 0.7 + sw.ry + rl * rp.ry,
-      rl * rp.rz + this.tilt + this.sprint * 0.15 + sw.rz + (this.cycleKind === 'bolt' ? cy * 0.22 : 0),
+      this.kick * 0.06 + rl * rp.rx - this.sprint * (lowSprint ? 0.9 : 0.25) - d * 0.6 + sw.rx + (this.cycleKind === 'bolt' ? cy * 0.08 : 0),
+      this.sway.x * 2 + this.sprint * (lowSprint ? 0.1 : 0.7) + sw.ry + rl * rp.ry,
+      rl * rp.rz + this.tilt + this.sprint * (lowSprint ? 0.05 : 0.15) + sw.rz + (this.cycleKind === 'bolt' ? cy * 0.22 : 0),
     );
+    if (kind === 'knife') {
+      // Pulling the karambit out: a full spin around the handle (CS-style flip) as it comes up.
+      const spin = this.draw > 0 ? (1 - this.draw) * Math.PI * 2 : 0;
+      this.gun.rotation.set(this.knifeRot.x, this.knifeRot.y, this.knifeRot.z + spin);
+    }
     this.animateHands(opts.reload, !!opts.shellReload);
     this.arms.update(this.gun);
   }

@@ -115,7 +115,8 @@ export const CATALOG: WeaponVisual[] = [
   { id: 'rev-a', name: 'Classic', file: 'revolver-a', length: 0.26, kind: 'pistol' },
   { id: 'rev-b', name: 'Snub', file: 'revolver-b', length: 0.24, kind: 'pistol' },
   // Melee
-  { id: 'knife', name: 'Knife', file: 'att-bayonet', length: 0.3, kind: 'knife' },
+  // Karambit built in code (render/ProcModels.ts; owner: make the knife a lot cooler).
+  { id: 'knife', name: 'Karambit', file: 'proc:karambit', length: 0.36, kind: 'knife' },
 ];
 
 /** Loadout weapon id → catalog model id (same ids except the knife). */
