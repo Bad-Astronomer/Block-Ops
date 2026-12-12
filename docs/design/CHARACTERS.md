@@ -156,6 +156,6 @@ Painted in code (`render/character/DefaultSkins.ts`), all classic arms:
 | Insurgent | insurgent (Orange) | black knit balaclava, olive jacket, khaki chest rig, jeans |
 | Desert Militia | insurgent (Orange) | checked headscarf over head and face, tan shirt, brown open vest, khaki trousers |
 | Street Crew | insurgent (Orange) | grey hoodie up, dark glasses, red bandana, dark jeans, white trainers |
-| Training Dummy | practice dummies | burlap, stitched X eyes, red-and-white target on chest and back, rope bands |
+| Training Dummy | practice dummies | bright yellow straw with light and dark strands (owner), stitched X eyes, red-and-white target on chest and back, rope bands |
 
 Owner to judge on screen; easy to repaint or add more.

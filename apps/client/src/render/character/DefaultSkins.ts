@@ -301,8 +301,18 @@ export const DEFAULT_SKINS: DefaultSkin[] = [
     name: 'Training Dummy',
     side: 'dummy',
     paint: (p) => {
-      const burlap = 0xb89a6a, rope = 0x7a5e3a, stitch = 0x5a3f22;
-      for (const part of ['head', 'body', 'armR', 'armL', 'legR', 'legL'] as SkinPart[]) p.fill(part, 0, burlap, 0.1);
+      // Bright yellow straw (owner), with light and dark straw strands running down.
+      const burlap = 0xffcc3a, rope = 0xa86f28, stitch = 0x6a4a1c;
+      for (const part of ['head', 'body', 'armR', 'armL', 'legR', 'legL'] as SkinPart[]) p.fill(part, 0, burlap, 0.07);
+      const img = p.g.getImageData(0, 0, SKIN_SIZE, SKIN_SIZE);
+      for (let y = 0; y < SKIN_SIZE; y++) for (let x = 0; x < SKIN_SIZE; x++) {
+        const i = (y * SKIN_SIZE + x) * 4;
+        if (img.data[i + 3] === 0) continue;
+        const h = ((x * 73856093) ^ (Math.floor(y / 2) * 19349663)) >>> 0;
+        const k = h % 9 === 0 ? 1.1 : h % 11 === 0 ? 0.88 : 1;
+        for (let c = 0; c < 3; c++) img.data[i + c] = Math.min(255, img.data[i + c]! * k);
+      }
+      p.g.putImageData(img, 0, 0);
       // Stitched X eyes and a mouth.
       for (const [x, y] of [[1, 3], [2, 4], [1, 4], [2, 3], [5, 3], [6, 4], [5, 4], [6, 3]] as const) {
         if ((x + y) % 2 === 0) p.on('head', 0, 'front', x, y, 1, 1, stitch, 0);
