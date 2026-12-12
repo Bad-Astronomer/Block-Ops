@@ -182,15 +182,6 @@ export const R4: GunDef = {
   suppressor: { damage: 30, rangeMod: 0.97, spread: { air: [0.035, 0.4], move: [0.035, 0.07], moveSpeed: 3.5, stand: [0, 0.016] } },
   slots: { optic: RIFLE_OPTICS, barrel: SUPPRESSOR_SLOT, underbarrel: GRIP_SLOT, rail: RAIL_SLOT },
 };
-/** CS Galil (wpn_galil.cpp). */
-export const KV47S: GunDef = {
-  kind: 'gun', class: 'rifle', id: 'kv47s', name: 'KV-47 Folder', cs: 'Galil',
-  damage: 30, armorRatio: 1.55, rangeMod: 0.98, rpm: 60 / 0.0875, magSize: 35, reloadTime: 2.45, range: 200,
-  modes: ['auto', 'semi'], drawTime: 0.45, maxSpeed: 240,
-  accuracy: { type: 'shots', init: 0.2, base: 0.35, div: 200, pow: 3, cap: 1.25, intDiv: true },
-  spread: { air: [0.04, 0.3], move: [0.04, 0.07], moveSpeed: 3.5, stand: [0, 0.0375] },
-  kick: kick(K_M4), adsFov: 0.72, adsSpreadMul: 0.85,
-};
 /** CS AUG (wpn_aug.cpp). CS zooms it; ours aims a bit tighter instead. */
 export const BX: GunDef = {
   kind: 'gun', class: 'rifle', id: 'bx', name: 'BX Bullpup', cs: 'AUG',
@@ -367,7 +358,7 @@ export function effectiveGun(def: GunDef, suppressed: boolean): GunDef {
 }
 
 // ------------------------------------------------------------------ loadouts
-export const PRIMARIES: GunDef[] = [KV47, R4, KV47S, BX, LONGBOW, SPARROW, HUNTER, TACTICAL, BREACHER, AUTO12, BUZZ5, HORNET];
+export const PRIMARIES: GunDef[] = [KV47, R4, BX, LONGBOW, SPARROW, HUNTER, TACTICAL, BREACHER, AUTO12, BUZZ5, HORNET];
 export const SECONDARIES: GunDef[] = [SERVICE, WHISPER, G18, HANDCANNON, SIXER];
 export const ALL_WEAPONS: WeaponDef[] = [...PRIMARIES, ...SECONDARIES, KARAMBIT];
 export const WEAPONS: Record<string, WeaponDef> = Object.fromEntries(ALL_WEAPONS.map((w) => [w.id, w]));

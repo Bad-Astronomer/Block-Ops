@@ -21,7 +21,7 @@ _Last updated 2026-12-12 (M3 closed out; most of M4 done: CS-based arsenal, load
   AWP = one-hit kill anywhere, Scout = one-hit headshot; weak-vs-armor pistols/SMGs buffed via armor ratio; knife slash 40.
   Only guns in both CS and our asset pack get ported (Long Pump, Sawn-Off, revolvers dropped). Table in CS16_REFERENCE.md.
 - **Then: loadouts + the whole arsenal (most of M4), room health setting, Sixer revolver.** B opens the loadout screen
-  (17 guns: rifles, snipers, shotguns, SMGs, pistols + the new Sixer). See "Loadouts and the arsenal" below and TRD-004 progress.
+  (16 guns: rifles, snipers, shotguns, SMGs, pistols + the new Sixer). See "Loadouts and the arsenal" below and TRD-004 progress.
 - **M3 is closed out (2026-12-12).** Latency test done (see D below): prediction exact at 150 ms; lag compensation needed a
   bigger rewind cap (12 → 30 ticks) and now registers 21/21 shots on a strafing player.
 - **Then: weapon customization (M4).** R4 + Whisper attachments (optics with a lens shader, suppressor, grips, lasers /

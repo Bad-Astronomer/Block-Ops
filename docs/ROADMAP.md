@@ -55,7 +55,7 @@ Design: [COMBAT_FEEL](design/COMBAT_FEEL.md) · [GAME_MODES](design/GAME_MODES.m
 Design: [WEAPONS](design/WEAPONS.md) · [CS16_REFERENCE](design/CS16_REFERENCE.md) · Assets: [ASSETS](design/ASSETS.md)
 - [x] Data-driven weapon framework on the CS 1.6 model: fire modes incl. burst, pellets + pellet falloff, shell-by-shell
       reloads (cancel by firing), bolt snipers that unscope after each shot, scoped move speed, one-shot ground rules
-- [x] 17 guns (owner: only those in both CS and our asset pack + our Sixer revolver): KV-47, R4, KV-47 Folder, BX,
+- [x] 16 guns (owner: only those in both CS and our asset pack + our Sixer revolver; KV-47 Folder cut 2026-12-12): KV-47, R4, BX,
       Longbow (AWP), Sparrow (Scout), Hunter, Tactical, Breacher, Auto-12, Buzz-5, Hornet, Service, Whisper, G-18, Hand Cannon, **Sixer**
 - [x] Sniper scope overlay (ADR-0005) on the four snipers
 - [x] **Loadout screen** (B / death screen / Esc menu): primary + secondary, remembered; applies right away within 10 s of

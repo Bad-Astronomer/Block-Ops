@@ -43,7 +43,7 @@ Built ahead of finishing M3, at the owner's request ("give me a place to try all
   `shots` / `time` / `recover` / `fixed`, spread branches (air, moving, walking, duck, stand, unscoped), kick types
   `kickback` / `punch` / `random`, pellets with CS pellet falloff, `shellReload` (one round at a time, firing cancels), `burst`
   (G-18), `unscopeOnShot` (AWP/Scout), `zoomSpeed`, `oneHit` ('any' AWP, 'head' Scout + Sixer), per-gun `zones`.
-- 17 guns in `PRIMARIES` / `SECONDARIES`, ids = catalog model ids. **Sixer** revolver (owner spec: slower than the Deagle,
+- 16 guns (KV-47 Folder cut by the owner, 2026-12-12) in `PRIMARIES` / `SECONDARIES`, ids = catalog model ids. **Sixer** revolver (owner spec: slower than the Deagle,
   harder hitting, one headshot kills, loads one round at a time with cancel; model revolver-c chosen by the owner).
 - Balance per the owner's pass: headshot ×2.5; AWP one hit anywhere; Scout/Sixer one headshot; auto-snipers 2 headshots
   (zone override); shotguns/pistols/SMGs buffed via armor ratio.

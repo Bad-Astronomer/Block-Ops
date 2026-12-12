@@ -27,7 +27,7 @@ Per-gun balance values to use in M4 (body shots to kill at ~10 m, kevlar + helme
 |---|---|---|---|
 | KV-47 (AK-47) ✅ | 1.55 | — | 2 / 4 |
 | R4 (M4A1) | 1.4 | — | 2 / 5 |
-| KV-47 Folder (Galil) | 1.55 | — | 2 / 5 |
+| ~~KV-47 Folder (Galil)~~ (cut) | 1.55 | — | 2 / 5 |
 | BX Bullpup (AUG) | 1.4 | — | 2 / 5 |
 | Longbow (AWP) | 1.95 | legs ×1 | 1 / 1 anywhere |
 | Sparrow (Scout) | 1.7 | head ×4 | 1 / 2 |
@@ -79,7 +79,7 @@ Cycle = seconds between shots (RPM = 60 / cycle). Speed = max speed in units/s (
 |---|---|---|---|---|---|---|---|---|
 | AK-47 | **KV-47** ✅ | 36 | 1.55 | 0.98 | 0.0955 | 30 | 2.45 | 221 |
 | M4A1 (unsil.) | R4 Carbine | 32 (sil. 33) | 1.4 | 0.97 (sil. 0.95) | 0.0875 | 30 | 3.05 | 230 |
-| Galil | KV-47 Folder | 30 | 1.55 | 0.98 | 0.0875 | 35 | 2.45 | 240 |
+| Galil | ~~KV-47 Folder~~ (cut) | 30 | 1.55 | 0.98 | 0.0875 | 35 | 2.45 | 240 |
 | AUG | BX Bullpup | 32 | 1.4 | 0.96 | 0.0825 (zoomed 0.135) | 30 | 3.3 | 240 |
 | FAMAS | (spare) | 30 (burst 34) | 1.4 | 0.96 | 0.0825 (burst 0.55) | 25 | 3.3 | 240 |
 | SG 552 | (spare) | 33 | 1.4 | 0.955 | 0.0825 (zoomed 0.135) | 30 | 3.0 | 235 / 200 |
