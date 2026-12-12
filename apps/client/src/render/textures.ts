@@ -171,12 +171,32 @@ const minimalMarks: Record<Surface, Mark> = {
     px(ctx, 10, 4, 2, 1, 234);
   },
   plaster(ctx) {
-    // Two small chips and a hairline
-    px(ctx, 3, 4, 2, 1, 230);
-    px(ctx, 4, 5, 1, 1, 230);
-    px(ctx, 11, 11, 2, 1, 232);
-    px(ctx, 8, 1, 1, 1, 255);
-    px(ctx, 13, 6, 1, 1, 236);
+    // A WALL, not a floor: 64 px over 8 m, laid out by height (the bottom canvas row is ground level).
+    // Painted base band, a storey line at 3.2 m, and a few large one-off marks so nothing repeats close up.
+    const row = (metres: number) => 64 - Math.round(metres * 8); // canvas y of a height above the ground
+    // Faint patches of older render (big stepped shapes)
+    for (const [x, y, w, h] of [[4, 6, 14, 5], [8, 11, 7, 3], [38, 20, 18, 6], [44, 26, 9, 3], [20, 44, 12, 4], [52, 46, 10, 5]])
+      px(ctx, x!, y!, w!, h!, 240);
+    // Storey line
+    px(ctx, 0, row(3.2), 64, 1, 228);
+    // Base band with a darker top edge
+    px(ctx, 0, row(0.6), 64, 5, 222);
+    px(ctx, 0, row(0.6), 64, 1, 206);
+    // Two places where the render has come away and the masonry shows
+    const masonry = (x0: number, y0: number, rows: number[][]) => {
+      rows.forEach((r, j) => {
+        for (let k = r[0]!; k < r[1]!; k++) {
+          const x = x0 + k * 4 + (j % 2 ? 2 : 0);
+          px(ctx, x, y0 + j * 2, 4, 2, 214);
+          px(ctx, x, y0 + j * 2, 3, 1, 230);
+        }
+      });
+    };
+    masonry(26, row(2.3), [[1, 3], [0, 3], [0, 4], [1, 3]]);
+    masonry(50, row(5.6), [[0, 2], [0, 3], [1, 3]]);
+    // Two cracks (stair-stepped hairlines)
+    for (let k = 0; k < 6; k++) px(ctx, 10 + k, row(1.9) + k + (k > 2 ? 1 : 0), 1, 2, 226);
+    for (let k = 0; k < 5; k++) px(ctx, 58 - k, row(4.6) + k * 2, 1, 2, 228);
   },
   concrete(ctx) {
     // Poured panels: one seam each way, bolt-hole specks
@@ -226,8 +246,10 @@ const minimalMarks: Record<Surface, Mark> = {
 
 /** Metres covered by one repeat of a minimal texture. */
 export const MINIMAL_SCALE: Record<Surface, number> = {
-  flat: 4, grass: 4, metal: 4, crate: 2, sand: 2.5, plaster: 3, concrete: 3, stone: 2, tile: 2, brick: 2, wood: 1.6,
+  flat: 4, grass: 4, metal: 4, crate: 2, sand: 2.5, plaster: 8, concrete: 3, stone: 2, tile: 2, brick: 2, wood: 1.6,
 };
+/** Canvas size for surfaces that need more room than the default 16 px. */
+const MINIMAL_SIZE: Partial<Record<Surface, number>> = { plaster: 64 };
 
 const minimalCache = new Map<Surface, THREE.Texture>();
 
@@ -235,9 +257,10 @@ export function minimalTexture(surface: Surface, anisotropy: number): THREE.Text
   const hit = minimalCache.get(surface);
   if (hit) return hit;
   const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = M;
+  const size = MINIMAL_SIZE[surface] ?? M;
+  canvas.width = canvas.height = size;
   const ctx = canvas.getContext('2d')!;
-  px(ctx, 0, 0, M, M, BASE);
+  px(ctx, 0, 0, size, size, BASE);
   minimalMarks[surface](ctx, rng(surface.length * 7919 + surface.charCodeAt(0)));
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;

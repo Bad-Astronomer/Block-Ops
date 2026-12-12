@@ -1,4 +1,4 @@
-import type { MapDef } from '../map.ts';
+import type { MapDef, TimeOfDay } from '../map.ts';
 import { ARENA } from './arena.ts';
 import { SAFFRON } from './saffron.ts';
 
@@ -11,6 +11,28 @@ export const MAPS: { id: string; def: MapDef }[] = [
   { id: 'arena', def: ARENA },
 ];
 export const DEFAULT_MAP_ID = 'saffron';
+
+/** Times of day a map can be played at. */
+export function timesOf(map: MapDef): TimeOfDay[] {
+  return map.night ? ['day', 'night'] : ['day'];
+}
+
+const resolved = new Map<MapDef, MapDef>();
+/**
+ * The map as it is at a time of day: same geometry, different sky / light / lightmap, lamps lit at night.
+ * Unknown times, or a map without that time, give the day map. Results are cached, so identity is stable.
+ */
+export function mapAt(map: MapDef, time: unknown): MapDef {
+  if (time !== 'night' || !map.night) return map;
+  let hit = resolved.get(map);
+  if (!hit) {
+    const { lightmapFile, ...mood } = map.night;
+    hit = { ...map, ...mood, time: 'night', lampsOn: true };
+    if (map.lightmap) hit.lightmap = { file: lightmapFile, density: map.lightmap.density };
+    resolved.set(map, hit);
+  }
+  return hit;
+}
 
 /** Map for an id from the network or a form; anything unknown falls back to the default. */
 export function mapById(id: unknown): { id: string; def: MapDef } {

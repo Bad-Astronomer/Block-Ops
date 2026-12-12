@@ -33,8 +33,15 @@ varying vec3 vFlPos;
 varying vec3 vFlNrm;
 `;
 const VERT_MAIN = /* glsl */ `
-  vFlPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
-  vFlNrm = normalize(mat3(modelMatrix) * normal);
+  // Instanced meshes (the practice dummies) carry each copy's placement in instanceMatrix.
+  vec4 flP = vec4(transformed, 1.0);
+  vec3 flN = normal;
+  #ifdef USE_INSTANCING
+    flP = instanceMatrix * flP;
+    flN = mat3(instanceMatrix) * flN;
+  #endif
+  vFlPos = (modelMatrix * flP).xyz;
+  vFlNrm = normalize(mat3(modelMatrix) * flN);
 `;
 const FRAG_DECL = /* glsl */ `
 varying vec3 vFlPos;
@@ -78,18 +85,53 @@ export function patchFlashlights(mat: THREE.Material) {
 }
 
 /**
- * Light every mesh under `root` (the map). Materials can be swapped later (baked lightmaps load async), so each mesh
- * checks its current material just before it draws — a flag test, no per-frame work once patched.
+ * Light every mesh under `root` with the flashlights. Materials can be swapped later (baked lightmaps load async,
+ * avatars change weapon), so each mesh checks its current material just before it draws: a flag test, no per-frame
+ * work once patched. Meshes added to `root` later are picked up too.
+ *
+ *  deep   also follow meshes added anywhere below `root` later (players join, weapons and optics get swapped in)
+ *  clone  materials that must not be patched in place because something outside `root` shares them (the gun
+ *         material is also used by the first-person gun, which lives in its own scene with its own coordinates).
+ *         Meshes using one get a patched copy instead.
  */
-export function enableFlashlights<T extends THREE.Object3D>(root: T): T {
-  root.traverse((o) => {
-    const mesh = o as THREE.Mesh;
-    if (!mesh.isMesh) return;
-    mesh.onBeforeRender = () => {
-      const m = mesh.material;
-      if (Array.isArray(m)) m.forEach(patchFlashlights);
-      else patchFlashlights(m);
+export function enableFlashlights<T extends THREE.Object3D>(root: T, opts: { deep?: boolean; clone?: THREE.Material[] } = {}): T {
+  const copies = new Map<THREE.Material, THREE.Material>();
+  const lit = (m: THREE.Material): THREE.Material => {
+    if ((m as THREE.ShaderMaterial).isShaderMaterial) return m; // custom shaders (optic glass) are left alone
+    if (opts.clone?.includes(m)) {
+      let c = copies.get(m);
+      if (!c) copies.set(m, (c = m.clone()));
+      patchFlashlights(c);
+      return c;
+    }
+    patchFlashlights(m);
+    return m;
+  };
+  const watch = (parent: THREE.Object3D) => {
+    if (parent.userData.flWatched) return;
+    parent.userData.flWatched = true;
+    const add = parent.add.bind(parent);
+    parent.add = (...objs: THREE.Object3D[]) => {
+      objs.forEach(hook);
+      return add(...objs);
     };
-  });
+  };
+  const hook = (obj: THREE.Object3D) =>
+    obj.traverse((o) => {
+      if (opts.deep) watch(o);
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      mesh.onBeforeRender = () => {
+        const m = mesh.material;
+        if (Array.isArray(m)) {
+          for (let n = 0; n < m.length; n++) m[n] = lit(m[n]!);
+        } else {
+          const r = lit(m);
+          if (r !== m) mesh.material = r; // takes effect from the next frame
+        }
+      };
+    });
+  hook(root);
+  watch(root);
   return root;
 }

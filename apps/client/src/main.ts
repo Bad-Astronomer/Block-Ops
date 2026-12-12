@@ -1,5 +1,5 @@
 import './style.css';
-import { MATCH, MAX_PLAYERS, sanitizeName } from '@blockops/shared';
+import { MATCH, MAX_PLAYERS, mapById, sanitizeName, timesOf, type TimeOfDay } from '@blockops/shared';
 import { Game } from './game/Game.ts';
 import { Lobby, type NetSession } from './net/Net.ts';
 import { LoadoutPanel } from './ui/LoadoutPanel.ts';
@@ -23,6 +23,15 @@ const newRoomName = $<HTMLInputElement>('new-room-name');
 const newRoomMax = $<HTMLSelectElement>('new-room-max');
 const newRoomTime = $<HTMLSelectElement>('new-room-time');
 const newRoomMap = $<HTMLSelectElement>('new-room-map');
+const newRoomLight = $<HTMLSelectElement>('new-room-light');
+// Only offer the times of day the chosen map has.
+const syncLight = () => {
+  const times = timesOf(mapById(newRoomMap.value).def);
+  for (const o of newRoomLight.options) o.disabled = !times.includes(o.value as TimeOfDay);
+  if (newRoomLight.selectedOptions[0]?.disabled) newRoomLight.value = 'day';
+};
+newRoomMap.addEventListener('change', syncLight);
+syncLight();
 const newRoomKills = $<HTMLSelectElement>('new-room-kills');
 const newRoomHp = $<HTMLSelectElement>('new-room-hp');
 const matchActions = $('match-actions');
@@ -195,7 +204,7 @@ function renderRooms() {
       el.querySelector('.name')!.textContent = r.metadata?.roomName ?? 'Room';
       const m = r.metadata;
       el.querySelector('.meta')!.textContent = m?.timeLimit
-        ? `TDM · ${m.map} · ${m.timeLimit} min · ${m.killLimit} kills${m.maxHp && m.maxHp !== 100 ? ` · ${m.maxHp} HP` : ''} · ${r.roomId}`
+        ? `TDM · ${m.map}${m.time === 'night' ? ' (night)' : ''} · ${m.timeLimit} min · ${m.killLimit} kills${m.maxHp && m.maxHp !== 100 ? ` · ${m.maxHp} HP` : ''} · ${r.roomId}`
         : `${m?.map ?? ''} · ${r.roomId}`;
       el.querySelector('.count')!.textContent = `${r.clients}/${r.maxClients}`;
       if (!full) el.addEventListener('click', () => void enterOnline(() => lobby.join(r.roomId, { playerName: playerName(), loadout: game.settings.loadout, att: game.loadoutAtt() })));
@@ -251,7 +260,7 @@ createBtn.addEventListener('click', () => {
   const killLimit = Number(newRoomKills.value) || MATCH.defaultKillLimit;
   const matchSeconds = Number(new URLSearchParams(location.search).get('matchsecs')) || undefined; // testing
   const maxHp = Number(newRoomHp.value) || MATCH.defaultHp;
-  void enterOnline(() => lobby.create({ roomName, maxPlayers, map: newRoomMap.value, playerName: name, timeLimit, killLimit, maxHp, matchSeconds, loadout: game.settings.loadout, att: game.loadoutAtt() }));
+  void enterOnline(() => lobby.create({ roomName, maxPlayers, map: newRoomMap.value, time: newRoomLight.value as TimeOfDay, playerName: name, timeLimit, killLimit, maxHp, matchSeconds, loadout: game.settings.loadout, att: game.loadoutAtt() }));
 });
 joinBtn.addEventListener('click', () => {
   const code = joinCode.value.trim();
@@ -265,7 +274,7 @@ practiceBtn.addEventListener('click', async () => {
   if (busy) return;
   setBusy(true);
   showError('');
-  await game.startPractice(newRoomMap.value);
+  await game.startPractice(newRoomMap.value, newRoomLight.value);
   history.replaceState(null, '', location.pathname);
   setBusy(false);
   showMenu();

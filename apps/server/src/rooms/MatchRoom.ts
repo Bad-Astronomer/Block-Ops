@@ -3,6 +3,8 @@ import {
   ATTACHMENTS,
   ARENA,
   mapById,
+  timesOf,
+  type TimeOfDay,
   COMBAT,
   DEFAULT_LOADOUT,
   isValidLoadout,
@@ -152,6 +154,7 @@ const FROZEN_WEAPON = { fire: false, alt: false, reload: false, toggleMode: fals
 export class MatchRoom extends Room {
   private map: MapDef = ARENA;
   private mapId = 'arena';
+  private time: TimeOfDay = 'day';
   private world!: RAPIER.World;
   private players = new Map<string, ServerPlayer>();
   private serverTick = 0;
@@ -174,6 +177,7 @@ export class MatchRoom extends Room {
     const chosen = mapById(options?.map);
     this.map = chosen.def;
     this.mapId = chosen.id;
+    this.time = options?.time === 'night' && timesOf(chosen.def).includes('night') ? 'night' : 'day';
     this.world = createMapWorld(this.map);
 
     const max = Number(options?.maxPlayers);
@@ -184,6 +188,7 @@ export class MatchRoom extends Room {
     const meta: RoomMetadata = {
       roomName: sanitizeName(options?.roomName, 'BlockOps room'),
       map: this.map.name,
+      time: this.time,
       mode: 'TDM',
       timeLimit: this.timeLimit,
       killLimit: this.killLimit,
@@ -305,7 +310,7 @@ export class MatchRoom extends Room {
     if (!this.hostId) this.hostId = id;
     this.players.set(client.sessionId, p);
     const spawn = this.respawn(p, false);
-    const welcome: WelcomeMsg = { id, tick: this.serverTick, roomName: this.metadata.roomName, map: this.mapId, spawn };
+    const welcome: WelcomeMsg = { id, tick: this.serverTick, roomName: this.metadata.roomName, map: this.mapId, time: this.time, spawn };
     client.send('welcome', welcome);
     this.broadcastRoster();
     this.sendMatch(client);

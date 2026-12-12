@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import {
   ARENA,
+  mapAt,
   mapById,
   COMBAT,
   ATTACHMENTS,
@@ -43,6 +44,7 @@ import { Effects } from '../render/Effects.ts';
 import { Beams } from '../render/Beams.ts';
 import type { ReticleChoice } from '../render/Reticles.ts';
 import { MAX_LIGHTS, clearFlashlights, enableFlashlights, setFlashlight } from '../render/Flashlights.ts';
+import { WEAPON_MATERIAL } from '../render/WeaponModels.ts';
 import { Sfx, type ShotKind } from '../audio/Sfx.ts';
 import { Hud } from '../ui/Hud.ts';
 import type { Settings } from '../ui/settings.ts';
@@ -56,6 +58,8 @@ import { defaultSkinFor, defaultSkinPalette } from '../render/character/DefaultS
 import { ATT_VISUALS, visualFor, type WeaponVisual } from './WeaponCatalog.ts';
 
 const MAX_PITCH = Math.PI / 2 - 0.01;
+/** Flashlights also light other players and the practice dummies (and whatever they hold). */
+const FL_CHARACTERS = { deep: true, clone: [WEAPON_MATERIAL] };
 /**
  * Largest shadow box half-size (m). Maps wider than this get a box that follows the camera, so shadow texels stay
  * small (the PCF filter's noise shows up as dither when they are stretched over a whole big map).
@@ -117,6 +121,13 @@ export class Game {
   private camera = new THREE.PerspectiveCamera(90, 1, 0.05, 400);
   private sky: THREE.Mesh;
   private sun: THREE.DirectionalLight;
+  /** Lit lamps of the current map (night): real point lights for players, plus a flat list for lighting the gun. */
+  private lampLights = new THREE.Group();
+  private lamps: { x: number; y: number; z: number; range: number; r: number; g: number; b: number }[] = [];
+  private readonly vmSky = new THREE.Color();
+  private readonly vmGround = new THREE.Color();
+  private readonly vmKey = new THREE.Color();
+  private readonly vmSkyBase = new THREE.Color();
   private shadowFollow = false;
   private readonly sunDir = new THREE.Vector3();
   private readonly sunX = new THREE.Vector3();
@@ -291,19 +302,67 @@ export class Game {
       });
     }
     this.scene.add(enableFlashlights(buildMapMeshes(map, this.renderer.maxAnisotropy)));
+    this.setupLamps(map);
+  }
+
+  /**
+   * The map's baked lighting never reaches players or the gun (they are lit live), so:
+   *  - each lit lamp also gets a real point light, which only the players and their weapons respond to
+   *    (the map itself is unlit × lightmap, so this costs nothing on walls and floors);
+   *  - the gun's own little light rig is set from the map's time of day, and `lightViewmodel` adds nearby lamps.
+   */
+  private setupLamps(map: MapDef) {
+    for (const l of [...this.lampLights.children]) (l as THREE.PointLight).dispose();
+    this.lampLights.clear();
+    this.lamps = [];
+    if (!this.lampLights.parent) this.scene.add(this.lampLights);
+    const c = new THREE.Color();
+    for (const l of map.lampsOn ? (map.lights ?? []) : []) {
+      const pl = new THREE.PointLight(l.color, l.intensity * 1.6, l.range, 2);
+      pl.position.set(...l.p);
+      this.lampLights.add(pl);
+      c.setHex(l.color).multiplyScalar(l.intensity);
+      this.lamps.push({ x: l.p[0], y: l.p[1], z: l.p[2], range: l.range, r: c.r, g: c.g, b: c.b });
+    }
+    // White = the gun's usual daylight; a night map's dim blue moon scales it right down.
+    this.vmSkyBase.setHex(map.ambient.sky).multiplyScalar(map.ambient.intensity / 1.35);
+    this.vmGround.setHex(map.ambient.ground).multiplyScalar(map.ambient.intensity / 1.35);
+    this.vmKey.setHex(map.sun.color).multiplyScalar(map.sun.intensity / 2.3);
+    this.viewmodel.setLight(this.vmSkyBase, this.vmGround, this.vmKey);
+  }
+
+  /** Night: warm the gun up as you walk under a lamp. A handful of distance checks, no allocations. */
+  private lightViewmodel() {
+    if (!this.lamps.length) return;
+    const p = this.camera.position;
+    let r = 0, g = 0, b = 0;
+    for (const l of this.lamps) {
+      const d2 = (l.x - p.x) ** 2 + (l.y - p.y) ** 2 + (l.z - p.z) ** 2;
+      if (d2 >= l.range * l.range) continue;
+      const win = 1 - d2 / (l.range * l.range);
+      const k = (win * win) / (1 + 0.25 * d2);
+      r += l.r * k; g += l.g * k; b += l.b * k;
+    }
+    const peak = Math.max(r, g, b);
+    if (peak > 0.9) {
+      const cap = 0.9 / peak;
+      r *= cap; g *= cap; b *= cap;
+    }
+    this.vmSky.setRGB(this.vmSkyBase.r + r, this.vmSkyBase.g + g, this.vmSkyBase.b + b);
+    this.viewmodel.setLight(this.vmSky, this.vmGround, this.vmKey);
   }
 
   // ---------------------------------------------------------------- sessions
 
-  async startPractice(mapId?: string) {
+  async startPractice(mapId?: string, time?: string) {
     await this.leave();
-    this.setMap(mapById(mapId).def);
+    this.setMap(mapAt(mapById(mapId).def, time));
     const physics = await Physics.create(this.map);
     const player = new Player(physics);
     const sp = this.map.spawns[0]!;
     player.spawn(...sp.p, THREE.MathUtils.degToRad(sp.yaw));
     const targets = new Targets(physics, this.map.targets);
-    this.scene.add(targets.group);
+    this.scene.add(enableFlashlights(targets.group, FL_CHARACTERS));
     physics.step();
     const weapon = new Weapon(physics);
     weapon.setLoadout(this.settings.loadout, modsFrom(this.loadoutAtt()));
@@ -319,11 +378,11 @@ export class Game {
   async startOnline(net: NetSession) {
     await this.leave();
     const welcome = await net.welcome;
-    this.setMap(mapById(welcome.map).def);
+    this.setMap(mapAt(mapById(welcome.map).def, welcome.time));
     const physics = await Physics.create(this.map);
     const player = new Player(physics);
     const remotes = new RemotePlayers();
-    this.scene.add(remotes.group);
+    this.scene.add(enableFlashlights(remotes.group, FL_CHARACTERS));
     remotes.myId = welcome.id;
     player.spawn(welcome.spawn.x, welcome.spawn.y, welcome.spawn.z, welcome.spawn.yaw);
     const weapon = new Weapon(physics);
@@ -565,6 +624,7 @@ export class Game {
     else this.updateMenuCamera(frameDt);
     this.sky.position.copy(this.camera.position);
     this.followShadow();
+    this.lightViewmodel();
 
     s?.targets?.render(alpha);
     s?.remotes?.update(frameDt, this.camera, s ? this.losFor(s) : null);

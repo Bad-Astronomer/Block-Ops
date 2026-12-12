@@ -95,6 +95,6 @@ export interface LightmapMeta {
   ground: [number, number, number];
   /** Share of ambient light that survives full occlusion. */
   aoFloor: number;
-  /** Per prop, in `map.props` order: [sun visibility 0..1, ambient openness 0..1]. */
-  props: [number, number][];
+  /** Per prop, in `map.props` order: [sun visibility 0..1, ambient openness 0..1, then lamp light r, g, b]. */
+  props: number[][];
 }

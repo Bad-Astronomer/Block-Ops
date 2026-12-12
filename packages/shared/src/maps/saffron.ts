@@ -1,4 +1,4 @@
-import type { Block, MapDef, PropDef, SpawnPoint, Surface } from '../map.ts';
+import type { Block, LightDef, MapDef, PropDef, SpawnPoint, Surface } from '../map.ts';
 
 /**
  * "Saffron" — an original three-lane market-town map, 84 × 72 m, built for TDM.
@@ -56,6 +56,7 @@ const blocks: Block[] = [];
 function surfaceFor(surface: Surface, color: number): Surface {
   if (color === C.wood || color === C.woodLight) return 'wood';
   if (color === C.sand) return 'sand';
+  if (color === C.trim) return 'flat'; // roof caps and wall copings
   if (surface === 'grass' || surface === 'metal') return 'flat'; // cloth, panels, water, rails
   if (surface === 'tile') return 'stone';
   if (surface === 'concrete') return color === C.canalBed ? 'concrete' : 'plaster';
@@ -80,6 +81,7 @@ function ext(
 }
 
 const props: PropDef[] = [];
+const lights: LightDef[] = [];
 /** Model prop with its base at (x, y, z). Visual only. */
 function prop(model: string, x: number, y: number, z: number, yaw = 0, scale = 1) {
   props.push({ model, p: [x, y, z], yaw, scale });
@@ -102,9 +104,15 @@ function box(p: V3, s: V3, surface: Surface, color: number, opt: Opt = {}) {
 function mirrored(fn: () => void) {
   const start = blocks.length;
   const pStart = props.length;
+  const lStart = lights.length;
   fn();
   const end = blocks.length;
   const pEnd = props.length;
+  const lEnd = lights.length;
+  for (let i = lStart; i < lEnd; i++) {
+    const l = lights[i]!;
+    lights.push({ ...l, p: [l.p[0], l.p[1], -l.p[2]] });
+  }
   for (let i = pStart; i < pEnd; i++) {
     const p = props[i]!;
     props.push({ model: p.model, p: [p.p[0], p.p[1], -p.p[2]], yaw: 180 - (p.yaw ?? 0), scale: p.scale ?? 1 });
@@ -203,6 +211,27 @@ function stall(x: number, z: number, alongZ: boolean, canvas: boolean) {
   else prop('pirate/structure', x, 0, z, alongZ ? 0 : 90, 1.15);
   prop('pirate/crate-bottles', x + (alongZ ? 0 : 0.6), 1.0, z + (alongZ ? 0.6 : 0), alongZ ? 90 : 0, 0.5);
   prop('survival/bucket', x - (alongZ ? 0 : 0.7), 1.0, z - (alongZ ? 0.7 : 0), 0, 2.4);
+}
+
+const LAMP_WARM = 0xffb25a;
+// Kenney Graveyard Kit models (CC0). `lightY` = height of the flame above the model's base.
+const LAMP_POST = { model: 'lamps/lightpost-single', scale: 2.4, lightY: 2.35, arm: 0.62 };
+const LANTERN = { model: 'lamps/lantern-candle', scale: 1.6, lightY: 0.32 };
+/**
+ * Street lamp on a post (Kenney). Lit only at night: throws a warm pool about 9 m across.
+ * `yaw` turns the arm; the light sits at the lantern.
+ */
+function lampPost(x: number, z: number, yaw = 0) {
+  ext(x - 0.12, x + 0.12, 0, 2.6, z - 0.12, z + 0.12, 'tile', C.wood, { hidden: true });
+  prop(LAMP_POST.model, x, 0, z, yaw, LAMP_POST.scale);
+  // The lantern hangs from the end of the arm (the model's +Z), a little below the top.
+  const a = (yaw * Math.PI) / 180;
+  lights.push({ p: [x + Math.sin(a) * LAMP_POST.arm, LAMP_POST.lightY, z + Math.cos(a) * LAMP_POST.arm], color: LAMP_WARM, intensity: 6, range: 11 });
+}
+/** Small lantern at a point (on a wall, a counter, hanging from a beam). A tighter, dimmer pool than a post. */
+function lantern(x: number, y: number, z: number, intensity = 3.2, range = 8) {
+  prop(LANTERN.model, x, y, z, rand(x, z) * 360, LANTERN.scale);
+  lights.push({ p: [x, y + LANTERN.lightY, z], color: LAMP_WARM, intensity, range });
 }
 
 // ───────────────────────────── Ground ─────────────────────────────
@@ -403,9 +432,9 @@ for (const z of [-5, 5]) decalX(36, -1, z - 0.6, z + 0.6, 4.2, 5.6, C.window);
 
 // ───────────────────────── Extra dressing ─────────────────────────
 mirrored(() => {
-  // Flags at the yard's side exits
-  prop('pirate/flag-high', -11.8, 0, -28.2, 90, 1.3);
-  prop('pirate/flag-high', 11.8, 0, -28.2, 90, 1.3);
+  // Flags at the yard's side exits (cloth runs along the wall, clear of its coping)
+  prop('pirate/flag-high', -11.8, 0, -28.4, 0, 1.3);
+  prop('pirate/flag-high', 11.8, 0, -28.4, 180, 1.3);
   // Signposts where the links meet the lanes
   prop('survival/signpost', -24.8, 0, -3.4, 60, 4);
   prop('survival/signpost', 26.6, 0, -3.4, -60, 4);
@@ -422,6 +451,30 @@ mirrored(() => {
   prop('pirate/grass-plant', -39.4, 0, -21.2, 0, 1.2);
   prop('pirate/grass-plant', 35.2, 0, -8.2, 70, 1.2);
 });
+
+// ───────────────────────── Lamps (night) ──────────────────────────
+// Every lamp is fixed to something: posts stand against a wall with the arm reaching out over the path,
+// lanterns sit on a surface. Deliberately sparse: the yards, the bazaar and a few corners are lit; the
+// canal, the quays, the back alleys, the links and most of the workshops are left to the moon.
+mirrored(() => {
+  // Yard: either side of the centre gate, against the inside of the yard wall
+  lampPost(-3.3, -27.95, 180);
+  lampPost(3.3, -27.95, 180);
+  // Fountain plaza: against the arch wall, beside the arch
+  lampPost(-3.7, -12.75, 180);
+  // Street above the canal ramp: on the corner of the block
+  lampPost(-25.4, -22.35, 180);
+  // Top of the east alley: against the east facade
+  lampPost(35.65, -24, 270);
+  // Stall counters
+  lantern(-6.6, 1.0, -8.9);
+  lantern(6.6, 1.0, -5.3);
+  // Workshop hall: on the workbench
+  lantern(9.4, 1.16, -12.5, 2.6, 7);
+});
+lantern(0.1, 2.8, 0, 4, 9); // on top of the crates on the bazaar's centre cart
+lantern(-34, 1.0, -1.88, 3, 8); // on the bridge parapet
+lantern(33.75, 4.8, 0, 3.2, 9); // on the gatehouse roof
 
 // ───────────────────────────── Spawns ─────────────────────────────
 const SPAWN_X = [-15, -9, -3, 3, 9, 15];
@@ -456,6 +509,15 @@ export const SAFFRON: MapDef = {
   ambient: { sky: 0xd6e8ff, ground: 0x9a8562, intensity: 1.35 },
   look: 'toon',
   lightmap: { file: 'saffron', density: 6 },
+  lights,
+  // Night: a blue crescent moon from the east, almost no fill light, lamps on.
+  night: {
+    lightmapFile: 'saffron-night',
+    sky: { top: 0x02040b, horizon: 0x0a1226, bottom: 0x04060c },
+    fog: { color: 0x050912, near: 22, far: 120 },
+    sun: { dir: [0.55, 0.8, -0.35], color: 0x9fbcff, intensity: 0.4 },
+    ambient: { sky: 0x34508a, ground: 0x0c1424, intensity: 0.45 },
+  },
   blocks,
   props,
   spawns: [...north, ...south],

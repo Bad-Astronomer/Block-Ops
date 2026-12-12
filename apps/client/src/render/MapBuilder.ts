@@ -128,6 +128,21 @@ function loadProp(model: string) {
   return hit;
 }
 
+/**
+ * Unlit material for baked props: model colour × the per-vertex baked light (`aLight`).
+ * The light is applied at the very end rather than folded into the colour, so anything added before it in the
+ * shader (the flashlight term) still sees the model's true colour and can light a prop that sits in the dark.
+ */
+function bakedPropMaterial(map: THREE.Texture | null): THREE.MeshBasicMaterial {
+  const mat = new THREE.MeshBasicMaterial({ map });
+  mat.onBeforeCompile = (shader) => {
+    shader.vertexShader = 'attribute vec3 aLight;\nvarying vec3 vBakedLight;\n' + shader.vertexShader.replace('#include <fog_vertex>', '#include <fog_vertex>\n  vBakedLight = aLight;');
+    shader.fragmentShader = 'varying vec3 vBakedLight;\n' + shader.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight *= vBakedLight;\n#include <opaque_fragment>');
+  };
+  mat.customProgramCacheKey = () => 'baked-prop';
+  return mat;
+}
+
 /** All of a map's props as one mesh per kit (kit = the folder, which shares one colour texture). */
 async function addProps(group: THREE.Group, props: PropDef[], bakedMeta?: Promise<LightmapMeta | null>) {
   const loaded = await Promise.all(props.map((p) => loadProp(p.model)));
@@ -145,7 +160,8 @@ async function addProps(group: THREE.Group, props: PropDef[], bakedMeta?: Promis
     const g = loaded[i]!.geometry.clone().applyMatrix4(m);
     if (baked) {
       // Baked maps: light the prop per vertex from the same sun + sky the lightmap used. No shadow map, so no acne.
-      const [vis, open] = baked.props[i] ?? [1, 1];
+      const [vis = 1, open = 1, lr = 0, lg = 0, lb = 0] = baked.props[i] ?? [];
+      const lamp = [lr, lg, lb];
       const amb = baked.aoFloor + (1 - baked.aoFloor) * open;
       const nrm = g.getAttribute('normal');
       const col = new Float32Array(nrm.count * 3);
@@ -155,16 +171,14 @@ async function addProps(group: THREE.Group, props: PropDef[], bakedMeta?: Promis
         // Wrapped a little, so faces turned away from the sun still show some shape.
         const s = Math.max(0, (nx * baked.sunDir[0] + ny * baked.sunDir[1] + nz * baked.sunDir[2]) * 0.85 + 0.15) * vis;
         const h = 0.5 + 0.5 * ny;
-        for (let c = 0; c < 3; c++) col[v * 3 + c] = baked.sun[c]! * s + (baked.ground[c]! + (baked.sky[c]! - baked.ground[c]!) * h) * amb;
+        for (let c = 0; c < 3; c++) col[v * 3 + c] = baked.sun[c]! * s + (baked.ground[c]! + (baked.sky[c]! - baked.ground[c]!) * h) * amb + lamp[c]!;
       }
-      g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      g.setAttribute('aLight', new THREE.BufferAttribute(col, 3));
     }
     k.parts.push(g);
   });
   for (const [kit, k] of byKit) {
-    const mat = baked
-      ? new THREE.MeshBasicMaterial({ map: k.map, vertexColors: true })
-      : new THREE.MeshToonMaterial({ map: k.map, gradientMap: toonGradient() });
+    const mat = baked ? bakedPropMaterial(k.map) : new THREE.MeshToonMaterial({ map: k.map, gradientMap: toonGradient() });
     const mesh = new THREE.Mesh(mergeGeometries(k.parts)!, mat);
     for (const g of k.parts) g.dispose();
     mesh.name = `map:props:${kit}`;
@@ -173,6 +187,40 @@ async function addProps(group: THREE.Group, props: PropDef[], bakedMeta?: Promis
     mesh.matrixAutoUpdate = false;
     group.add(mesh);
   }
+}
+
+let glowTex: THREE.Texture | null = null;
+/** A soft additive halo at every lit lamp: one draw call for all of them. */
+function lampGlows(map: MapDef): THREE.Points {
+  if (!glowTex) {
+    const c = document.createElement('canvas');
+    c.width = c.height = 64;
+    const ctx = c.getContext('2d')!;
+    const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+    g.addColorStop(0, 'rgba(255,255,255,1)');
+    g.addColorStop(0.18, 'rgba(255,255,255,0.75)');
+    g.addColorStop(0.45, 'rgba(255,255,255,0.18)');
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 64, 64);
+    glowTex = new THREE.CanvasTexture(c);
+  }
+  const lights = map.lights!;
+  const pos = new Float32Array(lights.length * 3);
+  const col = new Float32Array(lights.length * 3);
+  const tmp = new THREE.Color();
+  lights.forEach((l, i) => {
+    pos.set(l.p, i * 3);
+    tmp.setHex(l.color, THREE.SRGBColorSpace);
+    col.set([tmp.r, tmp.g, tmp.b], i * 3);
+  });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  const pts = new THREE.Points(g, new THREE.PointsMaterial({ map: glowTex, size: 1.5, sizeAttenuation: true, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+  pts.name = 'map:lamp-glows';
+  pts.frustumCulled = false;
+  return pts;
 }
 
 /** `only` draws a subset of the blocks (the map viewer splits roofs off); `props: false` leaves the models out. */
@@ -210,6 +258,7 @@ export function buildMapMeshes(
         })
       : null,
   );
+  if (map.lampsOn && map.lights?.length && opts.props !== false) group.add(lampGlows(map));
   let drawnIndex = 0;
   const bySurface = new Map<Surface, Buffers>();
   for (const b of map.blocks) {

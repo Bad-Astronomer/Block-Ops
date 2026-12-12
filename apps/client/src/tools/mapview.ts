@@ -4,11 +4,11 @@
  */
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { PLAYER, PlayerBody, SAFFRON, SAFFRON_AREAS, TICK_DT, createMapWorld, initPhysics, type MapDef } from '@blockops/shared';
+import { PLAYER, PlayerBody, SAFFRON, SAFFRON_AREAS, mapAt, TICK_DT, createMapWorld, initPhysics, type MapDef } from '@blockops/shared';
 import { buildMapMeshes } from '../render/MapBuilder.ts';
 import { createSky } from '../render/Sky.ts';
 
-const map: MapDef = SAFFRON;
+const map: MapDef = mapAt(SAFFRON, new URLSearchParams(location.search).get('time'));
 const areas = SAFFRON_AREAS;
 /** Blocks whose underside is above this are treated as roofs (hidden with R). */
 const ROOF_Y = 4.7;

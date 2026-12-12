@@ -1,3 +1,4 @@
+import type { TimeOfDay } from './map.ts';
 import type { MoveInput } from './movement.ts';
 import type { BodyState } from './physics/PlayerBody.ts';
 import type { WeaponInput } from './weapons/WeaponState.ts';
@@ -206,6 +207,8 @@ export interface WelcomeMsg {
   roomName: string;
   /** Map id (see MAPS) this room plays on. */
   map: string;
+  /** Time of day the room plays at (see mapAt). */
+  time: TimeOfDay;
   spawn: SpawnMsg;
 }
 
@@ -231,6 +234,8 @@ export interface CreateRoomOptions extends JoinRoomOptions {
   maxPlayers: number;
   /** Map id (see MAPS). Unknown or missing = the default map. */
   map?: string;
+  /** 'day' (default) or 'night'. Maps without a night version play by day. */
+  time?: TimeOfDay;
   /** Minutes (one of MATCH.timeLimits). */
   timeLimit: number;
   /** Team kills to win (one of MATCH.killLimits). */
@@ -252,6 +257,7 @@ export interface JoinRoomOptions {
 export interface RoomMetadata {
   roomName: string;
   map: string;
+  time?: TimeOfDay;
   mode: 'TDM';
   timeLimit: number;
   killLimit: number;
