@@ -29,6 +29,14 @@ Each milestone has a TRD in [`trd/`](trd/) that defines its scope and acceptance
 - [x] Practice-offline mode kept (targets)
 - [ ] Owner: play a LAN session with a friend and check the feel
 
+## Arsenal prep (between M2 and M3) ✅
+
+- [x] Design docs from owner decisions: [WEAPONS](design/WEAPONS.md), [COMBAT_FEEL](design/COMBAT_FEEL.md), [GAME_MODES](design/GAME_MODES.md), [ASSETS](design/ASSETS.md)
+- [x] Quaternius Ultimate Guns Pack (CC0) imported. "Chunkify" bake pipeline (`npm run assets:weapons`)
+- [x] All 22 models wired in: per-class viewmodel poses + per-weapon nudges, muzzle flash on the barrel tip, sniper scope overlay
+- [x] Minecraft-style **showcase hotbar** (1–9 / wheel). Every gun still fires the KV-47 profile (stats come in M4)
+- [x] Avatars hold the AK model. `/armory.html` dev viewer. README with screenshots + attributions, pushed to GitHub
+
 ## M3 — Combat core ⏳ → [TRD-003](trd/TRD-003-combat-core.md)
 
 Design: [COMBAT_FEEL](design/COMBAT_FEEL.md) · [GAME_MODES](design/GAME_MODES.md)

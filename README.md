@@ -186,7 +186,7 @@ docs/             vision, roadmap, design docs, TRDs, ADRs, performance & art gu
 | 💤 | **M7 Zombies** | Co-op wave survival |
 | 💤 | **M8 Content & polish** | Real maps with baked lighting, character models, sound |
 
-Details: [ROADMAP.md](docs/ROADMAP.md) · design decisions: [docs/design/](docs/design/) ·
+Details: [ROADMAP.md](docs/ROADMAP.md) · what's next: [NEXT.md](docs/NEXT.md) · design decisions: [docs/design/](docs/design/) ·
 specs: [docs/trd/](docs/trd/) · decision records: [docs/adr/](docs/adr/) · [PERFORMANCE.md](docs/PERFORMANCE.md)
 
 ---

@@ -67,6 +67,17 @@ smooth on 120 Hz displays through interpolation.
 - Targets, tracers, decals and particles are `InstancedMesh`es with a fixed draw-call cost.
 - The viewmodel (gun) has its own scene and camera, so it never clips into walls and keeps a fixed FOV.
 
+### Weapon models (arsenal prep)
+
+- Source GLBs (Quaternius, CC0) live untouched in `assets-src/weapons/quaternius/`. `scripts/chunkify-weapons.mjs`
+  bakes a chunkier version (widen + inflate along smoothed normals, scope glass recoloured) into
+  `apps/client/public/models/weapons/quaternius/` (`npm run assets:weapons`).
+- `render/WeaponModels.ts` loads a GLB and bakes it into **one vertex-coloured geometry** (one draw call per gun),
+  normalised to muzzle −Z / up +Y / a given length. It also measures the **muzzle point** and **front-sight height**.
+- `game/WeaponCatalog.ts` lists each weapon's model, length, class, optional scope zoom and per-weapon pose nudges.
+  `render/Viewmodel.ts#setWeapon` derives hip/ADS poses per class from those measurements.
+- `ui/Hotbar.ts`: the temporary showcase hotbar. Icons are rendered once from the models with a throwaway renderer.
+
 ### Networking (M2, see ADR-0004)
 
 ```
