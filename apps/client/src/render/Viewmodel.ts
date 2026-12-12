@@ -55,7 +55,8 @@ export class Viewmodel {
   private swingStab = false;
   private reloadB = 0;
   /** Reload pose offsets (position m, rotation rad) at full blend. */
-  readonly reloadPose = { x: -0.1, y: 0.09, z: 0.06, rx: 0.65, ry: 0.4, rz: 1.1 };
+  // Rolled toward the left hand, which works the magazine / loads the shells (owner).
+  readonly reloadPose = { x: -0.1, y: 0.09, z: 0.06, rx: 0.65, ry: 0.4, rz: -1.1 };
   /**
    * Magazine reloads on long guns (owner: the magazine isn't animated, so the hands stay just off screen, but show the
    * rifle and make it feel like the reload is happening right below the frame): the gun turns side-on across the view,
@@ -576,7 +577,8 @@ export class Viewmodel {
     for (const k of POSE_KEYS) rp[k] = this.reloadPose[k] + (this.magReloadPose[k] - this.reloadPose[k]) * mb;
     if (magReload) this.magJolts(Math.min(1, opts.reload), rp);
     // Pistols get the same beats (owner), a bit smaller; the rack is the slide snapping forward.
-    else if (kind === 'pistol' && opts.reload > 0) this.magJolts(Math.min(1, opts.reload), rp, 0.8, 1);
+    // Not on shell-by-shell reloads (Sixer): a shell is too quick for the beats (owner).
+    else if (kind === 'pistol' && opts.reload > 0 && !opts.shellReload) this.magJolts(Math.min(1, opts.reload), rp, 0.8, -1);
     base.x += rl * rp.x;
     base.y += rl * rp.y;
     base.z += rl * rp.z;

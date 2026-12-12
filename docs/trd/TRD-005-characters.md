@@ -169,7 +169,9 @@ Phases CH3 and CH4 are independent after CH1 and can swap order.
   at ~36%, seat + slap at ~63–74%, charging-handle rack twist at ~86%). Earlier versions: hand to the mag well (drew
   attention to a magazine that doesn't move), then a low dip (hid the rifle).
 - **Pistols:** raised reload pose, the left hand cups the bottom of the grip (mag well), plus the same beats as
-  rifles at 80% (owner): tug as the mag drops, seat + slap, then the slide snapping forward.
+  rifles at 80% (owner): tug as the mag drops, seat + slap, then the slide snapping forward. The raised reload pose
+  (pistols and shell-fed guns) rolls toward the left hand that does the work (owner). Shell-by-shell reloads (Sixer,
+  shotguns) get no beats: each shell is too quick for them (owner).
 - **Shells** (Breacher, Auto-12, Sixer): per shell the left hand drops off screen and pushes a shell into the loading
   port (`shellReload` passed from the game; the start delay before the first shell counts too).
 - **Bolt / pump:** after each shot the right hand goes up to the bolt, back, forward, down (Longbow, Sparrow), with a
