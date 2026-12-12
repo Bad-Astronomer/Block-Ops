@@ -42,16 +42,22 @@ const themeColour = (() => {
 })();
 
 const RETICLE = ['Blue', 'Red'];
+// Owner: the sights' red / blue accents far more muted and darker, to match the gun styling (linear RGBA).
+const ACCENTS = {
+  'M_PCL_Flat_Red.Brick': [0.085, 0.034, 0.034, 1], // dusky maroon-grey
+  'M_PCL_Flat_Blue.Cerulean': [0.028, 0.042, 0.085, 1], // dark steel blue
+};
+
 const FIXES = {
-  'holo-b': { stripInWindow: RETICLE },
-  'holo-a': { glassOffset: [0, 0.29, 0], stripInWindow: RETICLE },
-  'reflex-a': { stripInWindow: RETICLE },
-  'reflex-b': { stripInWindow: RETICLE, scaleX: 0.72 },
+  'holo-b': { stripInWindow: RETICLE, recolor: ACCENTS },
+  'holo-a': { glassOffset: [0, 0.29, 0], stripInWindow: RETICLE, recolor: ACCENTS },
+  'reflex-a': { stripInWindow: RETICLE, recolor: ACCENTS },
+  'reflex-b': { stripInWindow: RETICLE, scaleX: 0.72, recolor: ACCENTS },
   // Owner: the red top accent → a cool dark greyish blue, like the R4 but lighter.
   'reddot-b': { stripInWindow: RETICLE, recolor: { 'M_PCL_Flat_Red.Brick': [0.05, 0.062, 0.085, 1] } },
   // Magnified optics also carry a black reticle post inside the lens.
-  'magnified-a': { stripInWindow: [...RETICLE, 'Black'] },
-  'magnified-b': { stripInWindow: [...RETICLE, 'Black'] },
+  'magnified-a': { stripInWindow: [...RETICLE, 'Black'], recolor: ACCENTS },
+  'magnified-b': { stripInWindow: [...RETICLE, 'Black'], recolor: ACCENTS },
   // Suppressor girth (owner: R4 slightly thicker, Whisper thin and long).
   'suppressor-a': { girth: 1.2 },
   'suppressor-b': { girth: 0.85 },
