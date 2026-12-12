@@ -15,7 +15,6 @@ export interface MountedOptic {
 }
 
 const RED = new THREE.MeshBasicMaterial({ color: 0xff3b2f, fog: false });
-const BLACK = new THREE.MeshBasicMaterial({ color: 0x101010, fog: false });
 
 function reticle(style: string, size: number): THREE.Object3D {
   const g = new THREE.Group();
@@ -31,14 +30,6 @@ function reticle(style: string, size: number): THREE.Object3D {
       return m;
     };
     g.add(bar(0.9, -size * 0.95), bar(-0.9, size * 0.95));
-  } else {
-    // Scope: thin black crosshair with a thicker outer post.
-    const line = (w: number, h: number, x = 0, y = 0) => {
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), BLACK);
-      m.position.set(x, y, 0);
-      return m;
-    };
-    g.add(line(size * 14, size * 0.35), line(size * 0.35, size * 14));
   }
   return g;
 }
@@ -47,20 +38,18 @@ export async function mountOptic(id: string, mount: [number, number, number], k:
   const v = ATT_VISUALS[id];
   if (!v) return null;
   const len = v.length * k;
-  const m = await loadWeaponModel(v.file, len, seeThrough);
+  // Native orientation: the pack's optics are authored upright with the window facing +Z (the shooter).
+  const m = await loadWeaponModel(v.file, len, { native: true, stripGlass: seeThrough, recolor: v.recolor });
   const group = new THREE.Group();
   const mesh = new THREE.Mesh(m.geometry, WEAPON_MATERIAL);
-  if (v.flip) mesh.rotation.y = Math.PI;
   group.add(mesh);
   // Base on the rail: bottom of the model at the mount height.
   group.position.set(mount[0] * k, mount[1] * k - m.box.min.y, mount[2] * k);
   const win = m.glass ? m.glass.getCenter(new THREE.Vector3()) : new THREE.Vector3(0, m.box.max.y * 0.4, 0);
-  if (v.flip) win.set(-win.x, win.y, -win.z);
-  if (seeThrough) {
+  if (seeThrough && v.reticle !== 'none') {
     const r = reticle(v.reticle, 0.0009 * Math.max(1, k));
-    // Front edge of the window, facing the eye.
-    const front = m.glass ? (v.flip ? -m.glass.max.z : m.glass.min.z) : win.z;
-    r.position.set(win.x, win.y, front);
+    // Front edge of the window (towards the muzzle), facing the eye.
+    r.position.set(win.x, win.y, m.glass ? m.glass.min.z : win.z);
     group.add(r);
   }
   const window = win.clone().add(group.position);

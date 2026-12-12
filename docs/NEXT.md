@@ -299,7 +299,15 @@ Models already exist (`WeaponCatalog.ts`). Replace the `?dev` hotbar with real l
 - **Fixed on the way:** other players' avatars only switched to their real weapon after a slot change — now set on first sight.
 - **Verified:** customization view (preview + marker + 11 options), F → picker; aiming through holo / red dot / 2× (screens in
   scratchpad); scope overlay on; online the other player sees the optic on the avatar.
-- **Next:** optic slots (mount points) for the other rifles/SMGs; laser / grip / muzzle slots if wanted.
+- **Owner pruning (same day):** no 4×/6× scopes (1–2× only); Micro Dot off rifles (too small; kept for pistols). R4 list:
+  Holo Hood, Holo Square, Box Reflex, Tall Reflex, Tube Red Dot, Prism 2×, Combat 2× (`RIFLE_OPTICS`).
+- **Orientation fix:** the auto-turn (longest side → barrel) rotated sights that are wider than long. Attachments now load
+  with `loadWeaponModel(file, len, { native: true })`: the pack authors them upright with the window facing +Z (the shooter).
+  This also fixed Holo Square (it has its own red ring → our reticle is 'none').
+- **Colours:** `ATT_VISUALS[id].recolor` (material-name substring → hex) recolours parts at bake time; no recolours set yet.
+- **2× lens overlay:** when fully aimed through a magnified optic, the 3D tube is hidden and `#lens` shows a clear zoomed
+  circle with a red chevron and dimmed (not blacked-out) surroundings — the standard game trick instead of a real PiP lens.
+- **Next:** optic mount points for the other rifles/SMGs; colours for Holo Hood if the owner wants; laser/grip/muzzle slots.
 
 ## Protocol cheat sheet
 | Dir | Message | Payload |

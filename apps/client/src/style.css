@@ -349,3 +349,12 @@ kbd { background: #2b3240; border-radius: 3px; padding: 1px 5px; font: 11px ui-m
 .tab-swap svg { width: 16px; height: 16px; }
 @media (max-width: 720px) { .tab-slots, .tab-kit-row { grid-template-columns: 1fr 1fr; } .tab-cust-body { grid-template-columns: 1fr; } .tab-pick-body { grid-template-columns: 1fr; } }
 #death-card .dc-hint { margin-top: 6px; font-size: 10px; letter-spacing: 0.1em; opacity: 0.6; }
+
+/* ---------- Magnified optic lens (2×) ---------- */
+/* Clear zoomed circle, thick housing ring, surroundings dimmed (not blacked out like a sniper scope). */
+#lens { position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(circle at 50% 50%, transparent 0 27vmin, rgba(0, 0, 0, 0.18) 31vmin, #0c0f12 31.4vmin, #1b2026 34.5vmin, rgba(8, 10, 12, 0.62) 35vmin, rgba(8, 10, 12, 0.62) 100%); }
+#lens i { position: absolute; left: 50%; top: 50%; width: 0; height: 0; transform: translate(-50%, 2px);
+  border-left: 9px solid transparent; border-right: 9px solid transparent; border-bottom: 11px solid #ff3b2f;
+  filter: drop-shadow(0 0 2px rgba(255, 60, 40, 0.6)); }
+#lens i::after { content: ''; position: absolute; left: -5px; top: 4px; border-left: 5px solid transparent; border-right: 5px solid transparent; border-bottom: 7px solid rgba(0,0,0,0); }

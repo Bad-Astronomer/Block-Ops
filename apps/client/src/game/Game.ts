@@ -102,6 +102,7 @@ export class Game {
   private effects = new Effects();
   private viewmodel: Viewmodel;
   private scoped = false;
+  private lensed = false;
   /** Loadout slot the player wants (0 = primary, 1 = secondary, 2 = melee). */
   private wantSlot = 0;
   /** Previous slot, for Q (last weapon). */
@@ -551,10 +552,16 @@ export class Game {
     this.camera.rotation.set(p.pitch + kick.pitch + this.punch, p.yaw + kick.yaw, this.camRoll, 'YXZ');
     const sprinting = p.move.sprinting && p.horizontalSpeed > 6;
     // Scoped snipers: overlay + strong zoom once fully aimed; everything else: mild ADS zoom.
-    // Sniper scopes and scope attachments: full-screen scope overlay + strong zoom once fully aimed.
+    // Sniper scopes: full-screen scope overlay + strong zoom once fully aimed.
+    const scoped = !!this.weaponDef.scope && s.weapon.ads > 0.85 && !this.paused;
+    // Magnified optics: lens overlay (clear zoomed circle, dimmed surroundings) instead of looking down the 3D tube.
     const optic = this.opticInSlot(this.wantSlot);
-    const opticScope = !!optic && ATTACHMENTS[optic]?.kind === 'scope';
-    const scoped = (!!this.weaponDef.scope || opticScope) && s.weapon.ads > 0.85 && !this.paused;
+    const lensed = !scoped && !!optic && ATTACHMENTS[optic]?.kind === 'magnified' && s.weapon.ads > 0.85 && !this.paused;
+    if (lensed !== this.lensed) {
+      this.lensed = lensed;
+      this.hud.setLens(lensed);
+      if (!scoped) this.viewmodel.setHidden(lensed);
+    }
     if (scoped !== this.scoped) {
       this.scoped = scoped;
       this.viewmodel.setHidden(scoped);

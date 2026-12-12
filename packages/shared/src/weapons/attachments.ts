@@ -13,8 +13,8 @@ export interface AttachmentDef {
   id: string;
   name: string;
   slot: AttSlot;
-  /** dot / holo = 1× with a reticle; magnified / scope = zoom. */
-  kind: 'dot' | 'holo' | 'magnified' | 'scope';
+  /** dot / holo = 1× with a reticle; magnified = 2× (lens overlay when fully aimed). */
+  kind: 'dot' | 'holo' | 'magnified';
   /** FOV multiplier while aiming (replaces the gun's own adsFov). */
   adsFov: number;
   /** Zoom label for the UI ("1×", "2×" …). */
@@ -33,13 +33,14 @@ export const ATTACHMENTS: Record<string, AttachmentDef> = Object.fromEntries(
     A('holo-b', 'Holo Hood', 'holo', 0.72, '1×'),
     A('magnified-a', 'Prism 2×', 'magnified', 0.5, '2×'),
     A('magnified-b', 'Combat 2×', 'magnified', 0.5, '2×'),
-    A('scope-a', 'Scope 4×', 'scope', 0.25, '4×'),
-    A('scope-b', 'Scope 6×', 'scope', 0.17, '6×'),
   ].map((a) => [a.id, a]),
 );
 
-/** All optics, in UI order. */
-export const ALL_OPTICS = Object.keys(ATTACHMENTS);
+/**
+ * Optics that fit rifles (owner pruning 2026-12-12: 1–2× only, no 4×/6× scopes; Micro Dot is too small for
+ * rifles — kept for pistols later). Holo Hood first: the owner's favourite.
+ */
+export const RIFLE_OPTICS = ['holo-b', 'holo-a', 'reflex-a', 'reflex-b', 'reddot-a', 'magnified-a', 'magnified-b'];
 
 /** Chosen attachment per slot (missing = none / iron sights). */
 export type AttachmentSet = Partial<Record<AttSlot, string>>;

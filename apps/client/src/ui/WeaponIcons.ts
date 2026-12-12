@@ -96,9 +96,8 @@ export function attachmentIcon(id: string): Promise<string> {
     const r = getRenderer(W, H);
     const scene = lit();
     const v = ATT_VISUALS[id]!;
-    const m = await loadWeaponModel(v.file, v.length);
+    const m = await loadWeaponModel(v.file, v.length, { native: true, recolor: v.recolor });
     const mesh = new THREE.Mesh(m.geometry, WEAPON_MATERIAL);
-    if (v.flip) mesh.rotation.y = Math.PI;
     scene.add(mesh);
     r.render(scene, frame(mesh, W, H, 1.6));
     const url = r.domElement.toDataURL('image/png');

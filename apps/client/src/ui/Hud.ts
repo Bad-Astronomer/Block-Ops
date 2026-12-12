@@ -263,6 +263,14 @@ export class Hud {
     this.crosshair.style.visibility = scoped ? 'hidden' : '';
   }
 
+  /** Magnified-optic lens overlay (2×): clear centre with a chevron, dimmed surroundings. */
+  setLens(on: boolean) {
+    const el = $('lens');
+    if (el.hidden === !on) return;
+    el.hidden = !on;
+    this.crosshair.style.visibility = on ? 'hidden' : '';
+  }
+
   showDebug(v: boolean) {
     this.debug.hidden = !v;
   }

@@ -28,26 +28,25 @@ export interface WeaponVisual {
 /** How an attachment looks (shared defs in @blockops/shared/attachments.ts hold the gameplay side). */
 export interface AttachmentVisual {
   file: string;
-  /** Length in metres on a rifle. */
+  /** Size in metres of the model's longest side, on a rifle. Models keep their own orientation (window faces the shooter). */
   length: number;
-  /** Model faces backwards after baking: turn it around. */
-  flip?: boolean;
-  reticle: 'dot' | 'holo' | 'chevron' | 'cross';
-  /** Distance from the eye to the sight window while aiming (m). Scopes use the full-screen scope overlay instead. */
+  /** Reticle drawn in the window ('none' = the model has its own, e.g. Holo Square's red ring). */
+  reticle: 'dot' | 'holo' | 'chevron' | 'none';
+  /** Distance from the eye to the sight window while aiming (m). Magnified optics use the lens overlay when fully aimed. */
   eyeRelief: number;
+  /** Recolour parts: material-name substring → colour (the pack uses flat colours per part, e.g. 'Black_Lighter'). */
+  recolor?: Record<string, number>;
 }
 
 export const ATT_VISUALS: Record<string, AttachmentVisual> = {
-  'reflex-a': { file: 'attachments/reflex-a', length: 0.09, reticle: 'dot', eyeRelief: 0.17 },
-  'reflex-b': { file: 'attachments/reflex-b', length: 0.09, reticle: 'dot', eyeRelief: 0.17 },
-  'reddot-a': { file: 'attachments/reddot-a', length: 0.09, reticle: 'dot', eyeRelief: 0.22 },
-  'reddot-b': { file: 'attachments/reddot-b', length: 0.08, reticle: 'dot', eyeRelief: 0.19 },
-  'holo-a': { file: 'attachments/holo-a', length: 0.09, reticle: 'holo', eyeRelief: 0.17 },
-  'holo-b': { file: 'attachments/holo-b', length: 0.09, reticle: 'holo', eyeRelief: 0.17 },
-  'magnified-a': { file: 'attachments/magnified-a', length: 0.13, reticle: 'chevron', eyeRelief: 0.26 },
-  'magnified-b': { file: 'attachments/magnified-b', length: 0.13, reticle: 'chevron', eyeRelief: 0.26 },
-  'scope-a': { file: 'attachments/scope-a', length: 0.22, reticle: 'cross', eyeRelief: 0.1 },
-  'scope-b': { file: 'attachments/scope-b', length: 0.22, reticle: 'cross', eyeRelief: 0.1, flip: true },
+  'holo-b': { file: 'attachments/holo-b', length: 0.075, reticle: 'holo', eyeRelief: 0.17 },
+  'holo-a': { file: 'attachments/holo-a', length: 0.075, reticle: 'none', eyeRelief: 0.17 },
+  'reflex-a': { file: 'attachments/reflex-a', length: 0.065, reticle: 'dot', eyeRelief: 0.17 },
+  'reflex-b': { file: 'attachments/reflex-b', length: 0.065, reticle: 'dot', eyeRelief: 0.17 },
+  'reddot-a': { file: 'attachments/reddot-a', length: 0.085, reticle: 'dot', eyeRelief: 0.2 },
+  'reddot-b': { file: 'attachments/reddot-b', length: 0.05, reticle: 'dot', eyeRelief: 0.17 },
+  'magnified-a': { file: 'attachments/magnified-a', length: 0.12, reticle: 'chevron', eyeRelief: 0.22 },
+  'magnified-b': { file: 'attachments/magnified-b', length: 0.12, reticle: 'chevron', eyeRelief: 0.22 },
 };
 
 /** Snipers sit further out so the scope isn't clipped by the screen edge / near plane. */

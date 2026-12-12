@@ -29,18 +29,31 @@ const cache = new Map<string, Promise<WeaponModel>>();
 /** Shared material for all baked weapon meshes (colours live in the vertices). */
 export const WEAPON_MATERIAL = new THREE.MeshLambertMaterial({ vertexColors: true });
 
-/** `stripGlass`: drop glass faces (see-through optics); the glass bounds are still measured. */
-export function loadWeaponModel(file: string, length: number, stripGlass = false): Promise<WeaponModel> {
-  const key = `${file}@${length}${stripGlass ? '#noglass' : ''}`;
+export interface BakeOptions {
+  /** Drop glass faces (see-through optics); the glass bounds are still measured. */
+  stripGlass?: boolean;
+  /**
+   * Keep the file's own orientation (glTF +Y up) instead of auto-turning the longest axis into the barrel.
+   * Attachments use this: sights can be wider than they are long, which fooled the auto-turn.
+   */
+  native?: boolean;
+  /** Recolour parts: material-name substring → colour (e.g. { Black_Lighter: 0x6b5a3e }). */
+  recolor?: Record<string, number>;
+}
+
+export function loadWeaponModel(file: string, length: number, opts: BakeOptions | boolean = {}): Promise<WeaponModel> {
+  const o: BakeOptions = typeof opts === 'boolean' ? { stripGlass: opts } : opts;
+  const key = `${file}@${length}${JSON.stringify(o)}`;
   let p = cache.get(key);
   if (!p) {
-    p = loader.loadAsync(url(file)).then((gltf) => bake(gltf.scene, length, stripGlass));
+    p = loader.loadAsync(url(file)).then((gltf) => bake(gltf.scene, length, o));
     cache.set(key, p);
   }
   return p;
 }
 
-function bake(root: THREE.Object3D, length: number, stripGlass = false): WeaponModel {
+function bake(root: THREE.Object3D, length: number, opts: BakeOptions = {}): WeaponModel {
+  const stripGlass = !!opts.stripGlass;
   root.updateMatrixWorld(true);
   const parts: THREE.BufferGeometry[] = [];
   root.traverse((o) => {
@@ -55,7 +68,10 @@ function bake(root: THREE.Object3D, length: number, stripGlass = false): WeaponM
       const part = new THREE.BufferGeometry();
       const pos = flat.attributes.position!.array.slice(g.start * 3, (g.start + g.count) * 3);
       part.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-      const color = mat.color ?? new THREE.Color(0x888888);
+      let color = mat.color ?? new THREE.Color(0x888888);
+      if (opts.recolor) {
+        for (const [match, hex] of Object.entries(opts.recolor)) if ((mat.name ?? '').includes(match)) color = new THREE.Color(hex);
+      }
       const cols = new Float32Array(g.count * 3);
       for (let i = 0; i < g.count; i++) cols.set([color.r, color.g, color.b], i * 3);
       part.setAttribute('color', new THREE.BufferAttribute(cols, 3));
@@ -76,8 +92,10 @@ function bake(root: THREE.Object3D, length: number, stripGlass = false): WeaponM
   const order = [0, 1, 2].sort((a, b) => dims[b]! - dims[a]!);
   const axis = (i: number) => new THREE.Vector3(i === 0 ? 1 : 0, i === 1 ? 1 : 0, i === 2 ? 1 : 0);
   const r0 = axis(order[0]!), r1 = axis(order[1]!), r2 = new THREE.Vector3().crossVectors(r0, r1);
-  geo.applyMatrix4(new THREE.Matrix4().set(r0.x, r0.y, r0.z, 0, r1.x, r1.y, r1.z, 0, r2.x, r2.y, r2.z, 0, 0, 0, 0, 1));
-  geo.rotateY(Math.PI / 2); // barrel +X → −Z
+  if (!opts.native) {
+    geo.applyMatrix4(new THREE.Matrix4().set(r0.x, r0.y, r0.z, 0, r1.x, r1.y, r1.z, 0, r2.x, r2.y, r2.z, 0, 0, 0, 0, 1));
+    geo.rotateY(Math.PI / 2); // barrel +X → −Z
+  }
   geo.computeBoundingBox();
   const k = length / dims[order[0]!]!;
   geo.scale(k, k, k);
