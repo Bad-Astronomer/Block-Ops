@@ -29,6 +29,9 @@ const POLE_L = new THREE.Vector3(-0.9, -1, 0.2);
 const FP_GRIP_DROP = 0.3;
 const FP_SUPPORT_DROP = 0.05;
 
+/** Off-screen point (viewmodel-camera space) the left hand drops to when swapping a mag or fetching a shell. */
+const LEFT_AWAY = new THREE.Vector3(-0.12, -0.42, -0.2);
+const away = new THREE.Vector3();
 const tmpInv = new THREE.Matrix4();
 const shoulder = new THREE.Vector3();
 const target = new THREE.Vector3();
@@ -103,6 +106,36 @@ export class FirstPersonArms {
     this.mesh.visible = !hidden && this.hold !== null;
   }
 
+  /**
+   * Per-frame hand animation (CH5), set by the viewmodel before update():
+   *  leftAt / rightAt  gun-local point for that hand instead of its usual place (mag well, bolt, pump), or null
+   *  leftAway          0..1 blend of the left hand toward LEFT_AWAY (off screen: dropping / fetching a mag or shell)
+   */
+  readonly leftAt = new THREE.Vector3();
+  readonly rightAt = new THREE.Vector3();
+  useLeftAt = false;
+  useRightAt = false;
+  leftAway = 0;
+
+  /** The usual hand points on the current gun (gun-local), for the viewmodel's animations to start from. */
+  gripPoint(out: THREE.Vector3): THREE.Vector3 {
+    return this.hold ? handPoint(this.box, this.hold.grip, FP_GRIP_DROP, out) : out.set(0, 0, 0);
+  }
+  supportPoint(out: THREE.Vector3): THREE.Vector3 {
+    const h = this.hold;
+    if (!h || h.support === null) return out.set(0, 0, 0);
+    if (h.support === h.grip) return pistolSupport(this.box, h.grip, out);
+    handPoint(this.box, h.support, FP_SUPPORT_DROP, out);
+    out.x = this.box.min.x * 0.6;
+    return out;
+  }
+  get gunBox(): THREE.Box3 {
+    return this.box;
+  }
+  get holdInfo(): Hold | null {
+    return this.hold;
+  }
+
   /** Put the hands on the gun. Call after the viewmodel has posed the gun for this frame. */
   update(gun: THREE.Object3D) {
     const h = this.hold;
@@ -114,16 +147,16 @@ export class FirstPersonArms {
 
     // In first person the fists wrap the gun (a hand under it would be below the screen): right fist around the
     // lower receiver, left fist around the handguard, a little to its left side.
-    handPoint(this.box, h.grip, FP_GRIP_DROP, target).applyMatrix4(gun.matrixWorld).applyMatrix4(tmpInv);
+    if (this.useRightAt) target.copy(this.rightAt);
+    else this.gripPoint(target);
+    target.applyMatrix4(gun.matrixWorld).applyMatrix4(tmpInv);
     this.reachArm(BONE.armRU, SHOULDER_R, target, POLE_R, cam);
 
     if (h.support === null) return;
-    if (h.support === h.grip) pistolSupport(this.box, h.grip, target);
-    else {
-      handPoint(this.box, h.support, FP_SUPPORT_DROP, target);
-      target.x = this.box.min.x * 0.6;
-    }
+    if (this.useLeftAt) target.copy(this.leftAt);
+    else this.supportPoint(target);
     target.applyMatrix4(gun.matrixWorld).applyMatrix4(tmpInv);
+    if (this.leftAway > 0) target.lerp(away.copy(LEFT_AWAY).applyMatrix4(cam.matrixWorld).applyMatrix4(tmpInv), this.leftAway);
     this.reachArm(BONE.armLU, SHOULDER_L, target, POLE_L, cam);
   }
 

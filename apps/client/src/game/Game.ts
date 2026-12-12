@@ -647,6 +647,7 @@ export class Game {
         mouseDX: dx / Math.max(frameDt * 60, 0.25),
         mouseDY: dy / Math.max(frameDt * 60, 0.25),
         reload: s.weapon.reloading > 0 && s.weapon.gun ? reloadPhase(s.weapon.gun, s.weapon.reloading) : 0,
+        shellReload: s.weapon.st.shellReloading,
         sliding,
         sprinting: s.player.move.sprinting && s.player.horizontalSpeed > 6,
       });
@@ -1022,8 +1023,9 @@ export class Game {
     if (res.results.length) s.firedSinceSpawn = true;
     if (res.reloaded || (s.weapon.st.shellReloading && s.weapon.mag !== lastMag)) this.sfx.shell();
     let shotSoundDone = false;
+    if (res.swing) this.viewmodel.onSwing(res.swing === 'stab');
     for (const shot of res.results) {
-      if (!shotSoundDone) this.viewmodel.onShot();
+      if (!shotSoundDone && !shot.melee) this.viewmodel.onShot();
       if (shot.melee) {
         this.sfx.slide();
       } else {

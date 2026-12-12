@@ -1,5 +1,6 @@
 import { ATT_VISUALS } from '../game/WeaponCatalog.ts';
 import * as THREE from 'three';
+import { WEAPONS } from '@blockops/shared';
 import { WEAPON_MATERIAL, loadWeaponModel } from './WeaponModels.ts';
 import { OPTIC_BODY_LAYER, mountGrip, mountOptic, mountRail, setLensReticle, setViewmodelLens } from './Optics.ts';
 import type { ReticleChoice } from './Reticles.ts';
@@ -13,6 +14,13 @@ import { defaultSkinTexture } from './character/DefaultSkins.ts';
  * Shows any catalog weapon (Quaternius models via setWeapon); a box stand-in shows until the first loads.
  * Your own skin's arms hold it (FirstPersonArms, TRD-005 CH3).
  */
+/** First-person action timings (s). */
+const FP_SLASH_TIME = 0.36;
+const FP_STAB_TIME = 0.42;
+const FP_CYCLE = { bolt: { start: 0.12, time: 0.6 }, pump: { start: 0.06, time: 0.36 } };
+const SWING_FP = { x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0 };
+const ease = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
+
 export class Viewmodel {
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(55, 1, 0.01, 10);
@@ -36,6 +44,18 @@ export class Viewmodel {
   private draw = 0;
   private loadToken = 0;
   private flashBase = 0.8;
+  // First-person action animation (CH5).
+  private cycleKind: 'bolt' | 'pump' | null = null;
+  private cycleT = 99;
+  private clock = 0;
+  private lastShot = -1;
+  private swingT = 99;
+  private swingStab = false;
+  private reloadB = 0;
+  /** Reload pose offsets (position m, rotation rad) at full blend. */
+  readonly reloadPose = { x: -0.1, y: 0.09, z: 0.06, rx: 0.65, ry: 0.4, rz: 1.1 };
+  private tmpA = new THREE.Vector3();
+  private tmpB = new THREE.Vector3();
   /** Your arms (skin set by the game from your locker choice / team outfit). */
   readonly arms = new FirstPersonArms(defaultSkinTexture('swat'));
 
@@ -126,6 +146,11 @@ export class Viewmodel {
       this.draw = 1;
       this.visual = v;
       this.arms.setWeapon(v.id, v.kind, wm.box);
+      const def = WEAPONS[v.id === 'knife' ? 'karambit' : v.id];
+      const gun = def?.kind === 'gun' ? def : null;
+      this.cycleKind = gun?.class === 'sniper' && gun.unscopeOnShot ? 'bolt' : v.id === 'breacher' ? 'pump' : null;
+      this.cycleT = 99;
+      this.swingT = 99;
       this.muzzle.copy(wm.muzzle);
 
       // Muzzle flash just past the barrel tip, sized to the gun.
@@ -354,8 +379,17 @@ export class Viewmodel {
     this.camera.updateProjectionMatrix();
   }
 
+  /** A knife swing: its own slash / stab motion (not the gun kick). */
+  onSwing(stab: boolean) {
+    this.swingT = 0;
+    this.swingStab = stab;
+  }
+
   onShot() {
     this.kick = 1;
+    // Bolt / pump guns cycle after each shot (shotgun pellets arrive together: count one blast).
+    if (this.cycleKind && this.clock - this.lastShot > 0.1) this.cycleT = 0;
+    this.lastShot = this.clock;
     if (this.suppressed) return; // no muzzle flash through a suppressor
     this.flashTime = 0.045;
     this.flash.rotation.z = Math.random() < 0.5 ? 0 : Math.PI / 4; // blocky: + or x
@@ -363,12 +397,111 @@ export class Viewmodel {
     this.flash.scale.set(s, s, s);
   }
 
+  /** 0..1 bell over a bolt / pump cycle after a shot. */
+  private cycleAmount(): number {
+    if (!this.cycleKind) return 0;
+    const c = this.cycleKind === 'bolt' ? FP_CYCLE.bolt : FP_CYCLE.pump;
+    const u = (this.cycleT - c.start) / c.time;
+    return u <= 0 || u >= 1 ? 0 : Math.sin(u * Math.PI);
+  }
+
+  /** Knife: slash = wind up to the right, sweep across to the left and down, recover; stab = pull back, thrust. */
+  private swingOffsets() {
+    const o = SWING_FP;
+    o.x = o.y = o.z = o.rx = o.ry = o.rz = 0;
+    if (this.visual?.kind !== 'knife') return o;
+    if (this.swingStab) {
+      const u = this.swingT / FP_STAB_TIME;
+      if (u >= 1) return o;
+      const pull = u < 0.3 ? ease(u / 0.3) : 1 - ease((u - 0.3) / 0.15);
+      const thrust = u < 0.3 ? 0 : u < 0.55 ? ease((u - 0.3) / 0.25) : 1 - ease((u - 0.55) / 0.45);
+      o.z = 0.07 * pull - 0.24 * thrust;
+      o.y = 0.02 * thrust;
+      o.x = -0.05 * thrust;
+      o.rx = 0.15 * pull - 0.35 * thrust;
+      return o;
+    }
+    const u = this.swingT / FP_SLASH_TIME;
+    if (u >= 1) return o;
+    const wind = u < 0.28 ? ease(u / 0.28) : 1 - ease((u - 0.28) / 0.25);
+    const sweep = u < 0.28 ? 0 : u < 0.6 ? ease((u - 0.28) / 0.32) : 1 - ease((u - 0.6) / 0.4);
+    o.x = 0.06 * wind - 0.32 * sweep;
+    o.y = 0.07 * wind - 0.1 * sweep;
+    o.z = 0.04 * wind - 0.1 * sweep;
+    o.rz = -0.5 * wind + 0.9 * sweep;
+    o.ry = -0.3 * wind + 0.7 * sweep;
+    o.rx = 0.3 * wind - 0.2 * sweep;
+    return o;
+  }
+
+  /**
+   * Hands for reloads and bolt / pump cycles (gun-local targets, see FirstPersonArms.leftAt / rightAt / leftAway).
+   * Magazine: left hand to the mag well, pull the mag down off screen, bring a new one up, slap it in, back to the
+   * handguard. Shells: per shell, the left hand drops off screen and pushes a shell into the loading port.
+   */
+  private animateHands(reload: number, shell: boolean) {
+    const arms = this.arms;
+    arms.useLeftAt = arms.useRightAt = false;
+    arms.leftAway = 0;
+    const h = arms.holdInfo;
+    if (!h) return;
+    const box = arms.gunBox;
+    const len = box.max.z - box.min.z;
+    if ((reload > 0 || shell) && h.support !== null) {
+      const well = this.tmpA;
+      // Magazine well: just ahead of the grip, under the gun; shells: the loading port under the receiver.
+      // Pistols: the magazine goes into the bottom of the grip.
+      const pistol = h.support === h.grip;
+      well.set(0, box.min.y * (shell ? 0.8 : pistol ? 1.4 : 1.15), box.max.z - (h.grip + (shell ? 0.2 : pistol ? 0 : 0.12)) * len);
+      const home = arms.supportPoint(this.tmpB);
+      const u = Math.min(1, reload);
+      let toWell: number, away: number;
+      if (shell) {
+        // 0–0.35 down to the shells, 0.35–0.75 up to the port, 0.75–1 push in (stays at the port between shells).
+        away = u < 0.35 ? ease(u / 0.35) : u < 0.75 ? 1 - ease((u - 0.35) / 0.4) : 0;
+        toWell = 1;
+      } else {
+        // 0–0.15 handguard → well, 0.15–0.35 at the well, 0.35–0.5 down (mag out), 0.5–0.68 back up (new mag),
+        // 0.68–0.8 slap, 0.8–1 back to the handguard.
+        toWell = u < 0.15 ? ease(u / 0.15) : u < 0.8 ? 1 : 1 - ease((u - 0.8) / 0.2);
+        away = u < 0.35 ? 0 : u < 0.5 ? ease((u - 0.35) / 0.15) : u < 0.68 ? 1 - ease((u - 0.5) / 0.18) : 0;
+        if (u > 0.68 && u < 0.8) well.y += Math.sin(((u - 0.68) / 0.12) * Math.PI) * 0.025; // slap it home
+      }
+      arms.leftAt.copy(home).lerp(well, toWell);
+      arms.useLeftAt = true;
+      arms.leftAway = away;
+      return;
+    }
+    const cy = this.cycleAmount();
+    if (cy <= 0) return;
+    const u = (this.cycleT - (this.cycleKind === 'bolt' ? FP_CYCLE.bolt.start : FP_CYCLE.pump.start)) / (this.cycleKind === 'bolt' ? FP_CYCLE.bolt.time : FP_CYCLE.pump.time);
+    if (this.cycleKind === 'bolt') {
+      // Right hand: up to the bolt handle (right side, top of the receiver), back, forward, down.
+      const grip = arms.gripPoint(this.tmpA);
+      const up = u < 0.25 ? ease(u / 0.25) : u < 0.8 ? 1 : 1 - ease((u - 0.8) / 0.2);
+      const back = u < 0.25 ? 0 : u < 0.5 ? ease((u - 0.25) / 0.25) : u < 0.75 ? 1 - ease((u - 0.5) / 0.25) : 0;
+      arms.rightAt.copy(grip);
+      arms.rightAt.y += (box.max.y * 0.7 - grip.y) * up;
+      arms.rightAt.x += box.max.x * 1.5 * up;
+      arms.rightAt.z += -0.06 * len * up + 0.12 * len * back;
+      arms.useRightAt = true;
+    } else {
+      // Left hand racks the fore-end back and forward.
+      arms.supportPoint(arms.leftAt);
+      arms.leftAt.z += Math.sin(u * Math.PI) * 0.12 * len;
+      arms.useLeftAt = true;
+    }
+  }
+
   onLand(strength: number) {
     this.land = Math.min(1, strength / 12);
   }
 
   /** Called every render frame. */
-  update(dt: number, opts: { ads: number; speed: number; grounded: boolean; mouseDX: number; mouseDY: number; reload: number; sliding: boolean; sprinting: boolean }) {
+  update(dt: number, opts: { ads: number; speed: number; grounded: boolean; mouseDX: number; mouseDY: number; reload: number; shellReload?: boolean; sliding: boolean; sprinting: boolean }) {
+    this.clock += dt;
+    this.cycleT += dt;
+    this.swingT += dt;
     this.flashTime -= dt;
     this.flash.visible = this.flashTime > 0;
     this.kick = Math.max(0, this.kick - dt * 9);
@@ -396,20 +529,33 @@ export class Viewmodel {
     base.y += bobY + this.sway.y - this.land * 0.04;
     base.z += this.kick * 0.045 * (1 - opts.ads * 0.5);
 
-    // Reload: dip and roll the gun.
-    const rl = opts.reload > 0 ? Math.sin(Math.min(1, opts.reload) * Math.PI) : 0;
-    base.y -= rl * 0.12;
+    // Reload: dip and roll the gun (shell by shell: a smaller, steady tilt toward the loading port).
+    // Reload pose (blends in / out): gun drawn in toward the centre, muzzle up, rolled over so the magazine well /
+    // loading port and the hand working it stay on screen (a plain dip hid them under the bottom edge).
+    this.reloadB += ((opts.reload > 0 || opts.shellReload ? 1 : 0) - this.reloadB) * Math.min(1, dt * 10);
+    const rl = this.reloadB * (this.visual?.kind === 'pistol' ? 0.7 : 1);
+    const rp = this.reloadPose;
+    base.x += rl * rp.x;
+    base.y += rl * rp.y;
+    base.z += rl * rp.z;
     // Sprint: lower the gun and angle it across the body.
     base.x -= this.sprint * 0.04;
     base.y -= this.sprint * 0.05;
     // Draw: the new weapon swings up from below.
     const d = this.draw * this.draw;
     base.y -= d * 0.18;
+    // Knife swings and bolt / pump cycles move the whole weapon a little too.
+    const sw = this.swingOffsets();
+    const cy = this.cycleAmount();
+    base.x += sw.x;
+    base.y += sw.y;
+    base.z += sw.z + (this.cycleKind === 'pump' ? cy * 0.025 : 0);
     this.root.rotation.set(
-      this.kick * 0.06 + rl * 0.4 - this.sprint * 0.25 - d * 0.6,
-      this.sway.x * 2 + this.sprint * 0.7,
-      rl * 0.6 + this.tilt + this.sprint * 0.15,
+      this.kick * 0.06 + rl * rp.rx - this.sprint * 0.25 - d * 0.6 + sw.rx + (this.cycleKind === 'bolt' ? cy * 0.08 : 0),
+      this.sway.x * 2 + this.sprint * 0.7 + sw.ry + rl * rp.ry,
+      rl * rp.rz + this.tilt + this.sprint * 0.15 + sw.rz + (this.cycleKind === 'bolt' ? cy * 0.22 : 0),
     );
+    this.animateHands(opts.reload, !!opts.shellReload);
     this.arms.update(this.gun);
   }
 }

@@ -86,7 +86,8 @@ in code with TACZ / Punchy / Fresh Animations as visual references. Replaces the
 - [x] CH3 First-person arms from your skin (classic / slim, both layers) on every gun and the knife; hands shared with third person
 - [x] CH4 Third-person animation: strafe / backpedal legs, sprint (gun across the chest), aim (cheek), fire kick, reload (mag / shells),
       bolt + pump cycle, weapon switch, knife slash / stab, landing dip. Also fixed: online knife stabs never reached the server
-- [ ] CH5 First-person animation: reloads, shell insert, bolt / pump, revolver, draw, knife slash / stab
+- [x] CH5 First-person animation: reload pose + left hand mag well → out → new mag → slap, shells fed one at a time (incl. Sixer),
+      bolt / pump after each shot, knife slash / stab (no more gun kick on the knife)
 - [ ] CH6 16-character perf test on the M4 Air, LAN test, close-out
 
 ## M5 — Deploy & play with the office 💤

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | In progress (CH1–CH4 built 2026-12-12) |
+| Status | In progress (CH1–CH5 built 2026-12-12; CH6 perf check left) |
 | Milestone | CH — Characters |
 | Owner | Owner decides look and feel; engineering ours |
 | Last updated | 2026-12-12 |
@@ -156,6 +156,23 @@ Phases CH3 and CH4 are independent after CH1 and can swap order.
 - Not yet: the owner's look check on the Mac; perf with 16 characters (expected 1 draw call each + shadow).
 - Known gaps: the flashlight shader term uses the unskinned normal for characters (positions are right; facing is
   approximate on bent limbs). Joint wedges show the cap colour when limbs bend hard.
+
+### CH5 (2026-12-12): first-person animation
+- `FirstPersonArms` gained per-frame hand overrides (`leftAt` / `rightAt` gun-local points, `leftAway` blend toward an
+  off-screen point) plus `gripPoint` / `supportPoint`; `Viewmodel` drives them each frame.
+- **Reload pose** (replaces the old dip, which hid the magazine well under the bottom edge): the gun blends in toward
+  the centre, muzzle up, rolled over so the magazine and the hand working it are on screen
+  (`Viewmodel.reloadPose`, chosen from rendered variants; pistols 70%).
+- **Magazine reload:** left hand handguard → mag well (0–15%), mag out = hand drops off screen (35–50%), new mag up
+  (50–68%), slap (68–80%), back to the handguard. Pistols: the mag well is the bottom of the grip. The magazine is part
+  of the gun model, so it doesn't detach; the hand + gun motion carries it.
+- **Shells** (Breacher, Auto-12, Sixer): per shell the left hand drops off screen and pushes a shell into the loading
+  port (`shellReload` passed from the game; the start delay before the first shell counts too).
+- **Bolt / pump:** after each shot the right hand goes up to the bolt, back, forward, down (Longbow, Sparrow), with a
+  small roll of the gun; the Breacher's left hand racks the fore-end. Shotgun pellets count as one blast.
+- **Knife:** `Viewmodel.onSwing(stab)`: slash = wind up right, sweep across to the left and down, recover; stab = pull
+  back, thrust. The knife no longer uses the gun's recoil kick.
+- Verified with rendered frames through every phase (rifle, pistol, shotgun shells, pump, bolt, slash, stab).
 
 ### CH4 (2026-12-12): third-person animation
 - **Network:** snapshot flags `PF.RELOADING` (held gun reloading), `PF.SWING` + `PF.STAB` (a knife swing started in
