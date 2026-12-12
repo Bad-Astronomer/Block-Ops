@@ -205,16 +205,17 @@ kbd { background: #2b3240; border-radius: 3px; padding: 1px 5px; font: 11px ui-m
 #match-actions .btn { flex: 1; }
 
 /* ---------- Name tags (screen space, Valorant/CoD style) ---------- */
-#nametags { position: absolute; inset: 0; overflow: hidden; }
-.ntag { position: absolute; left: 0; top: 0; display: grid; justify-items: center; gap: 3px; --tc: #ccc; will-change: transform, opacity; text-shadow: none; }
+/* Size follows the viewport height: ~8.5px on a MacBook Air, ~11px on a 1440p monitor. Arrows scale with it (em). */
+#nametags { position: absolute; inset: 0; overflow: hidden; font-size: clamp(8px, calc(0.6vh + 3.5px), 11px); }
+.ntag { position: absolute; left: 0; top: 0; display: grid; justify-items: center; gap: 0.2em; --tc: #ccc; will-change: transform, opacity; text-shadow: none; }
 .ntag .nm {
-  font: 800 13px/1 'Segoe UI', -apple-system, system-ui, sans-serif; letter-spacing: 0.09em; text-transform: uppercase; white-space: nowrap;
-  color: #fff; padding: 0 3px 3px; border-bottom: 2px solid var(--tc);
+  font: 800 1em/1 'Segoe UI', -apple-system, system-ui, sans-serif; letter-spacing: 0.09em; text-transform: uppercase; white-space: nowrap;
+  color: #fff; padding: 0 0.25em 0.25em; border-bottom: 0.15em solid var(--tc);
   text-shadow: 0 0 1px #000, 0 0 2px #000, 0 1px 3px rgba(0, 0, 0, 0.85);
 }
 .ntag.enemy .nm { color: var(--tc); text-shadow: 0 0 1px #000, 0 0 2px #000, 0 1px 3px rgba(0, 0, 0, 0.9), 0 0 8px rgba(0, 0, 0, 0.35); }
-.ntag .chev { width: 0; height: 0; border-left: 6px solid transparent; border-right: 6px solid transparent; border-top: 7px solid var(--tc);
+.ntag .chev { width: 0; height: 0; border-left: 0.42em solid transparent; border-right: 0.42em solid transparent; border-top: 0.5em solid var(--tc);
   filter: drop-shadow(0 0 1px #000) drop-shadow(0 1px 1px rgba(0, 0, 0, 0.8)); }
 .ntag.far { gap: 0; }
 .ntag.far .nm { display: none; }
-.ntag.far .chev { border-left-width: 7px; border-right-width: 7px; border-top-width: 9px; }
+.ntag.far .chev { border-left-width: 0.5em; border-right-width: 0.5em; border-top-width: 0.62em; }

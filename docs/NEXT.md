@@ -115,6 +115,11 @@ auto ≈ 10/s, reload → 30.
   distance-scaled pad) **brings the name back.** Fade ~0.07 s; hidden while dead. DOM is only written on change (transform
   per moving tag, class/opacity rarely, no layout reads). The camera matrix is updated before projecting, so tags don't lag when turning.
   (The first version used 3D sprites; the owner found them ugly and unreadable at range.)
+  **Size:** follows viewport height (`clamp(8px, 0.6vh + 3.5px, 11px)`, arrows in `em`): ~8.5px on the MacBook Air, ~11px on
+  a 1440p monitor (owner: the 13px version was too big on the Air).
+  **Bug fixed:** a joiner's own team wasn't applied until the next roster (first kill/death), because the first `roster` can arrive
+  before `Game.startOnline` installs `net.onRoster`. Joiners on Teal then treated enemies as teammates (tags always on, through
+  walls). `startOnline` now calls `net.onRoster()` once after wiring the handlers.
 - ✅ **Other players' weapons:** snapshot flags carry the held slot (bits 7–8, `snapSlot()`); `Avatar.setWeapon(slot)` swaps to
   the catalog model for that loadout weapon (cached shared geometry) with a per-class hold pose (`HOLD` table in `Avatar.ts`).
   Generic: works for any weapon id that's in `WeaponCatalog` (`MODEL_ALIAS` maps karambit → knife).

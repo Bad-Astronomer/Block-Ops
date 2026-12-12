@@ -270,7 +270,8 @@ export class Game {
     this.hud.setMode('online');
     this.selectWeapon(this.hotbar.index, true);
     this.hud.setRoom(net.roomName, net.code);
-    this.hud.setRoster([...net.roster.values()], net.myId);
+    // The first roster can arrive before these handlers exist: apply it now (my team drives tag logic).
+    net.onRoster();
     if (net.match) this.onMatch(s, net.match, nameOf);
   }
 
