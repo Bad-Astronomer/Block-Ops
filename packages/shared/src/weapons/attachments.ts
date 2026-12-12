@@ -27,7 +27,6 @@ export const ATTACHMENTS: Record<string, AttachmentDef> = Object.fromEntries(
   [
     A('reflex-a', 'Box Reflex', 'dot', 0.72, '1×'),
     A('reflex-b', 'Tall Reflex', 'dot', 0.72, '1×'),
-    A('reddot-a', 'Tube Red Dot', 'dot', 0.72, '1×'),
     A('reddot-b', 'Micro Dot', 'dot', 0.72, '1×'),
     A('holo-a', 'Holo Square', 'holo', 0.72, '1×'),
     A('holo-b', 'Holo Hood', 'holo', 0.72, '1×'),
@@ -39,9 +38,9 @@ export const ATTACHMENTS: Record<string, AttachmentDef> = Object.fromEntries(
 
 /**
  * Optics that fit rifles (owner pruning 2026-12-12: 1–2× only, no 4×/6× scopes; Micro Dot is too small for
- * rifles — kept for pistols later). Holo Hood first: the owner's favourite.
+ * rifles — kept for pistols later; Tube Red Dot removed, its mesh was too complex). Holo Hood first: the owner's favourite.
  */
-export const RIFLE_OPTICS = ['holo-b', 'holo-a', 'reflex-a', 'reflex-b', 'reddot-a', 'magnified-a', 'magnified-b'];
+export const RIFLE_OPTICS = ['holo-b', 'holo-a', 'reflex-a', 'reflex-b', 'magnified-a', 'magnified-b'];
 
 /** Chosen attachment per slot (missing = none / iron sights). */
 export type AttachmentSet = Partial<Record<AttSlot, string>>;

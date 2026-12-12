@@ -300,7 +300,8 @@ Models already exist (`WeaponCatalog.ts`). Replace the `?dev` hotbar with real l
 - **Verified:** customization view (preview + marker + 11 options), F → picker; aiming through holo / red dot / 2× (screens in
   scratchpad); scope overlay on; online the other player sees the optic on the avatar.
 - **Owner pruning (same day):** no 4×/6× scopes (1–2× only); Micro Dot off rifles (too small; kept for pistols). R4 list:
-  Holo Hood, Holo Square, Box Reflex, Tall Reflex, Tube Red Dot, Prism 2×, Combat 2× (`RIFLE_OPTICS`).
+  Holo Hood, Holo Square, Box Reflex, Tall Reflex, Prism 2×, Combat 2× (`RIFLE_OPTICS`). Tube Red Dot was removed later
+  (owner: mesh too complex); the bake script's `DROP` list keeps it out of the served models.
 - **Orientation fix:** the auto-turn (longest side → barrel) rotated sights that are wider than long. Attachments now load
   with `loadWeaponModel(file, len, { native: true })`: the pack authors them upright with the window facing +Z (the shooter).
   This also fixed Holo Square (it has its own red ring → our reticle is 'none').
@@ -313,8 +314,7 @@ Models already exist (`WeaponCatalog.ts`). Replace the `?dev` hotbar with real l
 - **Model fixes are baked into the files, not patched at runtime (owner rule).** `scripts/fix-attachments.mjs`
   (`npm run assets:attachments`) reads the untouched originals in `assets-src/weapons/pichuliru/` and writes the served GLBs:
   removes built-in reticles (Blue/Red faces inside the window; magnified also Black posts), moves Holo Square's glass up
-  29% of its length (its panes were modelled below the window), clears Tube Red Dot's bore (inner walls between its
-  front and rear glass, so the rear eyepiece is the cutout), narrows Tall Reflex to 72%, sets suppressor girth
+  29% of its length (its panes were modelled below the window), narrows Tall Reflex to 72%, sets suppressor girth
   (R4 ×1.2, Whisper ×0.85). Re-run it after changing `FIXES`; commit the regenerated GLBs. Code only does rendering
   (glass split → lens, native orientation), styling (`recolor`) and camera placement (`aimY`, `eyeRelief`).
 - **Reticles:** 1× sights show a crisp HUD reticle (`#reticle`, dot or holo ring) at the aim point when fully aimed;

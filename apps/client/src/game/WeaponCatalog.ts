@@ -47,7 +47,6 @@ export const ATT_VISUALS: Record<string, AttachmentVisual> = {
   'holo-a': { file: 'attachments/holo-a', length: 0.075, reticle: 'holo', eyeRelief: 0.16 },
   'reflex-a': { file: 'attachments/reflex-a', length: 0.065, reticle: 'dot', eyeRelief: 0.16, aimY: 0.0065 },
   'reflex-b': { file: 'attachments/reflex-b', length: 0.065, reticle: 'dot', eyeRelief: 0.16 },
-  'reddot-a': { file: 'attachments/reddot-a', length: 0.085, reticle: 'dot', eyeRelief: 0.12 },
   'reddot-b': { file: 'attachments/reddot-b', length: 0.05, reticle: 'dot', eyeRelief: 0.16 },
   'magnified-a': { file: 'attachments/magnified-a', length: 0.12, reticle: 'chevron', lensZoom: 2, eyeRelief: 0.1 },
   'magnified-b': { file: 'attachments/magnified-b', length: 0.12, reticle: 'chevron', lensZoom: 2, eyeRelief: 0.1 },

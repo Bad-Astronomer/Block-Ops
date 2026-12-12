@@ -10,8 +10,6 @@
  *                  the sight window (an ellipse at 85% of the glass outline, between the front and rear glass)
  *   glassOffset    move the glass panes (fraction of the model's length, world axes) — Holo Square's panes are
  *                  modelled below its window
- *   clearBore      remove the inside of a tube between its front and rear glass (the bore walls you'd otherwise see
- *                  through the rear lens) so the eyepiece shows the world across its whole opening; outer shell kept
  *   scaleX         narrow the model side-to-side (Tall Reflex is too wide for the M4 rail)
  *   girth          scale the cross-section of suppressors (X and Y), keeping their length
  * Models are authored upright with the sight window facing +Z (the shooter) in world space; the game loads them in
@@ -19,7 +17,7 @@
  *
  * Usage: node scripts/fix-attachments.mjs     (npm run assets:attachments)
  */
-import { readFileSync, writeFileSync, readdirSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, readdirSync, mkdirSync, rmSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -27,13 +25,15 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SRC = join(ROOT, 'assets-src/weapons/pichuliru');
 const OUT = join(ROOT, 'apps/client/public/models/weapons/attachments');
 
+// Not shipped (owner: removed from the game). Tube Red Dot: mesh too complex.
+const DROP = ['reddot-a'];
+
 const RETICLE = ['Blue', 'Red'];
 const FIXES = {
   'holo-b': { stripInWindow: RETICLE },
   'holo-a': { glassOffset: [0, 0.29, 0], stripInWindow: RETICLE },
   'reflex-a': { stripInWindow: RETICLE },
   'reflex-b': { stripInWindow: RETICLE, scaleX: 0.72 },
-  'reddot-a': { stripInWindow: RETICLE, clearBore: true },
   'reddot-b': { stripInWindow: RETICLE },
   // Magnified optics also carry a black reticle post inside the lens.
   'magnified-a': { stripInWindow: [...RETICLE, 'Black'] },
@@ -157,40 +157,6 @@ function fix(name, f) {
     mesh.primitives = mesh.primitives.filter((p) => !p.__remove);
   }
 
-  if (f.clearBore && glass.length) {
-    // Panes = glass z clusters; bore = cylinder around the glass axis, a bit wider than the rear pane.
-    const gl = [Infinity, Infinity, Infinity], gh = [-Infinity, -Infinity, -Infinity];
-    for (const { P } of glass) for (let i = 0; i < P.count; i++) world(P, i).forEach((x, c) => { gl[c] = Math.min(gl[c], x); gh[c] = Math.max(gh[c], x); });
-    const cx = (gl[0] + gh[0]) / 2, cy = (gl[1] + gh[1]) / 2, R = Math.max(gh[0] - gl[0], gh[1] - gl[1]) / 2 * 1.45;
-    const zFront = gl[2], zRear = gh[2];
-    let removed = 0;
-    for (const q of prims) {
-      if (/Glass/i.test(q.mat)) continue;
-      const I = indexView(json, bin, q.p.indices);
-      const n = I.acc.count;
-      const keep = [];
-      for (let t = 0; t < n; t += 3) {
-        const a = I.get(t), b = I.get(t + 1), c = I.get(t + 2);
-        const A = world(q.P, a), B = world(q.P, b), C = world(q.P, c);
-        const m = [0, 1, 2].map((k) => (A[k] + B[k] + C[k]) / 3);
-        const u = [0, 1, 2].map((k) => B[k] - A[k]), v = [0, 1, 2].map((k) => C[k] - A[k]);
-        const nrm = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
-        const dx = m[0] - cx, dy = m[1] - cy;
-        const inside = Math.hypot(dx, dy) < R && m[2] > zFront + 0.0005 && m[2] < zRear;
-        // Only faces you can see from inside the tube: facing the axis or the eyepiece (+Z). Outer surfaces stay.
-        const seenFromBore = nrm[0] * dx + nrm[1] * dy < 0 || nrm[2] > 0;
-        if (inside && seenFromBore) removed++;
-        else keep.push(a, b, c);
-      }
-      if (keep.length === n) continue;
-      keep.forEach((x, i) => I.set(i, x));
-      I.acc.count = keep.length;
-      if (!keep.length) q.p.__remove = true;
-    }
-    mesh.primitives = mesh.primitives.filter((p) => !p.__remove);
-    log.push(`bore cleared −${removed} tris`);
-  }
-
   if (f.scaleX) {
     // world X = local X
     const mid = (lo[0] + hi[0]) / 2 / s;
@@ -231,6 +197,11 @@ function fix(name, f) {
 mkdirSync(OUT, { recursive: true });
 for (const file of readdirSync(SRC).filter((f) => f.endsWith('.glb'))) {
   const name = file.replace(/\.glb$/, '');
+  if (DROP.includes(name)) {
+    rmSync(join(OUT, file), { force: true });
+    console.log(`${name.padEnd(14)} dropped (not shipped)`);
+    continue;
+  }
   if (FIXES[name]) console.log(`${name.padEnd(14)} ${fix(name, FIXES[name]).join(' · ') || '(no change)'}`);
   else {
     writeFileSync(join(OUT, file), readFileSync(join(SRC, file)));
