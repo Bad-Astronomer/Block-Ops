@@ -313,7 +313,8 @@ Models already exist (`WeaponCatalog.ts`). Replace the `?dev` hotbar with real l
 - **Model fixes are baked into the files, not patched at runtime (owner rule).** `scripts/fix-attachments.mjs`
   (`npm run assets:attachments`) reads the untouched originals in `assets-src/weapons/pichuliru/` and writes the served GLBs:
   removes built-in reticles (Blue/Red faces inside the window; magnified also Black posts), moves Holo Square's glass up
-  29% of its length (its panes were modelled below the window), narrows Tall Reflex to 72%, sets suppressor girth
+  29% of its length (its panes were modelled below the window), clears Tube Red Dot's bore (inner walls between its
+  front and rear glass, so the rear eyepiece is the cutout), narrows Tall Reflex to 72%, sets suppressor girth
   (R4 ×1.2, Whisper ×0.85). Re-run it after changing `FIXES`; commit the regenerated GLBs. Code only does rendering
   (glass split → lens, native orientation), styling (`recolor`) and camera placement (`aimY`, `eyeRelief`).
 - **Reticles:** 1× sights show a crisp HUD reticle (`#reticle`, dot or holo ring) at the aim point when fully aimed;
