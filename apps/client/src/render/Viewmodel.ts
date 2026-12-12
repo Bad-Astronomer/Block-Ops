@@ -54,6 +54,7 @@ export class Viewmodel {
   private swingT = 99;
   private swingStab = false;
   private reloadB = 0;
+  private lastOpts: Parameters<Viewmodel['update']>[1] | null = null;
   /** Reload pose offsets (position m, rotation rad) at full blend. */
   // Rolled toward the left hand, which works the magazine / loads the shells (owner).
   readonly reloadPose = { x: -0.1, y: 0.09, z: 0.06, rx: 0.65, ry: 0.4, rz: -1.1 };
@@ -397,6 +398,12 @@ export class Viewmodel {
   }
 
   onShot() {
+    // Firing out of a sprint: snap out of the run pose right away (re-pose this frame with no time passing), so the
+    // tracer leaves a barrel that points where the bullet goes (it used to ease out over a few frames, angled left).
+    if (this.sprint > 0.01 && this.lastOpts) {
+      this.sprint = 0;
+      this.update(0, this.lastOpts);
+    }
     this.kick = 1;
     // Bolt / pump guns cycle after each shot (shotgun pellets arrive together: count one blast).
     if (this.cycleKind && this.clock - this.lastShot > 0.1) this.cycleT = 0;
@@ -534,6 +541,7 @@ export class Viewmodel {
 
   /** Called every render frame. */
   update(dt: number, opts: { ads: number; speed: number; grounded: boolean; mouseDX: number; mouseDY: number; reload: number; shellReload?: boolean; sliding: boolean; sprinting: boolean }) {
+    this.lastOpts = opts;
     this.clock += dt;
     this.cycleT += dt;
     this.swingT += dt;

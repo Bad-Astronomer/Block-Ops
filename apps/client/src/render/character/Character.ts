@@ -207,6 +207,7 @@ export class Character {
   /** A shot (third person): recoil kick, then a bolt / pump cycle on guns that have one. */
   fire() {
     this.kickT = 1;
+    this.sprintB = 0; // firing ends the sprint: straight to the firing pose, no easing out of the run pose
     if (this.cycleKind && this.idleT - this.lastFire > 0.1) this.cycleT = 0; // shotgun pellets arrive as several shots
     this.lastFire = this.idleT;
   }

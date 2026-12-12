@@ -1010,6 +1010,7 @@ export class Game {
         speed: p.horizontalSpeed,
         grounded: p.move.grounded,
         crouched: p.move.crouched,
+        sprinting: p.move.sprinting,
         exclude: p.colliderHandle,
         playerId: s.net?.myId ?? 1,
         seq,

@@ -501,7 +501,7 @@ export class MatchRoom extends Room {
       p.loadout,
       p.weapon,
       cmd.weapon,
-      { speed: Math.hypot(m.vel.x, m.vel.z), grounded: m.grounded, crouched: m.crouched },
+      { speed: Math.hypot(m.vel.x, m.vel.z), grounded: m.grounded, crouched: m.crouched, sprinting: m.sprinting },
       TICK_DT,
       (k) => shotRng(p.id, cmd.seq, k),
     );

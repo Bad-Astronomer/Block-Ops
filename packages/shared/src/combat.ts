@@ -24,6 +24,14 @@ export const COMBAT = {
   assistWindow: 5,
   /** Lag compensation never rewinds further than this (ticks @ 60 Hz). */
   maxRewindTicks: 30,
+  /**
+   * Sprint accuracy penalty (owner: firing from a sprint should be all over the place). Builds up over
+   * `sprintPenaltyRise` s of sprinting and fades over `sprintPenaltyDecay` s after you stop (firing stops the sprint);
+   * at full penalty spread is × `sprintSpreadMul`.
+   */
+  sprintSpreadMul: 5,
+  sprintPenaltyRise: 0.25,
+  sprintPenaltyDecay: 0.45,
 };
 
 /** Team deathmatch rules (docs/design/GAME_MODES.md). The host picks limits when creating a room. */

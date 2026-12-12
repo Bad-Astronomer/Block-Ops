@@ -1,5 +1,6 @@
 import { effectiveGun, type FireMode, type GunDef, type Kick, type MeleeDef, type MoveCond, type WeaponDef } from './defs.ts';
 import { handlingOf, type WeaponMods } from './attachments.ts';
+import { COMBAT } from '../combat.ts';
 
 /**
  * Deterministic weapon simulation, ticked at 60 Hz from the same inputs on the client
@@ -31,10 +32,14 @@ export interface MoveCtx {
   speed: number;
   grounded: boolean;
   crouched: boolean;
+  /** Sprinting this tick (drives the sprint accuracy penalty). */
+  sprinting?: boolean;
 }
 
 export interface WeaponState {
   slot: number;
+  /** 0..1 sprint accuracy penalty: rises while sprinting, fades after (COMBAT.sprint*). */
+  sprintPenalty: number;
   draw: number;
   /** Rounds in the magazine, per loadout slot (melee slots stay 0). */
   mags: number[];
@@ -102,6 +107,7 @@ const initAccuracy = (def: WeaponDef | undefined) => (def?.kind === 'gun' ? def.
 export function createWeaponState(loadout: WeaponDef[], mods?: WeaponMods): WeaponState {
   return {
     slot: 0,
+    sprintPenalty: 0,
     draw: 0,
     mags: loadout.map((d) => (d.kind === 'gun' ? d.magSize : 0)),
     reloading: 0,
@@ -131,6 +137,7 @@ export function createWeaponState(loadout: WeaponDef[], mods?: WeaponMods): Weap
 export function currentSpread(def: GunDef, st: WeaponState, ctx: MoveCtx): number {
   const s = def.spread;
   const t = def.accuracy.type;
+  const sprintMul = 1 + (COMBAT.sprintSpreadMul - 1) * st.sprintPenalty;
   const f = t === 'shots' ? st.accuracy : t === 'fixed' ? 1 : 1 - st.accuracy;
   const term = !ctx.grounded
     ? s.air
@@ -146,7 +153,7 @@ export function currentSpread(def: GunDef, st: WeaponState, ctx: MoveCtx): numbe
   // Laser (rail): tighter hip fire, fading out as you aim in.
   const hip = st.railOn ? handlingOf([st.grip[st.slot], st.optic[st.slot], st.rail[st.slot]]).hipSpreadMul : 1;
   if (hip !== 1) spread *= 1 - (1 - hip) * (1 - st.ads);
-  return spread * (1 - st.ads * (1 - def.adsSpreadMul));
+  return spread * sprintMul * (1 - st.ads * (1 - def.adsSpreadMul));
 }
 
 /** HL PM_DropPunchAngle: shrink the punch vector by (10 + len/2) degrees per second. */
@@ -202,6 +209,9 @@ export function tickWeapon(
   st.prevAlt = inp.alt;
   st.time += dt;
   dropPunch(st, dt);
+  st.sprintPenalty = ctx.sprinting
+    ? Math.min(1, st.sprintPenalty + dt / COMBAT.sprintPenaltyRise)
+    : Math.max(0, st.sprintPenalty - dt / COMBAT.sprintPenaltyDecay);
 
   // Slot switch (CS Deploy: accuracy and shot count start fresh).
   const slot = Math.max(0, Math.min(loadout.length - 1, inp.slot | 0));

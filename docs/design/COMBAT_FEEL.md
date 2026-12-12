@@ -19,6 +19,15 @@ players. When in doubt, choose forgiving, readable and low-stress.
 - The client never decides damage. It sends "I fired at tick T with these view angles". The server recomputes spread and pattern
   deterministically.
 
+## Sprinting and shooting (owner, 2026-12-12)
+
+- Firing stops the sprint (as before), but shots fired out of a sprint are **very inaccurate**: a sprint penalty
+  builds over 0.25 s of sprinting and fades over 0.45 s after it ends; at full penalty spread is ×5 (Arena KV-47:
+  0.0055 standing → 0.27). Shared code (`WeaponState.sprintPenalty`, `COMBAT.sprint*`, tunable in F4 → Movement),
+  so the server and prediction agree; the crosshair blooms with it.
+- The gun keeps its run pose (angled to the left) while sprinting, but **snaps straight to the firing pose on the
+  first shot** (first person and third person), so tracers never leave a barrel that points the wrong way.
+
 ## Hit feedback
 
 - **Hitmarker + sound** (white for body, red for head). We already have these. No floating damage numbers.

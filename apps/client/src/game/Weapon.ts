@@ -44,6 +44,7 @@ export interface WeaponContext {
   speed: number;
   grounded: boolean;
   crouched: boolean;
+  sprinting: boolean;
   exclude: RAPIER.Collider;
   playerId: number;
   seq: number;
@@ -145,7 +146,7 @@ export class Weapon {
     onTargetHit: (targetId: number, head: boolean, damage: number) => boolean,
     remoteHit: RemoteHitTest | null,
   ) {
-    const res = tickWeapon(this.loadout, this.st, inp, { speed: ctx.speed, grounded: ctx.grounded, crouched: ctx.crouched }, dt, (k) => shotRng(ctx.playerId, ctx.seq, k));
+    const res = tickWeapon(this.loadout, this.st, inp, { speed: ctx.speed, grounded: ctx.grounded, crouched: ctx.crouched, sprinting: ctx.sprinting }, dt, (k) => shotRng(ctx.playerId, ctx.seq, k));
     const out = { ...res, results: [] as ShotResult[] };
 
     for (const s of res.shots) {
