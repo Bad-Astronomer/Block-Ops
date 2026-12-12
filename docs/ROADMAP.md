@@ -62,7 +62,8 @@ Design: [WEAPONS](design/WEAPONS.md) · [CS16_REFERENCE](design/CS16_REFERENCE.m
       spawning if you haven't fired, otherwise on respawn. Replaces the dev showcase hotbar.
 - [x] Room setting: health per player (50–200); AWP / Scout / Sixer one-shot rules ignore it
 - [ ] Frag + smoke grenades, 2 per life
-- [ ] Dot sights; Whisper suppressor toggle
+- [x] Suppressors (F) on the R4 and Whisper: CS silenced stats, attach time, quiet + no tracer/flash, visible on the gun
+- [ ] Sights (reflex / red dot / holo / magnified) from the attachment pack
 - [x] Real weapon models from the chosen asset pack
 
 ## M5 — Deploy & play with the office 💤

@@ -85,7 +85,7 @@ export class Viewmodel {
    * Show a catalog weapon: swap the mesh, put the muzzle flash on its barrel tip and
    * derive hip/ADS poses from the measured model (front sight / scope height).
    */
-  async setWeapon(v: WeaponVisual) {
+  async setWeapon(v: WeaponVisual, suppressed = false) {
     const token = ++this.loadToken;
     try {
       const wm = await loadWeaponModel(v.file, v.length);
@@ -95,9 +95,12 @@ export class Viewmodel {
       this.model = new THREE.Mesh(wm.geometry, WEAPON_MATERIAL);
       this.gun.add(this.model);
       this.draw = 1;
+      this.visual = v;
+      this.muzzle.copy(wm.muzzle);
 
       // Muzzle flash just past the barrel tip, sized to the gun.
       this.flash.position.set(wm.muzzle.x, wm.muzzle.y, wm.muzzle.z - 0.02);
+      void this.setSuppressed(suppressed);
       this.flashBase = v.kind === 'pistol' ? 0.45 : v.kind === 'smg' ? 0.6 : 0.8;
       this.flash.scale.setScalar(this.flashBase);
 
@@ -141,6 +144,38 @@ export class Viewmodel {
     }
   }
 
+  private visual: WeaponVisual | null = null;
+  private muzzle = new THREE.Vector3();
+  private suppressorMesh: THREE.Mesh | null = null;
+  private suppressed = false;
+
+  /**
+   * Screw the suppressor model onto the barrel tip (or remove it). The muzzle point (flash, tracer origin)
+   * moves to the suppressor's end; suppressed shots show no flash.
+   */
+  async setSuppressed(on: boolean) {
+    this.suppressed = on;
+    const sup = this.visual?.suppressor;
+    if (this.suppressorMesh) {
+      this.gun.remove(this.suppressorMesh);
+      this.suppressorMesh = null;
+    }
+    let tipZ = this.muzzle.z;
+    if (on && sup) {
+      const token = this.loadToken;
+      const sm = await loadWeaponModel(sup.file, sup.length);
+      if (token !== this.loadToken || !this.suppressed) return;
+      this.suppressorMesh = new THREE.Mesh(sm.geometry, WEAPON_MATERIAL);
+      // Centred model, barrel along −Z: back end sits a little over the muzzle.
+      this.suppressorMesh.position.set(this.muzzle.x, this.muzzle.y, this.muzzle.z - sup.length / 2 + 0.008);
+      const t = sup.thick ?? 1;
+      this.suppressorMesh.scale.set(t, t, 1);
+      this.gun.add(this.suppressorMesh);
+      tipZ = this.muzzle.z - sup.length;
+    }
+    this.flash.position.set(this.muzzle.x, this.muzzle.y, tipZ - 0.02);
+  }
+
   /** Hide the viewmodel (e.g. while looking through a scope overlay). */
   setHidden(hidden: boolean) {
     this.root.visible = !hidden;
@@ -160,6 +195,7 @@ export class Viewmodel {
 
   onShot() {
     this.kick = 1;
+    if (this.suppressed) return; // no muzzle flash through a suppressor
     this.flashTime = 0.045;
     this.flash.rotation.z = Math.random() < 0.5 ? 0 : Math.PI / 4; // blocky: + or x
     const s = (0.8 + Math.random() * 0.5) * this.flashBase;

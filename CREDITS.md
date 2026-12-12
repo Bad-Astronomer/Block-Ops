@@ -5,7 +5,9 @@
 |---|---|---|---|---|
 | Ultimate Guns Pack (25 models) | Quaternius | CC0 1.0 (public domain) | https://quaternius.com/packs/ultimategun.html · https://poly.pizza/bundle/Ultimate-Guns-Pack-cpgUfI4t2F | Weapon models. Originals in `assets-src/weapons/quaternius/`, modified ("chunkified", scope glass recoloured) copies in `apps/client/public/models/weapons/quaternius/` |
 
-CC0 does not require attribution, but we credit Quaternius anyway. Thank you!
+| Gun Attachments (18 models: suppressors, reflex / red-dot / holographic / magnified sights, scopes, lasers, flashlights, foregrips) | Pichuliru | CC0 1.0 (public domain) | https://poly.pizza/l/IdFEbWDKa8 (author: https://poly.pizza/u/Pichuliru) | Weapon attachments. Originals in `assets-src/weapons/pichuliru/`, served unmodified from `apps/client/public/models/weapons/attachments/` (suppressors are thickened at runtime to match our chunky guns) |
+
+CC0 does not require attribution, but we credit Quaternius and Pichuliru anyway. Thank you!
 
 ## Made in this repo
 Map geometry, procedural pixel textures, sky shader, avatars, effects, UI, README banner, and all sound effects

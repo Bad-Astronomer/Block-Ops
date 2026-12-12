@@ -8,6 +8,7 @@ import {
   meleeDamage,
   createWeaponState,
   currentSpread,
+  gunInHand,
   shotRng,
   tickWeapon,
   type GunDef,
@@ -68,9 +69,18 @@ export class Weapon {
 
   /** New weapons (spawn or loadout change): fresh state, same slot — the server does the same. */
   setLoadout(ids: LoadoutIds) {
+    // Same guns (a respawn): keep the suppressor choice, like the server does.
+    const same = ids[0] === this.loadoutIds[0] && ids[1] === this.loadoutIds[1];
+    const keep = same ? [...this.st.suppressed] : null;
     this.loadoutIds = [ids[0], ids[1]];
     this.loadout = makeLoadout(this.loadoutIds);
     this.reset();
+    if (keep) this.st.suppressed = keep;
+  }
+
+  /** Suppressor on for the gun in hand. */
+  get suppressed(): boolean {
+    return !!this.st.suppressed[this.st.slot];
   }
   get gun(): GunDef | null {
     const d = this.def;
@@ -106,7 +116,7 @@ export class Weapon {
   }
 
   currentSpread(ctx: { speed: number; grounded: boolean; crouched: boolean }): number {
-    const g = this.gun;
+    const g = gunInHand(this.loadout, this.st);
     return g ? currentSpread(g, this.st, ctx) : 0;
   }
 
@@ -123,7 +133,7 @@ export class Weapon {
     for (const s of res.shots) {
       // Same direction the server uses: view + punch at the time of the shot, plus spread.
       const d = aimDir(ctx.yaw + s.aimYaw, ctx.pitch + s.aimPitch, s.spreadX, s.spreadY);
-      const g = this.gun!;
+      const g = gunInHand(this.loadout, this.st)!; // suppressor changes damage/falloff
       out.results.push(this.trace(ctx, new THREE.Vector3(d.x, d.y, d.z), g.range, 0, (zone, dist) => bulletDamage(g, dist, zone), onTargetHit, remoteHit, false));
     }
     if (res.swing) {

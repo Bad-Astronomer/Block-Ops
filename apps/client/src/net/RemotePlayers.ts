@@ -33,6 +33,7 @@ interface Remote {
   /** Held loadout slot (from snapshot flags) and the player's loadout (roster). */
   slot: number;
   loadout: LoadoutIds;
+  suppressed: boolean;
 }
 
 /**
@@ -74,7 +75,7 @@ export class RemotePlayers {
       let r = this.remotes.get(id);
       if (!r) {
         const info = roster.get(id);
-        r = { id, avatar: new Avatar(info?.color ?? 0xcccccc), buf: [], team: info?.team ?? 0, pos: new THREE.Vector3(x, y, z), crouched: false, dead: false, slot: 0, loadout: info?.loadout ?? [...DEFAULT_LOADOUT] };
+        r = { id, avatar: new Avatar(info?.color ?? 0xcccccc), buf: [], team: info?.team ?? 0, pos: new THREE.Vector3(x, y, z), crouched: false, dead: false, slot: 0, loadout: info?.loadout ?? [...DEFAULT_LOADOUT], suppressed: false };
         this.tags.setIdentity(id, info?.name ?? `Player ${id}`, r.team);
         this.remotes.set(id, r);
         this.group.add(r.avatar.root);
@@ -145,6 +146,11 @@ export class RemotePlayers {
       const protectedNow = (s.flags & PF.PROTECTED) !== 0;
       r.avatar.root.visible = !r.dead && (!protectedNow || Math.sin(this.clock * 30) > -0.3);
       r.avatar.update(dt, this.pos, yaw, pitch, a.speed + (c.speed - a.speed) * t, r.crouched, (s.flags & PF.GROUNDED) !== 0, (s.flags & PF.SLIDING) !== 0);
+      const sup = (s.flags & PF.SUPPRESSED) !== 0;
+      if (sup !== r.suppressed) {
+        r.suppressed = sup;
+        r.avatar.setSuppressed(sup);
+      }
       const slot = snapSlot(s.flags);
       if (slot !== r.slot) {
         r.slot = slot;
@@ -183,6 +189,11 @@ export class RemotePlayers {
 
   private weaponIdOf(r: Remote): string {
     return r.slot === 2 ? 'karambit' : (r.loadout[r.slot] ?? 'kv47');
+  }
+
+  /** Whether a player's gun has its suppressor on (quiet shot, no tracer). */
+  suppressedOf(id: number): boolean {
+    return this.remotes.get(id)?.suppressed ?? false;
   }
 
   /** Weapon a player is holding right now (shot sound family). */

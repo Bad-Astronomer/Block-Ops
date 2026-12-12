@@ -464,7 +464,10 @@ export class Game {
         grounded: s.player.move.grounded,
         mouseDX: dx / Math.max(frameDt * 60, 0.25),
         mouseDY: dy / Math.max(frameDt * 60, 0.25),
-        reload: s.weapon.reloading > 0 && s.weapon.gun ? reloadPhase(s.weapon.gun, s.weapon.reloading) : 0,
+        // Screwing a suppressor on/off reuses the reload dip.
+        reload: s.weapon.st.attaching > 0 && s.weapon.gun?.suppressor
+          ? 1 - s.weapon.st.attaching / s.weapon.gun.suppressor.attachTime
+          : s.weapon.reloading > 0 && s.weapon.gun ? reloadPhase(s.weapon.gun, s.weapon.reloading) : 0,
         sliding,
         sprinting: s.player.move.sprinting && s.player.horizontalSpeed > 6,
       });
@@ -483,7 +486,8 @@ export class Game {
       // Shell reloads count up round by round instead of showing "··".
       if (gun) this.hud.setAmmo(s.weapon.mag, gun.magSize, s.weapon.reloading > 0 && !s.weapon.st.shellReloading);
       else this.hud.setAmmo(0, 0, false);
-      this.hud.setFireMode(gun ? s.weapon.mode : 'melee');
+      const att = s.weapon.st.attaching > 0;
+      this.hud.setFireMode(!gun ? 'melee' : att ? (s.weapon.suppressed ? 'removing…' : 'attaching…') : s.weapon.suppressed ? `${s.weapon.mode} · suppressed` : s.weapon.mode);
       if (s.death) this.hud.setDeathTimer((s.death.respawnAt - performance.now()) / 1000);
       this.hud.setSpeed(p.horizontalSpeed);
       this.hud.setSpread(
@@ -589,7 +593,7 @@ export class Game {
     this.wantSlot = slot;
     const s = this.s;
     const id = s ? s.weapon.loadout[slot]!.id : 'kv47';
-    void this.viewmodel.setWeapon(visualFor(id));
+    void this.viewmodel.setWeapon(visualFor(id), !!s?.weapon.st.suppressed[slot]);
     this.hud.setWeaponName(WEAPONS[id]?.name ?? id);
     if (!silent) this.sfx.dry();
   }
@@ -641,6 +645,7 @@ export class Game {
       alt: live && inp.ads,
       reload: live && inp.consumePressed('KeyR'),
       toggleMode: live && inp.consumePressed('KeyV'),
+      toggleSuppressor: live && inp.consumePressed('KeyF'),
       slot: this.wantSlot,
     };
     const move: MoveInput = live
@@ -667,6 +672,7 @@ export class Game {
           fire: wInput.fire,
           reload: wInput.reload,
           toggleMode: wInput.toggleMode,
+          toggleSuppressor: wInput.toggleSuppressor,
           slot: wInput.slot,
           renderTick: s.remotes?.renderTick ?? 0,
         }),
@@ -715,6 +721,11 @@ export class Game {
     if (res.dry) this.sfx.dry();
     if (res.reloadStarted) this.sfx.reload();
     if (res.modeChanged) this.hud.flashToast(s.weapon.mode.toUpperCase());
+    if (res.attachStarted !== null) this.sfx.attach();
+    if (res.attachDone) {
+      void this.viewmodel.setSuppressed(s.weapon.suppressed);
+      this.hud.flashToast(s.weapon.suppressed ? 'SUPPRESSOR ON' : 'SUPPRESSOR OFF');
+    }
     if (res.results.length) s.firedSinceSpawn = true;
     if (res.reloaded || (s.weapon.st.shellReloading && s.weapon.mag !== lastMag)) this.sfx.shell();
     let shotSoundDone = false;
@@ -723,10 +734,10 @@ export class Game {
       if (shot.melee) {
         this.sfx.slide();
       } else {
-        if (!shotSoundDone) this.sfx.shot(shotKindOf(s.weapon.def.id)); // one sound per trigger pull (pellets!)
+        if (!shotSoundDone) this.sfx.shot(s.weapon.suppressed ? 'suppressed' : shotKindOf(s.weapon.def.id)); // one sound per trigger pull (pellets!)
         shotSoundDone = true;
         this.punch = Math.min(0.02, this.punch + 0.006);
-        this.effects.tracer(this.muzzleWorld(), shot.end);
+        if (!s.weapon.suppressed) this.effects.tracer(this.muzzleWorld(), shot.end); // suppressed: no tracer
       }
       if (shot.normal) this.effects.impact(shot.end, shot.normal, shot.targetId !== null ? 0xe8553e : 0xd8d2c4);
       if (shot.playerId !== null) {
@@ -803,7 +814,8 @@ export class Game {
     const end = new THREE.Vector3(m[3], m[4], m[5]);
     const from = s.remotes.positionOf(shooterId);
     if (from) start.set(from.x, from.y + 1.35, from.z).lerp(start, 0.25); // start near their avatar's gun
-    this.effects.tracer(start, end);
+    const quiet = s.remotes.suppressedOf(shooterId);
+    if (!quiet) this.effects.tracer(start, end); // suppressed shots leave no tracer
     if (m[6] !== 0 || m[7] !== 0 || m[8] !== 0) this.effects.impact(end, new THREE.Vector3(m[6], m[7], m[8]));
     // Positional: panned toward the shooter, quieter and duller with distance.
     const at = from ?? start;
@@ -811,7 +823,7 @@ export class Game {
     const now = performance.now();
     if (this.lastRemoteShot.get(shooterId) !== undefined && now - this.lastRemoteShot.get(shooterId)! < 30) return;
     this.lastRemoteShot.set(shooterId, now);
-    this.sfx.shotAt(at.x, at.y + 1.4, at.z, this.camera.position.distanceTo(at), shotKindOf(s.remotes.weaponOf(shooterId)));
+    this.sfx.shotAt(at.x, at.y + 1.4, at.z, this.camera.position.distanceTo(at), quiet ? 'suppressed' : shotKindOf(s.remotes.weaponOf(shooterId)));
   }
 
   /**

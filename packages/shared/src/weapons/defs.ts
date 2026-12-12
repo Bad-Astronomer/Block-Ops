@@ -110,6 +110,11 @@ export interface GunDef {
   adsSpreadMul: number;
   /** Per-gun hit-zone multipliers overriding COMBAT. */
   zones?: Partial<Record<'head' | 'chest' | 'stomach' | 'legs', number>>;
+  /**
+   * Screw-on suppressor (F): CS M4A1 / USP silenced stats. Attaching/removing takes `attachTime` (can't fire meanwhile).
+   * Suppressed shots are quiet, have no tracer or muzzle flash.
+   */
+  suppressor?: { damage: number; rangeMod: number; spread: GunDef['spread']; attachTime: number };
 }
 
 export interface MeleeDef {
@@ -161,6 +166,8 @@ export const R4: GunDef = {
   accuracy: { type: 'shots', init: 0.2, base: 0.3, div: 220, pow: 3, cap: 1.0, intDiv: true },
   spread: { air: [0.035, 0.4], move: [0.035, 0.07], moveSpeed: 3.5, stand: [0, 0.02] },
   kick: kick(K_M4), adsFov: 0.72, adsSpreadMul: 0.85,
+  // CS M4A1 silenced: 33 dmg, range modifier 0.95, standing spread 0.025·acc, silencer toggle 2 s.
+  suppressor: { damage: 33, rangeMod: 0.95, spread: { air: [0.035, 0.4], move: [0.035, 0.07], moveSpeed: 3.5, stand: [0, 0.025] }, attachTime: 2.0 },
 };
 /** CS Galil (wpn_galil.cpp). */
 export const KV47S: GunDef = {
@@ -279,6 +286,8 @@ export const WHISPER: GunDef = {
   accuracy: { type: 'time', init: 0.92, recover: 0.3, rate: 0.275, min: 0.6, max: 0.92 },
   spread: { air: [0, 1.2], move: [0, 0.225], moveSpeed: 0.05, duck: [0, 0.08], stand: [0, 0.1] },
   kick: { type: 'punch', up: 2 }, adsFov: 0.8, adsSpreadMul: 0.85,
+  // CS USP silenced: 30 dmg, spread 1.3 / 0.25 / 0.125 / 0.15, silencer toggle 3 s.
+  suppressor: { damage: 30, rangeMod: 0.79, spread: { air: [0, 1.3], move: [0, 0.25], moveSpeed: 0.05, duck: [0, 0.125], stand: [0, 0.15] }, attachTime: 3.0 },
 };
 /** CS Glock-18 (wpn_glock18.cpp), semi or 3-round burst. Balance: armor ratio 1.05 → 1.8. */
 export const G18: GunDef = {
@@ -319,6 +328,28 @@ export const KARAMBIT: MeleeDef = {
   stab: { damage: 65, interval: 1.1, range: 0.8 },
   backstabMul: 3, armorRatio: 1.7, drawTime: 0.3, maxSpeed: 250,
 };
+
+// ------------------------------------------------------------------ suppressed variants
+const suppressedCache = new WeakMap<GunDef, GunDef>();
+
+/**
+ * The gun as fired with its suppressor on: same object for everything else (prototype), with damage,
+ * range modifier and spread read live from `def.suppressor` (so F4 tuning of either applies at once).
+ */
+export function effectiveGun(def: GunDef, suppressed: boolean): GunDef {
+  if (!suppressed || !def.suppressor) return def;
+  let g = suppressedCache.get(def);
+  if (!g) {
+    g = Object.create(def) as GunDef;
+    Object.defineProperties(g, {
+      damage: { get: () => def.suppressor!.damage, enumerable: true },
+      rangeMod: { get: () => def.suppressor!.rangeMod, enumerable: true },
+      spread: { get: () => def.suppressor!.spread, enumerable: true },
+    });
+    suppressedCache.set(def, g);
+  }
+  return g;
+}
 
 // ------------------------------------------------------------------ loadouts
 export const PRIMARIES: GunDef[] = [KV47, R4, KV47S, BX, LONGBOW, SPARROW, HUNTER, TACTICAL, BREACHER, AUTO12, BUZZ5, HORNET];

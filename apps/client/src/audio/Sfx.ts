@@ -1,5 +1,5 @@
 /** Gun sound family (from the shared GunClass): rifles boom, pistols crack, snipers thunder, shotguns blast. */
-export type ShotKind = 'rifle' | 'pistol' | 'sniper' | 'shotgun' | 'smg';
+export type ShotKind = 'rifle' | 'pistol' | 'sniper' | 'shotgun' | 'smg' | 'suppressed';
 
 /**
  * Procedural WebAudio sound effects — zero asset files for Milestone 1.
@@ -123,10 +123,18 @@ export class Sfx {
   /** Another player's shot at a world position: panned + distance falloff + air muffling. */
   shotAt(x: number, y: number, z: number, dist: number, kind: ShotKind = 'rifle') {
     if (!this.ok) return;
+    if (kind === 'suppressed' && dist > 35) return; // suppressed shots don't carry far
     this.shotVoice(kind, 1, this.spatial(x, y, z, Math.min(1, dist / 70)));
   }
 
   private shotVoice(kind: ShotKind, vol: number, dest?: AudioNode) {
+    if (kind === 'suppressed') {
+      // A soft "pfft" + mechanical click: carries much less than a normal shot.
+      this.noise(0.07, 1300, 0.9, 0.22 * vol, 'bandpass', 0, dest);
+      this.noise(0.04, 4200, 2, 0.12 * vol, 'bandpass', 0.01, dest);
+      this.tone(420, 0.03, 0.08 * vol, 'square', 200, 0.005, dest);
+      return;
+    }
     if (kind === 'sniper') {
       this.noise(0.12, 1800, 0.6, 0.7 * vol, 'bandpass', 0, dest);
       this.noise(0.6, 380, 0.4, 0.65 * vol, 'lowpass', 0, dest);
@@ -169,6 +177,14 @@ export class Sfx {
     if (!this.ok) return;
     this.tone(2400, 0.025, 0.15, 'square');
   }
+  /** Screwing a suppressor on/off. */
+  attach() {
+    if (!this.ok) return;
+    this.noise(0.08, 1800, 3, 0.18, 'bandpass');
+    this.noise(0.08, 2400, 3, 0.15, 'bandpass', 0.35);
+    this.tone(900, 0.03, 0.08, 'square', 500, 0.7);
+  }
+
   /** One round going in (shell-by-shell reloads). */
   shell() {
     if (!this.ok) return;

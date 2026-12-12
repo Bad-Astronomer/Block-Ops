@@ -113,7 +113,8 @@ by itself. Esc menu: **Switch team**, and **Restart match** for the host (whoeve
 | `Shift` | Sprint (forward) | | `1` / `2` / `3` / `Q` | Primary / secondary / knife / last weapon |
 | `B` | Loadout (pick your guns) | | | |
 | `C` / `Ctrl` | Crouch (while sprinting: **slide**) | | `Tab` | Player list (online) |
-| `V` | Fire mode (auto/semi) | | `F3` | Performance overlay |
+| `V` | Fire mode (auto/semi/burst) | | `F3` | Performance overlay |
+| `F` | Suppressor on/off (R4, Whisper) | | | |
 | `Esc` | Menu, settings, room code | | `/armory.html` | Model viewer (dev) |
 | `F4` or `` ` `` | Tuning panel (dev server only) | | | |
 
@@ -192,7 +193,7 @@ docs/             vision, roadmap, design docs, TRDs, ADRs, performance & art gu
 | ✅ | **M1 Single-player sandbox** | Movement, rifle, targets, perf tooling |
 | ✅ | **M2 Online rooms** | Lobby, codes, prediction/reconciliation, avatars |
 | ✅ | **M3 Combat core** | Health/regen, lag-compensated hits (tested at 150 ms), deaths/killcam/respawn, kill feed, TDM match flow + results, name tags, F4 dev tuning panel |
-| 🚧 | **M4 Arsenal I** | ✅ 17 CS-based guns + Sixer, loadout tablet (B), room health · ⏳ frag/smoke grenades, dot sights |
+| 🚧 | **M4 Arsenal I** | ✅ 17 CS-based guns + Sixer, loadout tablet (B), room health, suppressors (F) · ⏳ sights, frag/smoke grenades |
 | 💤 | **M5 Deploy** | VPS / office LAN hosting with Docker + Caddy |
 | 💤 | **M6 Arsenal II & customization** | Attachments, more guns, blocky character customization |
 | 💤 | **M7 Zombies** | Co-op wave survival |

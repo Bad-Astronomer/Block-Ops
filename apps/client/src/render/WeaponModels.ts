@@ -19,6 +19,8 @@ export interface WeaponModel {
 }
 
 const BASE = '/models/weapons/quaternius/';
+/** Files with a folder (e.g. 'attachments/suppressor-a') live under /models/weapons/ instead. */
+const url = (file: string) => (file.includes('/') ? '/models/weapons/' + file : BASE + file) + '.glb';
 const loader = new GLTFLoader();
 const cache = new Map<string, Promise<WeaponModel>>();
 
@@ -29,7 +31,7 @@ export function loadWeaponModel(file: string, length: number): Promise<WeaponMod
   const key = `${file}@${length}`;
   let p = cache.get(key);
   if (!p) {
-    p = loader.loadAsync(BASE + file + '.glb').then((gltf) => bake(gltf.scene, length));
+    p = loader.loadAsync(url(file)).then((gltf) => bake(gltf.scene, length));
     cache.set(key, p);
   }
   return p;

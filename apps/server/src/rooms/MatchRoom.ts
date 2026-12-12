@@ -17,6 +17,7 @@ import {
   TICK_DT,
   TICK_RATE,
   aimDir,
+  effectiveGun,
   bulletDamage,
   meleeDamage,
   speedMulOf,
@@ -331,6 +332,7 @@ export class MatchRoom extends Room {
     p.alive = true;
     p.spawnTick = this.serverTick;
     p.firedSinceSpawn = false;
+    const loadoutChanged = !!p.pendingLoadout;
     if (p.pendingLoadout) {
       p.loadoutIds = p.pendingLoadout;
       p.loadout = makeLoadout(p.pendingLoadout);
@@ -341,8 +343,10 @@ export class MatchRoom extends Room {
     p.damageLog.clear();
     // Keep the held slot (the client's Weapon.reset() does the same), so draw timers stay in sync.
     const slot = p.weapon.slot;
+    const keepSuppressed = loadoutChanged ? null : p.weapon.suppressed; // suppressor choice survives respawn (not a loadout change)
     p.weapon = createWeaponState(p.loadout);
     p.weapon.slot = slot;
+    if (keepSuppressed) p.weapon.suppressed = [...keepSuppressed];
     p.weapon.accuracy = p.loadout[slot]?.kind === 'gun' ? (p.loadout[slot] as { accuracy: { init: number } }).accuracy.init : 0;
     const msg: SpawnMsg = {
       x: best.p[0], y: best.p[1], z: best.p[2], yaw: p.yaw, protectedFor: COMBAT.spawnProtection,
@@ -440,7 +444,8 @@ export class MatchRoom extends Room {
       for (const shot of res.shots) {
         // CS: bullets go where view + punch points, plus spread.
         const dir = aimDir(cmd.move.yaw + shot.aimYaw, cmd.pitch + shot.aimPitch, shot.spreadX, shot.spreadY);
-        this.fireHitscan(p, eye, dir, def.range, cmd.renderTick, (zone, dist) => bulletDamage(def, dist, zone), def.id, true);
+        const gun = effectiveGun(def, !!p.weapon.suppressed[p.weapon.slot]); // suppressor changes damage/falloff
+        this.fireHitscan(p, eye, dir, def.range, cmd.renderTick, (zone, dist) => bulletDamage(gun, dist, zone), def.id, true);
       }
     } else if (res.swing) {
       const spec = res.swing === 'stab' ? def.stab : def.slash;
@@ -658,7 +663,8 @@ export class MatchRoom extends Room {
         (p.ads ? PF.ADS : 0) |
         (!p.alive ? PF.DEAD : 0) |
         (this.serverTick < p.protectedUntil ? PF.PROTECTED : 0) |
-        ((p.weapon.slot & 3) << PF.SLOT_SHIFT);
+        ((p.weapon.slot & 3) << PF.SLOT_SHIFT) |
+        (p.weapon.suppressed[p.weapon.slot] ? PF.SUPPRESSED : 0);
       const f = p.body.feet;
       list.push([p.id, round(f.x), round(f.y), round(f.z), round(p.yaw, 1e4), round(p.pitch, 1e4), flags, round(Math.hypot(m.vel.x, m.vel.z), 100)]);
     }

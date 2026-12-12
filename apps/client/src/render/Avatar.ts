@@ -44,6 +44,9 @@ export class Avatar {
   private arms = new THREE.Group(); // pitched with aim
   private gun: THREE.Mesh;
   private weaponId = '';
+  private suppressor: THREE.Mesh | null = null;
+  private suppressedOn = false;
+  private muzzle = new THREE.Vector3();
   private shirt: THREE.MeshLambertMaterial;
   private walkPhase = 0;
   private crouch = 0;
@@ -101,9 +104,38 @@ export class Avatar {
     const hold = HOLD[visual.kind] ?? HOLD.rifle!;
     void loadWeaponModel(visual.file, hold.length).then((wm) => {
       if (this.weaponId !== id) return; // switched again while loading
+      this.muzzle.copy(wm.muzzle);
+      this.applySuppressor();
       this.gun.geometry = wm.geometry;
       this.gun.material = WEAPON_MATERIAL;
       this.gun.position.set(...hold.pos);
+    });
+  }
+
+  /** Show/hide the suppressor on this player's gun (snapshot flag). */
+  setSuppressed(on: boolean) {
+    if (on === this.suppressedOn) return;
+    this.suppressedOn = on;
+    this.applySuppressor();
+  }
+
+  private applySuppressor() {
+    if (this.suppressor) {
+      this.gun.remove(this.suppressor);
+      this.suppressor = null;
+    }
+    const v = visualFor(this.weaponId);
+    if (!this.suppressedOn || !v.suppressor) return;
+    const hold = HOLD[v.kind] ?? HOLD.rifle!;
+    const len = v.suppressor.length * (hold.length / v.length);
+    const id = this.weaponId;
+    void loadWeaponModel(v.suppressor.file, len).then((sm) => {
+      if (this.weaponId !== id || !this.suppressedOn || this.suppressor) return;
+      this.suppressor = new THREE.Mesh(sm.geometry, WEAPON_MATERIAL);
+      this.suppressor.position.set(this.muzzle.x, this.muzzle.y, this.muzzle.z - len / 2 + 0.006);
+      const t = v.suppressor?.thick ?? 1;
+      this.suppressor.scale.set(t, t, 1);
+      this.gun.add(this.suppressor);
     });
   }
 

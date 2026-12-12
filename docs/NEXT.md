@@ -264,14 +264,32 @@ Models already exist (`WeaponCatalog.ts`). Replace the `?dev` hotbar with real l
   AWP unscopes after a shot. Live: loadout screen 17 cards with icons, practice swap; online room with 200 HP: spawn with saved
   loadout, quick swap applied (LOADOUT UPDATED), swap after firing saved for respawn; **Longbow body shot killed a 200 HP player**.
 
+## Attachments: suppressors (M4, 2026-12-12)
+- **Asset pack (owner's pick):** "Gun Attachments" by Pichuliru on poly.pizza (CC0, 18 models: 2 suppressors, reflex ×2,
+  red dot ×2, holographic ×2, magnified ×2, scopes ×2, lasers ×2, flashlights ×2, foregrips ×2). Originals in
+  `assets-src/weapons/pichuliru/`, served from `apps/client/public/models/weapons/attachments/`; `loadWeaponModel` accepts
+  `'attachments/<name>'`. Same bake as the guns (one vertex-coloured draw call, longest axis → −Z).
+- **Suppressors (owner: R4 + Whisper, F toggles):** `GunDef.suppressor` with CS silenced stats (M4A1: 33 dmg, range 0.95, standing
+  spread 0.025, attach 2 s; USP: 30 dmg, spread 1.3/0.25/0.125/0.15, attach 3 s). `effectiveGun(def, suppressed)` returns a
+  prototype-backed variant whose damage/rangeMod/spread read live from `def.suppressor`; `gunInHand(loadout, st)` for the client.
+  `WeaponState.suppressed[]` (per slot) + `attaching` timer (blocks firing/aiming/reloading; switching cancels); `BTN.SUPPRESSOR`
+  (bit 14); `PF.SUPPRESSED` (512) in snapshots. Kept through respawn, reset on a loadout change (server + client).
+- **Feel:** suppressed = no tracer, no muzzle flash, quiet "pfft" (others only hear it within 35 m), HUD shows `AUTO · SUPPRESSED`
+  / `ATTACHING…`, attach click sound, the reload dip plays while screwing it on. Model on the barrel tip in first person and on
+  other players' avatars (`WeaponCatalog` `suppressor: { file, length, thick }`, thickened 1.5–1.7× to match the chunky guns).
+- **Verified:** practice: R4 attach 2 s → AUTO · SUPPRESSED, 0 tracers; Whisper 3 s; each slot keeps its own state. Online: the
+  other player sees the flag + the suppressor on the avatar, hears only "suppressed" shots, 0 tracers; server damage 16/20 at
+  12 m (suppressed Whisper, chest/stomach). Screenshots in the session scratchpad.
+- **Next:** sights (reflex / red dot / holo / magnified) — which guns get which, and whether they change zoom/accuracy.
+
 ## Protocol cheat sheet
 | Dir | Message | Payload |
 |---|---|---|
-| C→S | `in` | `[seq, buttons, yaw, pitch, renderTick]` every tick; buttons bits 12–13 = slot |
+| C→S | `in` | `[seq, buttons, yaw, pitch, renderTick]` every tick; buttons bits 12–13 = slot, bit 14 = suppressor toggle |
 | C→S | `ping` | client time |
 | S→C | `welcome` | `{ id, tick, roomName, spawn }` |
 | S→C | `roster` | `[{ id, name, color, team, kills, deaths, assists }]` |
-| S→C | `snap` (30 Hz) | `[tick, [[id, x, y, z, yaw, pitch, flags, speed], …]]` flags: CROUCHED, GROUNDED, SLIDING, SPRINTING, ADS, DEAD, PROTECTED, slot (bits 7–8) |
+| S→C | `snap` (30 Hz) | `[tick, [[id, x, y, z, yaw, pitch, flags, speed], …]]` flags: CROUCHED, GROUNDED, SLIDING, SPRINTING, ADS, DEAD, PROTECTED, slot (bits 7–8), SUPPRESSED (512) |
 | S→C | `ack` (30 Hz, owner) | `[lastSeq, BodyState, hp, mag]` |
 | S→C | `shot` | `[shooterId, ox, oy, oz, ex, ey, ez, nx, ny, nz]` (visual) |
 | S→C | `hit` / `dmg` | `[victimId, dmg, head, killed]` / `[attackerId, dmg, ax, az, hpAfter]` |
