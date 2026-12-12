@@ -77,6 +77,9 @@ export function handlingOf(ids: readonly (string | undefined)[]): { recoilMul: n
 /** Rail slot: lasers and flashlights (one at a time). */
 export const RAIL_SLOT = ['laser-a', 'laser-b', 'flashlight-a', 'flashlight-b'];
 
+/** Secondaries' rail (owner, 2026-12-12): lasers + only the Compact Light (the full-size Flashlight is too big for a pistol). */
+export const PISTOL_RAIL = ['laser-a', 'laser-b', 'flashlight-b'];
+
 /** Shotgun rail (owner, 2026-12-12): flashlights only. A laser's hip-spread bonus would tighten the pellet spread, and
  *  shotguns are fired from the hip, so it would amount to a permanent range boost. */
 export const LIGHT_SLOT = ['flashlight-a', 'flashlight-b'];

@@ -139,7 +139,8 @@ green/red changes on the gun's stat bars (Damage, Fire rate, Accuracy, Control, 
 | Barrel | R4, Whisper | Suppressor | Damage −6%, accuracy +20%, quiet, no tracer / flash |
 | Barrel | KV-47, BX, Buzz-5, Hornet, Service, G-18 | Suppressor (R4 model; the Whisper's on pistols) | About −12% damage: 36 → 31 (KV-47), 32 → 28 (BX), 26 → 23 (Buzz-5), 21 → 18 (Hornet), 32 → 28 (Service), 25 → 22 (G-18), **no accuracy change** (keeps them distinct from the R4), quiet, no tracer / flash |
 | Underbarrel | R4, KV-47, Buzz-5 | Vertical Grip / Angled Grip | Vertical: recoil −20%, aim-in 15% slower. Angled: aim-in 20% faster, recoil +10%. (BX and Hornet: none, they have built-in foregrips) |
-| Rail | R4, KV-47, BX, Buzz-5, Hornet, Longbow, Sparrow (side); pistols (under the barrel) | Red / Blue Laser, Flashlight / Compact Light | Laser: hip-fire spread −20%, beam visible to everyone. Light: no stats |
+| Rail | R4, KV-47, BX, Buzz-5, Hornet, Longbow, Sparrow (side) | Red / Blue Laser, Flashlight / Compact Light | Laser: hip-fire spread −20%, beam visible to everyone. Light: no stats |
+| Rail | Pistols (under the barrel) | Red / Blue Laser, Compact Light only (owner: no full-size Flashlight on secondaries) | As above |
 | Rail | Breacher, Auto-12 (side) | Flashlight / Compact Light only | No lasers on shotguns (owner): the hip-spread bonus would tighten the pellets, a permanent range boost |
 
 No suppressor on the Longbow / Sparrow (the AWP's crack is the price of its one-hit kill; keeps the Scout's one-headshot

@@ -14,7 +14,7 @@
  * 500 units (range-modifier step) = 12.5 m, 140 u/s = 3.5 m/s, 250 u/s = 6.25 m/s.
  */
 
-import { GRIP_SLOT, LIGHT_SLOT, PISTOL_OPTICS, RAIL_SLOT, RIFLE_OPTICS, SHOTGUN_OPTICS, SUPPRESSOR_SLOT, type AttSlot } from './attachments.ts';
+import { GRIP_SLOT, LIGHT_SLOT, PISTOL_OPTICS, PISTOL_RAIL, RAIL_SLOT, RIFLE_OPTICS, SHOTGUN_OPTICS, SUPPRESSOR_SLOT, type AttSlot } from './attachments.ts';
 
 export type FireMode = 'auto' | 'semi' | 'burst';
 export type GunClass = 'rifle' | 'sniper' | 'shotgun' | 'smg' | 'pistol';
@@ -281,7 +281,7 @@ export const WHISPER: GunDef = {
   // Owner rule: suppressed = less damage, better accuracy. 30 dmg (vs 34, CS), spread ~10–20% tighter than unsuppressed
   // (air 1.1, moving 0.2, duck 0.065, stand 0.08).
   suppressor: { damage: 30, rangeMod: 0.79, spread: { air: [0, 1.1], move: [0, 0.2], moveSpeed: 0.05, duck: [0, 0.065], stand: [0, 0.08] } },
-  slots: { optic: PISTOL_OPTICS, barrel: SUPPRESSOR_SLOT, rail: RAIL_SLOT },
+  slots: { optic: PISTOL_OPTICS, barrel: SUPPRESSOR_SLOT, rail: PISTOL_RAIL },
 };
 /** CS Glock-18 (wpn_glock18.cpp), semi or 3-round burst. Balance: armor ratio 1.05 → 1.8. */
 export const G18: GunDef = {
@@ -330,7 +330,7 @@ export const KARAMBIT: MeleeDef = {
  *             keeps the Scout's one-headshot rule simple)
  *   Shotguns  1× sights + flashlights (no lasers, see LIGHT_SLOT)
  *   SMGs      optics + suppressor + rail; Buzz-5 also grips (the Hornet has a built-in one)
- *   Pistols   Micro Dot + rail under the barrel; suppressor on the Service and G-18 (not the Deagle or the revolver)
+ *   Pistols   Micro Dot + rail under the barrel (lasers + the Compact Light only); suppressor on the Service and G-18 (not the Deagle or the revolver)
  */
 LONGBOW.slots = { rail: RAIL_SLOT };
 SPARROW.slots = { rail: RAIL_SLOT };
@@ -341,11 +341,11 @@ BUZZ5.slots = { optic: RIFLE_OPTICS, barrel: SUPPRESSOR_SLOT, underbarrel: GRIP_
 HORNET.suppressor = { damage: 18 };
 HORNET.slots = { optic: RIFLE_OPTICS, barrel: SUPPRESSOR_SLOT, rail: RAIL_SLOT };
 SERVICE.suppressor = { damage: 28 };
-SERVICE.slots = { optic: PISTOL_OPTICS, barrel: SUPPRESSOR_SLOT, rail: RAIL_SLOT };
+SERVICE.slots = { optic: PISTOL_OPTICS, barrel: SUPPRESSOR_SLOT, rail: PISTOL_RAIL };
 G18.suppressor = { damage: 22 };
-G18.slots = { optic: PISTOL_OPTICS, barrel: SUPPRESSOR_SLOT, rail: RAIL_SLOT };
-HANDCANNON.slots = { optic: PISTOL_OPTICS, rail: RAIL_SLOT };
-SIXER.slots = { optic: PISTOL_OPTICS, rail: RAIL_SLOT };
+G18.slots = { optic: PISTOL_OPTICS, barrel: SUPPRESSOR_SLOT, rail: PISTOL_RAIL };
+HANDCANNON.slots = { optic: PISTOL_OPTICS, rail: PISTOL_RAIL };
+SIXER.slots = { optic: PISTOL_OPTICS, rail: PISTOL_RAIL };
 
 // ------------------------------------------------------------------ suppressed variants
 const suppressedCache = new WeakMap<GunDef, GunDef>();
