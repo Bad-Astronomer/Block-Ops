@@ -363,7 +363,8 @@ Models already exist (`WeaponCatalog.ts`). Replace the `?dev` hotbar with real l
   map material's shader (`onBeforeCompile`, patched just before draw so async lightmap material swaps are covered): cone
   × facing × distance falloff, up to 4 lights (yours + the nearest others'), added on top of the baked light. Saffron's
   unlit MeshBasic + lightmap materials get it too. No shadows (cheap; short range). The old SpotLight + decal pools are
-  gone; other players' lights still show an air cone (`Beams.cone`).
+  gone; other players' lights show a soft camera-facing light shaft in the air (`Beams.cone`: fades across + along,
+  cut at the first wall).
 - **Micro Dot accent:** the red top strip is baked to a lighter R4 blue-grey (bake `recolor`, owner).
 - **Future (owner):** reticle choice per optic (like Bodycam).
 - **Next:** optic mount points for the other rifles/SMGs; colours for Holo Hood if the owner wants; laser/grip/muzzle slots.

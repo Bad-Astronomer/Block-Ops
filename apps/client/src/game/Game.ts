@@ -1074,7 +1074,8 @@ export class Game {
         b.laser(from, this.railTo, d.beam ?? 0xff3b2f, dist >= 0, 1.5);
       }
       if (light && d?.kind === 'light') {
-        b.cone(from, dir);
+        const dist = this.railCast(s, from, dir, this.railTo);
+        b.cone(from, dir, dist >= 0 ? dist : Infinity);
         if (lights < MAX_LIGHTS) setFlashlight(lights++, from, dir, 0.85);
       }
     });
