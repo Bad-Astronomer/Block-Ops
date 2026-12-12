@@ -260,5 +260,5 @@ Designed and directed by [@Bad-Astronomer](https://github.com/Bad-Astronomer), w
 See also [CREDITS.md](CREDITS.md).
 
 ## 📄 License
-No licence has been chosen yet, so all rights are reserved by the author for now. Third-party assets and libraries keep their
-own licences (above).
+BlockOps' own code and assets are released under the [MIT License](LICENSE). Third-party assets and libraries keep their own
+licences (above; see also [CREDITS.md](CREDITS.md)).

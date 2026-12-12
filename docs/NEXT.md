@@ -32,7 +32,7 @@ _Last updated 2026-12-12 (M3 closed out; most of M4 done: CS-based arsenal, load
   `npm run dev` (kill whatever holds ports 5173 / 2567 first).
 - **What's next (owner to choose):** the rest of **M4** (frag + smoke grenades as a 5th tile in the tablet's equipment strip,
   attachment slots for more guns), then **M5 deploy** (production build with NODE_ENV=production so the dev tuning is off,
-  hosting, HTTPS). Owner-side: 60 fps in Safari on the Air, a licence for the public repo, 8-player perf in the first office game. Detailed designs are below. Then **M4 Arsenal I** (TRD-004).
+  hosting, HTTPS). Owner confirmed 60 fps on the Mac (2026-12-12); licence is MIT. Still owner-side: 8-player perf in the first office game. Detailed designs are below. Then **M4 Arsenal I** (TRD-004).
 - Repo: https://github.com/Bad-Astronomer/Block-Ops (public, `main`, last pushed commit `6b973bd`).
 - Run: `npm run dev` (server :2567 + client :5173). Dev showcase hotbar: `http://localhost:5173/?dev` → Practice.
   Model viewer: `/armory.html`.
@@ -526,4 +526,4 @@ Models already exist (`WeaponCatalog.ts`). Replace the `?dev` hotbar with real l
 - Client bundle ~5 MB (1.9 MB gzip), mostly Rapier's inlined WASM → M5. `npm audit` low/moderate warnings → M5.
 - Not yet verified by the owner: **60 fps on the M4 Air**, a real LAN session.
 - No first-person arms yet. Pistol ADS sits slightly below the sight line by design.
-- No licence chosen for the repo (README says all rights reserved). Suggested: MIT. Ask the owner.
+- Licence: MIT (owner, 2026-12-12), `LICENSE` at the repo root; third-party assets keep their own licences (README, CREDITS.md).

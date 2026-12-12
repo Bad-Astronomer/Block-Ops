@@ -17,7 +17,7 @@ Each milestone has a TRD in [`trd/`](trd/) that defines its scope and acceptance
 - [x] Training dummies (head/body hitboxes, moving targets, respawn)
 - [x] HUD, settings menu (sens/FOV/quality/volume), perf overlay (F3), adaptive resolution
 - [x] Procedural WebAudio SFX
-- [ ] **Owner to verify: 60 fps on the M4 Air in Chrome & Safari** (see PERFORMANCE.md checklist)
+- [x] Owner verified 2026-12-12: 60 fps on the M4 Air (Chrome & Safari)
 
 ## M2 — Rooms & lobby (multiplayer foundation) ✅ → [TRD-002](trd/TRD-002-multiplayer-rooms.md)
 
