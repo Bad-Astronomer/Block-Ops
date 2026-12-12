@@ -137,7 +137,7 @@ function lensMaterial(zoom: number, style: ReticleShape | 'none', glass: THREE.B
         else if (uStyle == 4) a = 1.0 - smoothstep(1.0, 2.0, min(seg(q, vec2(3.0, 0.0), vec2(12.0, 0.0)), seg(q, vec2(0.0, 3.0), vec2(0.0, 12.0)))); // cross
         else if (uStyle == 5) a = 1.0 - smoothstep(1.0, 2.0, seg(q, vec2(2.1), vec2(8.5)));                  // X
         else if (uStyle == 6) a = 1.0 - smoothstep(1.0, 2.0, seg(q, vec2(5.0, 0.0), vec2(14.0, 6.0)));       // > <
-        else if (uStyle == 7) a = max(1.0 - smoothstep(1.4, 2.4, d), 1.0 - smoothstep(1.0, 2.0, min(seg(vec2(q.x, p.y), vec2(4.0, 0.0), vec2(13.0, 0.0)), seg(p, vec2(0.0, -4.0), vec2(0.0, -13.0))))); // T-dot
+        else if (uStyle == 7) a = max(1.0 - smoothstep(1.4, 2.4, d), 1.0 - smoothstep(1.0, 2.0, min(seg(vec2(q.x, p.y), vec2(6.0, 0.0), vec2(15.0, 0.0)), seg(p, vec2(0.0, -6.0), vec2(0.0, -15.0))))); // T-dot
         gl_FragColor = vec4(mix(col, uColor, a), 1.0);
       }`,
     toneMapped: false,

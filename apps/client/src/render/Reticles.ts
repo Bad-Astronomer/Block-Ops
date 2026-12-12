@@ -69,7 +69,7 @@ export function reticleSvg(shape: ReticleShape, color: ReticleColor, size: numbe
       body = `<path d="M${P(-14, -6)}L${P(-5, 0)}L${P(-14, 6)}M${P(14, -6)}L${P(5, 0)}L${P(14, 6)}" stroke="${c}" stroke-width="${w}" fill="none" stroke-linejoin="round"/>`;
       break;
     case 'tdot':
-      body = dot(1.9) + `<path d="${line(-13, 0, -4, 0)}${line(4, 0, 13, 0)}${line(0, 4, 0, 13)}" stroke="${c}" stroke-width="${w}" fill="none"/>`;
+      body = dot(1.9) + `<path d="${line(-15, 0, -6, 0)}${line(6, 0, 15, 0)}${line(0, 6, 0, 15)}" stroke="${c}" stroke-width="${w}" fill="none"/>`;
       break;
     case 'chevron':
       body = `<path d="M${P(-9, 9)}L${P(0, 0)}L${P(9, 9)}" stroke="${c}" stroke-width="${w}" fill="none" stroke-linejoin="round"/>`;
