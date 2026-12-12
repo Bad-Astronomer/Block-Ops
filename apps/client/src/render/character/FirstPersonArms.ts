@@ -30,6 +30,20 @@ const FP_GRIP_DROP = 0.3;
 const FP_SUPPORT_DROP = 0.05;
 const FP_PISTOL_GRIP_DROP = 0.75;
 const FP_PISTOL_SUPPORT_DROP = 1.3;
+/**
+ * Per-gun first-person hand tweaks where a model's grip sits differently (owner: Service and G-18 are right as they
+ * are). grip = fraction from the back end, drop / supportDrop = how far down the model, supportX / supportZ = cupping
+ * hand offset as fractions of the gun length.
+ */
+interface FpHands { grip?: number; drop?: number; supportDrop?: number; supportX?: number; supportZ?: number }
+export const FP_GUN_HANDS: Record<string, FpHands> = {
+  // Taller grip: the hand sat too low on it.
+  handcannon: { grip: 0.25, drop: 0.45, supportDrop: 1.05 },
+  // Revolver grip angles back behind the cylinder: the hand clipped the frame diagonally.
+  sixer: { grip: 0.14, drop: 0.6, supportDrop: 1.15, supportZ: 0.02 },
+  // Grip right at the back of a long slide.
+  whisper: { grip: 0.18 },
+};
 
 /** Off-screen point (viewmodel-camera space) the left hand drops to when swapping a mag or fetching a shell. */
 const LEFT_AWAY = new THREE.Vector3(-0.12, -0.42, -0.2);
@@ -49,6 +63,9 @@ export class FirstPersonArms {
   private tex: THREE.Texture | null = null;
   /** Hidden with the viewmodel (sniper scope overlay); survives a weapon model finishing loading meanwhile. */
   private hidden = false;
+  private weaponId = '';
+  /** Live-tunable per-gun hand table (dev / scripted checks). */
+  readonly gunHands = FP_GUN_HANDS;
 
   constructor(tex: THREE.Texture, slim = false) {
     this.layout = characterLayout(slim, true);
@@ -96,6 +113,7 @@ export class FirstPersonArms {
   /** The weapon in hand (catalog id + class) and its model bounds, or null for nothing. */
   setWeapon(id: string | null, kind: string, box: THREE.Box3 | null) {
     this.hold = id && box ? holdFor(id, kind) : null;
+    this.weaponId = id ?? '';
     if (box) this.box.copy(box);
     this.mesh.visible = !this.hidden && this.hold !== null;
     // One-handed (knife): hide the left arm by collapsing its bones.
@@ -124,7 +142,8 @@ export class FirstPersonArms {
     const h = this.hold;
     if (!h) return out.set(0, 0, 0);
     // Pistols: low on the grip, so the fist doesn't swallow the frame / slide (owner).
-    return handPoint(this.box, h.grip, h.support === h.grip ? FP_PISTOL_GRIP_DROP : FP_GRIP_DROP, out);
+    const t = FP_GUN_HANDS[this.weaponId];
+    return handPoint(this.box, t?.grip ?? h.grip, t?.drop ?? (h.support === h.grip ? FP_PISTOL_GRIP_DROP : FP_GRIP_DROP), out);
   }
   supportPoint(out: THREE.Vector3): THREE.Vector3 {
     const h = this.hold;
@@ -132,9 +151,10 @@ export class FirstPersonArms {
     if (h.support === h.grip) {
       // Cupping hand under and slightly behind the shooting hand (it poked through some pistols' frames).
       const len = this.box.max.z - this.box.min.z;
-      handPoint(this.box, h.grip, FP_PISTOL_SUPPORT_DROP, out);
-      out.x -= 0.1 * len;
-      out.z += 0.04 * len;
+      const t = FP_GUN_HANDS[this.weaponId];
+      handPoint(this.box, t?.grip ?? h.grip, t?.supportDrop ?? FP_PISTOL_SUPPORT_DROP, out);
+      out.x -= (t?.supportX ?? 0.1) * len;
+      out.z += (t?.supportZ ?? 0.04) * len;
       return out;
     }
     handPoint(this.box, h.support, FP_SUPPORT_DROP, out);
