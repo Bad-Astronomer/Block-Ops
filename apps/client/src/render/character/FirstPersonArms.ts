@@ -28,8 +28,8 @@ const POLE_L = new THREE.Vector3(-0.9, -1, 0.2);
 /** How far down the gun the fists sit (0 = centreline, 1 = bottom of the model). */
 const FP_GRIP_DROP = 0.3;
 const FP_SUPPORT_DROP = 0.05;
-const FP_PISTOL_GRIP_DROP = 0.6;
-const FP_PISTOL_SUPPORT_DROP = 1.2;
+const FP_PISTOL_GRIP_DROP = 0.75;
+const FP_PISTOL_SUPPORT_DROP = 1.3;
 
 /** Off-screen point (viewmodel-camera space) the left hand drops to when swapping a mag or fetching a shell. */
 const LEFT_AWAY = new THREE.Vector3(-0.12, -0.42, -0.2);
