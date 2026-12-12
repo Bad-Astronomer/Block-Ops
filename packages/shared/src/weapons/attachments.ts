@@ -6,7 +6,9 @@
  * don't affect the server simulation; the server still validates them and shares them so other
  * players see your optic. Barrel: the suppressor (R4, Whisper) — it changes damage and spread, so like a gun swap it
  * applies within 10 s of spawning if you haven't fired, otherwise on your next respawn (server: MatchRoom 'attach').
- * Underbarrel: foregrips (R4) — vertical = less recoil, angled = faster aim-in (owner, 2026-12-12); same rule as the barrel.
+ * Underbarrel: foregrips (R4); same rule as the barrel. Handling trade-offs (owner, 2026-12-12, Bodycam-style: big gains
+ * cost something): Vertical Grip −20% recoil / 15% slower aim-in; Angled Grip 20% faster aim-in / +10% recoil; 2× optics
+ * 10% slower aim-in (applied with the optic, at once — it can only slow you).
  */
 export type AttSlot = 'optic' | 'barrel' | 'underbarrel';
 export const ATT_SLOTS: AttSlot[] = ['optic', 'barrel', 'underbarrel'];
@@ -22,6 +24,10 @@ export interface AttachmentDef {
   adsFov?: number;
   /** Optics: zoom label for the UI ("1×", "2×" …). */
   zoom?: string;
+  /** Handling: multiplies the view kick per shot (and its caps). < 1 = less recoil. */
+  recoilMul?: number;
+  /** Handling: multiplies aim-in/out speed. > 1 = faster. */
+  adsSpeedMul?: number;
 }
 
 const A = (id: string, name: string, kind: AttachmentDef['kind'], adsFov: number, zoom: string): AttachmentDef => ({ id, name, slot: 'optic', kind, adsFov, zoom });
@@ -36,28 +42,25 @@ export const ATTACHMENTS: Record<string, AttachmentDef> = Object.fromEntries(
     A('holo-a', 'Holo Square', 'holo', 0.72, '1×'),
     A('holo-b', 'Holo Hood', 'holo', 0.72, '1×'),
     // 2× happens inside the lens (client shader); the view around it keeps the normal aim zoom.
-    A('magnified-a', 'Prism 2×', 'magnified', 0.72, '2×'),
-    A('magnified-b', 'Combat 2×', 'magnified', 0.72, '2×'),
+    { ...A('magnified-a', 'Prism 2×', 'magnified', 0.72, '2×'), adsSpeedMul: 0.9 },
+    { ...A('magnified-b', 'Combat 2×', 'magnified', 0.72, '2×'), adsSpeedMul: 0.9 },
     { id: SUPPRESSOR, name: 'Suppressor', slot: 'barrel', kind: 'suppressor' } as AttachmentDef,
-    { id: 'foregrip-a', name: 'Vertical Grip', slot: 'underbarrel', kind: 'grip' } as AttachmentDef,
-    { id: 'foregrip-b', name: 'Angled Grip', slot: 'underbarrel', kind: 'grip' } as AttachmentDef,
+    { id: 'foregrip-a', name: 'Vertical Grip', slot: 'underbarrel', kind: 'grip', recoilMul: 0.8, adsSpeedMul: 0.85 } as AttachmentDef,
+    { id: 'foregrip-b', name: 'Angled Grip', slot: 'underbarrel', kind: 'grip', recoilMul: 1.1, adsSpeedMul: 1.2 } as AttachmentDef,
   ].map((a) => [a.id, a]),
 );
 
-/**
- * Foregrip effects (owner, 2026-12-12: "two grips, two jobs"). `recoilMul` scales every view kick (punch) the gun
- * adds per shot; `adsSpeedMul` scales how fast you aim in/out.
- */
-export interface GripStats {
-  recoilMul: number;
-  adsSpeedMul: number;
+/** Combined handling of a gun's attachments (multiplies each attachment's recoilMul / adsSpeedMul). */
+export function handlingOf(ids: readonly (string | undefined)[]): { recoilMul: number; adsSpeedMul: number } {
+  let recoilMul = 1, adsSpeedMul = 1;
+  for (const id of ids) {
+    const a = id ? ATTACHMENTS[id] : undefined;
+    if (!a) continue;
+    recoilMul *= a.recoilMul ?? 1;
+    adsSpeedMul *= a.adsSpeedMul ?? 1;
+  }
+  return { recoilMul, adsSpeedMul };
 }
-export const GRIP_STATS: Record<string, GripStats> = {
-  'foregrip-a': { recoilMul: 0.8, adsSpeedMul: 1 }, // Vertical Grip: ~20% less recoil
-  'foregrip-b': { recoilMul: 1, adsSpeedMul: 1.2 }, // Angled Grip: ~20% faster aim-in
-};
-const NO_GRIP: GripStats = { recoilMul: 1, adsSpeedMul: 1 };
-export const gripStats = (id: string | undefined): GripStats => (id && GRIP_STATS[id]) || NO_GRIP;
 
 /** Underbarrel slot (foregrips). */
 export const GRIP_SLOT = ['foregrip-a', 'foregrip-b'];
@@ -82,15 +85,19 @@ export interface WeaponMods {
   suppressed: boolean[];
   /** Foregrip id per slot ('' = none). */
   grip: string[];
+  /** Optic id per slot ('' = none) — only its handling (aim speed) matters to the sim; applied at once. */
+  optic: string[];
 }
 
 export function modsFrom(att: [AttachmentSet, AttachmentSet]): WeaponMods {
   return {
     suppressed: [att[0].barrel === SUPPRESSOR, att[1].barrel === SUPPRESSOR, false],
     grip: [att[0].underbarrel ?? '', att[1].underbarrel ?? '', ''],
+    optic: [att[0].optic ?? '', att[1].optic ?? '', ''],
   };
 }
 
+/** Same suppressor + grip (the spawn-grace attachments; optics apply at once and aren't compared). */
 export function sameMods(a: WeaponMods, b: WeaponMods): boolean {
   return [0, 1, 2].every((i) => !!a.suppressed[i] === !!b.suppressed[i] && (a.grip[i] ?? '') === (b.grip[i] ?? ''));
 }

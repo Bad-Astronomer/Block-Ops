@@ -748,7 +748,8 @@ export class Game {
     if (s) {
       if (s.weapon.loadout[this.wantSlot]?.id === gunId) void this.viewmodel.setOptic(this.opticInSlot(this.wantSlot));
       const att: [AttachmentSet, AttachmentSet] = [this.attachmentsFor(s.weapon.loadoutIds[0]), this.attachmentsFor(s.weapon.loadoutIds[1])];
-      if (s.kind === 'practice' && slot !== 'optic') {
+      if (slot === 'optic') s.weapon.st.optic = modsFor(s.weapon.loadout, modsFrom(att)).optic; // handling applies at once
+      else if (s.kind === 'practice') {
         const before = s.weapon.mods;
         s.weapon.setMods(modsFrom(att));
         this.applyMods(before);

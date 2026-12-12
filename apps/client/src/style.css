@@ -302,7 +302,16 @@ kbd { background: #2b3240; border-radius: 3px; padding: 1px 5px; font: 11px ui-m
 .tab-bars { display: grid; gap: 7px; }
 .tab-barrow { display: flex; align-items: center; gap: 8px; color: var(--dim); }
 .tab-bar-t { flex: 1; height: 8px; background: rgba(255, 255, 255, 0.08); border-radius: 1px; overflow: hidden; }
-.tab-bar-t i { display: block; height: 100%; background: linear-gradient(90deg, #7fd8c0, #d8efe6); }
+.tab-bar-t i { display: block; flex: none; height: 100%; background: linear-gradient(90deg, #7fd8c0, #d8efe6); }
+.tab-bar-t { display: flex; }
+.tab-bar-t i.up { background: #5fd17a; }
+.tab-bar-t i.down { background: #e2574c; }
+.tab-barrow em { font-style: normal; font-size: 10px; font-weight: 800; min-width: 34px; text-align: right; }
+.tab-barrow em.up { color: #5fd17a; }
+.tab-barrow em.down { color: #e2574c; }
+.tab-bars.compact { gap: 5px; margin-top: 4px; }
+.tab-bars.compact .tab-barrow small { font-size: 9px; letter-spacing: 0.1em; width: 62px; flex: none; color: var(--dim); }
+.tab-bars.compact .tab-bar-t { height: 6px; }
 /* Customization view (Bodycam-style) */
 .tab-custom { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .tab-custom[hidden] { display: none !important; }

@@ -147,7 +147,11 @@ export class NetSession {
     this.on('notice', (t: string) => this.onNotice(String(t)));
     this.on('loadout', (ids: LoadoutIds) => this.onLoadout(ids));
     this.on('mods', (m: WeaponMods) =>
-      this.onMods({ suppressed: Array.isArray(m?.suppressed) ? m.suppressed.map(Boolean) : [], grip: Array.isArray(m?.grip) ? m.grip.map(String) : [] }),
+      this.onMods({
+        suppressed: Array.isArray(m?.suppressed) ? m.suppressed.map(Boolean) : [],
+        grip: Array.isArray(m?.grip) ? m.grip.map(String) : [],
+        optic: Array.isArray(m?.optic) ? m.optic.map(String) : [],
+      }),
     );
     this.on('tune', (o: Record<string, number>) => this.onTune(o && typeof o === 'object' ? o : {}));
     this.on('pong', (t: number) => {

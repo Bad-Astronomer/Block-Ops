@@ -6,8 +6,8 @@ import {
   SECONDARIES,
   WEAPONS,
   SUPPRESSOR,
-  GRIP_STATS,
   bulletDamage,
+  effectiveGun,
   meleeDamage,
   type GunDef,
   type AttSlot,
@@ -17,6 +17,7 @@ import {
   type WeaponDef,
 } from '@blockops/shared';
 import { attachmentIcon, weaponIcon, weaponPreview } from './WeaponIcons.ts';
+import { gunStats, statDelta, type GunStat, type StatKey } from './gunStats.ts';
 
 /**
  * Loadout "tablet" (B / Esc menu / death screen), styled after Bodycam's handheld screen in our
@@ -61,6 +62,9 @@ const ICON = {
   optic: svg('<rect x="4" y="8" width="16" height="8"/><circle cx="12" cy="12" r="2"/><path d="M8 16v3M16 16v3"/>'),
   barrel: svg('<rect x="2" y="10" width="5" height="4"/><rect x="7" y="7" width="15" height="10"/><path d="M11 7v10M15 7v10"/>'),
   underbarrel: svg('<path d="M2 6h20v4H2z"/><path d="M10 10h5l-1 10h-4z"/>'),
+  recoil: svg('<path d="M12 20V5M6 11l6-6 6 6"/><path d="M5 21h14"/>'),
+  handling: svg('<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'),
+  reload: svg('<path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v5h-5"/>'),
   iron: svg('<path d="M6 17V9l2-2 2 2v8M14 17V9h4v8"/>'),
   battery: svg('<rect x="2" y="8" width="17" height="8"/><path d="M21 11v2"/><rect x="4" y="10" width="11" height="4" fill="currentColor" stroke="none"/>'),
   signal: svg('<path d="M4 20v-3M9 20v-7M14 20v-11M19 20V5"/>'),
@@ -73,25 +77,39 @@ const SLOT_NAMES = ['PRIMARY', 'SECONDARY', 'MELEE'] as const;
 const CLASS_LABEL: Record<string, string> = { rifle: 'RIFLES', sniper: 'SNIPERS', shotgun: 'SHOTGUNS', smg: 'SMGS', pistol: 'PISTOLS' };
 
 // ------------------------------------------------------------------ stats (0..1 bars, from the shared defs)
-const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 function hits(g: GunDef, zone: 'head' | 'chest'): string {
   const d = bulletDamage(g, 10, zone);
   if (d >= ONE_HIT_KILL) return '1';
   return String(Math.ceil(100 / (d * (g.pellets ?? 1))));
 }
-function gunBars(g: GunDef): [keyof typeof ICON, string, number][] {
-  const body = Math.min(100, bulletDamage(g, 10, 'chest') * (g.pellets ?? 1));
-  const a = g.accuracy;
-  const st = g.spread.stand;
-  const firstSpread = a.type === 'shots' ? st[0] + st[1] * a.init : a.type === 'fixed' ? st[0] : st[0] + st[1] * (1 - a.init);
-  const range = g.pellets ? clamp01(1 - 25 / (g.pelletRange ?? g.range)) : Math.pow(g.rangeMod, 40 / 12.5);
-  return [
-    ['damage', 'Damage', clamp01(body / 100)],
-    ['rate', 'Fire rate', clamp01(g.rpm / 950)],
-    ['accuracy', 'Accuracy', clamp01(1 - firstSpread / 0.045)],
-    ['mobility', 'Mobility', clamp01((g.maxSpeed - 195) / 70)],
-    ['range', 'Range', clamp01(range)],
-  ];
+const STAT_ICON: Record<StatKey, keyof typeof ICON> = {
+  damage: 'damage', rate: 'rate', accuracy: 'accuracy', mobility: 'mobility', range: 'range',
+  recoil: 'recoil', handling: 'handling', reload: 'reload',
+};
+
+/**
+ * Stat bars. With `to`, each bar shows the change from `from` (Bodycam-style): green = better, red = worse, plus the %.
+ * `onlyChanged` lists just the stats that change (attachment info panel), with their names.
+ */
+function statRows(from: GunStat[], to?: GunStat[], onlyChanged = false): HTMLElement {
+  const bars = document.createElement('div');
+  bars.className = 'tab-bars' + (onlyChanged ? ' compact' : '');
+  from.forEach((a, k) => {
+    const b = to?.[k] ?? a;
+    const d = statDelta(a, b);
+    const changed = Math.abs(d) > 0.005;
+    if (onlyChanged && !changed) return;
+    const row = document.createElement('div');
+    row.className = 'tab-barrow';
+    row.title = a.label;
+    const lo = Math.min(a.bar, b.bar), diff = Math.abs(b.bar - a.bar);
+    const seg = changed ? `<i class="${d > 0 ? 'up' : 'down'}" style="width:${Math.max(2, Math.round(diff * 100))}%"></i>` : '';
+    row.innerHTML = `${ICON[STAT_ICON[a.key]]}${onlyChanged ? `<small>${a.label.toUpperCase()}</small>` : ''}<div class="tab-bar-t"><i style="width:${Math.round(lo * 100)}%"></i>${seg}</div>${
+      changed ? `<em class="${d > 0 ? 'up' : 'down'}">${d > 0 ? '+' : '\u2212'}${Math.round(Math.abs(d) * 100)}%</em>` : ''
+    }`;
+    bars.append(row);
+  });
+  return bars;
 }
 
 export class LoadoutPanel {
@@ -398,38 +416,29 @@ export class LoadoutPanel {
   }
 
   private showOptionInfo(id: string | null, w: WeaponDef) {
-    if (this.activeAttSlot === 'barrel') {
-      // Suppressor: owner rule — less damage, better accuracy; quiet, no tracer or flash. Applies like a gun swap.
-      const g = w.kind === 'gun' ? w : null;
-      const on = id === SUPPRESSOR && !!g?.suppressor;
-      const dmg = g ? (on ? g.suppressor!.damage : g.damage) : 0;
-      this.optionInfo.innerHTML = `<b></b><small></small><div class="tab-zoom">${ICON.damage}<span>${dmg}</span><small>DAMAGE</small></div><small class="tab-att-note"></small>`;
-      this.optionInfo.querySelector('b')!.textContent = on ? 'Suppressor' : 'No suppressor';
-      this.optionInfo.querySelectorAll('small')[0]!.textContent = on ? 'Quiet shots · no tracer or flash · tighter spread' : 'Full damage · loud';
-      this.optionInfo.querySelector('.tab-att-note')!.textContent = 'Applies now if you just spawned and haven’t fired, otherwise on respawn';
-      return;
-    }
-    if (this.activeAttSlot === 'underbarrel') {
-      // Foregrips (owner: two grips, two jobs). Applies like a gun swap.
-      const gs = id ? GRIP_STATS[id] : undefined;
-      const recoil = gs && gs.recoilMul !== 1 ? `${Math.round((gs.recoilMul - 1) * 100)}%` : '';
-      const ads = gs && gs.adsSpeedMul !== 1 ? `+${Math.round((gs.adsSpeedMul - 1) * 100)}%` : '';
-      const stat = recoil
-        ? `<div class="tab-zoom">${ICON.accuracy}<span>${recoil}</span><small>RECOIL</small></div>`
-        : ads
-          ? `<div class="tab-zoom">${ICON.mobility}<span>${ads}</span><small>AIM SPEED</small></div>`
-          : '';
-      this.optionInfo.innerHTML = `<b></b><small></small>${stat}<small class="tab-att-note"></small>`;
-      this.optionInfo.querySelector('b')!.textContent = id ? (ATTACHMENTS[id]?.name ?? '') : 'No grip';
-      this.optionInfo.querySelectorAll('small')[0]!.textContent = recoil ? 'Steadier sprays' : ads ? 'Snappier aim-in' : 'Standard handling';
-      this.optionInfo.querySelector('.tab-att-note')!.textContent = 'Applies now if you just spawned and haven\u2019t fired, otherwise on respawn';
-      return;
-    }
+    const slot = this.activeAttSlot;
     const def = id ? ATTACHMENTS[id] : null;
-    const kind = def ? (def.kind === 'dot' ? 'Red dot' : def.kind === 'holo' ? 'Holographic' : def.kind === 'magnified' ? 'Magnified' : 'Scope') : 'Iron sights';
-    this.optionInfo.innerHTML = `<b></b><small></small><div class="tab-zoom">${ICON.accuracy}<span>${def?.zoom ?? '1×'}</span><small>AIM ZOOM</small></div>`;
-    this.optionInfo.querySelector('b')!.textContent = def?.name ?? 'Iron sights';
-    this.optionInfo.querySelector('small')!.textContent = kind;
+    const kindLabel: Record<string, string> = { dot: 'Red dot', holo: 'Holographic', magnified: 'Magnified', suppressor: 'Barrel', grip: 'Underbarrel' };
+    const note: Record<string, string> = {
+      suppressor: 'Quiet shots · no tracer or flash',
+      grip: '',
+    };
+    const info = this.optionInfo;
+    info.innerHTML = `<b></b><small></small>`;
+    info.querySelector('b')!.textContent = def?.name ?? (slot === 'optic' ? 'Iron sights' : 'None');
+    info.querySelector('small')!.textContent = def ? (note[def.kind] || kindLabel[def.kind] || '') : slot === 'optic' ? 'Iron sights' : 'No attachment';
+    if (slot === 'optic') info.insertAdjacentHTML('beforeend', `<div class="tab-zoom">${ICON.accuracy}<span>${def?.zoom ?? '1\u00d7'}</span><small>AIM ZOOM</small></div>`);
+    // What this option changes vs what's on the gun now (Bodycam-style pros / cons).
+    if (w.kind === 'gun') {
+      const cur = this.host.attachments(w.id);
+      const cand: AttachmentSet = { ...cur };
+      if (id) cand[slot] = id;
+      else delete cand[slot];
+      const rows = statRows(gunStats(w, cur), gunStats(w, cand), true);
+      if (rows.childElementCount) info.append(rows);
+      else info.insertAdjacentHTML('beforeend', `<small class="tab-att-note">${cur[slot] === (id ?? undefined) ? 'Equipped' : 'No stat change'}</small>`);
+    }
+    if (slot !== 'optic') info.insertAdjacentHTML('beforeend', `<small class="tab-att-note">Applies now if you just spawned and haven\u2019t fired, otherwise on respawn</small>`);
   }
 
   private showPicker(slot: 0 | 1 | 2) {
@@ -491,22 +500,16 @@ export class LoadoutPanel {
     else this.meleeDetail(d, w);
   }
 
-  private gunDetail(d: HTMLElement, g: GunDef) {
+  private gunDetail(d: HTMLElement, base: GunDef) {
+    // Stats as you'd play it: with this gun's saved attachments (suppressor damage, grip/optic handling).
+    const att = this.host.attachments(base.id);
+    const g = effectiveGun(base, att.barrel === SUPPRESSOR);
     if (g.oneHit) d.insertAdjacentHTML('beforeend', `<div class="tab-rule">${ICON.damage}<span>${g.oneHit === 'any' ? 'ONE HIT KILLS' : 'ONE HEADSHOT KILLS'}</span></div>`);
     const ttk = document.createElement('div');
     ttk.className = 'tab-ttk';
     ttk.innerHTML = `<span title="Headshots to kill">${ICON.head}<b>${hits(g, 'head')}</b></span><span title="Body shots to kill">${ICON.body}<b>${hits(g, 'chest')}</b></span><span title="Magazine">${ICON.mag}<b>${g.magSize}</b></span>`;
     d.append(ttk);
-    const bars = document.createElement('div');
-    bars.className = 'tab-bars';
-    for (const [icon, label, v] of gunBars(g)) {
-      const row = document.createElement('div');
-      row.className = 'tab-barrow';
-      row.title = label;
-      row.innerHTML = `${ICON[icon]}<div class="tab-bar-t"><i style="width:${Math.round(v * 100)}%"></i></div>`;
-      bars.append(row);
-    }
-    d.append(bars);
+    d.append(statRows(gunStats(base, att)));
   }
 
   private meleeDetail(d: HTMLElement, k: MeleeDef) {

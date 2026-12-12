@@ -1,5 +1,5 @@
 import { effectiveGun, type FireMode, type GunDef, type Kick, type MeleeDef, type MoveCond, type WeaponDef } from './defs.ts';
-import { gripStats, type WeaponMods } from './attachments.ts';
+import { handlingOf, type WeaponMods } from './attachments.ts';
 
 /**
  * Deterministic weapon simulation, ticked at 60 Hz from the same inputs on the client
@@ -42,8 +42,10 @@ export interface WeaponState {
   modes: FireMode[];
   /** Suppressor on, per loadout slot (barrel attachment, set at spawn — see `modsFrom`). */
   suppressed: boolean[];
-  /** Foregrip id per loadout slot ('' = none; see GRIP_STATS). */
+  /** Foregrip id per loadout slot ('' = none). */
   grip: string[];
+  /** Optic id per loadout slot ('' = none; its aim-speed handling). */
+  optic: string[];
   /** Seconds of weapon time (for time-based pistol accuracy). */
   time: number;
   /** CS m_iShotsFired. */
@@ -218,7 +220,7 @@ export function tickWeapon(
   // Bolt snipers drop out of the scope until the next round is chambered (CS AWP/Scout).
   const scopeBlocked = !!g.unscopeOnShot && st.cooldown > 0 && st.lastFire > 0;
   const adsTarget = inp.alt && st.reloading <= 0 && st.draw <= 0 && !scopeBlocked ? 1 : 0;
-  st.ads = scopeBlocked ? 0 : st.ads + (adsTarget - st.ads) * Math.min(1, dt * 14 * gripStats(st.grip[s]).adsSpeedMul);
+  st.ads = scopeBlocked ? 0 : st.ads + (adsTarget - st.ads) * Math.min(1, dt * 14 * handlingOf([st.grip[s], st.optic[s]]).adsSpeedMul);
 
   // Trigger released (CS ItemPostFrame): pistols reset the shot count; others decay it.
   if (!inp.fire) {
@@ -340,7 +342,7 @@ function fire(g: GunDef, st: WeaponState, ctx: MoveCtx, out: WeaponTickResult, r
   // Kick after the bullet (CS order), so it moves the NEXT shot. A foregrip scales what this shot adds.
   const kr = rngFor(1000 + out.shots.length);
   const kk = g.kick;
-  const rm = gripStats(st.grip[st.slot]).recoilMul;
+  const rm = handlingOf([st.grip[st.slot], st.optic[st.slot]]).recoilMul;
   const p0 = st.punchPitch, y0 = st.punchYaw;
   if (kk.type === 'kickback') kickBack(st, kk[kickCond(kk.order, ctx)], kr, rm);
   else if (kk.type === 'punch') st.punchPitch += kk.up;
@@ -356,10 +358,13 @@ function fire(g: GunDef, st: WeaponState, ctx: MoveCtx, out: WeaponTickResult, r
 }
 
 /** Per-slot attachment state for a loadout (only guns that can take each attachment get it). */
-export function modsFor(loadout: WeaponDef[], mods?: WeaponMods): Pick<WeaponState, 'suppressed' | 'grip'> {
+export function modsFor(loadout: WeaponDef[], mods?: Partial<WeaponMods>): WeaponMods {
+  const fits = (slot: 'underbarrel' | 'optic', list: string[] | undefined) =>
+    loadout.map((d, i) => (d.kind === 'gun' && list?.[i] && d.slots?.[slot]?.includes(list[i]!) ? list[i]! : ''));
   return {
-    suppressed: loadout.map((d, i) => d.kind === 'gun' && !!d.suppressor && !!mods?.suppressed[i]),
-    grip: loadout.map((d, i) => (d.kind === 'gun' && mods?.grip[i] && d.slots?.underbarrel?.includes(mods.grip[i]!) ? mods.grip[i]! : '')),
+    suppressed: loadout.map((d, i) => d.kind === 'gun' && !!d.suppressor && !!mods?.suppressed?.[i]),
+    grip: fits('underbarrel', mods?.grip),
+    optic: fits('optic', mods?.optic),
   };
 }
 

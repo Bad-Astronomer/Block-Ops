@@ -337,11 +337,17 @@ Models already exist (`WeaponCatalog.ts`). Replace the `?dev` hotbar with real l
 - **Whisper optic (owner, 2026-12-12):** Micro Dot (`reddot-b`, `PISTOL_OPTICS`) on the rear of the slide
   (`mounts.optic [0, 0.034, 0.05]`, sunk so its rail clamp sits inside the slide; model length 0.07, 40% up from 0.05 — owner), same lens + HUD-dot trick. `WeaponVisual.opticEyeRelief` 0.27 keeps the pistol at
   its iron-sight distance when aiming (the optic's own 0.16 put it too close to the face).
-- **Foregrips (owner, 2026-12-12: "two grips, two jobs"):** `underbarrel` slot on the R4 (`GRIP_SLOT`): Vertical Grip
-  (`foregrip-a`, recoil ×0.8 — kicks and their caps) and Angled Grip (`foregrip-b`, aim-in speed ×1.2); `GRIP_STATS`,
-  `gripStats()`. Sim state `WeaponState.grip[]`; `WeaponMods { suppressed, grip }` + `modsFrom(att)` / `modsFor(loadout, mods)`
-  replace the suppressor-only path (`SpawnMsg.mods`, S→C `mods`). Same loadout rule as the barrel. Mounted under the
-  handguard (`mounts.underbarrel [0, 0.04, -0.13]`, `mountGrip`), on avatars from roster att; tablet slot + marker + info.
+- **Foregrips + handling trade-offs (owner, 2026-12-12: big gains must cost something, Bodycam-style):** `underbarrel`
+  slot on the R4 (`GRIP_SLOT`). Vertical Grip (`foregrip-a`): recoil ×0.8 (kicks and caps), aim-in ×0.85. Angled Grip
+  (`foregrip-b`): aim-in ×1.2, recoil ×1.1. 2× optics: aim-in ×0.9. Stats live on `AttachmentDef.recoilMul / adsSpeedMul`,
+  combined by `handlingOf()`. Sim state `WeaponState.grip[] / optic[]`; `WeaponMods { suppressed, grip, optic }` +
+  `modsFrom(att)` / `modsFor(loadout, mods)` (`SpawnMsg.mods`, S→C `mods`). Grip + suppressor follow the spawn-grace rule;
+  the optic's handling applies at once with the optic (server sets `weapon.optic` on every `attach`). Mounted under the
+  handguard (`mounts.underbarrel [0, 0.04, -0.13]`, `mountGrip`), on avatars from roster att.
+- **Tablet stats (`ui/gunStats.ts`):** 8 bars from the shared defs with the gun's attachments applied — Damage, Fire rate,
+  Accuracy, Control (peak kick over 10 rounds, simulated, × recoilMul), Handling (aim speed), Mobility, Reload, Range.
+  Gun detail shows them with the saved attachments; the attachment info panel lists only what an option changes vs
+  what's equipped (green/red segment + %), e.g. Vertical Grip CONTROL +20% / HANDLING −15%; 1× sights "No stat change".
 - **Micro Dot accent:** the red top strip is baked to a lighter R4 blue-grey (bake `recolor`, owner).
 - **Future (owner):** reticle choice per optic (like Bodycam).
 - **Next:** optic mount points for the other rifles/SMGs; colours for Holo Hood if the owner wants; laser/grip/muzzle slots.

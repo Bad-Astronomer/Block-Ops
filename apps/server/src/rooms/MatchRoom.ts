@@ -241,13 +241,12 @@ export class MatchRoom extends Room {
       p.att = [{ ...(att[0] ?? {}) }, { ...(att[1] ?? {}) }];
       // Optics are cosmetic (apply at once). Barrel / underbarrel change stats: like a gun swap they apply now only within
       // the spawn grace (alive, not fired yet), otherwise at the next respawn (respawn() reads p.att).
-      if (this.canSwapNow(p)) {
-        const want = modsFor(p.loadout, modsFrom([this.attFor(p, 0), this.attFor(p, 1)]));
-        if (!sameMods(want, this.modsOf(p))) {
-          p.weapon.suppressed = want.suppressed;
-          p.weapon.grip = want.grip;
-          client.send('mods', want);
-        }
+      const want = modsFor(p.loadout, modsFrom([this.attFor(p, 0), this.attFor(p, 1)]));
+      p.weapon.optic = want.optic; // optic handling (aim speed) applies at once, like its looks — the client does the same
+      if (this.canSwapNow(p) && !sameMods(want, this.modsOf(p))) {
+        p.weapon.suppressed = want.suppressed;
+        p.weapon.grip = want.grip;
+        client.send('mods', want);
       }
       this.broadcastRoster();
     });
@@ -395,7 +394,7 @@ export class MatchRoom extends Room {
 
   /** The attachments currently applied to a player's weapons (sent to them). */
   private modsOf(p: ServerPlayer): WeaponMods {
-    return { suppressed: [...p.weapon.suppressed], grip: [...p.weapon.grip] };
+    return { suppressed: [...p.weapon.suppressed], grip: [...p.weapon.grip], optic: [...p.weapon.optic] };
   }
 
   /** Loadout / barrel changes apply at once only right after spawning, before the first shot. */
