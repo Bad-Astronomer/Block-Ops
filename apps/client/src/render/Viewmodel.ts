@@ -252,6 +252,21 @@ export class Viewmodel {
     this.gun.add(r.group);
   }
 
+  private tmpDir = new THREE.Vector3();
+
+  /**
+   * Where the barrel points on screen (NDC of its vanishing point), so a world-space beam lines up with the gun even
+   * though the viewmodel has its own camera / FOV. Null when the barrel points away from the view (rare poses).
+   */
+  barrelVanishNDC(out: THREE.Vector3): THREE.Vector3 | null {
+    this.camera.updateMatrixWorld();
+    this.gun.updateWorldMatrix(true, false);
+    const d = this.tmpDir.set(0, 0, -1).transformDirection(this.gun.matrixWorld).transformDirection(this.camera.matrixWorldInverse);
+    if (d.z > -0.05) return null;
+    const p = this.camera.projectionMatrix.elements;
+    return out.set((p[0]! * d.x) / -d.z, (p[5]! * d.y) / -d.z, 0.5);
+  }
+
   /** Screen position (NDC) of the rail's emitter, or null without a laser / light. */
   railNDC(out: THREE.Vector3): THREE.Vector3 | null {
     if (!this.railEmitter) return null;

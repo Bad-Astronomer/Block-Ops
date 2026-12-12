@@ -199,6 +199,12 @@ export class Avatar {
     });
   }
 
+  /** World direction the gun's barrel points (follows run / reload poses). */
+  barrelDirWorld(out: THREE.Vector3): THREE.Vector3 {
+    this.gun.updateWorldMatrix(true, false);
+    return out.set(0, 0, -1).transformDirection(this.gun.matrixWorld);
+  }
+
   /** World position of the rail emitter (beam / light origin); false without one. */
   railEmitterWorld(out: THREE.Vector3): boolean {
     if (!this.railEmitter) return false;

@@ -133,6 +133,8 @@ export class Game {
   private railTo = new THREE.Vector3();
   private railFwd = new THREE.Vector3();
   private railNdc = new THREE.Vector3();
+  private railDir = new THREE.Vector3();
+  private railNormal = new THREE.Vector3();
   private aimToggleSlot = -1;
   /** Previous slot, for Q (last weapon). */
   private lastSlot = SLOT.melee as number;
@@ -1031,14 +1033,15 @@ export class Game {
    * The viewmodel uses its own camera/FOV, so we project its muzzle to NDC and cast that
    * screen point into the world camera, 1.2 m out — bullets visibly leave the barrel.
    */
-  /** First hit along a ray against the map (and practice targets); `out` = hit point or the far end. */
-  private railCast(s: Session, from: THREE.Vector3, dir: THREE.Vector3, out: THREE.Vector3): boolean {
+  /** First hit along a ray against the map (and practice targets); `out` = hit point or the far end; distance or -1. */
+  private railCast(s: Session, from: THREE.Vector3, dir: THREE.Vector3, out: THREE.Vector3, normal?: THREE.Vector3): number {
     const r = this.railRay;
     r.origin.x = from.x; r.origin.y = from.y; r.origin.z = from.z;
     r.dir.x = dir.x; r.dir.y = dir.y; r.dir.z = dir.z;
-    const hit = s.physics.world.castRay(r, 120, true, undefined, undefined, s.player.colliderHandle);
+    const hit = s.physics.world.castRayAndGetNormal(r, 120, true, undefined, undefined, s.player.colliderHandle);
     out.copy(from).addScaledVector(dir, hit ? hit.timeOfImpact : 120);
-    return !!hit;
+    if (hit && normal) normal.set(hit.normal.x, hit.normal.y, hit.normal.z);
+    return hit ? hit.timeOfImpact : -1;
   }
 
   /** Lasers (everyone's) and flashlights: yours is a real light; others' are cones (see Beams). */
@@ -1054,23 +1057,30 @@ export class Game {
       const ndc = this.scoped ? null : this.viewmodel.railNDC(this.railNdc);
       if (ndc) this.railFrom.set(ndc.x, ndc.y, 0.5).unproject(this.camera).sub(cam).normalize().multiplyScalar(0.9).add(cam);
       else this.railFrom.copy(cam).addScaledVector(fwd, 0.6).y -= 0.08;
-      if (def.kind === 'laser') {
-        // The dot lands where you're aiming (crosshair ray), the beam comes from the gun.
-        const hit = this.railCast(s, cam, fwd, this.railTo);
-        b.laser(this.railFrom, this.railTo, def.beam ?? 0xff3b2f, hit);
-      } else {
+      // Along the barrel: aim at the barrel's vanishing point on screen, so the beam stays glued to the gun while
+      // running / reloading / jumping (the viewmodel has its own camera + FOV). Scoped / odd poses: straight ahead.
+      const van = this.scoped ? null : this.viewmodel.barrelVanishNDC(this.railNdc);
+      const dir = van ? this.railDir.set(van.x, van.y, 0.5).unproject(this.camera).sub(cam).normalize() : this.railDir.copy(fwd);
+      const dist = this.railCast(s, this.railFrom, dir, this.railTo, this.railNormal);
+      if (def.kind === 'laser') b.laser(this.railFrom, this.railTo, def.beam ?? 0xff3b2f, dist >= 0);
+      else {
         ownLight = true;
-        b.ownLight(true, this.railFrom, fwd);
+        b.ownLight(true, this.railFrom, dir);
+        if (dist >= 0) b.pool(this.railTo, this.railNormal, dist);
       }
     }
     if (!ownLight) b.ownLight(false);
     s.remotes?.forEachRail((from, dir, railId, laser, light) => {
       const d = ATTACHMENTS[railId];
       if (laser && d?.kind === 'laser') {
-        const hit = this.railCast(s, from, dir, this.railTo);
-        b.laser(from, this.railTo, d.beam ?? 0xff3b2f, hit, 1.5);
+        const dist = this.railCast(s, from, dir, this.railTo);
+        b.laser(from, this.railTo, d.beam ?? 0xff3b2f, dist >= 0, 1.5);
       }
-      if (light && d?.kind === 'light') b.cone(from, dir);
+      if (light && d?.kind === 'light') {
+        b.cone(from, dir);
+        const dist = this.railCast(s, from, dir, this.railTo, this.railNormal);
+        if (dist >= 0) b.pool(this.railTo, this.railNormal, dist);
+      }
     });
     b.end();
   }

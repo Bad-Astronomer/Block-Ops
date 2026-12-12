@@ -356,6 +356,10 @@ Models already exist (`WeaponCatalog.ts`). Replace the `?dev` hotbar with real l
   real `SpotLight` (always in the scene, intensity 0 when off, so toggling never recompiles shaders); other players' lights
   are faint cones + lens glow. `mountRail()` turns models to the gun's side / underneath (lasers are authored for a top
   rail, lights hang); emitter = front face. Tablet: Rail slot, marker, Accuracy +20% for lasers.
+- **Rail fixes (owner):** lasers follow the barrel, not the crosshair — your beam aims at the barrel's on-screen vanishing
+  point (`Viewmodel.barrelVanishNDC`), others' along their avatar gun (`Avatar.barrelDirWorld`), so beams stay on the gun
+  while running / reloading / jumping. Flashlights also paint a light pool where they hit (`Beams.pool`): baked maps
+  (Saffron) use unlit materials that the SpotLight can't brighten.
 - **Micro Dot accent:** the red top strip is baked to a lighter R4 blue-grey (bake `recolor`, owner).
 - **Future (owner):** reticle choice per optic (like Bodycam).
 - **Next:** optic mount points for the other rifles/SMGs; colours for Holo Hood if the owner wants; laser/grip/muzzle slots.

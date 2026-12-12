@@ -219,9 +219,8 @@ export class RemotePlayers {
       if (r.dead || !r.avatar.root.visible || (!r.laser && !r.light)) continue;
       const railId = this.railOf(r);
       if (!railId || !r.avatar.railEmitterWorld(this.railFrom)) continue;
-      // Aim direction from yaw/pitch (yaw 0 = −Z).
-      const cp = Math.cos(r.pitch);
-      this.railDir.set(-Math.sin(r.yaw) * cp, Math.sin(r.pitch), -Math.cos(r.yaw) * cp);
+      // Along their gun's barrel (follows their run / reload poses), like your own laser.
+      r.avatar.barrelDirWorld(this.railDir);
       cb(this.railFrom, this.railDir, railId, r.laser, r.light);
     }
   }
