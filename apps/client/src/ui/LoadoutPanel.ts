@@ -23,6 +23,8 @@ export interface LoadoutHost {
   onPick(ids: LoadoutIds): void;
   /** 'ready' = in your hands; 'pending' = you get it on respawn; 'equipping' = waiting for the server. */
   state(): 'ready' | 'pending' | 'equipping';
+  /** Health per player in this room (practice: 100). */
+  maxHp(): number;
   unlock(): void;
   relock(): void;
   enabled(): boolean;
@@ -45,6 +47,9 @@ const ICON = {
   check: svg('<path d="M5 12l4 4 10-10"/>'),
   battery: svg('<rect x="2" y="8" width="17" height="8"/><path d="M21 11v2"/><rect x="4" y="10" width="11" height="4" fill="currentColor" stroke="none"/>'),
   signal: svg('<path d="M4 20v-3M9 20v-7M14 20v-11M19 20V5"/>'),
+  kevlar: svg('<path d="M7 3h3l2 2 2-2h3l3 4-2 3v11H6V10L4 7z"/><path d="M9 13h6"/>'),
+  helmet: svg('<path d="M4 15a8 8 0 0 1 16 0v2H4z"/><path d="M12 7v4M4 17h17l1 2H7"/>'),
+  health: svg('<path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/>'),
 };
 
 const SLOT_NAMES = ['PRIMARY', 'SECONDARY', 'MELEE'] as const;
@@ -82,6 +87,8 @@ export class LoadoutPanel {
   private pickerTitle!: HTMLElement;
   private chip!: HTMLElement;
   private slotTiles: HTMLElement[] = [];
+  private kitHp!: HTMLElement;
+  private kitSpeed!: HTMLElement;
   private cards = new Map<string, HTMLElement>();
   private pickingSlot: 0 | 1 | 2 | null = null;
   open = false;
@@ -128,6 +135,9 @@ export class LoadoutPanel {
     const st = this.host.state();
     this.chip.hidden = st === 'ready';
     this.chip.innerHTML = st === 'pending' ? `${ICON.clock}<span>NEXT SPAWN</span>` : `${ICON.check}<span>EQUIPPING</span>`;
+    this.kitHp.textContent = String(this.host.maxHp());
+    const primary = WEAPONS[ids[0]];
+    this.kitSpeed.textContent = `${((primary?.maxSpeed ?? 250) * 0.025).toFixed(1)} m/s`;
   }
 
   // ------------------------------------------------------------------ build
@@ -150,6 +160,8 @@ export class LoadoutPanel {
     // Home: three big slots.
     this.home = document.createElement('div');
     this.home.className = 'tab-home';
+    const slots = document.createElement('div');
+    slots.className = 'tab-slots';
     for (let i = 0; i < 3; i++) {
       const tile = document.createElement('button');
       tile.type = 'button';
@@ -157,8 +169,21 @@ export class LoadoutPanel {
       tile.innerHTML = `<span class="tab-slot-k">${i + 1}</span><span class="tab-slot-n">${SLOT_NAMES[i]}</span><div class="tab-plate"><img alt=""></div><b></b><small></small>`;
       tile.addEventListener('click', () => this.showPicker(i as 0 | 1 | 2));
       this.slotTiles.push(tile);
-      this.home.append(tile);
+      slots.append(tile);
     }
+    // Equipment strip: what everyone carries + this room's rules (no instructions).
+    const kit = document.createElement('div');
+    kit.className = 'tab-kit';
+    kit.innerHTML = `<span class="tab-kit-n">EQUIPMENT</span>
+      <div class="tab-kit-row">
+        <div class="tab-kit-i on">${ICON.kevlar}<div><b>Kevlar</b><small>Equipped</small></div>${ICON.check}</div>
+        <div class="tab-kit-i on">${ICON.helmet}<div><b>Helmet</b><small>Equipped</small></div>${ICON.check}</div>
+        <div class="tab-kit-i">${ICON.health}<div><b class="kit-hp">100</b><small>Health</small></div></div>
+        <div class="tab-kit-i">${ICON.mobility}<div><b class="kit-speed">—</b><small>Move speed</small></div></div>
+      </div>`;
+    this.kitHp = kit.querySelector('.kit-hp')!;
+    this.kitSpeed = kit.querySelector('.kit-speed')!;
+    this.home.append(slots, kit);
 
     // Picker: grid + detail.
     this.picker = document.createElement('div');

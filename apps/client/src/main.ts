@@ -124,6 +124,7 @@ const loadoutPanel = new LoadoutPanel({
   current: () => game.loadoutIds,
   onPick: (ids) => game.pickLoadout(ids),
   state: () => game.loadoutState(),
+  maxHp: () => game.roomMaxHp,
   enabled: () => game.inMatch,
   unlock: () => {
     menu.hidden = true;

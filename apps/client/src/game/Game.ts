@@ -611,6 +611,11 @@ export class Game {
     this.onLoadoutChanged();
   }
 
+  /** Health per player here (room setting online, 100 in practice). */
+  get roomMaxHp(): number {
+    return this.s?.maxHp ?? COMBAT.maxHp;
+  }
+
   /** Loadout screen chip: in hand, waiting for the server, or on next respawn. */
   loadoutState(): 'ready' | 'pending' | 'equipping' {
     const s = this.s;
