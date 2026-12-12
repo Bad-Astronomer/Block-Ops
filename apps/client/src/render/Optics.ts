@@ -163,10 +163,11 @@ export async function mountRail(id: string, rail: RailMount, k: number): Promise
   inner.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(inner);
   const at = rail.at.map((x) => x * k) as [number, number, number];
-  if (up && rail.laserInset) {
-    // Lasers sink into the gun toward the bore (side rail: inward; under rail: upward).
-    if (rail.side === 'right') at[0] -= rail.laserInset * k;
-    else at[1] += rail.laserInset * k;
+  const inset = (up ? rail.laserInset : rail.lightInset) ?? 0;
+  if (inset) {
+    // Sink into the gun toward the bore (side rail: inward; under rail: upward).
+    if (rail.side === 'right') at[0] -= inset * k;
+    else at[1] += inset * k;
   }
   const group = new THREE.Group();
   group.add(inner);

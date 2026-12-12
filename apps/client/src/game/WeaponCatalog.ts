@@ -25,9 +25,10 @@ export interface WeaponVisual {
     underbarrel?: [number, number, number];
     /**
      * Laser / flashlight: clamp point, which side of the gun, a size factor (pistols get smaller ones) and how far
-     * lasers sink into the gun toward the bore (metres; owner: as close to the barrel as possible = less divergence).
+     * each sinks into the gun toward the bore (metres). Owner: lasers deep (close to the barrel = less divergence);
+     * flashlights only slightly, so they visibly overlap the gun and read as one model.
      */
-    rail?: { at: [number, number, number]; side: 'right' | 'under'; scale?: number; laserInset?: number };
+    rail?: { at: [number, number, number]; side: 'right' | 'under'; scale?: number; laserInset?: number; lightInset?: number };
   };
   /** Eye distance behind the optic window when aiming, overriding the optic's own (pistols are held further out). */
   opticEyeRelief?: number;
@@ -81,7 +82,7 @@ const PISTOL_CLOSE_SMALL: WeaponVisual['pose'] = { hip: [-0.03, 0.022, 0.14], ad
 export const CATALOG: WeaponVisual[] = [
   // Rifles
   { id: 'kv47', name: 'KV-47', file: 'assault-rifle-a', length: 0.78, kind: 'rifle' },
-  { id: 'r4', name: 'R4 Carbine', file: 'assault-rifle-c', length: 0.76, kind: 'rifle', pose: { hip: [0, 0.01, -0.1] }, mounts: { optic: [0, 0.098, 0.035], underbarrel: [0, 0.04, -0.13], rail: { at: [0.038, 0.068, -0.15], side: 'right', laserInset: 0.022 } }, suppressor: { file: 'attachments/suppressor-a', length: 0.22 } },
+  { id: 'r4', name: 'R4 Carbine', file: 'assault-rifle-c', length: 0.76, kind: 'rifle', pose: { hip: [0, 0.01, -0.1] }, mounts: { optic: [0, 0.098, 0.035], underbarrel: [0, 0.04, -0.13], rail: { at: [0.038, 0.068, -0.15], side: 'right', laserInset: 0.022, lightInset: 0.006 } }, suppressor: { file: 'attachments/suppressor-a', length: 0.22 } },
   { id: 'kv47s', name: 'KV-47 Folder', file: 'assault-rifle-b', length: 0.74, kind: 'rifle' },
   { id: 'bx', name: 'BX Bullpup', file: 'bullpup', length: 0.68, kind: 'rifle' },
   // Snipers
@@ -102,7 +103,7 @@ export const CATALOG: WeaponVisual[] = [
   // G-18 / Service: close pose like the Whisper, ~20% smaller (owner tuning).
   { id: 'g18', name: 'G-18', file: 'pistol-b', length: 0.18, kind: 'pistol', pose: PISTOL_CLOSE_SMALL },
   // Whisper already looked right: keep its previous on-screen size (closer than the other pistols).
-  { id: 'whisper', name: 'Whisper', file: 'pistol-d', length: 0.22, kind: 'pistol', pose: PISTOL_CLOSE, mounts: { optic: [0, 0.034, 0.05], rail: { at: [0, 0.003, -0.05], side: 'under', scale: 0.62, laserInset: 0.014 } }, opticEyeRelief: 0.27, suppressor: { file: 'attachments/suppressor-b', length: 0.17 } },
+  { id: 'whisper', name: 'Whisper', file: 'pistol-d', length: 0.22, kind: 'pistol', pose: PISTOL_CLOSE, mounts: { optic: [0, 0.034, 0.05], rail: { at: [0, 0.003, -0.05], side: 'under', scale: 0.62, laserInset: 0.014, lightInset: 0.004 } }, opticEyeRelief: 0.27, suppressor: { file: 'attachments/suppressor-b', length: 0.17 } },
   { id: 'service', name: 'Service', file: 'pistol-a', length: 0.18, kind: 'pistol', pose: PISTOL_CLOSE_SMALL },
   // Revolvers
   { id: 'sixer', name: 'Sixer', file: 'revolver-c', length: 0.28, kind: 'pistol' },
