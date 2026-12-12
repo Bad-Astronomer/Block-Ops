@@ -72,8 +72,21 @@ function lensMaterial(zoom: number, style: keyof typeof STYLE): THREE.ShaderMate
       float seg(vec2 p, vec2 a, vec2 b) { vec2 pa = p - a, ba = b - a; float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0); return length(pa - ba * h); }
       void main() {
         vec2 uv = gl_FragCoord.xy / uRes;
-        vec3 col = texture2D(tScene, 0.5 + (uv - 0.5) / uZoom).rgb;
-        if (uZoom > 1.01) col *= 0.97;                       // a touch of glass on magnified optics
+        vec3 col;
+        if (uZoom > 1.01) {
+          // Magnified: fisheye (stronger zoom in the middle, rolling off to the rim), a little colour fringe and a
+          // rim vignette — reads as real glass and hides the upscaling. r = distance from the aim point / lens radius.
+          vec2 dpx = gl_FragCoord.xy - 0.5 * uRes;
+          float r = length(dpx) / (0.26 * uRes.y);
+          float bulge = 1.0 - 0.28 * r * r;
+          vec2 off = (uv - 0.5) / uZoom * bulge;
+          vec2 fringe = off * 0.012 * r * r;
+          col = vec3(texture2D(tScene, 0.5 + off + fringe).r, texture2D(tScene, 0.5 + off).g, texture2D(tScene, 0.5 + off - fringe).b);
+          col *= 1.0 - 0.6 * smoothstep(0.62, 1.05, r);
+          col = mix(col, col * vec3(0.95, 0.98, 1.0), 0.5);
+        } else {
+          col = texture2D(tScene, uv).rgb;
+        }
         vec2 p = (gl_FragCoord.xy - 0.5 * uRes) / uPx;      // pixels from the aim point (1080p scale)
         float d = length(p), a = 0.0;
         if (uStyle == 0) a = 1.0 - smoothstep(2.0, 3.2, d);                                         // dot
@@ -90,29 +103,31 @@ export async function mountOptic(id: string, mount: [number, number, number], k:
   if (!v) return null;
   const len = v.length * k;
   // Native orientation: the pack's optics are authored upright with the window facing +Z (the shooter).
-  const m = await loadWeaponModel(v.file, len, { native: true, stripGlass: seeThrough, recolor: v.recolor, stripInWindow: ['Blue', 'Red'], stripAll: v.stripAll });
+  const m = await loadWeaponModel(v.file, len, { native: true, stripGlass: seeThrough, recolor: v.recolor });
   const group = new THREE.Group();
-  const body = new THREE.Group(); // scaled (e.g. Tall Reflex narrowed to fit the M4)
-  body.add(new THREE.Mesh(m.geometry, WEAPON_MATERIAL));
+  const body = new THREE.Group();
+  const bodyMesh = new THREE.Mesh(m.geometry, WEAPON_MATERIAL);
+  bodyMesh.userData.opticBody = true; // drawn before the scene copy, so lenses show the optic's own housing
+  body.add(bodyMesh);
   if (seeThrough && m.glassGeometry) {
     // Magnified lenses draw their reticle in the shader; 1× sights use the HUD reticle (see Hud.setReticle).
     const zoom = v.lensZoom ?? 1;
     body.add(new THREE.Mesh(m.glassGeometry, lensMaterial(zoom, zoom > 1 ? v.reticle : 'none')));
   }
-  if (v.scale) body.scale.set(...v.scale);
   group.add(body);
   // Base on the rail: bottom of the model at the mount height.
-  const s = v.scale ?? [1, 1, 1];
-  group.position.set(mount[0] * k, mount[1] * k - m.box.min.y * s[1], mount[2] * k);
+  group.position.set(mount[0] * k, mount[1] * k - m.box.min.y, mount[2] * k);
   // Look through the rear pane (eyepiece / window), not the middle of all the glass.
   const rear = m.glassRear ?? m.glass;
   const win = rear ? rear.getCenter(new THREE.Vector3()) : new THREE.Vector3(0, m.box.max.y * 0.4, 0);
   if (rear) win.z = rear.max.z;
-  win.multiply(new THREE.Vector3(...s));
   win.y += (v.aimY ?? 0) * k;
   const window = win.add(group.position);
   return { group, window, eyeRelief: v.eyeRelief };
 }
+
+/** Viewmodel layer for optic bodies (rendered before the scene copy). */
+export const OPTIC_BODY_LAYER = 1;
 
 /** Track lenses mounted on the viewmodel (only those need the per-frame scene capture). */
 export function setViewmodelLens(on: boolean) {

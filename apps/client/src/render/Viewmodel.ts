@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { WEAPON_MATERIAL, loadWeaponModel } from './WeaponModels.ts';
-import { mountOptic, setViewmodelLens } from './Optics.ts';
+import { OPTIC_BODY_LAYER, mountOptic, setViewmodelLens } from './Optics.ts';
 import type { WeaponVisual } from '../game/WeaponCatalog.ts';
 
 /**
@@ -173,6 +173,13 @@ export class Viewmodel {
     const o = await mountOptic(id, mount, 1, true);
     if (!o || token !== this.loadToken || this.opticId !== id) return;
     this.opticGroup = o.group;
+    // Optic housing on its own layer: drawn first, then the scene copy, then the gun + lenses (see Game.frame).
+    o.group.traverse((obj) => {
+      if (obj.userData.opticBody) obj.layers.set(OPTIC_BODY_LAYER);
+    });
+    this.scene.traverse((obj) => {
+      if ((obj as THREE.Light).isLight) obj.layers.enableAll();
+    });
     this.gun.add(o.group);
     this.adsPos.set(-o.window.x, -o.window.y, -o.window.z - o.eyeRelief);
     this.hasOptic = true;
@@ -201,8 +208,6 @@ export class Viewmodel {
       this.suppressorMesh = new THREE.Mesh(sm.geometry, WEAPON_MATERIAL);
       // Centred model, barrel along −Z: back end sits a little over the muzzle.
       this.suppressorMesh.position.set(this.muzzle.x, this.muzzle.y, this.muzzle.z - sup.length / 2 + 0.008);
-      const t = sup.thick ?? 1;
-      this.suppressorMesh.scale.set(t, t, 1);
       this.gun.add(this.suppressorMesh);
       tipZ = this.muzzle.z - sup.length;
     }

@@ -16,11 +16,8 @@ export interface WeaponVisual {
   scope?: { zoom: number };
   /** Per-weapon nudges (metres, viewmodel space; −z = further from the eye) on top of the class pose. */
   pose?: { hip?: [number, number, number]; ads?: [number, number, number] };
-  /**
-   * Screw-on suppressor model (Pichuliru attachments, CC0): file under /models/weapons/, length in metres,
-   * `thick` = extra girth so it matches our chunkified guns.
-   */
-  suppressor?: { file: string; length: number; thick?: number };
+  /** Screw-on suppressor model (Pichuliru attachments, CC0; girth baked by scripts/fix-attachments.mjs), length in metres. */
+  suppressor?: { file: string; length: number };
   /** Attachment mount points (model space at `length`): optic = top of the receiver rail. */
   mounts?: { optic?: [number, number, number] };
 }
@@ -31,7 +28,7 @@ export interface AttachmentVisual {
   /** Size in metres of the model's longest side, on a rifle. Models keep their own orientation (window faces the shooter). */
   length: number;
   /**
-   * Reticle (the models' own reticle parts are stripped). 1× sights: crisp HUD reticle at the aim point while fully aimed;
+   * Reticle (the models' own reticle parts are removed in the files by scripts/fix-attachments.mjs). 1× sights: crisp HUD reticle at the aim point while fully aimed;
    * magnified: drawn by the lens shader inside the zoomed lens.
    */
   reticle: 'dot' | 'holo' | 'chevron' | 'none';
@@ -39,21 +36,17 @@ export interface AttachmentVisual {
   lensZoom?: number;
   /** Distance from the eye to the rear lens while aiming (m). */
   eyeRelief: number;
-  /** Materials to strip everywhere (a built-in reticle outside the glass). */
-  stripAll?: string[];
-  /** Raise/lower the eye (m, rifle scale) when the model's glass isn't where its open window is. */
+  /** Eye height tweak while aiming (m, rifle scale) — camera placement, not a model change. */
   aimY?: number;
-  /** Extra scale [x, y, z] (e.g. narrow a sight that's too wide for the rail). */
-  scale?: [number, number, number];
   /** Recolour parts: material-name substring → colour (the pack uses flat colours per part, e.g. 'Black_Lighter'). */
   recolor?: Record<string, number>;
 }
 
 export const ATT_VISUALS: Record<string, AttachmentVisual> = {
   'holo-b': { file: 'attachments/holo-b', length: 0.075, reticle: 'holo', eyeRelief: 0.16 },
-  'holo-a': { file: 'attachments/holo-a', length: 0.075, reticle: 'holo', eyeRelief: 0.16, aimY: 0.024, stripAll: ['Red'] },
+  'holo-a': { file: 'attachments/holo-a', length: 0.075, reticle: 'holo', eyeRelief: 0.16 },
   'reflex-a': { file: 'attachments/reflex-a', length: 0.065, reticle: 'dot', eyeRelief: 0.16, aimY: 0.0065 },
-  'reflex-b': { file: 'attachments/reflex-b', length: 0.065, reticle: 'dot', eyeRelief: 0.16, scale: [0.72, 1, 1] },
+  'reflex-b': { file: 'attachments/reflex-b', length: 0.065, reticle: 'dot', eyeRelief: 0.16 },
   'reddot-a': { file: 'attachments/reddot-a', length: 0.085, reticle: 'dot', eyeRelief: 0.12 },
   'reddot-b': { file: 'attachments/reddot-b', length: 0.05, reticle: 'dot', eyeRelief: 0.16 },
   'magnified-a': { file: 'attachments/magnified-a', length: 0.12, reticle: 'chevron', lensZoom: 2, eyeRelief: 0.1 },
@@ -70,7 +63,7 @@ const PISTOL_CLOSE_SMALL: WeaponVisual['pose'] = { hip: [-0.03, 0.022, 0.14], ad
 export const CATALOG: WeaponVisual[] = [
   // Rifles
   { id: 'kv47', name: 'KV-47', file: 'assault-rifle-a', length: 0.78, kind: 'rifle' },
-  { id: 'r4', name: 'R4 Carbine', file: 'assault-rifle-c', length: 0.76, kind: 'rifle', pose: { hip: [0, 0.01, -0.1] }, mounts: { optic: [0, 0.098, 0.035] }, suppressor: { file: 'attachments/suppressor-a', length: 0.22, thick: 1.2 } },
+  { id: 'r4', name: 'R4 Carbine', file: 'assault-rifle-c', length: 0.76, kind: 'rifle', pose: { hip: [0, 0.01, -0.1] }, mounts: { optic: [0, 0.098, 0.035] }, suppressor: { file: 'attachments/suppressor-a', length: 0.22 } },
   { id: 'kv47s', name: 'KV-47 Folder', file: 'assault-rifle-b', length: 0.74, kind: 'rifle' },
   { id: 'bx', name: 'BX Bullpup', file: 'bullpup', length: 0.68, kind: 'rifle' },
   // Snipers
@@ -91,7 +84,7 @@ export const CATALOG: WeaponVisual[] = [
   // G-18 / Service: close pose like the Whisper, ~20% smaller (owner tuning).
   { id: 'g18', name: 'G-18', file: 'pistol-b', length: 0.18, kind: 'pistol', pose: PISTOL_CLOSE_SMALL },
   // Whisper already looked right: keep its previous on-screen size (closer than the other pistols).
-  { id: 'whisper', name: 'Whisper', file: 'pistol-d', length: 0.22, kind: 'pistol', pose: PISTOL_CLOSE, suppressor: { file: 'attachments/suppressor-b', length: 0.17, thick: 0.85 } },
+  { id: 'whisper', name: 'Whisper', file: 'pistol-d', length: 0.22, kind: 'pistol', pose: PISTOL_CLOSE, suppressor: { file: 'attachments/suppressor-b', length: 0.17 } },
   { id: 'service', name: 'Service', file: 'pistol-a', length: 0.18, kind: 'pistol', pose: PISTOL_CLOSE_SMALL },
   // Revolvers
   { id: 'sixer', name: 'Sixer', file: 'revolver-c', length: 0.28, kind: 'pistol' },

@@ -32,7 +32,7 @@ import { Renderer } from '../render/Renderer.ts';
 import { buildMapMeshes } from '../render/MapBuilder.ts';
 import { createSky } from '../render/Sky.ts';
 import { Viewmodel } from '../render/Viewmodel.ts';
-import { captureScene, lensActive } from '../render/Optics.ts';
+import { OPTIC_BODY_LAYER, captureScene, lensActive } from '../render/Optics.ts';
 import { Effects } from '../render/Effects.ts';
 import { Sfx, type ShotKind } from '../audio/Sfx.ts';
 import { Hud } from '../ui/Hud.ts';
@@ -480,10 +480,20 @@ export class Game {
     gl.clear();
     gl.render(this.scene, this.camera);
     if (s && s.alive) {
-      // Optic lenses show this world frame (zoomed for 2×): one framebuffer copy, no second scene render.
-      if (lensActive() && !this.scoped) captureScene(gl);
       gl.clearDepth();
-      gl.render(this.viewmodel.scene, this.viewmodel.camera);
+      if (lensActive() && !this.scoped) {
+        // Lens pipeline: world → optic housing → copy the frame → gun + lenses. Lenses sample the copy (zoomed for 2×),
+        // so they show the world and the optic's own housing but never the tube interior (backfaces) or the iron sights.
+        const cam = this.viewmodel.camera;
+        cam.layers.set(OPTIC_BODY_LAYER);
+        gl.render(this.viewmodel.scene, cam);
+        captureScene(gl);
+        cam.layers.set(0);
+        gl.render(this.viewmodel.scene, cam);
+      } else {
+        this.viewmodel.camera.layers.enableAll();
+        gl.render(this.viewmodel.scene, this.viewmodel.camera);
+      }
     }
 
     if (s && !this.paused) {

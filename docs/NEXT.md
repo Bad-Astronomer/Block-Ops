@@ -310,11 +310,19 @@ Models already exist (`WeaponCatalog.ts`). Replace the `?dev` hotbar with real l
   drawn with a `ShaderMaterial` that samples it at its own screen position, zoomed around the centre (`lensZoom` 1 or 2). The
   copy has no viewmodel, so you never see the inside of a tube; 2× magnifies only inside the lens — the gun and the rest of
   the view stay normal (the view itself keeps the gun's normal aim zoom). Cost: one framebuffer copy per frame.
-- **Reticles:** models' own reticle parts are removed (`stripInWindow: Blue/Red` inside the glass volume; Holo Square
-  `stripAll: Red`). 1× sights show a crisp HUD reticle (`#reticle`, dot or holo ring) at the aim point when fully aimed;
+- **Model fixes are baked into the files, not patched at runtime (owner rule).** `scripts/fix-attachments.mjs`
+  (`npm run assets:attachments`) reads the untouched originals in `assets-src/weapons/pichuliru/` and writes the served GLBs:
+  removes built-in reticles (Blue/Red faces inside the window; magnified also Black posts), moves Holo Square's glass up
+  29% of its length (its panes were modelled below the window), narrows Tall Reflex to 72%, sets suppressor girth
+  (R4 ×1.2, Whisper ×0.85). Re-run it after changing `FIXES`; commit the regenerated GLBs. Code only does rendering
+  (glass split → lens, native orientation), styling (`recolor`) and camera placement (`aimY`, `eyeRelief`).
+- **Reticles:** 1× sights show a crisp HUD reticle (`#reticle`, dot or holo ring) at the aim point when fully aimed;
   magnified lenses draw a chevron in the shader. Both sit at the exact screen centre = where bullets go.
-- **Alignment:** eye goes behind the rear glass pane (`glassRear`); `aimY` fixes sights whose glass isn't at their opening
-  (Holo Square +24 mm, Box Reflex +6.5 mm). Tall Reflex narrowed to 72% width for the M4 rail.
+- **Optic body layer:** optic housings are on viewmodel layer `OPTIC_BODY_LAYER` (1). Frame order: world → clearDepth →
+  optic bodies → `captureScene` → gun + lenses (layer 0). Lenses therefore show the optic's own housing but never its
+  interior or the iron sights behind it (fixes see-through bodies).
+- **Fisheye (2×):** magnified lenses bulge (`1 − 0.28 r²`), add a slight colour fringe and a rim vignette.
+- **Alignment:** eye goes behind the rear glass pane (`glassRear`); `aimY` raises Box Reflex 6.5 mm.
 - **Future (owner):** reticle choice per optic (like Bodycam).
 - **Next:** optic mount points for the other rifles/SMGs; colours for Holo Hood if the owner wants; laser/grip/muzzle slots.
 

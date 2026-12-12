@@ -161,8 +161,6 @@ export class Avatar {
       if (this.weaponId !== id || !this.suppressedOn || this.suppressor) return;
       this.suppressor = new THREE.Mesh(sm.geometry, WEAPON_MATERIAL);
       this.suppressor.position.set(this.muzzle.x, this.muzzle.y, this.muzzle.z - len / 2 + 0.006);
-      const t = v.suppressor?.thick ?? 1;
-      this.suppressor.scale.set(t, t, 1);
       this.gun.add(this.suppressor);
     });
   }

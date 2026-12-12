@@ -43,10 +43,6 @@ export interface BakeOptions {
   native?: boolean;
   /** Recolour parts: material-name substring → colour (e.g. { Black_Lighter: 0x6b5a3e }). */
   recolor?: Record<string, number>;
-  /** Remove faces of these materials that sit inside the glass window (optics' built-in reticles). */
-  stripInWindow?: string[];
-  /** Remove every face of these materials (a built-in reticle that isn't inside the glass). */
-  stripAll?: string[];
 }
 
 export function loadWeaponModel(file: string, length: number, opts: BakeOptions | boolean = {}): Promise<WeaponModel> {
@@ -83,12 +79,9 @@ function bake(root: THREE.Object3D, length: number, opts: BakeOptions = {}): Wea
       const cols = new Float32Array(g.count * 3);
       for (let i = 0; i < g.count; i++) cols.set([color.r, color.g, color.b], i * 3);
       part.setAttribute('color', new THREE.BufferAttribute(cols, 3));
-      // Flag glass faces (attachment pack: material "M_PCL_Flat_Glass") so optics can be made see-through,
-      // and faces that may be built-in reticles (removed only if they sit inside the glass window).
+      // Flag glass faces (attachment pack: material "M_PCL_Flat_Glass") so optics can draw them as lenses.
       const isGlass = /glass/i.test(mat.name ?? '') ? 1 : 0;
       part.setAttribute('glass', new THREE.BufferAttribute(new Float32Array(g.count).fill(isGlass), 1));
-      const isStrip = opts.stripAll?.some((m) => (mat.name ?? '').includes(m)) ? 2 : opts.stripInWindow?.some((m) => (mat.name ?? '').includes(m)) ? 1 : 0;
-      part.setAttribute('strip', new THREE.BufferAttribute(new Float32Array(g.count).fill(isStrip), 1));
       part.applyMatrix4(mesh.matrixWorld);
       parts.push(part);
     }
@@ -136,9 +129,9 @@ function bake(root: THREE.Object3D, length: number, opts: BakeOptions = {}): Wea
   if (n) muzzle.divideScalar(n);
   muzzle.z = box.min.z;
 
-  // Glass bounds, the rear-most pane (eyepiece), built-in reticle removal, optional glass split.
+  // Glass bounds, the rear-most pane (eyepiece), optional glass split. (Model fixes — removed built-in reticles,
+  // Holo Square's glass position, sizes — are baked into the files by scripts/fix-attachments.mjs.)
   const flag = geo.attributes.glass as THREE.BufferAttribute;
-  const strip = geo.attributes.strip as THREE.BufferAttribute;
   let glass: THREE.Box3 | null = null;
   const v = new THREE.Vector3();
   for (let i = 0; i < pos.count; i++) {
@@ -157,18 +150,10 @@ function bake(root: THREE.Object3D, length: number, opts: BakeOptions = {}): Wea
       for (let k = 0; k < 3; k++) glassRear.expandByPoint(v.set(pos.getX(t + k), pos.getY(t + k), pos.getZ(t + k)));
     }
   }
-  const win = glass?.clone().expandByScalar(length * 0.03) ?? null;
-  const cen = new THREE.Vector3();
   const keepBody: number[] = [];
   const keepGlass: number[] = [];
   for (let t = 0; t < pos.count; t += 3) {
-    const isGlass = flag.getX(t) > 0.5;
-    if (!isGlass && strip.getX(t) > 1.5) continue; // stripAll
-    if (!isGlass && strip.getX(t) > 0.5 && win) {
-      cen.set((pos.getX(t) + pos.getX(t + 1) + pos.getX(t + 2)) / 3, (pos.getY(t) + pos.getY(t + 1) + pos.getY(t + 2)) / 3, zOf(t));
-      if (win.containsPoint(cen)) continue; // built-in reticle inside the window: drop it
-    }
-    if (isGlass && stripGlass) keepGlass.push(t);
+    if (flag.getX(t) > 0.5 && stripGlass) keepGlass.push(t);
     else keepBody.push(t);
   }
   const pick = (tris: number[]) => {
@@ -184,7 +169,6 @@ function bake(root: THREE.Object3D, length: number, opts: BakeOptions = {}): Wea
   };
   const out = keepBody.length === pos.count / 3 ? geo : pick(keepBody);
   out.deleteAttribute('glass');
-  out.deleteAttribute('strip');
   const glassGeometry = keepGlass.length ? pick(keepGlass) : null;
   return { geometry: out, length, muzzle, sightY, box, glass, glassRear, glassGeometry };
 }
