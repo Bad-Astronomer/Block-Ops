@@ -41,6 +41,13 @@ _Last updated 2026-12-12 (M3 closed out; most of M4 done: CS-based arsenal, load
   (DHCP, so it can change). The client finds the server on the same host as the page. Windows Firewall already allows
   `node.exe` on the Public profile. `navigator.clipboard` doesn't work on plain-http LAN addresses, so COPY falls back to `execCommand`.
 
+## Planned next: Characters (CH, 2026-12-12)
+- Owner chose **Minecraft-format skins** for players and dummies (PNG upload only, classic + slim arms, no host switch).
+  Plan: `docs/design/CHARACTERS.md` (owner decisions, skin layout, animation list), `docs/trd/TRD-005-characters.md`
+  (phases CH1–CH6), `docs/adr/0007-character-rendering.md` (one rigid-skinned mesh per character).
+- **Waiting on the owner:** team markings (armbands recommended), hitbox numbers, death-cube colours, default skins.
+- Start with CH1 once those are answered.
+
 ## Working agreement with the owner (important)
 
 - **The owner decides gameplay, feel and look** (weapons, TTK, feedback, modes, art). Present options with a

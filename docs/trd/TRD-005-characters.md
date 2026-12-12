@@ -1,0 +1,138 @@
+# TRD-005 — Characters: skinned blocky players, arms and animation
+
+| | |
+|---|---|
+| Status | Draft (planned 2026-12-12) |
+| Milestone | CH — Characters |
+| Owner | Owner decides look and feel; engineering ours |
+| Last updated | 2026-12-12 |
+
+## 1. Summary
+Replace the flat-colour avatars and box dummies with blocky characters that wear **Minecraft-format skins** uploaded
+as PNG files, give the player **first-person arms** from their own skin, and build a **procedural animation set**
+(third and first person) using TACZ, Punchy and Fresh Animations as visual references. Design and owner decisions:
+[CHARACTERS](../design/CHARACTERS.md). Rendering: [ADR-0007](../adr/0007-character-rendering.md).
+
+## 2. Goals / Non-goals
+- Goal: any 64 × 64 / 64 × 32 / HD skin works, classic and slim arms, both layers.
+- Goal: other players see your skin; late joiners too; it persists between sessions.
+- Goal: teams stay readable with any skin.
+- Goal: first-person arms on every weapon, plus reload / switch / melee / bolt / pump animations.
+- Goal: third-person animation good enough that other players read what you're doing (reloading, switching, slashing).
+- Goal: 60 fps on the M4 Air with 16 skinned players.
+- Non-goal: username lookup, capes, ears, HD texture detail (HD is scaled down), emotes, inspect key, grenade
+  animations (come with grenades), ragdolls, hit zones that follow limbs.
+
+## 3. Requirements
+### Functional
+- FR-1 A shared character builder makes the 1.8 m character from the skin layout (1 px = 0.05625 m), both layers,
+  limbs split at elbow / knee, classic or slim arms.
+- FR-2 Skin loading: PNG only; 64 × 64, 64 × 32 (converted), or square multiples of 64 (scaled down). Base layer forced
+  opaque. Arm width guessed and overridable. Bad files refused with a message; the previous skin stays.
+- FR-3 The local skin is saved with the settings (data URL, ≤ 16 KB) and sent when joining a room or changing it.
+- FR-4 The server validates and relays skins: every player gets every other player's skin, including late joiners.
+- FR-5 Team markings (owner's choice, see design doc) are painted into each player's skin texture on load.
+- FR-6 Practice dummies use the same character with a dummy skin; their hitboxes match it.
+- FR-7 Player hitboxes and hit zones follow the table in the design doc (after owner sign-off), identical on client
+  and server (`rayHitPlayer`).
+- FR-8 Third-person animation: everything in the design doc's "Third person" table except "Later".
+- FR-9 First-person arms using your skin and arm width, holding each gun at per-gun hand points.
+- FR-10 First-person actions: draw, reload per class, shell insert, bolt / pump cycle, revolver reload, knife slash / stab.
+- FR-11 Locker screen (tablet CHARACTER page + main menu): 3D preview, upload with drag-and-drop, classic / slim
+  toggle, default-skin gallery, team preview toggle.
+- FR-12 Death cubes use the victim's skin colours (pending owner) or team colour.
+### Non-functional
+- NFR-1 Holds 60 fps on the MacBook Air M4 with 16 players in view (always required).
+- NFR-2 One draw call per character (+1 shadow). No shader recompiles when players join, change skin or change team.
+- NFR-3 No allocations in per-frame animation code.
+- NFR-4 A broken or hostile skin file can't crash the client or the server (size cap, header check, decode in a
+  try/catch, fall back to a default skin).
+
+## 4. Design
+
+### Shared (`packages/shared`)
+- `character/skin.ts`: the layout tables (part origins, box sizes, overlay origins, inflation), the pixel scale, joint
+  heights, slim-arm detection rule (alpha in column 54–55, rows 20–31), and `validateSkinPng(bytes)` (PNG signature,
+  IHDR 64 × 64, ≤ 16 KB) for the server. No DOM or three.js.
+- `combat.ts`: hitbox constants from the character (head 0.45 m at 1.35 m; zones legs < 0.675, stomach < 0.95).
+  `Targets` / dummies use the same numbers.
+- `protocol.ts`:
+  - C→S `skin` `{ png: Uint8Array, slim: boolean }`: 64 × 64 canonical PNG. At most one change per 3 s.
+  - S→C `skin` `[playerId, png, slim]` to everyone (sender included, as the confirmation).
+  - On join the server sends one `skin` per player that has one. Players without one get a default chosen from their id.
+  - `JoinRoomOptions` stays small (no skin bytes in join options); the client sends `skin` right after `welcome`.
+  - New snapshot flag **`PF.RELOADING`** (4096) for the held gun. Bolt / pump cycling is derived client-side from
+    `shot` messages + the gun def; switching from the slot bits; melee from the existing melee flag.
+
+### Server (`MatchRoom`)
+- Store `p.skin` / `p.slim` per player; validate with `validateSkinPng`; rate-limit; relay; drop on leave.
+- Set `PF.RELOADING` from the weapon state. No other gameplay changes.
+
+### Client
+- `render/character/SkinTexture.ts`: decode (`createImageBitmap` on a Blob), convert 64 × 32, scale HD, force base
+  opaque, guess slim, paint team markings, produce a `CanvasTexture` (Nearest, no mipmaps) + a canonical PNG for the
+  network. Average colours per part for the death cubes.
+- `render/character/CharacterGeometry.ts`: builds the two shared geometries (classic / slim) from the layout tables:
+  boxes split at joints, UVs from the skin, overlay boxes inflated, `skinIndex` / `skinWeight` per vertex (rigid).
+- `render/character/Rig.ts`: bone hierarchy + a pose struct (per-bone Euler), a small pose library (`POSES.rifleHold`,
+  `crouch`, …) and blending helpers. Two-bone IK (`solveArm`) for putting hands on the gun.
+- `render/character/Character.ts`: replaces `render/Avatar.ts`. Same public API (setWeapon, setOptic, setGrip,
+  setRail, setSuppressed, barrelDirWorld, railEmitterWorld, update) + `setSkin(tex, slim)`. The held gun attaches to
+  the right hand bone; the left hand is IK'd to the gun's support point.
+- `render/character/Animator.ts`: layered procedural animation, evaluated per frame:
+  1. locomotion (idle / walk / run / sprint / crouch / air / slide), from speed, move direction (derived from
+     interpolated positions), grounded / crouched / sliding flags;
+  2. upper body hold pose per weapon class + ADS;
+  3. one-shot actions (fire kick, reload, cycle, switch, melee) on timers started by flags / messages;
+  4. head look (yaw + pitch from the snapshot; body yaw lags behind the head when idle).
+- `render/FirstPersonArms.ts`: two arm boxes (skin + width) in the viewmodel scene; hands driven to per-gun points
+  via IK; action animations move the gun and arms together. `WeaponCatalog` gains `hands: { grip, support }` per gun
+  (in model space, like `mounts`). Knife and pistols have their own one/two-hand rules.
+- `game/Targets.ts`: dummies become characters (dummy skin); Rapier colliders resized to the new hitboxes.
+- `ui/LockerPanel.ts`: CHARACTER page on the tablet + main-menu entry; preview uses a `Character` in its own small scene.
+- `render/Effects.ts#cubeBurst`: accepts a small palette (skin part colours) instead of one colour.
+
+### Dev tool
+- `/characters.html` (like `/armory.html`): load any skin, scrub every animation, toggle layers / bones / hitboxes,
+  compare classic vs slim, 16-character stress test with the F3 counters.
+
+## 5. Phases
+
+| Phase | Scope | Done when |
+|---|---|---|
+| **CH1 Character + skins (local)** | skin module, geometry, rig, `Character` with today's poses ported (walk, crouch, slide, aim, hold), default skins, dummies, hitbox update, `/characters.html` | Practice dummies and the dev viewer show correct skins (classic, slim, 64 × 32, HD, both layers); hit zones match the model; owner OKs the look |
+| **CH2 Skins online + locker** | protocol + server relay, persistence, team markings, locker screen, skin-coloured death cubes | Two clients see each other's uploaded skins, late joiner too; teams readable; owner OKs markings |
+| **CH3 First-person arms** | arms from the skin, per-gun hand points for all 14 guns + knife, IK, existing bob / sway / sprint / draw kept | Every weapon held convincingly at hip and ADS; owner OKs the look |
+| **CH4 Third-person animation** | the full third-person table (idle, strafe, sprint, crouch, air, slide, hold per class, fire kick, reload, cycle, switch, melee), `PF.RELOADING` | Another player reads what you're doing; owner OKs the feel |
+| **CH5 First-person animation** | reloads per class, shell insert, bolt / pump, revolver, draw, knife slash / stab (Punchy-style weight) | Owner OKs the feel on the Mac |
+| **CH6 Perf + close-out** | 16-character stress test on the M4 Air, LAN test, docs / roadmap / README | Acceptance criteria below |
+
+Phases CH3 and CH4 are independent after CH1 and can swap order.
+
+## 6. Tuning values
+- Pixel scale 0.05625 m, joint split at 6 px, overlay inflation 0.5 px (head) / 0.25 px (rest): `shared/character/skin.ts`.
+- Hitbox constants: `shared/combat.ts`.
+- Pose angles, action timings, IK points: `render/character/*.ts`, `WeaponCatalog.ts`. Feel values go in the F4 panel
+  where useful (client-only, cosmetic).
+
+## 7. Acceptance criteria
+- [ ] Classic, slim, old 64 × 32 and an HD skin all render correctly, both layers, front / back / sides checked
+- [ ] Bad files (not PNG, wrong size, > cap, corrupt) are refused with a message; the server rejects them too
+- [ ] Two clients over LAN see each other's skins; a late joiner sees everyone's; skins persist after a reload
+- [ ] Teams readable at 30 m with arbitrary skins (owner judges)
+- [ ] Hit zones match the model (head / chest / stomach / legs checked in the dev viewer and online)
+- [ ] First-person arms on all guns and the knife, hip and ADS
+- [ ] Third- and first-person animation sets complete; owner signs off the feel
+- [ ] 16 characters on screen: ≤ 1 draw call each (+1 shadow), 60 fps on the M4 Air in Chrome
+- [ ] Perf checklist from docs/PERFORMANCE.md passes
+
+## 8. Open questions / risks
+- Owner: team markings, hitbox numbers, death-cube colours, default skins (see the design doc).
+- Joint seams: rotating half a limb leaves a gap or overlap at the elbow / knee. Plan: small overlap + a filler
+  face; judge in the dev viewer.
+- Third-person hit zones don't follow poses (leaning, sliding). Same as today.
+- Mod references are for looks only (no code or file copying).
+- HD skins lose detail when scaled to 64 × 64 (acceptable; a later option could keep 128 × 128).
+
+## 9. Results
+_Not started._

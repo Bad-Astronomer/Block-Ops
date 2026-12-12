@@ -75,6 +75,18 @@ Design: [WEAPONS](design/WEAPONS.md) · [CS16_REFERENCE](design/CS16_REFERENCE.m
 - [x] Attachments on the whole cast: snipers (rail), shotguns (1× sights + lights, no lasers), SMGs, all pistols
 - [x] Real weapon models from the chosen asset pack
 
+## CH — Characters ⏳ → [TRD-005](trd/TRD-005-characters.md)
+
+Design: [CHARACTERS](design/CHARACTERS.md) · Rendering: [ADR-0007](adr/0007-character-rendering.md).
+Owner direction 2026-12-12: blocky characters wearing **Minecraft-format skins** (PNG upload, classic + slim arms), animated
+in code with TACZ / Punchy / Fresh Animations as visual references. Replaces the outfit plan (M6) and "real character models" (M8).
+- [ ] CH1 Character + skins (local): skin layout, bending limbs, both layers, default skins, dummies, hitboxes, `/characters.html`
+- [ ] CH2 Skins online + locker screen: upload, relay to everyone, saved, team markings, skin-coloured death cubes
+- [ ] CH3 First-person arms from your skin on every gun and the knife
+- [ ] CH4 Third-person animation: idle, strafe, sprint, crouch, air, slide, hold per class, fire, reload, cycle, switch, melee
+- [ ] CH5 First-person animation: reloads, shell insert, bolt / pump, revolver, draw, knife slash / stab
+- [ ] CH6 16-character perf test on the M4 Air, LAN test, close-out
+
 ## M5 — Deploy & play with the office 💤
 
 - Docker Compose: Caddy (HTTPS) + game server on a VPS (or an office machine on the LAN)
@@ -86,7 +98,7 @@ Design: [WEAPONS](design/WEAPONS.md) · [CS16_REFERENCE](design/CS16_REFERENCE.m
 
 - BX Bullpup (burst), Auto-12 (semi shotgun), Hornet (P90), Sixer (revolver), Whisper (suppressor toggle), knife variant
 - **Weapon attachments** for the rest of the roster (started in M4 on the R4 + Whisper); mags; colours/camos
-- **Character customization:** blocky avatar colours, outfits, headwear; locker screen with 3D preview
+- ~~Character customization: colours, outfits, headwear~~ → replaced by skins (CH)
 - Optional host setting: weapon ban list
 
 ## M7 — Zombies mode 💤 → [GAME_MODES](design/GAME_MODES.md#zombies-planned-separate-milestone)
@@ -97,10 +109,10 @@ Design: [WEAPONS](design/WEAPONS.md) · [CS16_REFERENCE](design/CS16_REFERENCE.m
 ## M8 — Content & polish 💤
 
 - Map pipeline: TrenchBroom or Blender → glTF + baked lightmaps (see ART_PIPELINE.md); 2–3 real maps
-- Real character models, recorded SFX, post-processing pass
+- Recorded SFX (character models → CH), post-processing pass
 - Research: picture-in-picture scopes (ADR-0005)
 
 ## Ideas parking lot 💭
 
 Grapple hook · Gun Game mode · In-browser map editor · Flashbangs (only if the group wants them) ·
-Spectator cam · Kill-cam · Custom crosshairs (reticles done for optics) · Squad voice (WebRTC) · Destructible blocks
+Spectator cam · Emotes (Emotecraft-style) · Inspect key · Kill-cam · Custom crosshairs (reticles done for optics) · Squad voice (WebRTC) · Destructible blocks
