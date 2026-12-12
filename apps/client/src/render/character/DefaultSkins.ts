@@ -301,30 +301,36 @@ export const DEFAULT_SKINS: DefaultSkin[] = [
     name: 'Training Dummy',
     side: 'dummy',
     paint: (p) => {
-      // Bright yellow straw (owner), with light and dark straw strands running down.
-      const burlap = 0xffcc3a, rope = 0xa86f28, stitch = 0x6a4a1c;
-      for (const part of ['head', 'body', 'armR', 'armL', 'legR', 'legL'] as SkinPart[]) p.fill(part, 0, burlap, 0.07);
+      // Bright yellow straw (owner), hay-bale style: long light and dark strands running down, tie bands round the
+      // torso, and a target-style round bullseye on the chest and back.
+      const burlap = 0xffcc3a, rope = 0xa86f28, stitch = 0x6a4a1c, tie = 0x9a5424;
+      for (const part of ['head', 'body', 'armR', 'armL', 'legR', 'legL'] as SkinPart[]) p.fill(part, 0, burlap, 0.06);
       const img = p.g.getImageData(0, 0, SKIN_SIZE, SKIN_SIZE);
       for (let y = 0; y < SKIN_SIZE; y++) for (let x = 0; x < SKIN_SIZE; x++) {
         const i = (y * SKIN_SIZE + x) * 4;
         if (img.data[i + 3] === 0) continue;
-        const h = ((x * 73856093) ^ (Math.floor(y / 2) * 19349663)) >>> 0;
-        const k = h % 9 === 0 ? 1.1 : h % 11 === 0 ? 0.88 : 1;
+        const h = ((x * 73856093) ^ (Math.floor((y + (x % 3)) / 3) * 19349663)) >>> 0;
+        const k = h % 5 === 0 ? 1.1 : h % 7 === 0 ? 0.84 : 1;
         for (let c = 0; c < 3; c++) img.data[i + c] = Math.min(255, img.data[i + c]! * k);
       }
       p.g.putImageData(img, 0, 0);
+      p.ring('body', 0, 1, 2, tie, 0.05);
+      p.ring('body', 0, 10, 11, tie, 0.05);
+      // Bullseye: rings by distance from the centre of an 8 × 8 patch (corners left as straw so it reads round).
+      for (const f of ['front', 'back'] as const) {
+        for (let j = 0; j < 8; j++) for (let i = 0; i < 8; i++) {
+          const r = Math.hypot(i - 3.5, j - 3.5);
+          if (r >= 4) continue;
+          const col = r < 1.2 ? 0xd0312d : r < 2.3 ? 0xf4f1ea : r < 3.3 ? 0xd0312d : 0xf4f1ea;
+          p.on('body', 0, f, i, 2 + j, 1, 1, col, 0.03);
+        }
+      }
       // Stitched X eyes and a mouth.
       for (const [x, y] of [[1, 3], [2, 4], [1, 4], [2, 3], [5, 3], [6, 4], [5, 4], [6, 3]] as const) {
         if ((x + y) % 2 === 0) p.on('head', 0, 'front', x, y, 1, 1, stitch, 0);
       }
       p.on('head', 0, 'front', 2, 6, 4, 1, stitch, 0);
       p.on('head', 0, 'front', 3, 6, 1, 1, burlap, 0);
-      // Target on the chest and back.
-      for (const f of ['front', 'back'] as const) {
-        p.on('body', 0, f, 1, 2, 6, 6, 0xf2ede4, 0.02);
-        p.on('body', 0, f, 2, 3, 4, 4, 0xc0392b, 0.02);
-        p.on('body', 0, f, 3, 4, 2, 2, 0xf2ede4, 0.02);
-      }
       // Rope bands at the joints.
       p.limbs('arm', (a) => { p.ring(a, 0, 5, 6, rope, 0.06); p.ring(a, 0, 11, 12, rope, 0.06); });
       p.limbs('leg', (l) => { p.ring(l, 0, 0, 1, rope, 0.06); p.ring(l, 0, 6, 7, rope, 0.06); });
