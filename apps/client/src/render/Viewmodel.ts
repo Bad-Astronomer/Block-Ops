@@ -181,7 +181,7 @@ export class Viewmodel {
       if ((obj as THREE.Light).isLight) obj.layers.enableAll();
     });
     this.gun.add(o.group);
-    this.adsPos.set(-o.window.x, -o.window.y, -o.window.z - o.eyeRelief);
+    this.adsPos.set(-o.window.x, -o.window.y, -o.window.z - (this.visual?.opticEyeRelief ?? o.eyeRelief));
     this.hasOptic = true;
     setViewmodelLens(true);
   }

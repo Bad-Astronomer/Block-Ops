@@ -19,6 +19,8 @@ export interface SpawnPoint {
   p: [number, number, number];
   /** Degrees. 0 = facing -Z. */
   yaw: number;
+  /** Team id (see TEAMS) this spawn belongs to. Omitted = anyone. */
+  team?: number;
 }
 
 export interface TargetDef {

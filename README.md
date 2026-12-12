@@ -61,6 +61,26 @@ hard technical rule: **a locked 60 fps on a MacBook Air M4.**
   </tr>
 </table>
 
+## 🗺️ Featured map: Saffron
+
+**Saffron** is our own three-lane market town, 84 × 72 m, built for team deathmatch. It is mirrored north/south so
+both teams get the same ground, and each half carries its team's colour (teal in the north, orange in the south).
+
+<p align="center">
+  <img src="docs/media/saffron-plan.png" alt="Top-down plan of the Saffron map with its callouts" width="100%" />
+</p>
+
+| Lane | What it is | Fights |
+|---|---|---|
+| **West: Canal** | A sunken dry canal with a ramp at each end, steps up to the quay, a footbridge and two beached boats | Long range (44 m sightline) |
+| **Mid: Bazaar** | A cloth-roofed market street between two arches, with a fountain plaza at each end | Mid range |
+| **East: Workshops** | A two-floor workshop per side (tall hall, stairs, upper room, balcony) over an alley narrowed by a gatehouse | Close range |
+
+It is made entirely of the game's own blocks (423 of them, 262 with collision), palms and market stalls included.
+Pick it in the **Map** box when you create a room or start practice (it is the default; Arena is still there). Each
+team spawns in its own yard. Dev tool: fly around it, or press `F` to walk it, at **`/mapview.html`**.
+Source: [`packages/shared/src/maps/saffron.ts`](packages/shared/src/maps/saffron.ts).
+
 ## 🔫 The arsenal (preview)
 
 All 22 models from the [Quaternius Ultimate Guns Pack](https://quaternius.com/packs/ultimategun.html) (CC0), run
@@ -115,7 +135,7 @@ by itself. Esc menu: **Switch team**, and **Restart match** for the host (whoeve
 | `C` / `Ctrl` | Crouch (while sprinting: **slide**) | | `Tab` | Player list (online) |
 | `V` | Fire mode (auto/semi/burst) | | `F3` | Performance overlay |
 | `Esc` | Menu, settings, room code | | `/armory.html` | Model viewer (dev) |
-| `F4` or `` ` `` | Tuning panel (dev server only) | | | |
+| `F4` or `` ` `` | Tuning panel (dev server only) | | `/mapview.html` | Map viewer + walk mode (dev) |
 
 <details>
 <summary>All scripts</summary>

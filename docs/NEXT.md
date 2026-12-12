@@ -331,8 +331,22 @@ Models already exist (`WeaponCatalog.ts`). Replace the `?dev` hotbar with real l
   interior or the iron sights behind it (fixes see-through bodies).
 - **Fisheye (2×):** magnified lenses bulge (`1 − 0.28 r²`), add a slight colour fringe and a rim vignette.
 - **Alignment:** eye goes behind the rear glass pane (`glassRear`); `aimY` raises Box Reflex 6.5 mm.
+- **Whisper optic (owner, 2026-12-12):** Micro Dot (`reddot-b`, `PISTOL_OPTICS`) on the rear of the slide
+  (`mounts.optic [0, 0.048, 0.05]`), same lens + HUD-dot trick. `WeaponVisual.opticEyeRelief` 0.27 keeps the pistol at
+  its iron-sight distance when aiming (the optic's own 0.16 put it too close to the face).
 - **Future (owner):** reticle choice per optic (like Bodycam).
 - **Next:** optic mount points for the other rifles/SMGs; colours for Holo Hood if the owner wants; laser/grip/muzzle slots.
+
+## Maps: Saffron + map selection (2026-12-12, built by a second session)
+- **Saffron** (`packages/shared/src/maps/saffron.ts`): original three-lane market town, 84 × 72 m, mirrored north/south
+  (west canal = long range, mid bazaar, east two-floor workshops). All blocks, no model assets. Owner approved the layout
+  from the top-down plan; **not playtested yet**. Owner expects to replace some blocky props with real assets later.
+- **Map selection:** `maps/index.ts` (`MAPS`, `mapById`, `DEFAULT_MAP_ID` = saffron). `CreateRoomOptions.map`, `WelcomeMsg.map`.
+  Server picks the map in `onCreate`; `SpawnPoint.team` limits respawns to the team's yard (maps without it: any spawn).
+  Client `Game.setMap()` swaps meshes/sky/light/fog between sessions; the create panel's Map box also sets the practice map.
+- **Dev tool:** `/mapview.html` (orbit, T top-down, R roofs, 1–6 views, F walk mode with the real `PlayerBody`).
+- Walk tests (scripted, both halves): ramps, canal steps, bridge, workshop stairs/balcony, all doors pass.
+- Open: owner playtest feedback; shadow map covers ~107 m on Saffron (coarser than Arena); spawn-yard camping not assessed.
 
 ## Trackpad aim toggle (2026-12-12)
 - **Z toggles aim** (owner: Mac players on trackpads can't hold right-click). `Game.aimToggle`: guns only, cleared on

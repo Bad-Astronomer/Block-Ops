@@ -14,7 +14,7 @@
  * 500 units (range-modifier step) = 12.5 m, 140 u/s = 3.5 m/s, 250 u/s = 6.25 m/s.
  */
 
-import { RIFLE_OPTICS, SUPPRESSOR_SLOT, type AttSlot } from './attachments.ts';
+import { PISTOL_OPTICS, RIFLE_OPTICS, SUPPRESSOR_SLOT, type AttSlot } from './attachments.ts';
 
 export type FireMode = 'auto' | 'semi' | 'burst';
 export type GunClass = 'rifle' | 'sniper' | 'shotgun' | 'smg' | 'pistol';
@@ -295,7 +295,7 @@ export const WHISPER: GunDef = {
   // Owner rule: suppressed = less damage, better accuracy. 30 dmg (vs 34, CS), spread ~10–20% tighter than unsuppressed
   // (air 1.1, moving 0.2, duck 0.065, stand 0.08).
   suppressor: { damage: 30, rangeMod: 0.79, spread: { air: [0, 1.1], move: [0, 0.2], moveSpeed: 0.05, duck: [0, 0.065], stand: [0, 0.08] } },
-  slots: { barrel: SUPPRESSOR_SLOT },
+  slots: { optic: PISTOL_OPTICS, barrel: SUPPRESSOR_SLOT },
 };
 /** CS Glock-18 (wpn_glock18.cpp), semi or 3-round burst. Balance: armor ratio 1.05 → 1.8. */
 export const G18: GunDef = {

@@ -192,6 +192,8 @@ export interface WelcomeMsg {
   id: number;
   tick: number;
   roomName: string;
+  /** Map id (see MAPS) this room plays on. */
+  map: string;
   spawn: SpawnMsg;
 }
 
@@ -215,6 +217,8 @@ export type ShotMsg = [number, number, number, number, number, number, number, n
 export interface CreateRoomOptions extends JoinRoomOptions {
   roomName: string;
   maxPlayers: number;
+  /** Map id (see MAPS). Unknown or missing = the default map. */
+  map?: string;
   /** Minutes (one of MATCH.timeLimits). */
   timeLimit: number;
   /** Team kills to win (one of MATCH.killLimits). */

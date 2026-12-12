@@ -10,4 +10,4 @@ export * from './weapons/WeaponState.ts';
 export * from './tuning.ts';
 export * from './physics/world.ts';
 export * from './physics/PlayerBody.ts';
-export { ARENA } from './maps/arena.ts';
+export * from './maps/index.ts';

@@ -22,6 +22,7 @@ const serverStatus = $('server-status');
 const newRoomName = $<HTMLInputElement>('new-room-name');
 const newRoomMax = $<HTMLSelectElement>('new-room-max');
 const newRoomTime = $<HTMLSelectElement>('new-room-time');
+const newRoomMap = $<HTMLSelectElement>('new-room-map');
 const newRoomKills = $<HTMLSelectElement>('new-room-kills');
 const newRoomHp = $<HTMLSelectElement>('new-room-hp');
 const matchActions = $('match-actions');
@@ -248,7 +249,7 @@ createBtn.addEventListener('click', () => {
   const killLimit = Number(newRoomKills.value) || MATCH.defaultKillLimit;
   const matchSeconds = Number(new URLSearchParams(location.search).get('matchsecs')) || undefined; // testing
   const maxHp = Number(newRoomHp.value) || MATCH.defaultHp;
-  void enterOnline(() => lobby.create({ roomName, maxPlayers, playerName: name, timeLimit, killLimit, maxHp, matchSeconds, loadout: game.settings.loadout, att: game.loadoutAtt() }));
+  void enterOnline(() => lobby.create({ roomName, maxPlayers, map: newRoomMap.value, playerName: name, timeLimit, killLimit, maxHp, matchSeconds, loadout: game.settings.loadout, att: game.loadoutAtt() }));
 });
 joinBtn.addEventListener('click', () => {
   const code = joinCode.value.trim();
@@ -262,7 +263,7 @@ practiceBtn.addEventListener('click', async () => {
   if (busy) return;
   setBusy(true);
   showError('');
-  await game.startPractice();
+  await game.startPractice(newRoomMap.value);
   history.replaceState(null, '', location.pathname);
   setBusy(false);
   showMenu();

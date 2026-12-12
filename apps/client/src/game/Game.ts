@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import {
   ARENA,
+  mapById,
   COMBAT,
   ATTACHMENTS,
   SLOT,
@@ -197,10 +198,51 @@ export class Game {
     this.hud.showDebug(s.showStats);
   }
 
+  /** Swap the world (meshes, sky, light, fog) for another map. Only between sessions. */
+  private setMap(map: MapDef) {
+    if (map === this.map) return;
+    this.map = map;
+    const fog = this.scene.fog as THREE.Fog;
+    fog.color.setHex(map.fog.color);
+    fog.near = map.fog.near;
+    fog.far = map.fog.far;
+    this.scene.remove(this.sky);
+    this.sky.geometry.dispose();
+    (this.sky.material as THREE.Material).dispose();
+    this.sky = createSky(map);
+    this.scene.add(this.sky);
+    for (const c of this.scene.children) {
+      if (c instanceof THREE.HemisphereLight) {
+        c.color.setHex(map.ambient.sky);
+        c.groundColor.setHex(map.ambient.ground);
+        c.intensity = map.ambient.intensity;
+      }
+    }
+    this.sun.color.setHex(map.sun.color);
+    this.sun.intensity = map.sun.intensity;
+    this.sun.position.set(...map.sun.dir).normalize().multiplyScalar(60);
+    const sc = this.sun.shadow.camera;
+    const r = Math.max(...map.size) * 0.62;
+    sc.left = -r; sc.right = r; sc.top = r; sc.bottom = -r;
+    sc.updateProjectionMatrix();
+    const old = this.scene.getObjectByName('map');
+    if (old) {
+      this.scene.remove(old);
+      old.traverse((o) => {
+        if (o instanceof THREE.Mesh) {
+          o.geometry.dispose();
+          (o.material as THREE.Material).dispose(); // textures are cached and shared
+        }
+      });
+    }
+    this.scene.add(buildMapMeshes(map, this.renderer.maxAnisotropy));
+  }
+
   // ---------------------------------------------------------------- sessions
 
-  async startPractice() {
+  async startPractice(mapId?: string) {
     await this.leave();
+    this.setMap(mapById(mapId).def);
     const physics = await Physics.create(this.map);
     const player = new Player(physics);
     const sp = this.map.spawns[0]!;
@@ -221,11 +263,12 @@ export class Game {
 
   async startOnline(net: NetSession) {
     await this.leave();
+    const welcome = await net.welcome;
+    this.setMap(mapById(welcome.map).def);
     const physics = await Physics.create(this.map);
     const player = new Player(physics);
     const remotes = new RemotePlayers();
     this.scene.add(remotes.group);
-    const welcome = await net.welcome;
     remotes.myId = welcome.id;
     player.spawn(welcome.spawn.x, welcome.spawn.y, welcome.spawn.z, welcome.spawn.yaw);
     const weapon = new Weapon(physics);

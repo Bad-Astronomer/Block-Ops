@@ -1,6 +1,7 @@
 import { Room, type Client } from 'colyseus';
 import {
   ARENA,
+  mapById,
   COMBAT,
   DEFAULT_LOADOUT,
   isValidLoadout,
@@ -144,6 +145,7 @@ const FROZEN_WEAPON = { fire: false, alt: false, reload: false, toggleMode: fals
  */
 export class MatchRoom extends Room {
   private map: MapDef = ARENA;
+  private mapId = 'arena';
   private world!: RAPIER.World;
   private players = new Map<string, ServerPlayer>();
   private serverTick = 0;
@@ -163,6 +165,9 @@ export class MatchRoom extends Room {
   async onCreate(options: Partial<CreateRoomOptions>) {
     this.roomId = makeRoomCode();
     await initPhysics();
+    const chosen = mapById(options?.map);
+    this.map = chosen.def;
+    this.mapId = chosen.id;
     this.world = createMapWorld(this.map);
 
     const max = Number(options?.maxPlayers);
@@ -292,7 +297,7 @@ export class MatchRoom extends Room {
     if (!this.hostId) this.hostId = id;
     this.players.set(client.sessionId, p);
     const spawn = this.respawn(p, false);
-    const welcome: WelcomeMsg = { id, tick: this.serverTick, roomName: this.metadata.roomName, spawn };
+    const welcome: WelcomeMsg = { id, tick: this.serverTick, roomName: this.metadata.roomName, map: this.mapId, spawn };
     client.send('welcome', welcome);
     this.broadcastRoster();
     this.sendMatch(client);
@@ -334,9 +339,12 @@ export class MatchRoom extends Room {
 
   /** Spawn at the point furthest from living enemies; full health, fresh weapon, spawn protection. */
   private respawn(p: ServerPlayer, notify = true): SpawnMsg {
-    let best = this.map.spawns[0]!;
+    // Maps with team yards: only this team's spawns. Maps without: any spawn.
+    const own = this.map.spawns.filter((sp) => sp.team === undefined || sp.team === p.team);
+    const pool = own.length ? own : this.map.spawns;
+    let best = pool[0]!;
     let bestScore = -Infinity;
-    for (const sp of this.map.spawns) {
+    for (const sp of pool) {
       let minD = Infinity;
       for (const o of this.players.values()) {
         if (o === p || !o.alive || o.team === p.team) continue;

@@ -46,6 +46,9 @@ export const ATTACHMENTS: Record<string, AttachmentDef> = Object.fromEntries(
  */
 export const RIFLE_OPTICS = ['holo-b', 'holo-a', 'reflex-a', 'reflex-b', 'magnified-a', 'magnified-b'];
 
+/** Optics that fit pistols (owner, 2026-12-12: Micro Dot on the Whisper). */
+export const PISTOL_OPTICS = ['reddot-b'];
+
 /** Barrel slot for guns that have a suppressor. */
 export const SUPPRESSOR_SLOT = [SUPPRESSOR];
 

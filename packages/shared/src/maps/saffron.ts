@@ -1,0 +1,411 @@
+import type { Block, MapDef, SpawnPoint, Surface } from '../map.ts';
+
+/**
+ * "Saffron" — an original three-lane market-town map, 84 × 72 m, built for TDM.
+ *
+ *   West  = CANAL     sunken dry canal, 44 m sightline, footbridge in the middle (long range)
+ *   Mid   = BAZAAR    roofed market street between two arches, plaza + fountain at each end (mid range)
+ *   East  = WORKSHOPS two-floor building with a balcony over a broken-up alley (close range)
+ *
+ * The map is mirrored north/south (z → −z) so both teams get the same ground.
+ * The north half carries teal accents and the south half orange ones, so players
+ * can tell at a glance whose side they are on.
+ *
+ * Axes: +X east, +Z south, +Y up. Ground is y = 0, the canal bed is y = −2.4.
+ * Fly around or walk it on its own at /mapview.html on the dev server.
+ */
+const C = {
+  sand: 0xd9c08c,
+  paving: 0xcdbf9d,
+  pavingDark: 0xb9aa88,
+  stone: 0xaaa28f,
+  stoneDark: 0x8d8676,
+  canalBed: 0x8f948c,
+  water: 0x4fa3b5,
+  plaster: 0xe9e0ca,
+  plasterWarm: 0xe2cfa6,
+  plasterDark: 0xc7b995,
+  ochre: 0xd9a441,
+  terracotta: 0xb8664c,
+  trim: 0x9a8a6a,
+  wood: 0x7a5536,
+  woodLight: 0xa87c4f,
+  crate: 0xc08a4e,
+  window: 0x3b4a57,
+  leaf: 0x5f9a4a,
+  white: 0xf3eee0,
+  /** North-side accent. The mirror swaps it for `orange` on the south side. */
+  teal: 0x2f9a93,
+  orange: 0xe8842c,
+};
+
+type V3 = [number, number, number];
+interface Opt {
+  noCollide?: boolean;
+  r?: V3;
+}
+
+const blocks: Block[] = [];
+
+/** Axis-aligned box from its extents. */
+function ext(
+  x0: number, x1: number, y0: number, y1: number, z0: number, z1: number,
+  surface: Surface, color: number, opt: Opt = {},
+) {
+  const b: Block = {
+    p: [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2],
+    s: [Math.abs(x1 - x0), Math.abs(y1 - y0), Math.abs(z1 - z0)],
+    surface,
+    color,
+  };
+  if (opt.r) b.r = opt.r;
+  if (opt.noCollide) b.noCollide = true;
+  blocks.push(b);
+}
+
+/** Box from centre + size (for rotated pieces). */
+function box(p: V3, s: V3, surface: Surface, color: number, opt: Opt = {}) {
+  const b: Block = { p, s, surface, color };
+  if (opt.r) b.r = opt.r;
+  if (opt.noCollide) b.noCollide = true;
+  blocks.push(b);
+}
+
+/** Runs `fn` (which authors the NORTH half) and adds a z-mirrored copy with orange accents. */
+function mirrored(fn: () => void) {
+  const start = blocks.length;
+  fn();
+  const end = blocks.length;
+  for (let i = start; i < end; i++) {
+    const b = blocks[i]!;
+    const m: Block = {
+      p: [b.p[0], b.p[1], -b.p[2]],
+      s: b.s,
+      surface: b.surface,
+      color: b.color === C.teal ? C.orange : b.color,
+    };
+    if (b.r) m.r = [-b.r[0], -b.r[1], b.r[2]];
+    if (b.noCollide) m.noCollide = true;
+    blocks.push(m);
+  }
+}
+
+interface Gap {
+  /** Range along the wall. */
+  a: number;
+  b: number;
+  /** Opening bottom / top, relative to the wall base. Defaults: 0 and full height. */
+  lo?: number;
+  hi?: number;
+}
+
+/**
+ * A wall with door / window openings.
+ * axis 'x' = runs along X at z = `fixed`; axis 'z' = runs along Z at x = `fixed`.
+ */
+function wall(
+  axis: 'x' | 'z', fixed: number, from: number, to: number, y0: number, h: number, t: number,
+  surface: Surface, color: number, gaps: Gap[] = [],
+) {
+  const seg = (a: number, b: number, lo: number, hi: number) => {
+    if (b - a < 1e-3 || hi - lo < 1e-3) return;
+    if (axis === 'x') ext(a, b, y0 + lo, y0 + hi, fixed - t / 2, fixed + t / 2, surface, color);
+    else ext(fixed - t / 2, fixed + t / 2, y0 + lo, y0 + hi, a, b, surface, color);
+  };
+  let cur = from;
+  for (const g of [...gaps].sort((p, q) => p.a - q.a)) {
+    seg(cur, g.a, 0, h);
+    seg(g.a, g.b, 0, g.lo ?? 0);
+    seg(g.a, g.b, g.hi ?? h, h);
+    cur = g.b;
+  }
+  seg(cur, to, 0, h);
+}
+
+/** Solid building volume with a darker roof cap. */
+function building(x0: number, x1: number, z0: number, z1: number, h: number, color: number) {
+  ext(x0, x1, 0, h, z0, z1, 'concrete', color);
+  ext(x0 - 0.15, x1 + 0.15, h, h + 0.3, z0 - 0.15, z1 + 0.15, 'concrete', C.trim);
+}
+
+/** Flat visual-only panel on a wall facing ±X (`side` = which way it sticks out). */
+function decalX(x: number, side: 1 | -1, z0: number, z1: number, y0: number, y1: number, color: number) {
+  ext(x, x + side * 0.07, y0, y1, z0, z1, 'grass', color, { noCollide: true });
+}
+/** Flat visual-only panel on a wall facing ±Z. */
+function decalZ(z: number, side: 1 | -1, x0: number, x1: number, y0: number, y1: number, color: number) {
+  ext(x0, x1, y0, y1, z, z + side * 0.07, 'grass', color, { noCollide: true });
+}
+
+function crate(x: number, z: number, size = 1, stack = 1, y = 0) {
+  for (let i = 0; i < stack; i++)
+    ext(x - size / 2, x + size / 2, y + i * size, y + (i + 1) * size, z - size / 2, z + size / 2, 'crate', C.crate);
+}
+
+function barrel(x: number, z: number, color: number, y = 0) {
+  ext(x - 0.35, x + 0.35, y, y + 1.0, z - 0.35, z + 0.35, 'metal', color);
+}
+
+/** Blocky palm: solid trunk, visual-only fronds. */
+function palm(x: number, z: number, h = 4.2) {
+  ext(x - 0.2, x + 0.2, 0, h, z - 0.2, z + 0.2, 'tile', C.wood);
+  const tilt = -22;
+  const t = (tilt * Math.PI) / 180;
+  for (const yaw of [20, 110, 200, 290]) {
+    const a = (yaw * Math.PI) / 180;
+    const d = 1.15;
+    box(
+      [x + d * Math.cos(t) * Math.cos(a), h + 0.05 + d * Math.sin(t), z - d * Math.cos(t) * Math.sin(a)],
+      [2.4, 0.1, 0.7],
+      'grass', C.leaf, { noCollide: true, r: [0, yaw, tilt] },
+    );
+  }
+  ext(x - 0.35, x + 0.35, h - 0.1, h + 0.3, z - 0.35, z + 0.35, 'grass', C.leaf, { noCollide: true });
+}
+
+/** Market stall: solid counter, visual-only posts and awning. `alongZ` = counter runs along Z. */
+function stall(x: number, z: number, alongZ: boolean, awning: number) {
+  const hx = alongZ ? 0.5 : 1.3;
+  const hz = alongZ ? 1.3 : 0.5;
+  ext(x - hx, x + hx, 0, 1.0, z - hz, z + hz, 'tile', C.woodLight);
+  const px = hx + 0.3;
+  const pz = hz + 0.3;
+  for (const sx of [-1, 1])
+    for (const sz of [-1, 1])
+      ext(x + sx * px - 0.06, x + sx * px + 0.06, 0, 2.5, z + sz * pz - 0.06, z + sz * pz + 0.06, 'tile', C.wood, { noCollide: true });
+  ext(x - px - 0.2, x + px + 0.2, 2.5, 2.6, z - pz - 0.2, z + pz + 0.2, 'grass', awning, { noCollide: true });
+  // Goods on the counter
+  ext(x - 0.25, x + 0.25, 1.0, 1.3, z - 0.25, z + 0.25, 'grass', C.ochre, { noCollide: true });
+}
+
+// ───────────────────────────── Ground ─────────────────────────────
+ext(-42, -38, -3, 0, -36, 36, 'tile', C.stone); // west quay
+ext(-30, -26, -3, 0, -22, 22, 'tile', C.stone); // east quay
+ext(-38, -30, -3.4, -2.4, -22, 22, 'concrete', C.canalBed); // canal bed
+ext(-26, 42, -3, 0, -36, 36, 'grass', C.sand); // town
+ext(-37, -31, -2.4, -2.37, -7, 7, 'grass', C.water, { noCollide: true }); // leftover water under the bridge
+ext(-8, 8, 0, 0.03, -12, 12, 'tile', C.pavingDark, { noCollide: true }); // bazaar floor
+
+mirrored(() => {
+  ext(-38, -26, -3, 0, -36, -22, 'grass', C.sand); // canal end cap
+  // Ramp from the street down into the canal (2.4 m over 7 m ≈ 19°)
+  box([-34, -1.389, -18.5], [8, 0.4, 7.42], 'tile', C.stoneDark, { r: [18.92, 0, 0] });
+  ext(-8, 8, 0, 0.03, -22, -12, 'tile', C.paving, { noCollide: true }); // plaza paving
+});
+
+// ─────────────────────────── Perimeter ────────────────────────────
+ext(-43, -42, 0, 7, -37, 37, 'concrete', C.plasterDark); // west wall
+mirrored(() => {
+  ext(-42, 43, 0, 7, -37, -36, 'concrete', C.plasterDark); // north wall
+  building(-42, -20, -36, -27.6, 7.5, C.plaster); // NW corner block
+  building(20, 42, -36, -27.6, 6.5, C.ochre); // NE corner block
+  building(36, 42, -27.6, -9, 7, C.plaster); // east facade
+  // Spawn yard wall with three exits
+  wall('x', -27.3, -20, 20, 0, 3.4, 0.6, 'brick', C.terracotta, [
+    { a: -17, b: -13 },
+    { a: -2.5, b: 2.5 },
+    { a: 13, b: 17 },
+  ]);
+  ext(-20.2, 20.2, 3.4, 3.6, -27.7, -26.9, 'concrete', C.trim);
+  // Team banners on the yard wall
+  for (const x of [-8, 8]) decalZ(-27.0, 1, x - 1.2, x + 1.2, 1.2, 2.8, C.teal);
+});
+building(36, 42, -9, 9, 8.2, C.terracotta); // east facade, centre
+
+// ─────────────────────── West: canal lane ─────────────────────────
+// Footbridge (deck flush with the quays) + pier
+ext(-38, -30, -0.3, 0, -2, 2, 'tile', C.stoneDark);
+ext(-38, -30, 0, 1.0, -2, -1.75, 'tile', C.stone);
+ext(-38, -30, 0, 1.0, 1.75, 2, 'tile', C.stone);
+ext(-34.5, -33.5, -2.4, -0.3, -2, 2, 'tile', C.stone);
+
+mirrored(() => {
+  // Steps from the canal bed up to the east quay
+  for (let k = 1; k <= 6; k++)
+    ext(-31.5, -30, -2.4, -2.4 + 0.4 * k, -8 - 0.5 * k, -8 - 0.5 * (k - 1), 'tile', C.stoneDark);
+  // Beached boat = cover in the canal
+  ext(-36.6, -34.8, -2.4, -1.5, -15, -10, 'tile', C.teal);
+  ext(-36.3, -35.1, -1.5, -0.5, -13.4, -11.2, 'grass', C.white);
+  crate(-32, -4.5, 1.1, 1, -2.4);
+  // Quay cover
+  crate(-40.6, -11, 1.2);
+  crate(-40.7, -9.7, 1);
+  barrel(-38.5, -17, C.teal);
+  barrel(-27, -19.5, C.terracotta);
+  barrel(-27.1, -18.6, C.teal);
+});
+
+// ───────────────── Blocks between canal and bazaar ────────────────
+mirrored(() => {
+  building(-26, -18, -22, -4, 7, C.plaster); // A1
+  building(-15, -8, -22, -4, 5.6, C.ochre); // A2 (back alley x −18…−15 between them)
+  // A1 west face (canal side)
+  for (const z of [-19, -15, -11, -7]) decalX(-26, -1, z - 0.6, z + 0.6, 3.6, 5.0, C.window);
+  decalX(-26, -1, -13.6, -12.4, 0, 2.2, C.wood);
+  // North faces (street side)
+  for (const x of [-24, -20]) decalZ(-22, -1, x - 0.6, x + 0.6, 3.6, 5.0, C.window);
+  for (const x of [-13, -10]) decalZ(-22, -1, x - 0.6, x + 0.6, 2.8, 4.1, C.window);
+  decalZ(-22, -1, -12.1, -10.9, 0, 2.2, C.wood);
+  // A2 east face (plaza side) + awning
+  for (const z of [-19.5, -15.5]) decalX(-8, 1, z - 0.6, z + 0.6, 2.8, 4.1, C.window);
+  box([-7.3, 2.55, -17.5], [1.6, 0.08, 4.5], 'grass', C.teal, { noCollide: true, r: [0, 0, -14] });
+  // South faces (connector side)
+  decalZ(-4, 1, -23, -21.8, 0, 2.2, C.wood);
+  for (const x of [-24.5, -19.5]) decalZ(-4, 1, x - 0.6, x + 0.6, 3.6, 5.0, C.window);
+  decalZ(-4, 1, -12.2, -10.8, 2.8, 4.1, C.window);
+  // Back-alley cover and street cover
+  crate(-17.4, -12, 1.1);
+  crate(-22, -24.8, 1.4);
+  crate(-20.6, -24.6, 1, 2);
+});
+// West connector: planter with a palm on the centre line
+ext(-18.5, -14.5, 0, 1.1, -1, 1, 'tile', C.stone);
+ext(-18.2, -14.8, 1.1, 1.15, -0.7, 0.7, 'grass', C.leaf, { noCollide: true });
+palm(-16.5, 0, 4.6);
+
+// ───────────────────────── Mid: bazaar ────────────────────────────
+mirrored(() => {
+  // Arch wall
+  wall('x', -12, -8, 8, 0, 6, 0.8, 'concrete', C.plaster, [{ a: -2.75, b: 2.75, hi: 3.8 }]);
+  ext(-8.1, 8.1, 6, 6.3, -12.55, -11.45, 'concrete', C.trim);
+  decalZ(-12.4, -1, -2, 2, 4.2, 5.4, C.teal);
+  // Stalls
+  stall(-6.6, -8, true, C.teal);
+  stall(6.6, -6.2, true, C.white);
+  barrel(3.6, -10.6, C.terracotta);
+  barrel(4.4, -10.8, C.teal);
+  crate(-4.6, -3.4, 1.1);
+  // Fountain plaza
+  ext(-2, 2, 0, 0.5, -19, -15, 'tile', C.stone);
+  ext(-2, 2, 0.5, 0.85, -19, -18.6, 'tile', C.stone);
+  ext(-2, 2, 0.5, 0.85, -15.4, -15, 'tile', C.stone);
+  ext(-2, -1.6, 0.5, 0.85, -18.6, -15.4, 'tile', C.stone);
+  ext(1.6, 2, 0.5, 0.85, -18.6, -15.4, 'tile', C.stone);
+  ext(-1.6, 1.6, 0.5, 0.7, -18.6, -15.4, 'grass', C.water, { noCollide: true });
+  ext(-0.4, 0.4, 0.5, 2.6, -17.4, -16.6, 'tile', C.stoneDark);
+  ext(-0.9, 0.9, 2.6, 2.85, -17.9, -16.1, 'tile', C.stone);
+  palm(-6.6, -20.4);
+  palm(6.6, -20.4);
+  crate(5.6, -14.2, 1.2);
+  // Yard dressing
+  palm(-18.6, -34.2, 4.8);
+  palm(18.6, -34.2, 4.8);
+  crate(-7, -34.6, 1.2);
+  crate(7.4, -34.8, 1, 2);
+});
+// Roof beams + cloth strips over the market street
+ext(-7.95, -7.65, 4.8, 5.0, -11.6, 11.6, 'tile', C.wood);
+ext(7.65, 7.95, 4.8, 5.0, -11.6, 11.6, 'tile', C.wood);
+[C.teal, C.white, C.ochre, C.ochre, C.white, C.orange].forEach((color, i) => {
+  const z = -10 + i * 4;
+  ext(-7.9, 7.9, 5.0, 5.08, z - 1.5, z + 1.5, 'grass', color);
+});
+// Centre cart: breaks the arch-to-arch line
+ext(-1.6, 1.6, 0, 0.8, -1, 1, 'tile', C.wood);
+crate(-1.0, 0, 1, 1, 0.8);
+crate(0.1, 0, 1, 2, 0.8);
+crate(1.1, 0.05, 0.9, 1, 0.8);
+
+// ─────────────────────── East: workshops ──────────────────────────
+mirrored(() => {
+  const W = C.plasterWarm;
+  // Outer walls (footprint x 8…28, z −22…−4, two 3.2 m floors)
+  wall('x', -21.75, 8, 28, 0, 6.4, 0.5, 'concrete', W, [{ a: 11, b: 13.4, hi: 2.8 }]);
+  wall('x', -4.25, 8, 28, 0, 6.4, 0.5, 'concrete', W, [
+    { a: 12, b: 14.4, hi: 2.8 },
+    { a: 20, b: 25, lo: 4.2, hi: 5.5 },
+  ]);
+  wall('z', 8.25, -21.5, -4.5, 0, 6.4, 0.5, 'concrete', W, [{ a: -18, b: -15.6, hi: 2.8 }]);
+  wall('z', 27.75, -21.5, -4.5, 0, 3.2, 0.5, 'concrete', W, [{ a: -9, b: -6.6, hi: 2.8 }]);
+  wall('z', 27.75, -21.5, -4.5, 3.2, 3.2, 0.5, 'concrete', W, [{ a: -15.2, b: -12.8, hi: 2.6 }]);
+  // Partition: tall west hall | two-floor east side
+  wall('z', 18, -21.5, -4.5, 0, 3.2, 0.5, 'concrete', C.plasterDark, [{ a: -8.5, b: -6.1, hi: 2.8 }]);
+  wall('z', 18, -21.5, -4.5, 3.2, 3.2, 0.5, 'concrete', C.plasterDark, [
+    { a: -17.4, b: -15.6, hi: 2.6 },
+    { a: -13, b: -9, lo: 1.0, hi: 2.2 },
+  ]);
+  // Stairs in the hall (0.4 m steps) + landing at the upper door
+  for (let k = 1; k <= 8; k++)
+    ext(16.25, 17.75, 0, 0.4 * k, -11.5 - 0.5 * k, -11.5 - 0.5 * (k - 1), 'tile', C.woodLight);
+  ext(16.25, 17.75, 0, 3.2, -17.5, -15.5, 'tile', C.woodLight);
+  // Upper floor + roof
+  ext(18.25, 27.5, 2.9, 3.2, -21.5, -4.5, 'tile', C.wood);
+  ext(7.85, 28.15, 6.4, 6.7, -22.15, -3.85, 'concrete', C.trim);
+  // Balcony over the alley
+  ext(28, 30.25, 2.9, 3.2, -18, -10, 'tile', C.wood);
+  ext(30.15, 30.25, 3.2, 4.2, -18, -10, 'metal', C.teal);
+  ext(28, 30.25, 3.2, 4.2, -18, -17.9, 'metal', C.teal);
+  ext(28, 30.25, 3.2, 4.2, -10.1, -10, 'metal', C.teal);
+  ext(29.95, 30.25, 0, 2.9, -18, -17.7, 'tile', C.wood);
+  ext(29.95, 30.25, 0, 2.9, -10.3, -10, 'tile', C.wood);
+  // Inside cover
+  crate(10.2, -7, 1.2);
+  crate(11.4, -6.6, 1);
+  crate(9.6, -20.4, 1.2, 2);
+  crate(24, -14, 1.1);
+  crate(22, -8, 1, 1, 3.2);
+  crate(25.6, -19.6, 1.1, 1, 3.2);
+  // Facade details
+  for (const z of [-11, -7.5]) decalX(8, -1, z - 0.6, z + 0.6, 3.8, 5.1, C.window);
+  box([7.3, 2.95, -16.8], [1.6, 0.08, 3.4], 'grass', C.teal, { noCollide: true, r: [0, 0, 14] });
+  for (const x of [17, 21, 25]) decalZ(-22, -1, x - 0.6, x + 0.6, 3.8, 5.1, C.window);
+  // East alley: cover + facade
+  crate(34.6, -14, 1.2, 2);
+  crate(33.4, -14.3, 1);
+  barrel(35.4, -22.5, C.teal);
+  barrel(34.6, -22.8, C.terracotta);
+  for (const z of [-24, -20, -16, -12]) decalX(36, -1, z - 0.6, z + 0.6, 3.6, 5.0, C.window);
+  decalX(36, -1, -18.6, -17.4, 0, 2.2, C.wood);
+  // Corner-block faces on the street
+  for (const x of [24, 28, 32]) decalZ(-27.6, 1, x - 0.6, x + 0.6, 3.4, 4.8, C.window);
+  for (const x of [-38, -34, -30, -26]) decalZ(-27.6, 1, x - 0.6, x + 0.6, 3.8, 5.2, C.window);
+});
+// Gatehouse: narrows the alley at the halfway line so it isn't a second sniper lane
+building(31.5, 36, -3, 3, 4.5, C.ochre);
+decalX(31.5, -1, -0.6, 0.6, 2.4, 3.6, C.window);
+// East connector: planter on the centre line
+ext(16, 20, 0, 1.1, -1, 1, 'tile', C.stone);
+ext(16.3, 19.7, 1.1, 1.15, -0.7, 0.7, 'grass', C.leaf, { noCollide: true });
+palm(18, 0, 4.6);
+for (const z of [-5, 5]) decalX(36, -1, z - 0.6, z + 0.6, 4.2, 5.6, C.window);
+
+// ───────────────────────────── Spawns ─────────────────────────────
+const SPAWN_X = [-15, -9, -3, 3, 9, 15];
+const north: SpawnPoint[] = SPAWN_X.map((x) => ({ p: [x, 0.05, -32], yaw: 180, team: 1 })); // Teal
+const south: SpawnPoint[] = SPAWN_X.map((x) => ({ p: [x, 0.05, 32], yaw: 0, team: 0 })); // Orange
+
+/** Callout names with their plan position [x, z]. */
+export const SAFFRON_AREAS: { name: string; p: [number, number] }[] = [
+  { name: 'North Yard', p: [0, -32] },
+  { name: 'South Yard', p: [0, 32] },
+  { name: 'Canal', p: [-34, 9] },
+  { name: 'Bridge', p: [-34, 0] },
+  { name: 'North Fountain', p: [0, -17] },
+  { name: 'South Fountain', p: [0, 17] },
+  { name: 'Bazaar', p: [0, 4] },
+  { name: 'North Workshop', p: [18, -13] },
+  { name: 'South Workshop', p: [18, 13] },
+  { name: 'Alley', p: [32, 9] },
+  { name: 'Gatehouse', p: [33.7, 0] },
+  { name: 'West Link', p: [-21, 0] },
+  { name: 'East Link', p: [23, 0] },
+  { name: 'Back Alley N', p: [-16.5, -17] },
+  { name: 'Back Alley S', p: [-16.5, 17] },
+];
+
+export const SAFFRON: MapDef = {
+  name: 'Saffron',
+  size: [86, 74],
+  sky: { top: 0x3b82d9, horizon: 0xcfe4f5, bottom: 0xe9dcc0 },
+  fog: { color: 0xdfe6e6, near: 60, far: 190 },
+  sun: { dir: [-0.5, 1, 0.38], color: 0xfff0d2, intensity: 2.3 },
+  ambient: { sky: 0xd6e8ff, ground: 0x9a8562, intensity: 1.35 },
+  blocks,
+  spawns: [...north, ...south],
+  targets: [
+    { p: [3.5, 0, -20], yaw: 180 },
+    { p: [-34, -2.4, 9], yaw: 0 },
+    { p: [32, 0, 10], yaw: 0 },
+    { p: [23, 3.2, -13], yaw: 90 },
+  ],
+};
