@@ -22,7 +22,8 @@ The Quaternius guns are slim compared with our blocky style, so we bake a chunki
   never thinner than the original) · **scope glass** recoloured blue so scopes read as scopes.
 - Viewmodel nudges live in `WeaponCatalog.ts` (`pose`): R4 and the sawn-off sit further out (more of the gun on screen); snipers
   sit 12 cm further out so the scope isn't clipped; SMGs sit a little further out than rifles; **pistols/revolvers are held at
-  arm's length (~48 cm) with real-world lengths (19–28 cm)** so they read pistol-sized next to rifles (Whisper keeps its earlier pose).
+  arm's length (~48 cm) with real-world lengths (19–28 cm)** so they read pistol-sized next to rifles. Exception: **Whisper, G-18 and Service use a closer pose** (grip just
+  off-screen); G-18/Service are 20 cm, ~10% smaller than the Whisper.
 
 ## Showcase hotbar (temporary, until the M4 loadout system)
 In-game keys `1`–`9` / mouse wheel cycle through every model (`apps/client/src/game/WeaponCatalog.ts`, `ui/Hotbar.ts`).
