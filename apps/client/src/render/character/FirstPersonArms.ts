@@ -43,6 +43,9 @@ export const FP_GUN_HANDS: Record<string, FpHands> = {
   sixer: { grip: 0.14, drop: 0.6, supportDrop: 1.15, supportZ: 0.02 },
   // Grip right at the back of a long slide.
   whisper: { grip: 0.18 },
+  // Snipers: the tall scope lifts the model's centreline, so both hands sat high over the stock (owner: lower).
+  longbow: { drop: 0.6, supportDrop: 0.75 },
+  sparrow: { drop: 0.6, supportDrop: 0.75 },
 };
 
 /** Off-screen point (viewmodel-camera space) the left hand drops to when swapping a mag or fetching a shell. */
@@ -157,7 +160,8 @@ export class FirstPersonArms {
       out.z += (t?.supportZ ?? 0.04) * len;
       return out;
     }
-    handPoint(this.box, h.support, FP_SUPPORT_DROP, out);
+    const tl = FP_GUN_HANDS[this.weaponId];
+    handPoint(this.box, h.support, tl?.supportDrop ?? FP_SUPPORT_DROP, out);
     out.x = this.box.min.x * 0.6;
     return out;
   }
