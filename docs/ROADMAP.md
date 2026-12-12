@@ -37,7 +37,7 @@ Each milestone has a TRD in [`trd/`](trd/) that defines its scope and acceptance
 - [x] Minecraft-style **showcase hotbar** (1–9 / wheel). Every gun still fires the KV-47 profile (stats come in M4)
 - [x] Avatars hold the AK model. `/armory.html` dev viewer. README with screenshots + attributions, pushed to GitHub
 
-## M3 — Combat core ⏳ → [TRD-003](trd/TRD-003-combat-core.md)
+## M3 — Combat core 🚧 → [TRD-003](trd/TRD-003-combat-core.md)
 
 Design: [COMBAT_FEEL](design/COMBAT_FEEL.md) · [GAME_MODES](design/GAME_MODES.md)
 - Health 100 with COD-style regen (forgiving), server hitscan with lag compensation

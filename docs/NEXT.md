@@ -9,7 +9,7 @@ _Last updated 2026-12-12. Read this first, then `docs/ROADMAP.md`, `docs/trd/TRD
 | **M1** single-player sandbox | ✅ done |
 | **M2** online rooms (Colyseus 0.18, prediction/reconciliation, avatars) | ✅ done |
 | **Arsenal prep** (design docs, Quaternius models, chunkify pipeline, showcase hotbar, README) | ✅ done |
-| **M3 Combat core** | ⏳ **next**. Spec drafted (TRD-003), awaiting owner sign-off |
+| **M3 Combat core** | 🚧 **in progress**. TRD-003 approved |
 | Repo | https://github.com/Bad-Astronomer/Block-Ops (public, branch `main`) |
 
 Run it: `npm run dev` (game server :2567 + client :5173). Practice offline or create a room.
@@ -24,14 +24,13 @@ Dev viewer for all weapon models: `http://localhost:5173/armory.html`.
 - The owner likes the **dev servers left running** while building (background, 2 h limit) and tunes visuals from screenshots.
 - Commit with the `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` trailer. Push when the owner asks (they have been happy to).
 
-## Step 0: confirm with the owner before coding M3
+## Step 0: owner decisions (resolved 2026-12-12)
 
-1. **Sign-off on TRD-003** (combat core), plus its two open questions:
-   - Assists: count ≥ 30 damage within 5 s before the kill?
-   - Should the host's F4 tuning changes be visible to everyone (a "custom rules" badge)?
-2. **What happens to the showcase hotbar in M3?** Proposal: M3 loadout = KV-47 (`1`) + Karambit (`3`), and the 22-gun
-   hotbar stays available in **Practice only** (or behind a `?dev` flag) until M4 brings real loadouts.
-3. **Team names and colours** for TDM (proposal: Orange vs Teal).
+- **TRD-003 approved.** Assists = ≥ 30 damage within 5 s before the kill. **No custom-rules badge** for F4 tuning.
+- **Hotbar:** keep it while testing, only in a **dev-only practice route** (`?dev`). Normal Practice and online use
+  KV-47 (`1`) + Karambit (`3`). M4 real loadouts replace the hotbar everywhere.
+- **Teams:** Orange vs Teal.
+- **Spray jitter:** keep it small and seeded with an integer-only PRNG from (player id, shot index). Remove it if it ever desyncs.
 
 ## M3 implementation plan (suggested order)
 

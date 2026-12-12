@@ -27,6 +27,7 @@ players. When in doubt, choose forgiving, readable and low-stress.
 - **Kill confirmation:** a small **"skill pop-up"** under the crosshair, e.g. `ELIMINATED`, `HEADSHOT`, `DOUBLE KILL`,
   `LONGSHOT`, `REVENGE`, `KNIFED`, plus the existing kill sound.
 - Kill feed (top-right): `Killer [weapon icon] Victim`, with a headshot marker.
+- **Assists:** you get an assist if you dealt ≥ 30 damage to the victim within the 5 s before someone else killed them.
 
 ## Death and respawn
 

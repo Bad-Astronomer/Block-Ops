@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft — awaiting owner sign-off |
+| Status | **Approved by owner 2026-12-12**: in progress |
 | Milestone | M3 |
 | Last updated | 2026-12-12 |
 | Design refs | [COMBAT_FEEL](../design/COMBAT_FEEL.md) · [GAME_MODES](../design/GAME_MODES.md) · [WEAPONS](../design/WEAPONS.md) |
@@ -25,7 +25,7 @@ Ships with a **live tuning panel (F4)** so the owner can tune the feel personall
   and rewinds targets to the shooter's view time (≤ 200 ms) before tracing. Head/body hitboxes match the avatar.
 - FR-3 Shots are deterministic: the client sends the input tick, and the server recomputes spread and pattern from the shared
   seeded generator. The client predicts the hitmarker, and the server confirms damage via a `hit` message.
-- FR-4 KV-47 recoil is a **learnable spray pattern plus ~10% random jitter** (replaces the current random spread model).
+- FR-4 KV-47 recoil is a **learnable spray pattern plus small seeded jitter** (replaces the current random spread model).
 - FR-5 Karambit: slash (LMB) 40 / stab (RMB) 70, backstab kills. Weapon switching between `1` (rifle) and `3` (knife), `Q` and the wheel.
 - FR-6 `V` toggles KV-47 auto ↔ semi.
 
@@ -72,6 +72,11 @@ Ships with a **live tuning panel (F4)** so the owner can tune the feel personall
 - [ ] F4 panel changes damage live, and Copy JSON round-trips
 - [ ] Perf checklist passes with 8 players
 
-## 6. Open questions
-- Assists: count damage ≥ 30 within 5 s of the kill?
-- Should the host's F4 changes be visible to all players in the room (a "custom rules" indicator)?
+## 6. Decisions (owner, 2026-12-12)
+- **Assists:** dealt ≥ 30 damage to the victim within the 5 s before the kill (not the killer).
+- **No "custom rules" badge.** The host's F4 tuning applies silently. It's a casual game.
+- **Showcase hotbar stays while we test**, but only in a **dev-only practice route** (`?dev`). Normal Practice and
+  online matches use the M3 loadout: KV-47 (`1`) + Karambit (`3`). Real loadouts (M4) replace the hotbar everywhere.
+- **Teams:** Orange vs Teal (for now).
+- **Spray randomness:** a learnable pattern plus small seeded jitter. The seed comes from (player id, shot index) through an
+  integer-only PRNG (`Math.imul` hash), which is bit-identical in browsers and Node. If it ever desyncs, drop the jitter.

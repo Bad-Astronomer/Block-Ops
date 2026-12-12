@@ -16,10 +16,11 @@ Owner decisions from 2026-12-12. Matches are sized for an **office break: about 
 
 **The match ends when either limit is reached, whichever comes first.** The host can change settings between matches from the
 Esc menu. Possible later additions: a weapon-ban list and a respawn-delay setting.
+Host tuning via the F4 panel applies silently. **No "custom rules" badge** (owner decision: it's a casual game).
 
 ## Team Deathmatch (first mode)
 
-- Two teams (e.g. **Orange** and **Teal**). New players are auto-balanced onto the smaller team. You can switch team from the Esc menu
+- Two teams: **Orange** and **Teal** (confirmed for now). New players are auto-balanced onto the smaller team. You can switch team from the Esc menu
   if it doesn't unbalance teams by more than one player.
 - +1 team score per kill. Suicides (own grenade, falling off) cost nothing but give no point.
 - **Scoreboard (Tab):** per team, sorted by score. Columns: name, kills, deaths, assists, ping.
