@@ -126,7 +126,7 @@ Shift sprint (ours) is ≈1.35× on top. Implemented for the M3 loadout (`speedM
 
 ## Attachments (owner decisions, 2026-12-12)
 
-Bodycam-style customization: click a gun on the loadout tablet to customize it (F / SWAP changes the gun). Each gun has
+Bodycam-style customization: each loadout tile has MODIFY (customize; clicking the tile does the same) and SWAP (change the gun; also F) buttons under the gun. Each gun has
 fixed slots; each gun remembers its own setup. **Rule: big gains must cost something**, and every effect shows up as
 green/red changes on the gun's stat bars (Damage, Fire rate, Accuracy, Control, Handling, Mobility, Reload, Range).
 

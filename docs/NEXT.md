@@ -294,7 +294,7 @@ Models already exist (`WeaponCatalog.ts`). Replace the `?dev` hotbar with real l
   other player sees the flag + the suppressor on the avatar, hears only "suppressed" shots, 0 tracers; server damage 16/20 at
   12 m (suppressed Whisper, chest/stomach). Screenshots in the session scratchpad.
 - **Weapon customization (owner, Bodycam-style):** on the tablet home, **clicking a weapon opens its customization**; **F**
-  (or the small swap icon on the tile, or SWAP in the customization header) opens the weapon picker. Customization = big
+  (or the SWAP button under the gun on each tile, or SWAP in the customization header; MODIFY = customize) opens the weapon picker. Customization = big
   preview of the gun with its attachments (`WeaponIcons.weaponPreview`, re-rendered per choice) + slot markers on the gun +
   the gun's fixed slot list + option cards (icon, name, zoom badge) + info panel. Guns without slots show "NO ATTACHMENT SLOTS".
 - **Shared:** `weapons/attachments.ts` (`ATTACHMENTS` 10 optics with `kind` dot/holo/magnified/scope, `adsFov`, `zoom`;

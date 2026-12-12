@@ -63,6 +63,7 @@ const ICON = {
   clock: svg('<circle cx="12" cy="12" r="8"/><path d="M12 7v5l3 2"/>'),
   check: svg('<path d="M5 12l4 4 10-10"/>'),
   swap: svg('<path d="M4 8h13l-3-3M20 16H7l3 3"/>'),
+  wrench: svg('<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.9 7.9l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 7.9-7.9z"/>'),
   optic: svg('<rect x="4" y="8" width="16" height="8"/><circle cx="12" cy="12" r="2"/><path d="M8 16v3M16 16v3"/>'),
   barrel: svg('<rect x="2" y="10" width="5" height="4"/><rect x="7" y="7" width="15" height="10"/><path d="M11 7v10M15 7v10"/>'),
   underbarrel: svg('<path d="M2 6h20v4H2z"/><path d="M10 10h5l-1 10h-4z"/>'),
@@ -225,10 +226,15 @@ export class LoadoutPanel {
       const tile = document.createElement('button');
       tile.type = 'button';
       tile.className = 'tab-slot';
-      tile.innerHTML = `<span class="tab-slot-k">${i + 1}</span><span class="tab-slot-n">${SLOT_NAMES[i]}</span><span class="tab-swap" title="Swap weapon (F)">${ICON.swap}</span><div class="tab-plate"><img alt=""></div><b></b><small></small>`;
-      // Click = customize this weapon; the swap icon (or F) = pick a different weapon.
+      // Owner (2026-12-12): explicit MODIFY / SWAP buttons under the gun, so nobody misses how to change weapons.
+      // (Spans, not buttons: the tile itself is a button.)
+      tile.innerHTML = `<span class="tab-slot-k">${i + 1}</span><span class="tab-slot-n">${SLOT_NAMES[i]}</span><div class="tab-plate"><img alt=""></div>
+        <div class="tab-slot-foot"><div class="tab-slot-meta"><b></b><small></small></div><div class="tab-slot-acts">
+          <span class="tab-act tab-act-mod" role="button" title="Modify: attachments">${ICON.wrench}<span>MODIFY</span></span>
+          <span class="tab-act tab-act-swap" role="button" title="Swap weapon (F)">${ICON.swap}<span>SWAP</span></span></div></div>`;
+      // SWAP (or F) = pick a different weapon; MODIFY or anywhere else on the tile = customize this weapon.
       tile.addEventListener('click', (e) => {
-        if ((e.target as HTMLElement).closest('.tab-swap')) this.showPicker(i as 0 | 1 | 2);
+        if ((e.target as HTMLElement).closest('.tab-act-swap')) this.showPicker(i as 0 | 1 | 2);
         else this.showCustomize(i as 0 | 1 | 2);
       });
       tile.addEventListener('mouseenter', () => (this.hoverTile = i as 0 | 1 | 2));
@@ -318,6 +324,8 @@ export class LoadoutPanel {
     }
     tile.querySelector('b')!.textContent = w.name;
     tile.querySelector('small')!.textContent = w.kind === 'gun' ? w.cs : '';
+    // Nothing to modify on guns without attachment slots (the knife).
+    (tile.querySelector('.tab-act-mod') as HTMLElement).hidden = !(w.kind === 'gun' && w.slots && Object.keys(w.slots).length);
   }
 
   private showHome() {

@@ -63,7 +63,7 @@ Design: [WEAPONS](design/WEAPONS.md) · [CS16_REFERENCE](design/CS16_REFERENCE.m
 - [x] Room setting: health per player (50–200); AWP / Scout / Sixer one-shot rules ignore it
 - [ ] Frag + smoke grenades, 2 per life
 - [x] Suppressors on the R4 and Whisper (barrel attachment on the tablet; was an F toggle): quieter, less damage, better accuracy, no tracer/flash, visible on the gun
-- [x] Weapon customization (Bodycam-style): click a gun on the tablet to customize it, F/swap icon to change it; fixed
+- [x] Weapon customization (Bodycam-style): click a gun on the tablet to customize it, MODIFY / SWAP buttons under each gun (F swaps); fixed
       attachment slots per gun ([WEAPONS → Attachments](design/WEAPONS.md#attachments-owner-decisions-2026-12-12))
 - [x] R4: optic (4× 1× sights, 2× ×2 with lens shader + fisheye), barrel (suppressor), underbarrel (vertical / angled
       grip), rail (red / blue laser or flashlight). Whisper: Micro Dot, suppressor, rail. Trade-offs shown as stat changes
