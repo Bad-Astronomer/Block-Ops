@@ -246,7 +246,13 @@ Models already exist (`WeaponCatalog.ts`). Replace the `?dev` hotbar with real l
   `RosterEntry.loadout`; `CreateRoomOptions extends JoinRoomOptions` with `loadout`; `maxHp` in options/metadata/match).
 - **Server:** per-player loadout; pending loadout applied at respawn; `LOADOUT_GRACE_TICKS` = 10 s; `firedSinceSpawn`;
   per-room `maxHp`; pellets → one `fireHitscan` per pellet (one `shot` visual each).
-- **Client:** `Weapon.loadout` / `setLoadout`; `Game.selectSlot`, `pickLoadout`, `loadoutStatus`; `ui/LoadoutPanel.ts` (B, Esc
+- **Loadout tablet (owner redesign, same day):** styled like Bodycam's handheld in our low-poly look (chunky bezel, screws,
+  camera dot, scanline/vignette "shader" in CSS, power-on flicker). Home = 3 big slots (primary / secondary / melee); click
+  one → picker grid (icon + name) with a hover detail panel: SVG-icon stat bars (damage, fire rate, accuracy, mobility,
+  range), head/body hits to kill, magazine, a one-hit rule badge. No instruction text (owner: a tutorial may come later).
+  Guns sit on light plates and icons render with brighter lights + a rim light (they were hard to see on dark cards).
+  A small chip shows NEXT SPAWN / EQUIPPING only when the choice isn't in your hands yet (`Game.loadoutState`).
+- **Client:** `Weapon.loadout` / `setLoadout`; `Game.selectSlot`, `pickLoadout`, `loadoutState`; `ui/LoadoutPanel.ts` (B, Esc
   menu button, death-card hint) + `ui/WeaponIcons.ts`; avatars show the remote player's actual weapon (roster loadout +
   snapshot slot); new shot sounds (sniper, shotgun, SMG) + shell-insert click; one sound per shotgun blast; HUD counts shells
   up during shell reloads. **The `?dev` showcase hotbar is gone** (models are still in `/armory.html`).

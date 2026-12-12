@@ -31,10 +31,13 @@ async function render(id: string): Promise<string> {
     renderer.outputColorSpace = THREE.SRGBColorSpace;
   }
   const scene = new THREE.Scene();
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x666677, 2.2));
-  const key = new THREE.DirectionalLight(0xffffff, 1.4);
+  // Bright, even lighting + a rim light so dark gun parts keep their edges on any background.
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8a99, 2.8));
+  const key = new THREE.DirectionalLight(0xffffff, 1.8);
   key.position.set(2, 3, 1);
-  scene.add(key);
+  const rim = new THREE.DirectionalLight(0xffffff, 1.2);
+  rim.position.set(-1, 1.5, -2);
+  scene.add(key, rim);
   const v = visualFor(id);
   const wm = await loadWeaponModel(v.file, v.length);
   const mesh = new THREE.Mesh(wm.geometry, WEAPON_MATERIAL);

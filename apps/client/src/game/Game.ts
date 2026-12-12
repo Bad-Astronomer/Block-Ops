@@ -611,15 +611,14 @@ export class Game {
     this.onLoadoutChanged();
   }
 
-  /** Text for the loadout screen's status line. */
-  loadoutStatus(): string {
+  /** Loadout screen chip: in hand, waiting for the server, or on next respawn. */
+  loadoutState(): 'ready' | 'pending' | 'equipping' {
     const s = this.s;
-    if (!s) return '';
+    if (!s || s.kind === 'practice') return 'ready';
     const same = s.weapon.loadoutIds[0] === this.settings.loadout[0] && s.weapon.loadoutIds[1] === this.settings.loadout[1];
-    if (same) return 'In your hands now.';
-    if (s.kind === 'practice') return 'In your hands now.';
+    if (same) return 'ready';
     const canNow = s.alive && !s.firedSinceSpawn && performance.now() - s.spawnedAt < LOADOUT_GRACE_MS;
-    return canNow ? 'Equipping…' : 'Saved. You get it when you respawn.';
+    return canNow ? 'equipping' : 'pending';
   }
 
   /** Hook for main.ts (persist settings, refresh the loadout screen). */
