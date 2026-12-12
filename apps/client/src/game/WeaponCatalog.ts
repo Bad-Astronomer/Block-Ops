@@ -89,7 +89,7 @@ export const CATALOG: WeaponVisual[] = [
   // Rifles
   { id: 'kv47', name: 'KV-47', file: 'assault-rifle-a', length: 0.78, kind: 'rifle', attTheme: 'kv47', mounts: { optic: [0, 0.112, 0.05], underbarrel: [0, 0.048, -0.15], rail: { at: [0.022, 0.08, -0.16], side: 'right', laserInset: 0.012, lightInset: 0.004 } }, suppressor: { file: 'attachments/suppressor-a', length: 0.22 } },
   { id: 'r4', name: 'R4 Carbine', file: 'assault-rifle-c', length: 0.76, kind: 'rifle', pose: { hip: [0, 0.01, -0.1] }, mounts: { optic: [0, 0.098, 0.035], underbarrel: [0, 0.04, -0.13], rail: { at: [0.038, 0.068, -0.15], side: 'right', laserInset: 0.022, lightInset: 0.006 } }, suppressor: { file: 'attachments/suppressor-a', length: 0.22 } },
-  { id: 'bx', name: 'BX Bullpup', file: 'bullpup', length: 0.68, kind: 'rifle', mounts: { optic: [0, 0.104, 0.0], rail: { at: [0.027, 0.066, -0.17], side: 'right', laserInset: 0.014, lightInset: 0.004 } }, suppressor: { file: 'attachments/suppressor-a', length: 0.2 } },
+  { id: 'bx', name: 'BX Bullpup', file: 'bullpup', length: 0.68, kind: 'rifle', mounts: { optic: [0, 0.1, 0.0], rail: { at: [0.027, 0.066, -0.17], side: 'right', laserInset: 0.014, lightInset: 0.004 } }, suppressor: { file: 'attachments/suppressor-a', length: 0.2 } },
   // Snipers
   { id: 'longbow', name: 'Longbow', file: 'sniper-c', length: 1.0, kind: 'sniper', scope: { zoom: 0.25 }, pose: SNIPER_POSE },
   { id: 'sparrow', name: 'Sparrow', file: 'sniper-d', length: 0.95, kind: 'sniper', scope: { zoom: 0.4 }, pose: SNIPER_POSE },
