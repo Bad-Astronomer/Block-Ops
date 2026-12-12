@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | **Approved by owner 2026-12-12**: in progress |
+| Status | **Done 2026-12-12** (closed out; 8-player perf left to the owner's first office game) |
 | Milestone | M3 |
 | Last updated | 2026-12-12 |
 | Design refs | [COMBAT_FEEL](../design/COMBAT_FEEL.md) · [GAME_MODES](../design/GAME_MODES.md) · [WEAPONS](../design/WEAPONS.md) |
@@ -67,7 +67,7 @@ Ships with a **live tuning panel (F4)** so the owner can tune the feel personall
 ## 5. Progress (2026-12-12)
 - [x] Step 1: shared combat core (`combat.ts`, `weapons/defs.ts`, `weapons/rng.ts`, `weapons/WeaponState.ts`).
   Learnable AK pattern plus seeded jitter, auto/semi, reload, slot switching, Karambit
-- [x] Step 2: server simulates weapons from input bits and does lag-compensated hitscan (64-tick pose history, ≤ 12-tick rewind,
+- [x] Step 2: server simulates weapons from input bits and does lag-compensated hitscan (64-tick pose history, ≤ 30-tick rewind (raised from 12 after the latency test),
   AABB head/body hitboxes, teammates skipped). `hit` / `dmg` / `death` / `spawn` messages. Predicted client hitmarkers
 - [x] Step 3: health + regen, death → cube burst, killcam + death card, 3 s respawn away from enemies, 2 s spawn protection
   (cancelled on fire, shimmer)
@@ -84,15 +84,21 @@ Ships with a **live tuning panel (F4)** so the owner can tune the feel personall
 - Verified (two-tab, localhost): 4 body shots kill (31/31/31/7), headshot kill feed ◆, victim HP 69→38→7→0, killcam frames the killer,
   death card "Alice · with KV-47 · RESPAWNING IN 2", respawn at 3 s with protection. Offline: knife kills a dummy in 3 slashes,
   semi = 1 shot per click, auto ≈ 10 shots/s, reload refills to 30.
-- Not yet verified: high-latency lag compensation (needs a simulated-delay test), 8-player perf.
+- [x] Step D, latency test (2026-12-12): `?lag=150` on both clients (75 ms each way; measured ping ~170 ms incl. hidden-tab
+  timer slack). **Prediction:** 0.00 cm max correction while sprinting, jumping and turning for 6 s (~12 inputs in flight).
+  **Lag compensation:** Alice tap-firing (KV-47 semi, damage tuned to 1) at Bob strafing A/D every 0.6 s (avg 4.6 m/s) at 13 m:
+  with the old 12-tick rewind cap only **6 of 20** predicted hits registered; the needed rewind at 150 ms RTT is ≈ 100 ms
+  interpolation + 75 ms snapshot + 75 ms input ≈ 15 ticks plus jitter. Raised `COMBAT.maxRewindTicks` to **30** (500 ms; CS
+  uses up to 1 s): **21 of 21** registered, 0 false positives.
+- Not verified: performance with 8 players (needs real machines; the owner's first office game is the check).
 
 ## 6. Acceptance criteria
-- [ ] Two players can kill each other; damage only happens when the server agrees; the hitmarker shows instantly
-- [ ] With 150 ms simulated latency, shots that were on target on the shooter's screen register
-- [ ] Death → cube burst → killcam → respawn at 3 s → protection drops when firing
-- [ ] 15-minute TDM ends on time or kill limit; results screen; next match starts
+- [x] Two players can kill each other; damage only happens when the server agrees; the hitmarker shows instantly
+- [x] With 150 ms simulated latency, shots that were on target on the shooter's screen register (21/21 after raising the rewind cap)
+- [x] Death → cube burst → killcam → respawn at 3 s → protection drops when firing
+- [x] TDM ends on time or kill limit; results screen; next match starts (tested with a short `?matchsecs` clock)
 - [x] F4 panel changes damage live, and Copy JSON round-trips
-- [ ] Perf checklist passes with 8 players
+- [ ] Perf checklist passes with 8 players: **owner to check in the first office game** (2-player LAN at 60 fps on the M4 Air is confirmed)
 
 ## 7. Decisions (owner, 2026-12-12)
 - **Assists:** dealt ≥ 30 damage to the victim within the 5 s before the kill (not the killer).

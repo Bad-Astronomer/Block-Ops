@@ -37,7 +37,7 @@ Each milestone has a TRD in [`trd/`](trd/) that defines its scope and acceptance
 - [x] Minecraft-style **showcase hotbar** (1–9 / wheel) — replaced by real loadouts in M4
 - [x] Avatars hold the AK model. `/armory.html` dev viewer. README with screenshots + attributions, pushed to GitHub
 
-## M3 — Combat core 🚧 → [TRD-003](trd/TRD-003-combat-core.md)
+## M3 — Combat core ✅ → [TRD-003](trd/TRD-003-combat-core.md)
 
 Design: [COMBAT_FEEL](design/COMBAT_FEEL.md) · [GAME_MODES](design/GAME_MODES.md)
 - [x] Health 100 with COD-style regen (forgiving), server hitscan with lag compensation
@@ -48,6 +48,7 @@ Design: [COMBAT_FEEL](design/COMBAT_FEEL.md) · [GAME_MODES](design/GAME_MODES.m
 - [x] Service pistol secondary (1 / 2 / 3 loadout), other players hold their current weapon, positional gunshot audio
 - [x] Owner check: 60 fps on the M4 Air, LAN play Mac ↔ PC
 - [x] **F4 / ` live tuning panel** (dev server only) so the owner can tune the feel; Copy JSON to bake values in
+- [x] Latency test at 150 ms (prediction exact; lag-compensated hits 21/21 after raising the rewind cap to 30 ticks)
 
 ## M4 — Arsenal I 🚧 → [TRD-004](trd/TRD-004-arsenal-1.md)
 

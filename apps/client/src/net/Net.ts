@@ -29,6 +29,17 @@ export function serverUrl(): string {
 
 export type RoomInfo = RoomAvailable<RoomMetadata>;
 
+/**
+ * Test-only simulated network latency: `?lag=150` delays every room message by 75 ms each way
+ * (150 ms round trip); `&jitter=20` adds up to 20 ms random extra (order is preserved).
+ * Read once at load. Used for the M3 latency test (docs/NEXT.md, TRD-003).
+ */
+const SIM = (() => {
+  const q = new URLSearchParams(location.search);
+  return { lag: Math.max(0, Number(q.get('lag')) || 0), jitter: Math.max(0, Number(q.get('jitter')) || 0) };
+})();
+export const simulatedLagMs = SIM.lag;
+
 /** Live room list via Colyseus' LobbyRoom (realtime add/remove/update). */
 export class Lobby {
   readonly client = new Client(serverUrl());
@@ -107,32 +118,32 @@ export class NetSession {
 
   constructor(readonly room: Room) {
     this.welcome = new Promise((resolve) => {
-      room.onMessage('welcome', (w: WelcomeMsg) => {
+      this.on('welcome', (w: WelcomeMsg) => {
         this.myId = w.id;
         this.roomName = w.roomName;
         resolve(w);
       });
     });
-    room.onMessage('roster', (list: RosterEntry[]) => {
+    this.on('roster', (list: RosterEntry[]) => {
       this.roster = new Map(list.map((e) => [e.id, e]));
       this.onRoster();
     });
-    room.onMessage('snap', (s: SnapshotMsg) => this.onSnapshot(s));
-    room.onMessage('ack', (a: AckMsg) => this.onAck(a));
-    room.onMessage('shot', (m: [number, ...ShotMsg]) => this.onShot(m[0], m.slice(1) as ShotMsg));
-    room.onMessage('hit', (m: HitMsg) => this.onHit(m));
-    room.onMessage('dmg', (m: DamageMsg) => this.onDamage(m));
-    room.onMessage('death', (m: DeathMsg) => this.onDeath(m));
-    room.onMessage('spawn', (m: SpawnMsg) => this.onSpawn(m));
-    room.onMessage('match', (m: MatchMsg) => {
+    this.on('snap', (s: SnapshotMsg) => this.onSnapshot(s));
+    this.on('ack', (a: AckMsg) => this.onAck(a));
+    this.on('shot', (m: [number, ...ShotMsg]) => this.onShot(m[0], m.slice(1) as ShotMsg));
+    this.on('hit', (m: HitMsg) => this.onHit(m));
+    this.on('dmg', (m: DamageMsg) => this.onDamage(m));
+    this.on('death', (m: DeathMsg) => this.onDeath(m));
+    this.on('spawn', (m: SpawnMsg) => this.onSpawn(m));
+    this.on('match', (m: MatchMsg) => {
       this.match = m;
       this.matchAt = performance.now();
       this.onMatch(m);
     });
-    room.onMessage('notice', (t: string) => this.onNotice(String(t)));
-    room.onMessage('loadout', (ids: LoadoutIds) => this.onLoadout(ids));
-    room.onMessage('tune', (o: Record<string, number>) => this.onTune(o && typeof o === 'object' ? o : {}));
-    room.onMessage('pong', (t: number) => {
+    this.on('notice', (t: string) => this.onNotice(String(t)));
+    this.on('loadout', (ids: LoadoutIds) => this.onLoadout(ids));
+    this.on('tune', (o: Record<string, number>) => this.onTune(o && typeof o === 'object' ? o : {}));
+    this.on('pong', (t: number) => {
       const rtt = performance.now() - t;
       this.pingMs = this.pingMs ? this.pingMs * 0.7 + rtt * 0.3 : rtt;
     });
@@ -141,7 +152,35 @@ export class NetSession {
       clearInterval(this.pingTimer);
       this.onClosed(code);
     });
-    this.pingTimer = window.setInterval(() => this.room.send('ping', performance.now()), 1000);
+    this.pingTimer = window.setInterval(() => this.send('ping', performance.now()), 1000);
+  }
+
+  private lastIn = 0;
+  private lastOut = 0;
+
+  /** Message handler, optionally delayed by the simulated latency (one way). */
+  private on<T>(type: string, cb: (m: T) => void) {
+    this.room.onMessage(type, (m: T) => {
+      if (!SIM.lag && !SIM.jitter) return cb(m);
+      this.lastIn = this.later(this.lastIn, () => cb(m));
+    });
+  }
+
+  /** Send, optionally delayed by the simulated latency (one way). */
+  private send(type: string, payload?: unknown) {
+    const go = () => {
+      if (!this.closed) this.room.send(type, payload);
+    };
+    if (!SIM.lag && !SIM.jitter) return go();
+    this.lastOut = this.later(this.lastOut, go);
+  }
+
+  /** Schedule `fn` after half the lag (+ jitter), never before the previous message in the same direction. */
+  private later(prevDue: number, fn: () => void): number {
+    const now = performance.now();
+    const due = Math.max(prevDue, now + SIM.lag / 2 + Math.random() * SIM.jitter);
+    window.setTimeout(fn, due - now);
+    return due;
   }
 
   get code() {
@@ -149,7 +188,7 @@ export class NetSession {
   }
 
   sendInput(cmd: InputCmd) {
-    if (!this.closed) this.room.send('in', cmd);
+    if (!this.closed) this.send('in', cmd);
   }
 
   /** Seconds left in the current match phase, counted down locally between server syncs. */
@@ -163,21 +202,21 @@ export class NetSession {
   }
 
   switchTeam() {
-    if (!this.closed) this.room.send('team');
+    if (!this.closed) this.send('team');
   }
 
   restartMatch() {
-    if (!this.closed) this.room.send('restart');
+    if (!this.closed) this.send('restart');
   }
 
   /** Choose [primary, secondary]: applied now if just spawned, otherwise on the next respawn. */
   sendLoadout(ids: LoadoutIds) {
-    if (!this.closed) this.room.send('loadout', ids);
+    if (!this.closed) this.send('loadout', ids);
   }
 
   /** DEV only (F4 panel); production servers ignore it. */
   sendTune(msg: { path: string; value: number } | { reset: true }) {
-    if (!this.closed) this.room.send('tune', msg);
+    if (!this.closed) this.send('tune', msg);
   }
 
   async leave() {

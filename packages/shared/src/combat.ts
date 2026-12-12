@@ -22,7 +22,7 @@ export const COMBAT = {
   assistDamage: 30,
   assistWindow: 5,
   /** Lag compensation never rewinds further than this (ticks @ 60 Hz). */
-  maxRewindTicks: 12,
+  maxRewindTicks: 30,
 };
 
 /** Team deathmatch rules (docs/design/GAME_MODES.md). The host picks limits when creating a room. */

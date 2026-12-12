@@ -9,7 +9,7 @@
   <img alt="Colyseus" src="https://img.shields.io/badge/netcode-Colyseus%200.18-6b4fbb" />
   <img alt="Vite" src="https://img.shields.io/badge/Vite-8-646CFF?logo=vite&logoColor=white" />
   <img alt="Target" src="https://img.shields.io/badge/target-60%20fps%20on%20MacBook%20Air%20M4-2ea043" />
-  <img alt="Status" src="https://img.shields.io/badge/status-M3%20combat%20in%20progress-f0c24b" />
+  <img alt="Status" src="https://img.shields.io/badge/status-M3%20done%20%C2%B7%20M4%20arsenal%20in%20progress-f0c24b" />
 </p>
 
 **BlockOps** is a blocky, Krunker-style multiplayer FPS that runs in the browser. You host it yourself, create a
@@ -75,8 +75,9 @@ normals, so they match the blocky world. Hotbar icons are rendered from the 3D m
   <img src="docs/media/weapon-gallery.jpg" alt="KV-47, Longbow, Breacher and Hand Cannon in first person" width="100%" />
 </p>
 
-Every gun currently fires the KV-47 profile. Per-weapon stats (CS 1.6/CZ-inspired), fire modes, shotgun pellets,
-loadouts and grenades arrive in **M4 Arsenal I**. See [docs/design/WEAPONS.md](docs/design/WEAPONS.md) for the full roster plan.
+17 of these are playable, each with Counter-Strike 1.6 / Condition Zero stats (damage, armor, falloff, KickBack recoil,
+spread), plus our **Sixer** revolver. Pick them on the in-game **loadout tablet** (press `B`). Numbers and balance rules:
+[docs/design/CS16_REFERENCE.md](docs/design/CS16_REFERENCE.md). Grenades are next.
 
 <details>
 <summary><b>Armory dev tool</b>: every model in game lighting (<code>/armory.html</code>)</summary>
@@ -190,8 +191,8 @@ docs/             vision, roadmap, design docs, TRDs, ADRs, performance & art gu
 |---|---|---|
 | ✅ | **M1 Single-player sandbox** | Movement, rifle, targets, perf tooling |
 | ✅ | **M2 Online rooms** | Lobby, codes, prediction/reconciliation, avatars |
-| 🚧 | **M3 Combat core** | ✅ health/regen, lag-compensated hits, deaths/killcam/respawn, kill feed, TDM match flow + results, name tags, pistol, F4 dev tuning panel · ⏳ lag test |
-| 💤 | **M4 Arsenal I** | Real per-weapon stats, fire modes, loadouts, frag + smoke |
+| ✅ | **M3 Combat core** | Health/regen, lag-compensated hits (tested at 150 ms), deaths/killcam/respawn, kill feed, TDM match flow + results, name tags, F4 dev tuning panel |
+| 🚧 | **M4 Arsenal I** | ✅ 17 CS-based guns + Sixer, loadout tablet (B), room health · ⏳ frag/smoke grenades, dot sights |
 | 💤 | **M5 Deploy** | VPS / office LAN hosting with Docker + Caddy |
 | 💤 | **M6 Arsenal II & customization** | Attachments, more guns, blocky character customization |
 | 💤 | **M7 Zombies** | Co-op wave survival |

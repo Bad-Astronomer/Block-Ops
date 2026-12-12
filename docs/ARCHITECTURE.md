@@ -84,7 +84,7 @@ smooth on 120 Hz displays through interpolation.
 client tick:  move (PlayerBody) → send 'in' [seq, buttons(fire/reload/mode/slot…), yaw, pitch, renderTick]
               → tickWeapon(shared, seed = shotRng(myId, seq, k)) → local ray + RemotePlayers.hitTest → predicted hitmarker
 server tick:  same PlayerBody + tickWeapon with the same seed → lag-compensated ray:
-              map (Rapier, map-only filter) then enemy AABB hitboxes rewound to renderTick (≤ 12 ticks, 64-tick history)
+              map (Rapier, map-only filter) then enemy AABB hitboxes rewound to renderTick (≤ 30 ticks, 64-tick history)
               → damage / regen / death / assist / respawn (+2 s protection) → 'hit' 'dmg' 'death' 'spawn' 'shot'
 ```
 - Weapons are **deterministic shared code** (`packages/shared/src/weapons/`). Randomness uses an integer-only seeded PRNG,

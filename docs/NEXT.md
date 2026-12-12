@@ -1,6 +1,6 @@
 # NEXT: handoff for the next session
 
-_Last updated 2026-12-12 (after M3 steps 1–6: match flow, name tags, remote weapons, positional audio, pistol secondary). Read this first, then `docs/trd/TRD-003-combat-core.md` (§5 progress,
+_Last updated 2026-12-12 (M3 closed out; most of M4 done: CS-based arsenal, loadout tablet, room health). Read this first, then `docs/trd/TRD-003-combat-core.md` (§5 progress,
 §7 decisions), `docs/design/*` and `docs/ARCHITECTURE.md`._
 
 ## TL;DR
@@ -22,7 +22,11 @@ _Last updated 2026-12-12 (after M3 steps 1–6: match flow, name tags, remote we
   Only guns in both CS and our asset pack get ported (Long Pump, Sawn-Off, revolvers dropped). Table in CS16_REFERENCE.md.
 - **Then: loadouts + the whole arsenal (most of M4), room health setting, Sixer revolver.** B opens the loadout screen
   (17 guns: rifles, snipers, shotguns, SMGs, pistols + the new Sixer). See "Loadouts and the arsenal" below and TRD-004 progress.
-- **What's next:** finish M3: **(D) latency test**, **(E) close-out**. Then the rest of M4: grenades, dot sights. Detailed designs are below. Then **M4 Arsenal I** (TRD-004).
+- **M3 is closed out (2026-12-12).** Latency test done (see D below): prediction exact at 150 ms; lag compensation needed a
+  bigger rewind cap (12 → 30 ticks) and now registers 21/21 shots on a strafing player.
+- **What's next (owner to choose):** the rest of **M4** (frag + smoke grenades as a 5th tile in the tablet's equipment strip,
+  dot sights, Whisper suppressor), then **M5 deploy** (production build with NODE_ENV=production so the dev tuning is off,
+  hosting, HTTPS). Owner-side: 60 fps in Safari on the Air, a licence for the public repo, 8-player perf in the first office game. Detailed designs are below. Then **M4 Arsenal I** (TRD-004).
 - Repo: https://github.com/Bad-Astronomer/Block-Ops (public, `main`, last pushed commit `6b973bd`).
 - Run: `npm run dev` (server :2567 + client :5173). Dev showcase hotbar: `http://localhost:5173/?dev` → Practice.
   Model viewer: `/armory.html`.
@@ -63,7 +67,7 @@ _Last updated 2026-12-12 (after M3 steps 1–6: match flow, name tags, remote we
   slot switching (draw time), ADS blend, auto/semi, cooldown from RPM, ammo, auto-reload at 0, bloom, spray index (resets
   0.35 s after the last shot), melee swings. Returns `shots` (spread offsets + view kick) / `swing` / events.
 - `combat.ts`: `COMBAT` constants (maxHp 100, regenDelay 3 s, regenRate 25/s, respawn 3 s, protection 2 s, assist 30 dmg / 5 s,
-  maxRewindTicks 12), `TEAMS`, `eyeOf`, `aimDir(yaw, pitch, spreadX, spreadY)`, `rayHitPlayer` (axis-aligned **head cube 0.44 m +
+  maxRewindTicks 30), `TEAMS`, `eyeOf`, `aimDir(yaw, pitch, spreadX, spreadY)`, `rayHitPlayer` (axis-aligned **head cube 0.44 m +
   body column 0.6 m wide** to shoulder 1.38 m; crouch drops it all by 0.6 m).
 - `protocol.ts`: `InputCmd = [seq, buttons, yaw, pitch, renderTick]`. Buttons: move/jump/crouch/sprint/ADS + `FIRE`, `RELOAD`,
   `MODE`, `SLOT_MELEE`. Server→client `hit`, `dmg`, `death`, `spawn`. `ack` now = `[seq, bodyState, hp, mag]`. Roster has
@@ -170,15 +174,15 @@ auto ≈ 10/s, reload → 30.
   both rows marked changed; Bob received both broadcasts and walked at 9.04 m/s with **0.00 cm reconciliation corrections**;
   RESET ALL broadcast `{}` and restored 5.8 m/s. Production build contains no panel code.
 
-### D. Latency test (unverified so far)
-- Add an env-gated artificial delay on the server (e.g. `SIM_LATENCY_MS=150`): queue incoming `in` messages and outgoing
-  snapshots/acks with a timer, or delay on the client side of `NetSession`.
-- Check: (1) 0 cm reconciliation corrections still hold. (2) Hitting a strafing player at 150 ms registers when the crosshair was on
-  them (lag comp). (3) Predicted hitmarkers vs server `hit` mismatch rate (log both).
+### D. Latency test ✅ (2026-12-12)
+- `?lag=150` (and optional `&jitter=20`) on a client URL delays every room message by half each way, order preserved
+  (`Net.ts` `SIM`, `NetSession.on/send/later`). Test-only; harmless to leave in (needs the URL param).
+- Results: 0.00 cm max reconciliation correction while sprinting/jumping/turning; strafing-target hit test 6/20 registered with
+  the 12-tick rewind cap → **cap raised to 30 ticks** → 21/21, no false positives. Details in TRD-003 §5.
 
-### E. Close-out
-- Update TRD-003 §5/§6 (results, perf with 8 players), roadmap checkboxes, README status badge and feature table, this file.
-  Commit and push. Ask the owner to try a LAN game and to check 60 fps on the M4 Air.
+### E. Close-out ✅ (2026-12-12)
+- TRD-003 marked done (§5 results, §6 acceptance), roadmap M3 ✅, README badge "M3 done · M4 arsenal in progress".
+- Left to the owner: 8-player performance in a real office game; Safari 60 fps check.
 
 ---
 
