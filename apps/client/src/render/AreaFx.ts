@@ -10,7 +10,7 @@ import { PLAYER_MOVE_FILTER, SMOKE_GROW, type GrenadeArea } from '@blockops/shar
  *    placed on the actual ground under it (stairs, kerbs)
  * Per-cube randomness is fixed per area (seeded by its id), so a cloud looks the same frame to frame.
  */
-const SMOKE_CUBES = 64;
+const SMOKE_CUBES = 100;
 const MAX_SMOKES = 6;
 const FLAMES = 52;
 const MAX_FIRES = 5;
@@ -80,13 +80,14 @@ export class AreaFx {
     if (a.kind === 'smoke') {
       const cubes: SmokeCube[] = [];
       for (let i = 0; i < SMOKE_CUBES; i++) {
-        // Inside a squat dome: denser low down, a little narrower toward the top.
-        const h = Math.pow(r(), 0.8) * a.height;
-        const rr = a.radius * Math.sqrt(r()) * (1 - (h / a.height) * 0.35);
+        // A wide, low bank (owner: wider than tall): near-straight sides, only the top edge rounds in; denser low down.
+        const h = Math.pow(r(), 0.9) * a.height;
+        const top = h / a.height;
+        const rr = a.radius * Math.sqrt(r()) * (top > 0.7 ? 1 - (top - 0.7) * 0.8 : 1);
         const ang = r() * Math.PI * 2;
         cubes.push({
-          ox: Math.cos(ang) * rr, oy: 0.35 + h * 0.85, oz: Math.sin(ang) * rr,
-          size: 0.9 + r() * 0.7, spin: (r() - 0.5) * 0.5, phase: r() * 6.28,
+          ox: Math.cos(ang) * rr, oy: 0.4 + h * 0.8, oz: Math.sin(ang) * rr,
+          size: 0.9 + r() * 0.8, spin: (r() - 0.5) * 0.5, phase: r() * 6.28,
           fadeAt: a.duration - 2.6 + r() * 1.6, color: SMOKE_GREYS[Math.floor(r() * SMOKE_GREYS.length)]!,
         });
       }

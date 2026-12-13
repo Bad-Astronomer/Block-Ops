@@ -36,7 +36,7 @@ export interface GrenadeDef {
 
 export const FRAG: GrenadeDef = { kind: 'grenade', id: 'frag', name: 'Frag', fuse: 2.5, cook: true, windup: 0.25, throwSpeed: 15, loft: 0.15, drawTime: 0.5, maxSpeed: 245, killRadius: 2, radius: 6 };
 export const FLASH: GrenadeDef = { kind: 'grenade', id: 'flash', name: 'Flashbang', fuse: 1.5, cook: true, windup: 0.25, throwSpeed: 15, loft: 0.15, drawTime: 0.5, maxSpeed: 245 };
-export const SMOKE: GrenadeDef = { kind: 'grenade', id: 'smoke', name: 'Smoke', fuse: 2, cook: false, windup: 0.25, throwSpeed: 15, loft: 0.15, drawTime: 0.5, maxSpeed: 245, area: { kind: 'smoke', radius: 2.6, height: 3.2, duration: 12 } };
+export const SMOKE: GrenadeDef = { kind: 'grenade', id: 'smoke', name: 'Smoke', fuse: 2, cook: false, windup: 0.25, throwSpeed: 15, loft: 0.15, drawTime: 0.5, maxSpeed: 245, area: { kind: 'smoke', radius: 3.6, height: 2.6, duration: 12 } };
 export const MOLOTOV: GrenadeDef = { kind: 'grenade', id: 'molotov', name: 'Molotov', fuse: 2, cook: false, windup: 0.25, throwSpeed: 14, loft: 0.15, drawTime: 0.5, maxSpeed: 245, area: { kind: 'fire', radius: 1.6, height: 1.2, duration: 7, dps: 25 } };
 
 /** Every grenade type, in loadout order. Index = network type id. */
