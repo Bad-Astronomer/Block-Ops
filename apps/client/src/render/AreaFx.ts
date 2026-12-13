@@ -29,7 +29,7 @@ const REFILL_RATE = 1.6;
  * cubes); they stay gone CARVE_HOLD s, regrow, and once all 8 are back the cube merges into one again. At most
  * SPLIT_POOL split cubes per cloud at a time; past that a hit cube just vanishes whole if the line goes near its middle.
  */
-const CARVE_HOLD = 0.5;
+const CARVE_HOLD = 0.9;
 const SPLIT_POOL = 24;
 const CHILDREN = SPLIT_POOL * 8;
 /** Child offsets (x 1/4 of the parent's size): the 8 octants. */
