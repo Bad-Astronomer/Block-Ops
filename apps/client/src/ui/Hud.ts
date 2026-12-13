@@ -16,8 +16,6 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getEleme
 
 /** Weapon HUD attachment bits (setAttachments). */
 export const ATT_BIT = { optic: 1, suppressor: 2, grip: 4, laser: 8, light: 16, railOn: 32 } as const;
-/** How long the slot list stays up after a switch (s); then only the equipped weapon's big icon + ammo remain. */
-const NAMES_SHOWN = 2;
 /** Health: the white "damage chip" holds this long, then drains at CHIP_DRAIN of max HP per second. */
 const CHIP_HOLD = 0.4;
 const CHIP_DRAIN = 0.6;
@@ -63,20 +61,20 @@ export class Hud {
   private shownFill = -1;
   private shownChip = -1;
   private shownColor = -1;
-  // Weapon HUD (bottom-right): a fixed column; the slot list fades in on a switch, the big icon + ammo stay.
-  private wpBox!: HTMLElement;
+  // Weapon HUD, Valorant layout (owner): weapons as a vertical icon list on the right edge; grenades as ability-style
+  // tiles at the bottom centre with the ammo beside them.
   private wpList!: HTMLElement;
+  private nadeBar!: HTMLElement;
   private wpAtt!: HTMLElement;
-  private wpBig!: HTMLImageElement;
   private reloadBar!: HTMLElement;
   private reloadFill!: HTMLElement;
   private ammoUnit!: HTMLElement;
   private loadout: readonly WeaponDef[] | null = null;
+  /** Per slot: its weapon row or grenade tile; grenade tiles' charge pips. */
   private rows: HTMLElement[] = [];
-  private rowCounts: (HTMLElement | null)[] = [];
+  private pips: (HTMLElement | null)[] = [];
   private nadeCounts: number[] = [];
   private slot = -1;
-  private namesFor = 0;
   private attMask = -1;
   private shownReload = -2;
 
@@ -93,11 +91,14 @@ export class Hud {
     this.hpNum = $('hp-num');
     this.hpMaxEl = $('hp-max');
     const br = $('bottom-right');
-    br.innerHTML = `<div id="wp"><div id="wp-list"></div><div id="wp-big"><img alt=""></div><div id="wp-info"><span id="wp-att"></span><span id="fire-mode"></span></div><div id="ammo"><span id="ammo-mag">30</span><small id="ammo-unit">/ 30</small><div id="reload-bar" hidden><i></i></div></div><div id="reload-hint">[R] RELOAD</div></div>`;
-    this.wpBox = $('wp');
+    br.innerHTML = `<div id="wp-list"></div>`;
+    const bc = document.createElement('div');
+    bc.id = 'bottom-centre';
+    bc.innerHTML = `<div id="nade-bar"></div><div id="ammo-box"><div id="ammo"><span id="ammo-mag">30</span><small id="ammo-unit">30</small><div id="reload-bar" hidden><i></i></div></div><div id="wp-info"><span id="wp-att"></span><span id="fire-mode"></span></div><div id="reload-hint">[R] RELOAD</div></div>`;
+    br.parentElement!.append(bc);
     this.wpList = $('wp-list');
+    this.nadeBar = $('nade-bar');
     this.wpAtt = $('wp-att');
-    this.wpBig = $('wp-big').firstElementChild as HTMLImageElement;
     this.reloadBar = $('reload-bar');
     this.reloadFill = this.reloadBar.firstElementChild as HTMLElement;
     this.ammo = $('ammo');
@@ -140,10 +141,6 @@ export class Hud {
     this.toggle(this.hpBox, 'hit', this.hitFlash > 0);
     this.toggle(this.hpBox, 'low', this.hp > 0 && this.hp < this.maxHp * 0.2);
     this.toggle(this.hpBox, 'dim', this.hp >= this.maxHp && this.sinceHit > HP_DIM_AFTER);
-    if (this.namesFor > 0) {
-      this.namesFor -= dt;
-      if (this.namesFor <= 0) this.toggle(this.wpBox, 'names', false);
-    }
   }
 
   private toggle(el: HTMLElement, cls: string, on: boolean) {
@@ -221,7 +218,7 @@ export class Hud {
     const nade = max < 0;
     this.toggle(this.ammo, 'none', max === 0);
     this.set(this.ammoMag, 'mag', nade && mag < 0 ? '∞' : String(mag));
-    this.set(this.ammoUnit, 'unit', nade ? 'left' : `/ ${max}`);
+    this.set(this.ammoUnit, 'unit', nade ? 'LEFT' : String(max));
     const low = max > 0 && mag <= max * 0.25;
     this.toggle(this.ammo, 'low', low);
     this.toggle(this.reloadHint, 'show', low && reload < 0);
@@ -234,64 +231,54 @@ export class Hud {
   }
 
   /**
-   * The weapon slots (keys 1–6), rebuilt when the loadout changes: one fixed-size row per slot (name · icon · key ·
-   * count), always shown, so the column never changes size.
+   * The weapon slots, rebuilt when the loadout changes (Valorant layout): guns + knife as rows on the right edge
+   * (icon · key), grenades as tiles at the bottom centre (icon, key, one pip per grenade carried).
    */
   setLoadout(defs: readonly WeaponDef[]) {
     if (defs === this.loadout) return;
     this.loadout = defs;
     this.rows = [];
-    this.rowCounts = [];
+    this.pips = [];
     this.nadeCounts = [];
-    const list: HTMLElement[] = [];
+    const list: HTMLElement[] = [], tiles: HTMLElement[] = [];
     defs.forEach((d, i) => {
-      const row = document.createElement('div');
-      row.className = 'wp-row';
-      row.innerHTML = `<span class="n">${d.name.toUpperCase()}</span><span class="ic"><img alt=""></span><span class="k">${i + 1}</span><span class="c"></span>`;
-      const img = row.querySelector('img')!;
-      void weaponSilhouette(d.id).then((u) => (img.src = u));
-      this.rows.push(row);
-      this.rowCounts.push(d.kind === 'grenade' ? (row.querySelector('.c') as HTMLElement) : null);
-      list.push(row);
+      const el = document.createElement('div');
+      const nade = d.kind === 'grenade';
+      el.className = nade ? 'nade-tile' : 'wp-row';
+      el.innerHTML = nade
+        ? `<span class="ic"><img alt=""></span><span class="pp"></span><span class="k">${i + 1}</span>`
+        : `<span class="ic"><img alt=""></span><span class="k">${i + 1}</span>`;
+      const img = el.querySelector('img')!;
+      void weaponSilhouette(d.id, nade).then((u) => (img.src = u));
+      this.rows.push(el);
+      this.pips.push(nade ? (el.querySelector('.pp') as HTMLElement) : null);
+      (nade ? tiles : list).push(el);
       this.nadeCounts.push(-2);
     });
     this.wpList.replaceChildren(...list);
+    this.nadeBar.replaceChildren(...tiles);
     const cur = this.slot;
     this.slot = -1;
     if (cur >= 0) this.setSlot(cur, false);
   }
 
-  /** Grenades left in a slot (−1 = unlimited, practice); a used-up slot goes dim. */
+  /** Grenades left in a slot (−1 = unlimited, practice): one pip each; a used-up tile goes dim. */
   setNadeCount(slot: number, n: number) {
     if (this.nadeCounts[slot] === n) return;
     this.nadeCounts[slot] = n;
-    const c = this.rowCounts[slot];
-    if (c) c.textContent = n < 0 ? '∞' : `×${n}`;
-    const row = this.rows[slot];
-    if (row) this.toggle(row, 'out', n === 0);
+    const pp = this.pips[slot];
+    if (pp) pp.innerHTML = n < 0 ? '<b>∞</b>' : '<i></i>'.repeat(n);
+    const el = this.rows[slot];
+    if (el) this.toggle(el, 'out', n === 0);
   }
 
-  /** The weapon in hand: its row lights up; `announce` (a switch) fades the slot list in for a moment. */
-  setSlot(slot: number, announce: boolean) {
-    if (announce) {
-      this.namesFor = NAMES_SHOWN;
-      this.toggle(this.wpBox, 'names', true);
-    }
+  /** The weapon in hand lights up (row or tile). */
+  setSlot(slot: number, _announce: boolean) {
     if (slot === this.slot) return;
     const prev = this.rows[this.slot];
     if (prev) prev.classList.remove('on');
     this.slot = slot;
     this.rows[slot]?.classList.add('on');
-    // The equipped weapon, big, in a fixed box (fades across on a switch).
-    const d = this.loadout?.[slot];
-    if (!d) return;
-    this.wpBig.classList.remove('in');
-    void weaponSilhouette(d.id).then((u) => {
-      if (this.slot !== slot || this.loadout?.[slot] !== d) return;
-      this.wpBig.src = u;
-      void this.wpBig.offsetWidth;
-      this.wpBig.classList.add('in');
-    });
   }
 
   /** Tiny glyphs for what's fitted to the gun in hand (ATT_BIT mask); a switched-on laser / light glows. */

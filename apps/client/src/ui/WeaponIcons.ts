@@ -95,8 +95,9 @@ export function weaponIcon(id: string): Promise<string> {
  * HUD / kill-feed silhouette (docs/design/HUD.md): the real model in flat white, side view, barrel to the right,
  * no tilt. Same cache and renderer queue as the icons.
  */
-export function weaponSilhouette(id: string): Promise<string> {
-  return queued(`s:${id}`, async () => {
+export function weaponSilhouette(id: string, tight = false): Promise<string> {
+  // tight: fill the image (grenade tiles) instead of sharing the guns' scale.
+  return queued(`s:${id}:${tight ? 1 : 0}`, async () => {
     const W = 240, H = 80;
     const r = getRenderer(W, H);
     const scene = new THREE.Scene();
@@ -105,7 +106,7 @@ export function weaponSilhouette(id: string): Promise<string> {
     const wm = await loadWeaponModel(v.file, v.kind === 'knife' ? SIL_KNIFE_LENGTH : v.length);
     const mesh = new THREE.Mesh(wm.geometry, SILHOUETTE);
     scene.add(mesh);
-    r.render(scene, frame(mesh, W, H, 1.02, SIL_MIN_SPAN / 2));
+    r.render(scene, frame(mesh, W, H, 1.02, tight ? 0 : SIL_MIN_SPAN / 2));
     const url = r.domElement.toDataURL('image/png');
     releaseSoon();
     return url;

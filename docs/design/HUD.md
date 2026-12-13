@@ -80,28 +80,17 @@ switch.
   it's regenerating rather than frozen.
 - **Number** to the right of the bar (`76`), plus `/150` only when the room's max HP isn't 100.
 
-## 4. Weapon HUD (bottom-right), vertical
+## 4. Weapon HUD — Valorant layout (owner 2026-12-13)
 
-Owner (2026-12-13, after trying the first version): **a consistent, fixed column**. Every slot is always shown with
-its icon; nothing changes size when you switch, pick up or run out. The slot list (names, icons, keys, counts) fades
-in on a switch and out again after 2 s; the equipped weapon's big icon and the ammo stay. The selected row is just
-brighter with an amber key (no box).
+Replaces the earlier fixed column. Split the way Valorant does it:
 
-```
-        KV-47   ═══╦══▶  1          ← names fade in for 2 s on a switch (left of the column), then fade out
-      SERVICE      ╦▸   2
-     KARAMBIT      ⟋    3
-         FRAG      ●    4  ×1      ← grenade counts; a used-up slot dims
-    FLASHBANG      ▮    5  ×2      ← current slot: bright icon, amber key, tint + left accent bar
-        SMOKE      ▮    6  ×1
-            ═══╦════▶             ← the equipped weapon, big, in a fixed 48 px box (fades across on a switch)
-               ⦿ ▭ ⟞   AUTO       ← attachments (laser / light glyph glows when on) · fire mode
-                 24 / 30           ← fixed-height ammo line; reload = thin bar under it; knife keeps the space
-```
-
-- Rows are a fixed height (22 px) with the icon in a fixed box (scaled to fit), so long and short guns line up.
-- Grenade in hand: the ammo line reads `2 left` (`∞` in practice) and the mode `COOK`. The cook ring stays at the
-  crosshair.
+- **Right edge, ~30 % up, vertical:** primary, secondary, knife as white silhouettes with their key (1 / 2 / 3).
+  The one in hand is fully bright with an amber key; the others are faded. Always shown, no names.
+- **Bottom centre:** the grenades as Valorant-style ability tiles (keys 4 / 5 / 6 under them, one white pip per
+  grenade carried, `∞` in practice; used-up tiles dim; the one in hand gets an amber border). The ammo sits to their
+  right: magazine big, size small behind a divider (`24 | 30`), reload as a thin bar under it, fire mode and
+  attachment glyphs below. Grenade in hand: `2 LEFT` and `COOK`.
+- Health stays bottom-left (owner).
 
 ## 5. Minimap (top-right)
 

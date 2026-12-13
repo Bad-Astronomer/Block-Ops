@@ -68,37 +68,40 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0d1117; col
 #hp-num { font-size: 26px; font-weight: 800; min-width: 40px; font-variant-numeric: tabular-nums; text-shadow: var(--shadow); }
 #hp-max { font-size: 13px; opacity: 0.6; margin-left: -6px; }
 
-/* Weapon HUD (bottom-right): a fixed column, every slot always shown; only the names fade in on a switch. */
-#bottom-right { position: absolute; right: 22px; bottom: 16px; }
-#wp { display: grid; justify-items: end; width: 150px; }
-#wp-list { display: grid; gap: 2px; width: 100%; opacity: 0; transition: opacity 0.5s; }
-#wp.names #wp-list { opacity: 1; transition: opacity 0.12s; }
-.wp-row { position: relative; display: grid; grid-template-columns: 1fr 12px 22px; align-items: center; column-gap: 6px; height: 22px; padding: 0 6px 0 8px; color: rgba(255, 255, 255, 0.5); font-size: 11px; font-weight: 800; transition: color 0.15s; }
-.wp-row .ic { display: flex; justify-content: flex-end; align-items: center; height: 16px; }
-.wp-row .ic img { max-width: 100%; max-height: 16px; object-fit: contain; opacity: 0.45; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.8)); transition: opacity 0.15s; }
-.wp-row .k { font: 800 10px ui-monospace, Menlo, monospace; text-align: center; opacity: 0.8; }
-.wp-row .c { font-size: 10px; text-align: right; font-variant-numeric: tabular-nums; }
-.wp-row .n { position: absolute; right: calc(100% + 8px); top: 50%; transform: translateY(-50%); white-space: nowrap; letter-spacing: 0.06em; opacity: 0.7; }
-.wp-row.on .n { opacity: 1; }
-.wp-row.on { color: #fff; }
-.wp-row.on .ic img { opacity: 1; }
+/* Weapon HUD, Valorant layout: weapons down the right edge (in hand bright, the rest faded; icon + key). */
+#bottom-right { position: absolute; right: 26px; bottom: 30%; }
+#wp-list { display: grid; justify-items: end; gap: 14px; }
+.wp-row { display: flex; align-items: center; gap: 10px; opacity: 0.38; transition: opacity 0.15s; }
+.wp-row .ic { display: flex; justify-content: flex-end; align-items: center; width: 120px; height: 30px; }
+.wp-row .ic img { max-width: 100%; max-height: 30px; object-fit: contain; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.8)); }
+.wp-row .k { width: 12px; font: 800 12px ui-monospace, Menlo, monospace; text-align: center; }
+.wp-row.on { opacity: 1; }
 .wp-row.on .k { color: var(--accent); }
-.wp-row.out { opacity: 0.35; }
-#wp-big { display: flex; justify-content: flex-end; align-items: center; width: 100%; height: 48px; margin-top: 8px; }
-#wp-big img { max-width: 100%; max-height: 48px; object-fit: contain; opacity: 0; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.8)); }
-#wp-big img.in { opacity: 1; transition: opacity 0.18s; }
-#wp-info { display: flex; justify-content: flex-end; align-items: center; gap: 6px; height: 18px; margin-top: 4px; }
+/* Bottom centre: grenades as ability tiles (key + pips), ammo beside them. */
+#bottom-centre { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); display: flex; align-items: flex-end; gap: 22px; }
+#nade-bar { display: flex; gap: 6px; }
+.nade-tile { position: relative; display: grid; justify-items: center; width: 48px; padding: 6px 0 4px; border-radius: 4px; background: var(--hud-panel); transition: box-shadow 0.15s; }
+.nade-tile .ic { display: flex; justify-content: center; align-items: center; width: 44px; height: 26px; overflow: hidden; }
+.nade-tile .ic img { flex: none; width: 78px; height: 26px; }
+.nade-tile .pp { display: flex; gap: 3px; height: 8px; margin-top: 4px; align-items: center; }
+.nade-tile .pp i { width: 6px; height: 6px; border-radius: 50%; background: #fff; }
+.nade-tile .pp b { font-size: 10px; line-height: 8px; }
+.nade-tile .k { position: absolute; bottom: -15px; font: 800 10px ui-monospace, Menlo, monospace; opacity: 0.7; }
+.nade-tile.on { box-shadow: inset 0 0 0 2px var(--accent); }
+.nade-tile.out { opacity: 0.35; }
+#ammo-box { position: relative; display: grid; justify-items: start; min-width: 110px; }
+#ammo { position: relative; display: flex; align-items: baseline; gap: 8px; height: 40px; font-size: 38px; font-weight: 800; line-height: 40px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#ammo.none { visibility: hidden; }
+#ammo small { font-size: 16px; opacity: 0.6; font-weight: 700; padding-left: 8px; border-left: 2px solid rgba(255, 255, 255, 0.35); line-height: 18px; }
+#ammo.low #ammo-mag { color: #ff6b5a; }
+#reload-bar { position: absolute; left: 0; bottom: -3px; width: 100%; height: 3px; border-radius: 2px; background: rgba(255, 255, 255, 0.15); overflow: hidden; }
+#reload-bar i { display: block; height: 100%; background: var(--accent); }
+#wp-info { display: flex; align-items: center; gap: 6px; height: 16px; margin-top: 4px; }
 #wp-att { display: flex; gap: 3px; opacity: 0.6; }
 #wp-att .glyph { width: 13px; height: 13px; }
 #wp-att .glyph.on { color: #ff6b5a; opacity: 1; }
 #fire-mode { font-size: 10px; font-weight: 800; letter-spacing: 0.12em; opacity: 0.65; }
-#ammo { position: relative; height: 40px; font-size: 38px; font-weight: 800; line-height: 40px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-#ammo.none { visibility: hidden; }
-#ammo small { font-size: 15px; opacity: 0.65; margin-left: 4px; font-weight: 600; }
-#ammo.low #ammo-mag { color: #ff6b5a; }
-#reload-bar { position: absolute; right: 0; bottom: -2px; width: 100%; height: 3px; border-radius: 2px; background: rgba(255, 255, 255, 0.15); overflow: hidden; }
-#reload-bar i { display: block; height: 100%; background: var(--accent); }
-#reload-hint { height: 14px; font-size: 11px; color: var(--accent); font-weight: 700; visibility: hidden; }
+#reload-hint { position: absolute; top: -16px; left: 0; font-size: 11px; color: var(--accent); font-weight: 700; visibility: hidden; white-space: nowrap; }
 #reload-hint.show { visibility: visible; }
 #top-right { position: absolute; right: 28px; top: 20px; font-size: 14px; letter-spacing: 0.1em; }
 #score b { color: var(--accent); font-size: 20px; margin-left: 6px; }
