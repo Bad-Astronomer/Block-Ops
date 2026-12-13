@@ -38,6 +38,8 @@ const SPLIT_POOL = 24;
 const BLAST_RADIUS = 3.5;
 const BLAST_HOLD_EDGE = 0.4;
 const BLAST_HOLD_CENTRE = 1.6;
+/** Blown-away cubes regrow slower than bullet holes (owner): seconds from gone to full size. */
+const BLAST_REGROW = 1.5;
 const CHILDREN = SPLIT_POOL * 8;
 /** Child offsets (x 1/4 of the parent's size): the 8 octants. */
 const OCT = [-1, -1, -1, 1, -1, -1, -1, 1, -1, 1, 1, -1, -1, -1, 1, 1, -1, 1, -1, 1, 1, 1, 1, 1];
@@ -55,6 +57,8 @@ interface Vis {
   cubes?: SmokeCube[];
   /** Per cube: 1 = full, → 0 while a body is close (smoke clearing around players); below 0 = carved by a bullet. */
   clear?: Float32Array;
+  /** Per cube: how fast it regrows (1/s): REFILL_RATE, or slower after a frag blew it away. */
+  rate?: Float32Array;
   /** Per cube: its centre, size and yaw this frame (stride 5), for bullet carving. */
   pos?: Float32Array;
   /** Per cube: index into the split pool (-1 = whole); per pool entry: which cube owns it (-1 = free). */
@@ -164,7 +168,7 @@ export class AreaFx {
       if (this.core.instanceColor) this.core.instanceColor.needsUpdate = true;
       if (this.rim.instanceColor) this.rim.instanceColor.needsUpdate = true;
       return {
-        kind: 'smoke', cubes, clear: new Float32Array(SMOKE_CUBES).fill(1), pos: new Float32Array(SMOKE_CUBES * 5),
+        kind: 'smoke', cubes, clear: new Float32Array(SMOKE_CUBES).fill(1), rate: new Float32Array(SMOKE_CUBES).fill(REFILL_RATE), pos: new Float32Array(SMOKE_CUBES * 5),
         split: new Int16Array(SMOKE_CUBES).fill(-1), owner: new Int16Array(SPLIT_POOL).fill(-1), childClear: new Float32Array(CHILDREN).fill(1),
         ...base,
       };
@@ -226,13 +230,15 @@ export class AreaFx {
     for (const v of this.vis.values()) {
       if (v.kind !== 'smoke') continue;
       if (Math.hypot(v.x - x, v.z - z) > R + 5 || Math.abs(v.y - y) > R + 4) continue;
-      const pos = v.pos!, clear = v.clear!;
+      const pos = v.pos!, clear = v.clear!, rate = v.rate!;
+      const slow = 1 / BLAST_REGROW;
       for (let i = 0; i < SMOKE_CUBES; i++) {
         const dx = pos[i * 5]! - x, dy = pos[i * 5 + 1]! - y, dz = pos[i * 5 + 2]! - z;
         const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
         if (d >= R) continue;
         const hold = BLAST_HOLD_EDGE + (BLAST_HOLD_CENTRE - BLAST_HOLD_EDGE) * (1 - d / R);
-        clear[i] = Math.min(clear[i]!, -hold * REFILL_RATE);
+        rate[i] = slow;
+        clear[i] = Math.min(clear[i]!, -hold * slow);
       }
     }
   }
@@ -262,7 +268,10 @@ export class AreaFx {
           k = owner.indexOf(-1);
           if (k < 0) {
             // Pool full: the whole cube goes if the line is near its middle.
-            if (d2 < size * size * 0.25) clear[i] = -CARVE_HOLD * REFILL_RATE;
+            if (d2 < size * size * 0.25) {
+              clear[i] = -CARVE_HOLD * REFILL_RATE;
+              v.rate![i] = REFILL_RATE;
+            }
             continue;
           }
           owner[k] = i;
@@ -322,7 +331,9 @@ export class AreaFx {
           break;
         }
       }
-      clear[i] = near ? Math.max(0, clear[i]! - dt * CLEAR_RATE) : Math.min(1, clear[i]! + dt * REFILL_RATE);
+      const rate = v.rate!;
+      clear[i] = near ? Math.max(0, clear[i]! - dt * CLEAR_RATE) : Math.min(1, clear[i]! + dt * rate[i]!);
+      if (clear[i]! >= 1) rate[i] = REFILL_RATE; // back to normal once whole
       // Pops out of the canister, swells, breaks up cube by cube at the end.
       const fade = a.age < c.fadeAt ? 1 : Math.max(0, 1 - (a.age - c.fadeAt) / 0.9);
       const sz = c.size * Math.min(1, a.age / 0.5 + 0.15) * fade * Math.max(0, clear[i]!);
