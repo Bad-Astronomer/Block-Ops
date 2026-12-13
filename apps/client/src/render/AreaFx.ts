@@ -31,6 +31,13 @@ const REFILL_RATE = 1.6;
  */
 const CARVE_HOLD = 0.9;
 const SPLIT_POOL = 24;
+/**
+ * A frag blows the smoke away (owner, CS2-style, visual only): cubes within BLAST_RADIUS m of the explosion vanish and
+ * stay gone longer the closer they were, so the hole refills from its edges inward (BLAST_HOLD_EDGE .. BLAST_HOLD_CENTRE s).
+ */
+const BLAST_RADIUS = 3.5;
+const BLAST_HOLD_EDGE = 0.4;
+const BLAST_HOLD_CENTRE = 1.6;
 const CHILDREN = SPLIT_POOL * 8;
 /** Child offsets (x 1/4 of the parent's size): the 8 octants. */
 const OCT = [-1, -1, -1, 1, -1, -1, -1, 1, -1, 1, 1, -1, -1, -1, 1, 1, -1, 1, -1, 1, 1, 1, 1, 1];
@@ -211,6 +218,23 @@ export class AreaFx {
     this.childRim.instanceMatrix.needsUpdate = true;
     this.fire.instanceMatrix.needsUpdate = true;
     if (this.fire.instanceColor) this.fire.instanceColor.needsUpdate = true;
+  }
+
+  /** A frag went off here: blow a hole in any smoke around it that refills from the edges (visual only). */
+  blast(x: number, y: number, z: number) {
+    const R = BLAST_RADIUS;
+    for (const v of this.vis.values()) {
+      if (v.kind !== 'smoke') continue;
+      if (Math.hypot(v.x - x, v.z - z) > R + 5 || Math.abs(v.y - y) > R + 4) continue;
+      const pos = v.pos!, clear = v.clear!;
+      for (let i = 0; i < SMOKE_CUBES; i++) {
+        const dx = pos[i * 5]! - x, dy = pos[i * 5 + 1]! - y, dz = pos[i * 5 + 2]! - z;
+        const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        if (d >= R) continue;
+        const hold = BLAST_HOLD_EDGE + (BLAST_HOLD_CENTRE - BLAST_HOLD_EDGE) * (1 - d / R);
+        clear[i] = Math.min(clear[i]!, -hold * REFILL_RATE);
+      }
+    }
   }
 
   /** A bullet flew from a to b: carve a tunnel through any smoke on that line (visual only). */

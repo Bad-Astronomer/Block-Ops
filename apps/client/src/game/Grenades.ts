@@ -144,6 +144,11 @@ export class ClientGrenades {
     return this.areaSim.add(def, owner, team, x, y, z);
   }
 
+  /** A frag went off: blow the smoke around it away for a moment (visual only). */
+  blastSmoke(at: THREE.Vector3) {
+    this.fx.blast(at.x, at.y, at.z);
+  }
+
   /** A tracer from a to b: carve the smoke along it (visual only). */
   carve(a: THREE.Vector3, b: THREE.Vector3) {
     this.fx.carve(a.x, a.y, a.z, b.x, b.y, b.z);

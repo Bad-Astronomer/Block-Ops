@@ -1368,6 +1368,7 @@ export class Game {
     }
     if (def.id !== 'frag') return;
     this.effects.explosion(at);
+    this.s?.nades.blastSmoke(at); // blows nearby smoke away for a moment (visual only)
     this.sfx.explosion(at.x, at.y, at.z, d);
     if (d < 20) this.shake = Math.max(this.shake, 0.012 + 0.05 * (1 - d / 20));
   }
