@@ -67,6 +67,7 @@ export class Hud {
   private wpBox!: HTMLElement;
   private wpList!: HTMLElement;
   private wpAtt!: HTMLElement;
+  private wpBig!: HTMLImageElement;
   private reloadBar!: HTMLElement;
   private reloadFill!: HTMLElement;
   private ammoUnit!: HTMLElement;
@@ -90,10 +91,11 @@ export class Hud {
     this.hpMaxEl = $('hp-max');
     this.speed = $('speed');
     const br = $('bottom-right');
-    br.innerHTML = `<div id="wp"><div id="wp-list"></div><div id="wp-info"><span id="wp-att"></span><span id="fire-mode"></span></div><div id="ammo"><span id="ammo-mag">30</span><small id="ammo-unit">/ 30</small><div id="reload-bar" hidden><i></i></div></div><div id="reload-hint">[R] RELOAD</div></div>`;
+    br.innerHTML = `<div id="wp"><div id="wp-list"></div><div id="wp-big"><img alt=""></div><div id="wp-info"><span id="wp-att"></span><span id="fire-mode"></span></div><div id="ammo"><span id="ammo-mag">30</span><small id="ammo-unit">/ 30</small><div id="reload-bar" hidden><i></i></div></div><div id="reload-hint">[R] RELOAD</div></div>`;
     this.wpBox = $('wp');
     this.wpList = $('wp-list');
     this.wpAtt = $('wp-att');
+    this.wpBig = $('wp-big').firstElementChild as HTMLImageElement;
     this.reloadBar = $('reload-bar');
     this.reloadFill = this.reloadBar.firstElementChild as HTMLElement;
     this.ammo = $('ammo');
@@ -226,6 +228,16 @@ export class Hud {
     if (prev) prev.classList.remove('on');
     this.slot = slot;
     this.rows[slot]?.classList.add('on');
+    // The equipped weapon, big, in a fixed box (fades across on a switch).
+    const d = this.loadout?.[slot];
+    if (!d) return;
+    this.wpBig.classList.remove('in');
+    void weaponSilhouette(d.id).then((u) => {
+      if (this.slot !== slot || this.loadout?.[slot] !== d) return;
+      this.wpBig.src = u;
+      void this.wpBig.offsetWidth;
+      this.wpBig.classList.add('in');
+    });
   }
 
   /** Tiny glyphs for what's fitted to the gun in hand (ATT_BIT mask); a switched-on laser / light glows. */

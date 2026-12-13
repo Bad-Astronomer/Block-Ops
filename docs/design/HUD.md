@@ -92,6 +92,7 @@ its icon; nothing changes size when you switch, pick up or run out; a switch onl
          FRAG      ●    4  ×1      ← grenade counts; a used-up slot dims
     FLASHBANG      ▮    5  ×2      ← current slot: bright icon, amber key, tint + left accent bar
         SMOKE      ▮    6  ×1
+            ═══╦════▶             ← the equipped weapon, big, in a fixed 48 px box (fades across on a switch)
                ⦿ ▭ ⟞   AUTO       ← attachments (laser / light glyph glows when on) · fire mode
                  24 / 30           ← fixed-height ammo line; reload = thin bar under it; knife keeps the space
 ```

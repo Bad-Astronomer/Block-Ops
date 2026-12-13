@@ -85,7 +85,10 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0d1117; col
 .wp-row.on .ic img { opacity: 1; }
 .wp-row.on .k { color: var(--accent); }
 .wp-row.out { opacity: 0.35; }
-#wp-info { display: flex; justify-content: flex-end; align-items: center; gap: 6px; height: 18px; margin-top: 6px; }
+#wp-big { display: flex; justify-content: flex-end; align-items: center; width: 100%; height: 48px; margin-top: 8px; }
+#wp-big img { max-width: 100%; max-height: 48px; object-fit: contain; opacity: 0; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.8)); }
+#wp-big img.in { opacity: 1; transition: opacity 0.18s; }
+#wp-info { display: flex; justify-content: flex-end; align-items: center; gap: 6px; height: 18px; margin-top: 4px; }
 #wp-att { display: flex; gap: 3px; opacity: 0.6; }
 #wp-att .glyph { width: 13px; height: 13px; }
 #wp-att .glyph.on { color: #ff6b5a; opacity: 1; }
