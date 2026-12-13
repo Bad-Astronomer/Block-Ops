@@ -67,7 +67,6 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0d1117; col
 @keyframes hplow { 50% { filter: brightness(1.5); } }
 #hp-num { font-size: 26px; font-weight: 800; min-width: 40px; font-variant-numeric: tabular-nums; text-shadow: var(--shadow); }
 #hp-max { font-size: 13px; opacity: 0.6; margin-left: -6px; }
-#speed { font-size: 12px; opacity: 0.75; margin-top: 4px; font-variant-numeric: tabular-nums; }
 
 /* Weapon HUD (bottom-right): a fixed column, every slot always shown; only the names fade in on a switch. */
 #bottom-right { position: absolute; right: 22px; bottom: 16px; }

@@ -776,7 +776,6 @@ export class Game {
       const cam = this.camera.position;
       const myTeam = s.net?.roster.get(s.net.myId)?.team ?? 0;
       this.hud.minimap.update(cam.x, cam.z, this.camera.rotation.y, myTeam, s.remotes ? s.remotes.forEachMarker : null, s.nades.areas);
-      this.hud.setSpeed(p.horizontalSpeed);
       this.hud.setSpread(
         s.weapon.currentSpread({ speed: p.horizontalSpeed, grounded: p.move.grounded, crouched: p.move.crouched }),
         this.camera.fov,

@@ -32,7 +32,6 @@ export class Hud {
   private ammo!: HTMLElement;
   private ammoMag!: HTMLElement;
   private reloadHint!: HTMLElement;
-  private speed!: HTMLElement;
   private score = $('score-val');
   private debug = $('debug');
   private topRight = $('top-right');
@@ -86,14 +85,13 @@ export class Hud {
 
   constructor() {
     const bl = $('bottom-left');
-    bl.innerHTML = `<div id="hp"><img id="hp-head" alt=""><div id="hp-bar"><i id="hp-chip"></i><i id="hp-fill"></i><i class="ticks"></i></div><b id="hp-num">100</b><small id="hp-max"></small></div><div id="speed" hidden>0.0 m/s</div>`;
+    bl.innerHTML = `<div id="hp"><img id="hp-head" alt=""><div id="hp-bar"><i id="hp-chip"></i><i id="hp-fill"></i><i class="ticks"></i></div><b id="hp-num">100</b><small id="hp-max"></small></div>`;
     this.hpBox = $('hp');
     this.hpHead = $<HTMLImageElement>('hp-head');
     this.hpFill = $('hp-fill');
     this.hpChip = $('hp-chip');
     this.hpNum = $('hp-num');
     this.hpMaxEl = $('hp-max');
-    this.speed = $('speed');
     const br = $('bottom-right');
     br.innerHTML = `<div id="wp"><div id="wp-list"></div><div id="wp-big"><img alt=""></div><div id="wp-info"><span id="wp-att"></span><span id="fire-mode"></span></div><div id="ammo"><span id="ammo-mag">30</span><small id="ammo-unit">/ 30</small><div id="reload-bar" hidden><i></i></div></div><div id="reload-hint">[R] RELOAD</div></div>`;
     this.wpBox = $('wp');
@@ -255,10 +253,6 @@ export class Hud {
     if (mask & ATT_BIT.laser) h += glyph('laser', mask & ATT_BIT.railOn ? 'glyph on' : 'glyph');
     if (mask & ATT_BIT.light) h += glyph('light', mask & ATT_BIT.railOn ? 'glyph on' : 'glyph');
     this.wpAtt.innerHTML = h;
-  }
-
-  setSpeed(mps: number) {
-    this.set(this.speed, 'speed', `${mps.toFixed(1)} m/s`);
   }
 
   setScore(n: number) {
@@ -614,7 +608,6 @@ export class Hud {
 
   showDebug(v: boolean) {
     this.debug.hidden = !v;
-    this.speed.hidden = !v; // speed readout: a dev number, only with the debug overlay (minimal HUD)
   }
 
   setDebug(text: string) {
