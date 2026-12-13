@@ -41,7 +41,7 @@ import {
   isValidInput,
   GrenadeSim,
   GRENADES,
-  blastDamage,
+  blastShare,
   throwStart,
   slotFlags,
   type BoomMsg,
@@ -580,8 +580,9 @@ export class MatchRoom extends Room {
     for (const o of this.players.values()) {
       if (!o.alive || (o !== owner && o.team === g.team)) continue;
       const f = o.body.feet;
-      const dmg = blastDamage(this.world, def, g.x, g.y, g.z, f.x, f.y, f.z, o.body.move.crouched);
-      if (dmg >= 1) this.damage(o, owner, dmg, false, 'frag');
+      // Share of the room's health (1 = a kill inside the kill radius, whatever the health setting).
+      const share = blastShare(this.world, def, g.x, g.y, g.z, f.x, f.y, f.z, o.body.move.crouched);
+      if (share > 0) this.damage(o, owner, share >= 1 ? Math.max(this.maxHp, o.hp) : share * this.maxHp, false, 'frag');
     }
   }
 

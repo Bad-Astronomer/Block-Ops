@@ -21,12 +21,15 @@ export interface GrenadeDef {
   loft: number;
   drawTime: number;
   maxSpeed: number;
-  /** Frag: damage at the centre falling linearly to 0 at `radius` (m); walls block it. */
-  damage?: number;
+  /**
+   * Frag (owner 2026-12-13: one landing on you should kill): within `killRadius` (m) it kills whatever the room's
+   * health is; from there the damage falls linearly to 0 at `radius`, as a share of the room's health. Walls block it.
+   */
+  killRadius?: number;
   radius?: number;
 }
 
-export const FRAG: GrenadeDef = { kind: 'grenade', id: 'frag', name: 'Frag', fuse: 2.5, cook: true, windup: 0.25, throwSpeed: 15, loft: 0.15, drawTime: 0.5, maxSpeed: 245, damage: 100, radius: 6 };
+export const FRAG: GrenadeDef = { kind: 'grenade', id: 'frag', name: 'Frag', fuse: 2.5, cook: true, windup: 0.25, throwSpeed: 15, loft: 0.15, drawTime: 0.5, maxSpeed: 245, killRadius: 2, radius: 6 };
 export const FLASH: GrenadeDef = { kind: 'grenade', id: 'flash', name: 'Flashbang', fuse: 1.5, cook: true, windup: 0.25, throwSpeed: 15, loft: 0.15, drawTime: 0.5, maxSpeed: 245 };
 export const SMOKE: GrenadeDef = { kind: 'grenade', id: 'smoke', name: 'Smoke', fuse: 2, cook: false, windup: 0.25, throwSpeed: 15, loft: 0.15, drawTime: 0.5, maxSpeed: 245 };
 export const MOLOTOV: GrenadeDef = { kind: 'grenade', id: 'molotov', name: 'Molotov', fuse: 2, cook: false, windup: 0.25, throwSpeed: 14, loft: 0.15, drawTime: 0.5, maxSpeed: 245 };

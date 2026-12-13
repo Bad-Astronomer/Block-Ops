@@ -155,20 +155,20 @@ const CROUCH_POINTS = [0.6, 1.0, 0.25];
 let blastRayStore: RAPIER.Ray | null = null;
 
 /**
- * Frag damage to one body (server and practice): falls linearly from `def.damage` at the centre to 0 at
- * `def.radius`, measured to the best point of the body (chest / head / feet) that the blast can see (map rays, so walls
- * block it). The team rule (thrower + enemies) is the caller's.
+ * Frag blast on one body (server and practice), as a share of the room's health: 1 (a kill) within `def.killRadius`,
+ * then falling linearly to 0 at `def.radius`, measured to the best point of the body (chest / head / feet) that the blast
+ * can see (map rays, so walls block it). The team rule (thrower + enemies) is the caller's.
  */
-export function blastDamage(world: RAPIER.World, def: GrenadeDef, cx: number, cy: number, cz: number, fx: number, fy: number, fz: number, crouched: boolean): number {
-  const R = def.radius ?? 0, MAX = def.damage ?? 0;
-  if (R <= 0 || MAX <= 0) return 0;
+export function blastShare(world: RAPIER.World, def: GrenadeDef, cx: number, cy: number, cz: number, fx: number, fy: number, fz: number, crouched: boolean): number {
+  const R = def.radius ?? 0, K = Math.min(def.killRadius ?? 0, R - 0.01);
+  if (R <= 0) return 0;
   const ray = (blastRayStore ??= new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 1, z: 0 }));
   const oy = cy + 0.1; // a resting grenade sits on the floor: look from just above it
   let best = 0;
   for (const h of crouched ? CROUCH_POINTS : STAND_POINTS) {
     const dx = fx - cx, dy = fy + h - oy, dz = fz - cz;
     const d = Math.hypot(dx, dy, dz);
-    const dmg = MAX * (1 - d / R);
+    const dmg = d <= K ? 1 : 1 - (d - K) / (R - K);
     if (d >= R || dmg <= best) continue;
     if (d > 0.05) {
       ray.origin.x = cx; ray.origin.y = oy; ray.origin.z = cz;

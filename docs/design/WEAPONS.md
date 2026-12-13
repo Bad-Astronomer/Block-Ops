@@ -113,6 +113,7 @@ Scoped snipers are inaccurate when not scoped (no-scopes are a fun gamble, not r
   wind-up throws when it ends). While holding, a **faint dotted arc** shows the flight to where it first lands, with a
   ring there. **The arc doesn't show bounces.** Switching weapon with the pin out puts the pin back.
 - **Overcooking blows up in your hand.** Dying with a cooking grenade drops it live at your feet.
+- **Practice:** unlimited grenades (the slot refills after each throw).
 - **Who it affects:** frags, flashbangs and molotovs hit **enemies and yourself, never teammates**.
 - **Networking (agreed with the owner):** after the throw the **server owns the grenade**: its flight, bounces, fuse and
   the explosion with its damage. Everyone sees the server's grenade (snapshot positions). The thrower also sees an
@@ -121,7 +122,7 @@ Scoped snipers are inaccurate when not scoped (no-scopes are a fun gamble, not r
 
 | Name | Behaviour |
 |---|---|
-| **Frag** ✅ | Cooks. 2.5 s fuse from the pin pull. Bounces (restitution 0.42, friction 0.72). 100 damage at the centre falling linearly to 0 at 6 m, to the best visible point of the body (chest / head / feet; walls block it). Blocky fireball of glowing cubes + debris, boom, screen shake |
+| **Frag** ✅ | Cooks. 2.5 s fuse from the pin pull. Bounces (restitution 0.42, friction 0.72). **Kills within 2 m whatever the room's health** (owner: one landing on you should kill; CS 1.6's HE, 100 → 0 over ~8.7 m with kevlar soaking part of it, usually doesn't), then falls linearly to 0 at 6 m as a share of the room's health (4 m = half), measured to the best visible point of the body (chest / head / feet; walls block it). Blocky fireball of glowing cubes + debris, boom, screen shake |
 | **Flashbang** | Cooks. 1.5 s fuse. Blinds (white screen fade up to ~3 s, ringing) by how directly you look at it and how close it is; walls block it. The server decides who is flashed |
 | **Smoke** | Pops once it stops rolling (2 s at most) into a ~4 m cloud of soft grey cubes for 12 s; hides name tags behind it; bullets still pass. Puts out molotov fire |
 | **Molotov** | Breaks on landing on a floor (bounces off walls; 2 s at most). Spreads a ~2.5 m patch of blocky fire for 7 s, ~25 damage per second |

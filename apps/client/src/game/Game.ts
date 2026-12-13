@@ -12,7 +12,7 @@ import {
   GRENADES,
   eyeOf,
   throwStart,
-  blastDamage,
+  blastShare,
   type BoomMsg,
   type GrenadeDef,
   sanitizeAttachments,
@@ -1246,6 +1246,8 @@ export class Game {
     this.viewmodel.onThrow();
     this.sfx.throwNade();
     s.firedSinceSpawn = true;
+    // Practice: unlimited grenades (owner) — the slot refills and a fresh one comes up after the throw.
+    if (s.kind === 'practice') s.weapon.st.mags[s.weapon.st.slot] = 1;
     const p = s.player;
     const f = p.feet;
     // Same start as the server: eye after this tick's movement, view angles, part of the velocity.
@@ -1266,8 +1268,8 @@ export class Game {
     if (def.id !== 'frag' || !s.targets) return;
     const targets = s.targets;
     targets.forEachAlive((id, pos) => {
-      const dmg = blastDamage(s.physics.world, def, at.x, at.y, at.z, pos.x, pos.y, pos.z, false);
-      if (dmg < 1) return;
+      const dmg = blastShare(s.physics.world, def, at.x, at.y, at.z, pos.x, pos.y, pos.z, false) * 100; // dummies have 100
+      if (dmg <= 0) return;
       this.hud.hit(false);
       if (targets.damage(id, dmg)) {
         this.score++;
@@ -1305,7 +1307,7 @@ export class Game {
       if (!this.slotUsable(s, this.wantSlot)) {
         const back = this.slotUsable(s, this.lastSlot) && this.lastSlot !== this.wantSlot ? this.lastSlot : SLOT.primary;
         this.selectSlot(back, true);
-      }
+      } else if (s.weapon.grenade) this.selectSlot(this.wantSlot, true); // practice refill: draw the next grenade
     }
     void frameDt;
   }

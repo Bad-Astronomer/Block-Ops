@@ -69,7 +69,10 @@ Built ahead of finishing M3, at the owner's request ("give me a place to try all
   remote timeline + your own instant copy, hidden server twin; dotted arc with screen-constant dots and a landing ring),
   procedural frag model, first-person hold / wind-up / cook tremble / throw, auto switch back after the throw, fuse ring,
   explosion effect (`Effects.explosion`), sound, screen shake; third-person: grenade held on top of the fist.
-- Verified: practice falloff on a dummy (1 m 83, 3 m 50, 5 m 17, 7 m 0; a wall blocks it), overcook goes off once and
+- Owner follow-up: a frag on you should kill → 2 m kill radius (any room health), then 100% → 0 of the room's health
+  from 2 to 6 m (`blastShare`); unlimited grenades in practice. Re-checked on a dummy: 0.3 m / 1.8 m kill, 3 m 75,
+  4 m 50, 5 m 25, 7 m 0; three throws in a row keep the grenade in hand.
+- Verified (first version): practice falloff on a dummy (1 m 83, 3 m 50, 5 m 17, 7 m 0; a wall blocks it), overcook goes off once and
   uses the grenade; online (two tabs, private room): the server's boom reaches both, 11 self-damage from your own frag,
   the other player sees the grenade in 95 snapshots; your local copy vs the server at the fuse: **1 mm** apart.
   Not yet: an enemy caught by a frag online (same code path as self-damage; team rule on the server).
