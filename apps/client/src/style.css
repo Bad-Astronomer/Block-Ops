@@ -834,7 +834,28 @@ output { font-variant-numeric: tabular-nums; opacity: 0.8; }
 #menu .room-settings-btn { background: rgba(255, 255, 255, 0.04); border: 2px solid var(--tline); border-radius: 6px; color: var(--ink); }
 #menu .room-settings-btn:hover { border-color: var(--red-500); }
 /* The picker's start button: always bottom-right, exactly as wide as the map cards above it (owner). */
-#menu .create-foot #create-go { flex: 0 0 298px; width: 298px; height: 81px; min-width: 0; margin: 0 2px 0 auto; align-content: center; } /* = a map card (the list keeps a 2 px scrollbar gutter) */
-@media (max-width: 760px) { #menu .create-foot #create-go { flex: none; width: 100%; margin-left: 0; } }
+/* Map picker (owner): the preview fills the whole left side; maps on the right with the start button at the
+   bottom-right, the size of a map card; room settings is just a gear over the preview's top-right corner.
+   The body / footer wrappers dissolve (display: contents) so their parts sit in one grid. */
+#menu .modal-card.picker { grid-template-columns: minmax(0, 1fr) 300px; grid-template-rows: auto minmax(0, 1fr) auto; column-gap: 18px; row-gap: 14px; }
+#menu .modal-card.picker > header { grid-column: 1 / -1; }
+#menu .picker-body, #menu .create-foot { display: contents; }
+#menu .picker-hero { grid-column: 1; grid-row: 2 / 4; }
+#menu .picker-side { grid-column: 2; grid-row: 2; }
+#menu .create-foot #create-go { grid-column: 2; grid-row: 3; width: 298px; height: 81px; min-width: 0; margin-right: 2px; align-content: center; } /* = a map card (the list keeps a 2 px scrollbar gutter) */
+#menu .room-settings-btn { grid-column: 1; grid-row: 2; justify-self: end; align-self: start; z-index: 2; margin: 12px; width: 40px; height: 40px; padding: 0;
+  display: grid; place-items: center; background: rgba(12, 12, 14, 0.72); border: 2px solid rgba(255, 255, 255, 0.14); border-radius: 6px; color: var(--ink); }
+#menu .room-settings-btn:hover { border-color: var(--red-500); background: rgba(12, 12, 14, 0.85); }
+#menu .room-settings-btn > span { display: none; }
+#menu .room-settings-btn[hidden] { display: none; }
+/* The settings panel opens right under the gear. */
+#menu .room-settings { left: auto; bottom: auto; right: 352px; top: 122px; }
+@media (max-width: 760px) {
+  #menu .modal-card.picker { grid-template-columns: 1fr; grid-template-rows: auto; }
+  #menu .picker-hero, #menu .picker-side, #menu .create-foot #create-go { grid-column: 1; grid-row: auto; }
+  #menu .create-foot #create-go { width: 100%; margin: 0; }
+  #menu .room-settings-btn { grid-row: 2; }
+  #menu .room-settings { right: 16px; }
+}
 #menu .room-settings { background: var(--screen); border: 0; border-radius: 6px; box-shadow: var(--bezel); }
 #menu .settings label input[type='range'] { accent-color: var(--red-500); }
