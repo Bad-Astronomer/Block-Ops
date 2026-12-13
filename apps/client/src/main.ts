@@ -387,7 +387,7 @@ function renderRooms() {
       ? `${players} player${players === 1 ? '' : 's'} on: join the busiest room`
       : 'Nobody on yet: starts a room your friends can join';
   if (!lobby.connected) {
-    roomList.innerHTML = '<p class="empty">Game server offline — start it with <code>npm run dev</code>.</p>';
+    roomList.innerHTML = '<p class="empty">Game server is offline. Start it with <code>npm run dev</code>.</p>';
     return;
   }
   if (rooms.length === 0) {
@@ -423,7 +423,7 @@ async function connectLobby() {
     serverStatus.textContent = 'online';
     serverStatus.className = 'status ok';
   } catch {
-    serverStatus.textContent = 'offline — retrying';
+    serverStatus.textContent = 'offline, retrying…';
     serverStatus.className = 'status bad';
     setTimeout(connectLobby, 3000);
   }

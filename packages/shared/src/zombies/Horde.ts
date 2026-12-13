@@ -93,6 +93,8 @@ const HASH_CELL = 1;
 const HOP = 0.75;
 /** Walkable nodes within this distance of a player seed the flow field (m). */
 const SEED_R = 3;
+/** The seed flood starts from nodes this close to a player (m); less than a gate's thickness plus a step back. */
+const START_R = 0.9;
 /** Zombies claw at a player up to this far above them (no perching on walls and crates out of reach). */
 const REACH_UP = 2.4;
 const EVENTS = 512;
@@ -258,6 +260,9 @@ export class Horde {
 
   private seedNode = new Int32Array(4096);
   private seedCost = new Float32Array(4096);
+  private seedQ = new Int32Array(4096);
+  private seedStamp: Uint32Array | null = null;
+  private seedGen = 0;
 
   /**
    * Seed the field from every walkable node within SEED_R of each player, starting at its distance to them. A player
@@ -276,7 +281,46 @@ export class Horde {
         // a chimney, a crate): the ground anywhere below within reach, so the horde gathers underneath and claws up.
         // Never both: a player on open ground must not pull zombies into a tunnel or trench beneath them.
         const main = nav.roam.length ? nav.comp[nav.roam[0]!]! : -1;
-        for (let pass = 0; pass < 2 && bestK < 0; pass++) {
+        // Pass 0 walks outward along the grid from where they stand (never through a closed gate or a wall), so only
+        // places you can actually walk to them from count as next to them. It starts from the nodes right under them
+        // (within START_R: they may be standing on a sandbag edge between nodes), too close to reach across a gate. Only
+        // if there are none that close (a plank, a parapet) does it start from anything on their level within SEED_R.
+        const stamp = (this.seedStamp ??= new Uint32Array(nav.count));
+        const gen = ++this.seedGen;
+        let qh = 0, qt = 0;
+        for (let sr = START_R; qt === 0 && sr <= SEED_R; sr += SEED_R - START_R) {
+          const R = Math.ceil(sr / 0.5);
+          const cx = nav.cellX(tg.x), cz = nav.cellZ(tg.z);
+          for (let iz = cz - R; iz <= cz + R; iz++) for (let ix = cx - R; ix <= cx + R; ix++) {
+            if (ix < 0 || iz < 0 || ix >= nav.nx || iz >= nav.nz) continue;
+            const col = iz * nav.nx + ix;
+            for (let k = nav.colStart[col]!, e = k + nav.colCount[col]!; k < e; k++) {
+              const dy = nav.py[k]! - tg.y;
+              if (dy > 0.6 || dy < -0.6 || nav.comp[k] !== main || this.blockedNodes?.[k]) continue;
+              if (Math.hypot(nav.px[k]! - tg.x, nav.pz[k]! - tg.z) > sr || qt >= this.seedQ.length) continue;
+              stamp[k] = gen;
+              this.seedQ[qt++] = k;
+            }
+          }
+        }
+        {
+          while (qh < qt) {
+            const k = this.seedQ[qh++]!;
+            const dh = Math.hypot(nav.px[k]! - tg.x, nav.pz[k]! - tg.z);
+            const c = dh + Math.max(0, tg.y - nav.py[k]! - 0.6);
+            if (n < this.seedNode.length) { this.seedNode[n] = k; this.seedCost[n] = c; n++; }
+            if (c < bestC) { bestC = c; bestK = k; }
+            for (let e = nav.edgeStart[k]!; e < nav.edgeStart[k + 1]!; e++) {
+              const m = nav.edgeTo[e]!;
+              if (stamp[m] === gen || this.blockedNodes?.[m] || qt >= this.seedQ.length) continue;
+              const dy = nav.py[m]! - tg.y;
+              if (dy > 0.6 || dy < -0.6 || Math.hypot(nav.px[m]! - tg.x, nav.pz[m]! - tg.z) > SEED_R) continue;
+              stamp[m] = gen;
+              this.seedQ[qt++] = m;
+            }
+          }
+        }
+        for (let pass = 1; pass < 2 && bestK < 0; pass++) {
           const n0 = n;
           const rad = pass ? SEED_R + 1.5 : SEED_R;
           const R = Math.ceil(rad / 0.5);
@@ -441,7 +485,7 @@ export class Horde {
     const dT = Math.hypot(dxT, dzT);
     const dyT = tg.y - this.y[i]!;
     // Melee.
-    if (dT < st.reach && dyT > -1.3 && dyT < REACH_UP) {
+    if (dT < st.reach && dyT > -1.3 && dyT < REACH_UP && (!this.los || this.los(px, this.y[i]! + 1.2, pz, tg.x, tg.y + 1.2, tg.z))) {
       this.face(i, dxT, dzT, st.turn, dt);
       if (this.cool[i]! <= 0) {
         this.state[i] = ZState.Attack;
@@ -543,10 +587,30 @@ export class Horde {
     for (let k = 1; k <= n; k++) {
       const t = k / n;
       const node = this.nav.nodeAt(ax + (bx - ax) * t, az + (bz - az) * t, h, 0.5, 0.5);
-      if (node < 0) return false;
+      if (node < 0 || this.blockedNodes?.[node]) return false;
       h = this.nav.py[node]!;
     }
     return true;
+  }
+
+  /** Nodes no zombie may enter (inside a closed gate), and the same as an infinite cost in the flow field. */
+  private blockedNodes: Uint8Array | null = null;
+
+  /**
+   * Block or free every nav node inside a box [x0, y0, z0, x1, y1, z1] (a gate closing / opening). The flow field
+   * routes round blocked nodes and no zombie steps onto one.
+   */
+  setBlocked(box: readonly number[], on: boolean) {
+    const nav = this.nav;
+    this.blockedNodes ??= new Uint8Array(nav.count);
+    const [x0, y0, z0, x1, y1, z1] = box as [number, number, number, number, number, number];
+    for (let k = 0; k < nav.count; k++) {
+      const x = nav.px[k]!, y = nav.py[k]!, z = nav.pz[k]!;
+      if (x < x0 - 0.3 || x > x1 + 0.3 || z < z0 - 0.3 || z > z1 + 0.3 || y < y0 - 0.5 || y > y1 + 0.5) continue;
+      this.blockedNodes[k] = on ? 1 : 0;
+      this.flow.penalty[k] = on ? Infinity : 0;
+    }
+    this.flowT = 0; // rebuild the field now
   }
 
   /** This zombie's ground speed at the current wave. */
@@ -578,7 +642,7 @@ export class Horde {
     // Same tolerance as the route uses for taking ledges in stride (HOP): the two must agree or a zombie freezes at a
     // ledge the route says to step up.
     const k = nav.nodeAt(nx, nz, y, HOP, HOP);
-    if (k < 0) return false;
+    if (k < 0 || this.blockedNodes?.[k]) return false;
     if (k !== cur && cur >= 0) {
       let linked = false;
       for (let e = nav.edgeStart[cur]!; e < nav.edgeStart[cur + 1]!; e++) {

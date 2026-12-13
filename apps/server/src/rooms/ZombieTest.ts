@@ -6,6 +6,11 @@ import {
   ZOMBIE_STATS,
   ZState,
   navFor,
+  DOWNED,
+  MAP_GROUPS,
+  MUDLINE_ZOMBIES,
+  USE_RANGE,
+  type ZombiesLayout,
   zombieKindIndex,
   type MapDef,
   type Vec3,
@@ -23,6 +28,25 @@ import {
  * The seed makes every client build the same zombie (skin, injuries, headgear).
  */
 
+/** What Zombies needs to know and change about a human player (MatchRoom's ServerPlayer fits this). */
+export interface ZPlayer {
+  id: number;
+  name: string;
+  alive: boolean;
+  body: { feet: { x: number; y: number; z: number } };
+  loadoutIds: [string, string];
+  /** Use key held this tick, and last tick (press = buy / open; hold = revive). */
+  zUse: boolean;
+  zUsePrev: boolean;
+  /** Down (ZOMBIES.md → the loop): bleeding out, revive progress and by whom, the solo self-revive used. */
+  zDowned: boolean;
+  zBleed: number;
+  zDownT: number;
+  zRevive: number;
+  zReviver: number;
+  zSelfRevived: boolean;
+}
+
 export interface ZombieHost {
   /** Standing players the horde hunts (alive), in a stable order for this tick. */
   targets(): { id: number; x: number; y: number; z: number }[];
@@ -31,6 +55,22 @@ export interface ZombieHost {
   broadcast(type: string, msg: unknown): void;
   /** One player only (points, the HUD on join). */
   sendTo(id: number, type: string, msg: unknown): void;
+  /** Every human player (alive or not). */
+  humans(): ZPlayer[];
+  /** Put a bought gun in its slot (pistols slot 2, the rest slot 1), with full ammo. */
+  giveWeapon(id: number, weapon: string): void;
+  /** Fill the spare ammo of a gun they already own. */
+  refillAmmo(id: number, weapon: string): void;
+  /** Is that gun's spare ammo already full? */
+  ammoFull(id: number, weapon: string): boolean;
+  /** Picked up: back on their feet. */
+  revive(id: number): void;
+  /** Bled out: dead until the next wave. */
+  bleedOut(id: number): void;
+  /** The next wave starts: everyone who died comes back. */
+  respawnDead(): void;
+  /** After the end screen: a fresh game. */
+  restart(): void;
   notice(text: string): void;
 }
 
@@ -38,7 +78,9 @@ export interface ZombieHost {
 const BREAK = 30;
 /** Points (ZOMBIES.md → Points and buying). */
 const START_POINTS = 500;
-const PTS = { hit: 10, kill: 60, head: 100, knife: 130, wave: 50 } as const;
+const PTS = { hit: 10, kill: 60, head: 100, knife: 130, wave: 50, revive: 50 } as const;
+/** How close you need to be to pick someone up (m). */
+const DOWNED_RANGE = 1.8;
 const FIRST_BREAK = 10;
 /** Recycle a zombie that hasn't gained 2 m on its route in this long (stuck, wandering a tunnel…) (s). */
 const STUCK_AFTER = 25;
@@ -102,6 +144,8 @@ export class ZombieTest {
    *  arrive before the client is listening). */
   private welcomed = new Set<number>();
 
+  readonly layout: ZombiesLayout = MUDLINE_ZOMBIES;
+
   constructor(private world: RAPIER.World, map: MapDef, private host: ZombieHost) {
     const nav = navFor(map, world);
     this.horde = new Horde(nav, 128, (ax, ay, az, bx, by, bz) => this.los(ax, ay, az, bx, by, bz));
@@ -112,6 +156,7 @@ export class ZombieTest {
     this.surface = surfaceNodes(world, nav);
     this.isSurface = new Uint8Array(nav.count);
     for (let i = 0; i < this.surface.length; i++) this.isSurface[this.surface[i]!] = 1;
+    this.initGates();
   }
 
   /** Walkable nodes zombies may climb out of (owner: the surface only — never in trenches, dugouts or tunnels). */
@@ -142,6 +187,13 @@ export class ZombieTest {
     this.kills = 0;
     this.points.clear();
     this.welcomed.clear();
+    this.over = -1;
+    for (const p of this.host.humans()) {
+      p.zSelfRevived = false;
+      p.zDowned = false;
+    }
+    for (let i = 0; i < this.layout.gates.length; i++) this.closeGate(i);
+    this.host.broadcast('zstate', this.stateMsg());
     this.hudKey = '';
   }
 
@@ -160,6 +212,7 @@ export class ZombieTest {
   welcome(id: number) {
     this.host.sendTo(id, 'zpts', [this.pointsOf(id), 0]);
     this.host.sendTo(id, 'zhud', this.hudMsg());
+    this.host.sendTo(id, 'zstate', this.stateMsg());
   }
 
   /** 'zhud' [wave, phase (0 break, 1 wave), break seconds left, ready, standing]. */
@@ -192,8 +245,12 @@ export class ZombieTest {
     for (const t of this.tgt) h.targets.push({ x: t.x, y: t.y, z: t.z, alive: true });
     for (const t of this.tgt) if (!this.welcomed.has(t.id)) { this.welcomed.add(t.id); this.welcome(t.id); }
 
-    if (this.phase === 'break') this.tickBreak(dt);
+    if (this.over >= 0) {
+      this.over -= dt;
+      if (this.over < 0) this.host.restart();
+    } else if (this.phase === 'break') this.tickBreak(dt);
     else this.tickWave(dt);
+    this.tickPlayers(dt);
     const hud = this.hudMsg();
     const key = hud.join(',');
     if (key !== this.hudKey) {
@@ -218,6 +275,168 @@ export class ZombieTest {
       if (h.state[i] !== ZState.Dead) continue;
       this.deadT[i]! += dt;
       if (this.deadT[i]! > 7) h.remove(i);
+    }
+  }
+
+  // ---- Z1: gates, buying, going down -------------------------------------------------------------------------------
+
+  /** Gate colliders (closed gates are solid for players, bullets and grenades; zombies route round them). */
+  private gateBodies: (RAPIER.RigidBody | null)[] = [];
+  private gateOpen: boolean[] = [];
+  /** Seconds left on the end screen; −1 while playing. */
+  private over = -1;
+  private zdownT = 0;
+  private dlKey = '';
+
+  private initGates() {
+    for (let i = 0; i < this.layout.gates.length; i++) this.closeGate(i);
+  }
+
+  private closeGate(i: number) {
+    const g = this.layout.gates[i]!;
+    if (this.gateBodies[i]) return;
+    const [x0, y0, z0, x1, y1, z1] = g.box;
+    const body = this.world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
+    this.world.createCollider(
+      RAPIER.ColliderDesc.cuboid((x1 - x0) / 2, (y1 - y0) / 2, (z1 - z0) / 2).setTranslation((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2).setCollisionGroups(MAP_GROUPS),
+      body,
+    );
+    this.gateBodies[i] = body;
+    this.gateOpen[i] = false;
+    this.horde.setBlocked(g.box, true);
+  }
+
+  private openGate(i: number) {
+    const body = this.gateBodies[i];
+    if (body) this.world.removeRigidBody(body);
+    this.gateBodies[i] = null;
+    this.gateOpen[i] = true;
+    this.horde.setBlocked(this.layout.gates[i]!.box, false);
+    this.host.broadcast('zstate', this.stateMsg());
+  }
+
+  /** 'zstate' [open-gates bit mask]. */
+  stateMsg(): number[] {
+    let mask = 0;
+    for (let i = 0; i < this.gateOpen.length; i++) if (this.gateOpen[i]) mask |= 1 << i;
+    return [mask];
+  }
+
+  /** A player went down (their health hit zero from a zombie). */
+  down(p: ZPlayer) {
+    p.zDowned = true;
+    p.zBleed = DOWNED.bleedOut;
+    p.zDownT = 0;
+    p.zRevive = 0;
+    p.zReviver = 0;
+    this.host.sendTo(p.id, 'zdown', [1, DOWNED.bleedOut, 0]);
+    this.host.notice(`${p.name} is down`);
+  }
+
+  private tickPlayers(dt: number) {
+    const ps = this.host.humans();
+    const solo = ps.length === 1;
+    this.zdownT -= dt;
+    const report = this.zdownT <= 0;
+    if (report) this.zdownT = 0.25;
+    // Use (E): press to buy / open.
+    for (const p of ps) {
+      const pressed = p.zUse && !p.zUsePrev;
+      p.zUsePrev = p.zUse;
+      if (pressed && p.alive && !p.zDowned) this.use(p);
+    }
+    // Reviving: a standing teammate holding E next to you.
+    for (const d of ps) {
+      if (!d.alive || !d.zDowned) continue;
+      let r: ZPlayer | null = null, best = DOWNED_RANGE;
+      for (const o of ps) {
+        if (o === d || !o.alive || o.zDowned || !o.zUse) continue;
+        const dist = Math.hypot(o.body.feet.x - d.body.feet.x, o.body.feet.y - d.body.feet.y, o.body.feet.z - d.body.feet.z);
+        if (dist < best) { best = dist; r = o; }
+      }
+      if (r) {
+        if (d.zReviver !== r.id) { d.zReviver = r.id; d.zRevive = 0; }
+        d.zRevive += dt;
+        if (report) this.host.sendTo(r.id, 'zrev', [d.id, Math.min(1, d.zRevive / DOWNED.reviveTime)]);
+        if (d.zRevive >= DOWNED.reviveTime) {
+          this.host.revive(d.id);
+          d.zDowned = false;
+          this.award(r.id, PTS.revive);
+          this.host.sendTo(r.id, 'zrev', [d.id, -1]);
+          this.host.notice(`${r.name} picked up ${d.name}`);
+          continue;
+        }
+      } else if (d.zReviver) {
+        this.host.sendTo(d.zReviver, 'zrev', [d.id, -1]);
+        d.zReviver = 0;
+        d.zRevive = 0;
+      }
+      // Bleeding out (paused while someone's picking you up).
+      d.zDownT += dt;
+      if (!r) d.zBleed -= dt;
+      if (solo && !d.zSelfRevived && d.zDownT >= DOWNED.selfRevive) {
+        d.zSelfRevived = true;
+        d.zDowned = false;
+        this.host.revive(d.id);
+        this.host.sendTo(d.id, 'notice', "Back on your feet. That only works once.");
+        continue;
+      }
+      if (d.zBleed <= 0) {
+        d.zDowned = false;
+        this.host.bleedOut(d.id);
+        continue;
+      }
+      if (report) this.host.sendTo(d.id, 'zdown', [1, Math.ceil(d.zBleed), Math.min(1, d.zRevive / DOWNED.reviveTime)]);
+    }
+    // Who's down (teammates see a "pick up" prompt).
+    const dl = ps.filter((p) => p.alive && p.zDowned).map((p) => p.id);
+    const key = dl.join(',');
+    if (key !== this.dlKey) {
+      this.dlKey = key;
+      this.host.broadcast('zdl', dl);
+    }
+    // The line fell: everyone is down or dead.
+    // (A solo player who still has their self-revive isn't out yet.)
+    if (ps.length && ps.every((p) => !p.alive || (p.zDowned && !(solo && !p.zSelfRevived))) && this.over < 0) {
+      this.over = 12;
+      this.phase = 'break';
+      this.plan = [];
+      this.host.broadcast('zover', [this.wave, this.kills, ...ps.flatMap((p) => [p.id, this.pointsOf(p.id)])]);
+    }
+  }
+
+  /** Pressing E: the nearest gate or wall-buy in reach. */
+  private use(p: ZPlayer) {
+    const f = p.body.feet;
+    let gate = -1, gateD = USE_RANGE;
+    this.layout.gates.forEach((g, i) => {
+      if (this.gateOpen[i]) return;
+      const d = Math.hypot(g.use[0] - f.x, (g.use[1] - f.y) * 0.5, g.use[2] - f.z);
+      if (d < gateD) { gateD = d; gate = i; }
+    });
+    let buy = -1, buyD = USE_RANGE;
+    this.layout.wallBuys.forEach((w, i) => {
+      if (Math.abs(w.p[1] - (f.y + 1)) > 1.6) return;
+      const d = Math.hypot(w.p[0] - f.x, w.p[2] - f.z);
+      if (d < buyD) { buyD = d; buy = i; }
+    });
+    if (gate >= 0 && (buy < 0 || gateD <= buyD)) {
+      const g = this.layout.gates[gate]!;
+      if (this.pointsOf(p.id) < g.cost) return this.host.sendTo(p.id, 'notice', `You need ${g.cost} points`);
+      this.award(p.id, -g.cost);
+      this.openGate(gate);
+      this.host.notice(`${p.name} opened the ${g.name}`);
+      return;
+    }
+    if (buy >= 0) {
+      const w = this.layout.wallBuys[buy]!;
+      const owned = p.loadoutIds[0] === w.weapon || p.loadoutIds[1] === w.weapon;
+      const cost = owned ? Math.round(w.cost / 2) : w.cost;
+      if (owned && this.host.ammoFull(p.id, w.weapon)) return this.host.sendTo(p.id, 'notice', 'Your ammo is already full');
+      if (this.pointsOf(p.id) < cost) return this.host.sendTo(p.id, 'notice', `You need ${cost} points`);
+      this.award(p.id, -cost);
+      if (owned) this.host.refillAmmo(p.id, w.weapon);
+      else this.host.giveWeapon(p.id, w.weapon);
     }
   }
 
@@ -264,6 +483,7 @@ export class ZombieTest {
     this.plan.sort((a, b) => a.at - b.at);
     this.waveT = 0;
     this.phase = 'wave';
+    this.host.respawnDead();
     this.ready.clear();
     if (this.wave % 10 === 0) this.host.notice('The Major');
   }

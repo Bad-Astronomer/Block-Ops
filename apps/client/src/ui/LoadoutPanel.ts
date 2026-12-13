@@ -391,7 +391,7 @@ export class LoadoutPanel {
         <div class="tab-kit-i on">${ICON.kevlar}<div><b>Kevlar</b><small>Equipped</small></div>${ICON.check}</div>
         <div class="tab-kit-i on">${ICON.helmet}<div><b>Helmet</b><small>Equipped</small></div>${ICON.check}</div>
         <div class="tab-kit-i">${ICON.health}<div><b class="kit-hp">100</b><small>Health</small></div></div>
-        <div class="tab-kit-i">${ICON.mobility}<div><b class="kit-speed">—</b><small>Move speed</small></div></div>
+        <div class="tab-kit-i">${ICON.mobility}<div><b class="kit-speed">-</b><small>Move speed</small></div></div>
       </div>`;
     this.kitHp = kit.querySelector('.kit-hp')!;
     this.kitSpeed = kit.querySelector('.kit-speed')!;

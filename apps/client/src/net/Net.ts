@@ -128,6 +128,17 @@ export class NetSession {
   onZPoints: (m: number[]) => void = () => {};
   /** The latest of each, kept so the game can catch up if they arrived before it was listening (map still loading). */
   lastZHud: number[] | null = null;
+  /** Zombies Z1: gates ('zstate'), your ammo ('zammo'), being down ('zdown'), picking someone up ('zrev'), who's down
+   *  ('zdl'), the line fell ('zover'). The first three are kept for a late listener, like zhud. */
+  onZState: (m: number[]) => void = () => {};
+  onZAmmo: (m: number[]) => void = () => {};
+  onZDown: (m: number[]) => void = () => {};
+  onZRevive: (m: number[]) => void = () => {};
+  onZDownedList: (m: number[]) => void = () => {};
+  onZOver: (m: number[]) => void = () => {};
+  lastZState: number[] | null = null;
+  lastZAmmo: number[] | null = null;
+  lastZDown: number[] | null = null;
   lastZPoints: number[] | null = null;
   /** A grenade went off (server-decided). */
   onBoom: (m: BoomMsg) => void = () => {};
@@ -202,6 +213,12 @@ export class NetSession {
     this.on('zev', (m: number[]) => this.onZEvent(m));
     this.on('zhud', (m: number[]) => { this.lastZHud = m; this.onZHud(m); });
     this.on('zpts', (m: number[]) => { this.lastZPoints = [m[0]!, 0]; this.onZPoints(m); });
+    this.on('zstate', (m: number[]) => { this.lastZState = m; this.onZState(m); });
+    this.on('zammo', (m: number[]) => { this.lastZAmmo = m; this.onZAmmo(m); });
+    this.on('zdown', (m: number[]) => { this.lastZDown = m; this.onZDown(m); });
+    this.on('zrev', (m: number[]) => this.onZRevive(m));
+    this.on('zdl', (m: number[]) => this.onZDownedList(m));
+    this.on('zover', (m: number[]) => this.onZOver(m));
     this.on('spawn', (m: SpawnMsg) => this.onSpawn(m));
     this.on('match', (m: MatchMsg) => {
       this.match = m;

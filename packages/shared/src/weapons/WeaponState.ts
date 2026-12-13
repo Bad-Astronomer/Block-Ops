@@ -44,6 +44,11 @@ export interface WeaponState {
   draw: number;
   /** Rounds in the magazine, per loadout slot (melee 0; grenade slots: grenades left, 1 per life). */
   mags: number[];
+  /**
+   * Spare rounds per loadout slot; −1 = unlimited (TDM). Zombies has limited ammo (ZOMBIES.md): reloads take from it,
+   * and with none left a gun can't be reloaded. Set by the server ('zammo'), then used up the same way on both sides.
+   */
+  reserve: number[];
   reloading: number;
   cooldown: number;
   /** Fire mode per loadout slot. */
@@ -119,6 +124,7 @@ export function createWeaponState(loadout: WeaponDef[], mods?: WeaponMods): Weap
     sprintPenalty: 0,
     draw: 0,
     mags: loadout.map((d) => (d.kind === 'gun' ? d.magSize : d.kind === 'grenade' && GRENADES_READY.includes(d.id) ? d.carry : 0)),
+    reserve: loadout.map(() => -1),
     reloading: 0,
     cooldown: 0,
     modes: loadout.map((d) => (d.kind === 'gun' ? d.modes[0]! : 'semi')),
@@ -279,6 +285,7 @@ export function tickWeapon(
     out.modeChanged = true;
   }
   const startReload = () => {
+    if (st.reserve[s] === 0 || st.mags[s]! >= g.magSize) return; // nothing to load
     st.burstLeft = 0;
     if (g.shellReload) {
       st.shellReloading = true;
@@ -303,7 +310,8 @@ export function tickWeapon(
     if (st.reloading <= 0) {
       if (st.shellReloading) {
         st.mags[s]!++;
-        if (st.mags[s]! < g.magSize) st.reloading += g.shellReload!.perShell;
+        if (st.reserve[s]! > 0) st.reserve[s]!--;
+        if (st.mags[s]! < g.magSize && st.reserve[s] !== 0) st.reloading += g.shellReload!.perShell;
         else {
           st.reloading = 0;
           st.shellReloading = false;
@@ -311,7 +319,10 @@ export function tickWeapon(
         }
       } else {
         st.reloading = 0;
-        st.mags[s] = g.magSize;
+        const need = g.magSize - st.mags[s]!;
+        const take = st.reserve[s]! < 0 ? need : Math.min(need, st.reserve[s]!);
+        st.mags[s]! += take;
+        if (st.reserve[s]! >= 0) st.reserve[s]! -= take;
         out.reloaded = true;
       }
     }

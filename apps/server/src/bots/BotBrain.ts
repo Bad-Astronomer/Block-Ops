@@ -123,6 +123,7 @@ export class BotBrain {
     weapon: { fire: false, alt: false, reload: false, toggleMode: false, slot: 0, railOn: false },
     renderTick: 0,
     light: false,
+    use: false,
   };
 
   private rand: () => number;

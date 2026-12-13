@@ -19,3 +19,4 @@ export * from './maps/index.ts';
 export * from './nav/NavGrid.ts';
 export * from './nav/FlowField.ts';
 export * from './zombies/Horde.ts';
+export * from './zombies/layout.ts';

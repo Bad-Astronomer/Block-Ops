@@ -83,6 +83,8 @@ export const BTN = {
   ALT: 32768,
   /** Third slot bit (slots 4 and 5 = grenades). */
   SLOT_HI: 65536,
+  /** Use (E): buy, open, revive (Zombies). */
+  USE: 131072,
 } as const;
 
 /** [seq, buttons, yaw, pitch, renderTick] — renderTick = the server tick the client was seeing (lag compensation). */
@@ -98,6 +100,8 @@ export interface InputExtras {
   light?: boolean;
   /** Weapon alt (aim / knife stab); defaults to the movement ADS bit. */
   alt?: boolean;
+  /** Use key held (E). */
+  use?: boolean;
 }
 
 export function encodeInput(seq: number, m: MoveInput, jumpPressed: boolean, pitch: number, x: InputExtras): InputCmd {
@@ -118,6 +122,7 @@ export function encodeInput(seq: number, m: MoveInput, jumpPressed: boolean, pit
   if (x.slot & 4) b |= BTN.SLOT_HI;
   if (x.light) b |= BTN.LIGHT;
   if (x.alt ?? m.ads) b |= BTN.ALT;
+  if (x.use) b |= BTN.USE;
   return [seq, b, m.yaw, pitch, x.renderTick];
 }
 
@@ -129,6 +134,8 @@ export interface DecodedInput {
   weapon: WeaponInput;
   renderTick: number;
   light: boolean;
+  /** Use key held (E). */
+  use: boolean;
 }
 
 export function decodeInput(cmd: InputCmd): DecodedInput {
@@ -156,6 +163,7 @@ export function decodeInput(cmd: InputCmd): DecodedInput {
     },
     renderTick,
     light: (b & BTN.LIGHT) !== 0,
+    use: (b & BTN.USE) !== 0,
   };
 }
 

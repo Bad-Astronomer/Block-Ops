@@ -27,6 +27,24 @@ const CSS = `
 #zm-banner.show { animation: zm-banner 2.6s ease-out forwards; }
 @keyframes zm-banner { 0% { opacity: 0; transform: translateX(-50%) scale(1.15); } 12% { opacity: 1; transform: translateX(-50%) scale(1); }
   75% { opacity: 1; } 100% { opacity: 0; } }
+#zm-prompt { position: absolute; left: 50%; bottom: 24%; transform: translateX(-50%); font-size: 15px; font-weight: 700; color: #ecebe8;
+  text-shadow: 0 1px 3px rgba(0,0,0,.9); white-space: nowrap; letter-spacing: .02em; }
+#zm-prompt kbd { display: inline-block; padding: 0 6px; margin-right: 8px; border: 1px solid #8b8d93; border-radius: 3px; font: 800 12px/18px inherit; }
+#zm-prompt .cost { margin-left: 10px; color: #ecebe8; font-variant-numeric: tabular-nums; }
+#zm-prompt .cost.no { color: #d8423a; }
+#zm-down { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  background: radial-gradient(ellipse at center, rgba(40,0,0,0) 35%, rgba(120,0,0,.55)); }
+#zm-down b { font-size: 34px; font-weight: 900; letter-spacing: .1em; color: #d8423a; text-shadow: 0 2px 6px rgba(0,0,0,.9); }
+#zm-down span { font-size: 14px; font-weight: 700; color: #ecebe8; letter-spacing: .06em; text-shadow: 0 1px 3px rgba(0,0,0,.9); }
+.zm-bar { width: 220px; height: 5px; background: rgba(0,0,0,.5); border-radius: 3px; overflow: hidden; }
+.zm-bar i { display: block; height: 100%; width: 0; background: #ecebe8; }
+#zm-revive { position: absolute; left: 50%; bottom: 30%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px;
+  font-size: 13px; font-weight: 700; color: #ecebe8; text-shadow: 0 1px 3px rgba(0,0,0,.9); }
+#zm-over { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+  background: rgba(8,6,6,.78); pointer-events: none; }
+#zm-over b { font-size: 56px; font-weight: 900; letter-spacing: .12em; color: #b8231b; text-shadow: 0 3px 8px rgba(0,0,0,.9); }
+#zm-over span { font-size: 16px; font-weight: 700; color: #ecebe8; letter-spacing: .05em; }
+#zm-over small { font-size: 12px; color: #8b8d93; letter-spacing: .12em; margin-top: 14px; }
 `;
 
 function roman(n: number): string {
@@ -52,6 +70,7 @@ export class ZombiesHud {
     if (!Array.isArray(m)) return;
     this.activate();
     const [wave = 0, phase = 0, left = 0, ready = 0, standing = 0] = m;
+    if (wave === 0) this.clearOver();
     this.wave.textContent = roman(wave);
     if (phase === 0) {
       const title = wave === 0 ? 'FIRST WAVE IN' : 'NEXT WAVE IN';
@@ -107,7 +126,8 @@ export class ZombiesHud {
     hud.classList.add('zm');
     const root = document.createElement('div');
     root.id = 'zm-hud';
-    root.innerHTML = '<div id="zm-wave"></div><div id="zm-break" hidden></div><div id="zm-pts"></div><div id="zm-banner"></div>';
+    root.innerHTML = '<div id="zm-wave"></div><div id="zm-break" hidden></div><div id="zm-pts"></div><div id="zm-banner"></div>' +
+      '<div id="zm-prompt" hidden></div><div id="zm-revive" hidden></div><div id="zm-down" hidden></div><div id="zm-over" hidden></div>';
     hud.append(root);
     this.root = root;
     this.wave = root.querySelector('#zm-wave')!;
@@ -117,6 +137,72 @@ export class ZombiesHud {
     this.pts.textContent = this.points.toLocaleString('en-US');
   }
 
+  get pointsNow(): number {
+    return this.points;
+  }
+
+  private el(id: string): HTMLElement | null {
+    return this.root?.querySelector('#' + id) ?? null;
+  }
+
+  private promptKey = '';
+  /** What E does right here (ZombiesWorld.prompt), or nothing. */
+  setPrompt(p: { key: string; text: string; cost?: number; ok: boolean } | null, hidden = false) {
+    const el = this.el('zm-prompt');
+    if (!el) return;
+    const key = p && !hidden ? `${p.key}|${p.text}|${p.cost}|${p.ok}` : '';
+    if (key === this.promptKey) return;
+    this.promptKey = key;
+    el.hidden = !key;
+    if (!p || !key) return;
+    const cost = p.cost !== undefined ? `<span class="cost${p.ok ? '' : ' no'}">${p.cost.toLocaleString('en-US')}</span>` : '';
+    el.innerHTML = `<kbd>${p.key}</kbd>${esc(p.text)}${cost}`;
+  }
+
+  /** 'zdown' [down 0/1, seconds left, being picked up 0..1]. */
+  onDown(m: number[]) {
+    this.activate();
+    const el = this.el('zm-down');
+    if (!el) return;
+    const [down = 0, secs = 0, prog = 0] = m;
+    this.downed = down === 1;
+    el.hidden = !this.downed;
+    if (!this.downed) return;
+    el.innerHTML = prog > 0
+      ? `<b>YOU'RE DOWN</b><span>Someone's getting you up</span><div class="zm-bar"><i style="width:${Math.round(prog * 100)}%"></i></div>`
+      : `<b>YOU'RE DOWN</b><span>Bleeding out in ${secs}</span><span style="opacity:.7">Hang on, a teammate can pick you up</span>`;
+  }
+  downed = false;
+
+  /** 'zrev' [their id, progress 0..1 or −1 when you stop]. */
+  onRevive(m: number[], name: string) {
+    const el = this.el('zm-revive');
+    if (!el) return;
+    const p = m[1] ?? -1;
+    el.hidden = p < 0;
+    if (p >= 0) el.innerHTML = `Picking up ${esc(name)}<div class="zm-bar"><i style="width:${Math.round(p * 100)}%"></i></div>`;
+  }
+
+  /** 'zover' [wave, kills, …]: the line fell. Shows until the new game starts. */
+  onOver(m: number[]) {
+    this.activate();
+    const el = this.el('zm-over');
+    if (!el) return;
+    const [wave = 0, kills = 0] = m;
+    const held = wave <= 1 ? "You didn't make it past the first wave" : `You held out for ${wave - 1} wave${wave - 1 === 1 ? '' : 's'}`;
+    el.innerHTML = `<b>THE LINE FELL</b><span>${held}</span><span>${kills} dead put back in the ground</span><small>A NEW GAME STARTS IN A FEW SECONDS</small>`;
+    el.hidden = false;
+    this.overShown = true;
+  }
+  private overShown = false;
+  /** A new game started (wave back to 0): clear the end screen. */
+  private clearOver() {
+    if (!this.overShown) return;
+    this.overShown = false;
+    const el = this.el('zm-over');
+    if (el) el.hidden = true;
+  }
+
   /** Leaving the room: back to the normal HUD. */
   dispose() {
     this.root?.remove();
@@ -124,5 +210,10 @@ export class ZombiesHud {
     document.getElementById('hud')?.classList.remove('zm');
     this.lastWave = 0;
     this.iReady = false;
+    this.downed = false;
+    this.overShown = false;
+    this.promptKey = '';
   }
 }
+
+const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
