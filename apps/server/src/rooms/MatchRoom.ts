@@ -389,6 +389,11 @@ export class MatchRoom extends Room {
       }
     });
 
+    this.onMessage('zready', (client) => {
+      const p = this.players.get(client.sessionId);
+      if (p && this.zombies) this.zombies.setReady(p.id);
+    });
+
     this.onMessage('team', (client) => {
       const p = this.players.get(client.sessionId);
       if (p) this.switchTeam(p);

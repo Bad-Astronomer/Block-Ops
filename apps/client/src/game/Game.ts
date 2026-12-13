@@ -1473,6 +1473,7 @@ export class Game {
     }
     if (!live || !holdingGun || this.wantSlot !== this.aimToggleSlot) this.aimToggle = false;
     const aim = inp.ads || this.aimToggle;
+    if (inp.consumePressed('KeyF') && s.net) s.net.sendZReady(); // Zombies: ready during the break
     if (inp.consumePressed('KeyT') && live && s.weapon.rail) {
       this.railOn = !this.railOn;
       this.sfx.dry(); // click

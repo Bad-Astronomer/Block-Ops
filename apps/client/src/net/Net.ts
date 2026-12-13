@@ -280,6 +280,11 @@ export class NetSession {
   }
 
   /** Results phase: vote for the next map (a mapVariantId). */
+  /** Zombies: toggle ready during the break (F). */
+  sendZReady() {
+    this.send('zready');
+  }
+
   sendVote(id: string) {
     if (!this.closed) this.send('vote', id);
   }

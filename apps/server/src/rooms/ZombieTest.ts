@@ -18,6 +18,7 @@ import {
  *
  * Network:
  *   'zsnap' [tick, ...per zombie: slot, kind, seed, x·100, y·100, z·100, yaw·1000, state, speed·10]   20 Hz
+ * Waves are planned by the horde director (surges + loners, ZOMBIES.md); breaks are 30 s, F = ready.
  *   'zev'   [type, slot, ...]  1 swipe · 3 lunge · 9 death (head 0/1, fall dir ±1) · 10 blood (x, y, z, head)
  * The seed makes every client build the same zombie (skin, injuries, headgear).
  */
@@ -31,18 +32,40 @@ export interface ZombieHost {
   notice(text: string): void;
 }
 
-const ALIVE_CAP = 24;
-const INTERMISSION = 10;
+/** Break between waves (owner: 30 s); everyone pressing F (ready) cuts it to a 3 s countdown. */
+const BREAK = 30;
+const FIRST_BREAK = 10;
 /** Recycle a zombie that hasn't gained 2 m on its route in this long (stuck, wandering a tunnel…) (s). */
 const STUCK_AFTER = 25;
 /** …or is this far from every player (m). */
 const TOO_FAR = 55;
-/** Kinds by wave: [kind, weight, from wave]. The Major comes alone at wave 10 (and every 10th). */
+/** Kinds by wave: [kind, weight, from wave]. The Major comes with the second surge every 10th wave. */
 const MIX: [string, number, number][] = [
   ['shambler', 10, 1], ['sprinter', 2, 3], ['crawler', 2, 4], ['lunger', 2, 4], ['gasser', 1.5, 6], ['sapper', 1.5, 8], ['brute', 1, 9],
 ];
+/** The big ones: a wave can't end while one is alive (owner). */
+const BIG = new Set(['brute', 'major']);
 const SCALE: Record<string, number> = { brute: 1.38, gasser: 1.08, major: 1.15 };
 const SWIPE_DAMAGE: Record<string, number> = { brute: 60, major: 70 };
+
+/** A player standing above ground (not down in a trench, dugout or tunnel) is exposed (ZOMBIES.md). */
+const EXPOSED_Y = -0.6;
+
+interface Planned {
+  /** Seconds into the wave. */
+  at: number;
+  kind: string;
+  /** Surge id, or −1 for a loner. */
+  group: number;
+}
+
+interface Surge {
+  /** Spawn point (set when its first member comes out). */
+  x: number;
+  y: number;
+  z: number;
+  placed: boolean;
+}
 
 export class ZombieTest {
   readonly horde: Horde;
@@ -50,15 +73,20 @@ export class ZombieTest {
   private deadT: Float32Array;
   private seedSeq = 1;
   wave = 0;
-  private toSpawn = 0;
-  private spawnT = 0;
-  private interT = 3;
-  /** The wave ends (break starts) when this few are left; they keep hunting and roll into the next wave. */
+  private phase: 'break' | 'wave' = 'break';
+  private breakT = FIRST_BREAK;
+  private waveT = 0;
+  private plan: Planned[] = [];
+  private surges: Surge[] = [];
+  private lastBearing = Math.random() * Math.PI * 2;
+  private exposedT = 0;
+  /** The wave ends when this few small fry are left (and no big ones); they roll into the next wave. */
   private leftover = 0;
+  private ready = new Set<number>();
+  private announced = 0;
   private bestDist: Float32Array;
   private sinceProgress: Float32Array;
   private checkT = 0;
-  private bossDue = false;
   private ray = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 1, y: 0, z: 0 });
   private tgt: { id: number; x: number; y: number; z: number }[] = [];
   kills = 0;
@@ -80,15 +108,35 @@ export class ZombieTest {
     return !this.world.castRay(r, l, true, undefined, PLAYER_MOVE_FILTER);
   }
 
-  /** New game: clear the horde, back to wave 0. */
+  /** New game: clear the horde, back to the first break. */
   reset() {
     for (let i = 0; i < this.horde.cap; i++) this.horde.remove(i);
     this.wave = 0;
     this.horde.wave = 1;
     this.leftover = 0;
-    this.toSpawn = 0;
-    this.interT = 3;
+    this.plan = [];
+    this.phase = 'break';
+    this.breakT = FIRST_BREAK;
+    this.ready.clear();
     this.kills = 0;
+  }
+
+  /** A player pressed F during the break: toggle ready. Everyone standing ready → the next wave in 3 s. */
+  setReady(id: number) {
+    if (this.phase !== 'break') return;
+    if (this.ready.has(id)) this.ready.delete(id);
+    else this.ready.add(id);
+    const ids = this.tgt.map((t) => t.id);
+    const n = ids.filter((i) => this.ready.has(i)).length;
+    if (ids.length && n === ids.length) {
+      this.breakT = Math.min(this.breakT, 3);
+      this.host.notice('Everyone ready');
+    } else this.host.notice(`Ready ${n} / ${ids.length}`);
+  }
+
+  /** Alive cap (owner: 75–100): 75 solo, +8 per extra player, at most 100. */
+  private cap(): number {
+    return Math.min(100, 75 + 8 * Math.max(0, this.tgt.length - 1));
   }
 
   tick(dt: number) {
@@ -98,30 +146,8 @@ export class ZombieTest {
     h.targets.length = 0;
     for (const t of this.tgt) h.targets.push({ x: t.x, y: t.y, z: t.z, alive: true });
 
-    // Waves: the break starts once the wave is spawned and only a handful are left (owner: nobody should have to hunt
-    // the last straggler); those keep coming and roll into the next wave.
-    if (this.toSpawn === 0 && h.alive <= this.leftover) {
-      this.interT -= dt;
-      if (this.interT <= 0 && this.tgt.length) {
-        this.wave++;
-        const players = Math.max(1, this.tgt.length);
-        this.toSpawn = Math.round((6 + 4 * this.wave) * (0.5 + 0.25 * players));
-        this.bossDue = this.wave % 10 === 0;
-        this.leftover = Math.max(2, Math.min(5, Math.round(this.toSpawn * 0.15)));
-        h.wave = this.wave;
-        this.interT = INTERMISSION;
-        this.host.notice(this.bossDue ? `Wave ${this.wave} — The Major` : `Wave ${this.wave}`);
-      }
-    }
-    this.spawnT -= dt;
-    if (this.toSpawn > 0 && this.spawnT <= 0 && h.alive < ALIVE_CAP && this.tgt.length) {
-      this.spawnT = 0.45;
-      const kind = this.bossDue ? 'major' : this.pickKind();
-      if (this.spawnOne(kind)) {
-        this.toSpawn--;
-        this.bossDue = false;
-      }
-    }
+    if (this.phase === 'break') this.tickBreak(dt);
+    else this.tickWave(dt);
 
     h.step(dt);
     for (let e = 0; e < h.evCount; e++) {
@@ -141,6 +167,198 @@ export class ZombieTest {
       this.deadT[i]! += dt;
       if (this.deadT[i]! > 7) h.remove(i);
     }
+  }
+
+  // ---- the break ---------------------------------------------------------------------------------------------------
+
+  private tickBreak(dt: number) {
+    if (!this.tgt.length) return; // nobody standing: the clock waits
+    this.breakT -= dt;
+    const left = Math.ceil(this.breakT);
+    if ((left === 10 || left === 5) && this.announced !== left) {
+      this.announced = left;
+      this.host.notice(`Next wave in ${left} s`);
+    }
+    if (this.breakT <= 0) this.startWave();
+  }
+
+  // ---- the wave: the horde director --------------------------------------------------------------------------------
+
+  /**
+   * Plan a wave (owner, ZOMBIES.md → The horde director): ~70 % in surges of 5–10 that climb out together at one spot,
+   * 15–25 s apart and each from a new direction; ~30 % loners from anywhere in between. Every 10th wave the Major comes
+   * with the second surge.
+   */
+  private startWave() {
+    this.wave++;
+    this.horde.wave = this.wave;
+    const players = Math.max(1, this.tgt.length);
+    const size = Math.round((10 + 8 * this.wave) * (0.6 + 0.2 * players));
+    this.leftover = Math.max(2, Math.min(5, Math.round(size * 0.15)));
+    const loners = Math.round(size * 0.3);
+    let inSurges = size - loners;
+    this.plan = [];
+    this.surges = [];
+    const surgeCount = Math.max(1, Math.round(inSurges / 7.5));
+    const gap = Math.max(10, Math.min(25, 26 - surgeCount * 1.2));
+    let t = 2;
+    for (let g = 0; g < surgeCount; g++) {
+      const n = g === surgeCount - 1 ? inSurges : Math.min(inSurges, 5 + Math.floor(Math.random() * 6));
+      inSurges -= n;
+      this.surges.push({ x: 0, y: 0, z: 0, placed: false });
+      for (let k = 0; k < n; k++) this.plan.push({ at: t + k * 0.15, kind: this.pickKind(false), group: g });
+      if (g === 1 && this.wave % 10 === 0) this.plan.push({ at: t + 0.5, kind: 'major', group: g });
+      t += gap * (0.75 + Math.random() * 0.5);
+      if (inSurges <= 0) break;
+    }
+    if (this.wave % 10 === 0 && surgeCount < 2) this.plan.push({ at: t, kind: 'major', group: -1 });
+    const span = t + 8;
+    for (let k = 0; k < loners; k++) this.plan.push({ at: 1 + Math.random() * span, kind: this.pickKind(false), group: -1 });
+    this.plan.sort((a, b) => a.at - b.at);
+    this.waveT = 0;
+    this.phase = 'wave';
+    this.ready.clear();
+    this.host.notice(this.wave % 10 === 0 ? `Wave ${this.wave} — The Major` : `Wave ${this.wave}`);
+  }
+
+  private tickWave(dt: number) {
+    const h = this.horde;
+    this.waveT += dt;
+    const cap = this.cap();
+    // Due spawns, while there's room under the cap (the rest wait their turn).
+    while (this.plan.length && this.plan[0]!.at <= this.waveT && h.alive < cap && this.tgt.length) {
+      const p = this.plan[0]!;
+      if (!this.spawnPlanned(p)) {
+        p.at += 0.5; // nowhere to put it right now: try again shortly
+        this.plan.sort((a, b) => a.at - b.at);
+        break;
+      }
+      this.plan.shift();
+    }
+    // Exposed players: lone zombies keep climbing out of the craters near them.
+    this.exposedT -= dt;
+    if (this.exposedT <= 0) {
+      this.exposedT = 4.5;
+      const out = this.tgt.filter((t) => t.y > EXPOSED_Y);
+      if (out.length && h.alive < cap) {
+        const t = out[Math.floor(Math.random() * out.length)]!;
+        this.spawnAround(t, this.pickKind(true), 8, 16);
+      }
+    }
+    // Wave end: all spawned, no big one alive, only a handful of small fry left.
+    if (this.plan.length) return;
+    let small = 0;
+    for (let i = 0; i < h.cap; i++) {
+      const st = h.state[i];
+      if (st === ZState.Free || st === ZState.Dead) continue;
+      if (BIG.has(ZOMBIE_STATS[h.kind[i]!]!.id)) return;
+      small++;
+    }
+    if (small <= this.leftover) {
+      this.phase = 'break';
+      this.breakT = BREAK;
+      this.announced = 0;
+      this.host.notice(`Wave ${this.wave} held — next in ${BREAK} s (F: ready)`);
+    }
+  }
+
+  private pickKind(exposedTarget: boolean): string {
+    // Hunting someone in the open: twice the sprinters (once they exist).
+    if (exposedTarget && this.wave >= 3 && Math.random() < 0.2) return 'sprinter';
+    let total = 0;
+    for (const [, w, from] of MIX) if (this.wave >= from) total += w;
+    let r = Math.random() * total;
+    for (const [k, w, from] of MIX) {
+      if (this.wave < from) continue;
+      if ((r -= w) <= 0) return k;
+    }
+    return 'shambler';
+  }
+
+  /**
+   * The player a surge goes for (owner: the weakest point): someone exposed, else someone on their own (15 m+ from the
+   * rest), else anyone.
+   */
+  private surgeTarget(): { t: { id: number; x: number; y: number; z: number }; exposed: boolean } {
+    const out = this.tgt.filter((t) => t.y > EXPOSED_Y);
+    if (out.length) return { t: out[Math.floor(Math.random() * out.length)]!, exposed: true };
+    let lone: (typeof this.tgt)[number] | null = null, far = 15;
+    for (const a of this.tgt) {
+      let near = Infinity;
+      for (const b of this.tgt) if (a !== b) near = Math.min(near, Math.hypot(a.x - b.x, a.z - b.z));
+      if (near !== Infinity && near > far) { far = near; lone = a; }
+    }
+    return { t: lone ?? this.tgt[Math.floor(Math.random() * this.tgt.length)]!, exposed: false };
+  }
+
+  private spawnPlanned(p: Planned): boolean {
+    if (p.group < 0) {
+      const t = this.tgt[Math.floor(Math.random() * this.tgt.length)]!;
+      return this.spawnAround(t, p.kind, 15, 30);
+    }
+    const s = this.surges[p.group]!;
+    if (!s.placed) {
+      // Place the surge: 25–40 m from its target (12–25 if they're exposed), turned well away from the last surge.
+      const { t, exposed } = this.surgeTarget();
+      const pt = this.pickSpot(t, exposed ? 12 : 25, exposed ? 25 : 40, this.lastBearing + Math.PI * (0.5 + Math.random()));
+      if (!pt) return false;
+      s.x = pt.x; s.y = pt.y; s.z = pt.z;
+      s.placed = true;
+      this.lastBearing = Math.atan2(pt.x - t.x, pt.z - t.z);
+      if (exposed && p.kind === 'shambler' && Math.random() < 0.2) p.kind = 'sprinter';
+    }
+    // Members climb out within ~3 m of the surge's spot.
+    const nav = this.horde.nav;
+    for (let tries = 0; tries < 6; tries++) {
+      const a = Math.random() * Math.PI * 2, r = Math.random() * 3;
+      const k = nav.nearest(s.x + Math.sin(a) * r, s.y, s.z + Math.cos(a) * r);
+      if (k < 0 || !this.onMainMap(k)) continue;
+      return this.spawnAt(p.kind, nav.px[k]!, nav.py[k]!, nav.pz[k]!);
+    }
+    return this.spawnAt(p.kind, s.x, s.y, s.z);
+  }
+
+  /** A walkable point `dMin`–`dMax` from `t`, ideally near `bearing`, and not closer than `dMin` to anyone. */
+  private pickSpot(t: { x: number; z: number }, dMin: number, dMax: number, bearing?: number): { x: number; y: number; z: number } | null {
+    const nav = this.horde.nav;
+    let best: { x: number; y: number; z: number } | null = null, bestScore = Infinity;
+    for (let tries = 0; tries < 40; tries++) {
+      const n = nav.randomRoamNode();
+      if (n < 0) break;
+      const x = nav.px[n]!, y = nav.py[n]!, z = nav.pz[n]!;
+      const d = Math.hypot(x - t.x, z - t.z);
+      if (d < dMin || d > dMax) continue;
+      let near = Infinity;
+      for (const o of this.tgt) near = Math.min(near, Math.hypot(o.x - x, o.z - z));
+      if (near < dMin * 0.8) continue;
+      let score = Math.random();
+      if (bearing !== undefined) {
+        const b = Math.atan2(x - t.x, z - t.z);
+        score += Math.abs(Math.atan2(Math.sin(b - bearing), Math.cos(b - bearing)));
+      }
+      if (score < bestScore) { bestScore = score; best = { x, y, z }; }
+    }
+    return best;
+  }
+
+  private spawnAround(t: { x: number; z: number }, kind: string, dMin: number, dMax: number): boolean {
+    const pt = this.pickSpot(t, dMin, dMax);
+    return !!pt && this.spawnAt(kind, pt.x, pt.y, pt.z);
+  }
+
+  private onMainMap(k: number): boolean {
+    const nav = this.horde.nav;
+    return nav.roam.length > 0 && nav.comp[k] === nav.comp[nav.roam[0]!];
+  }
+
+  private spawnAt(kind: string, x: number, y: number, z: number): boolean {
+    const i = this.horde.spawn(zombieKindIndex(kind), x, y, z, kind !== 'major');
+    if (i < 0) return false;
+    this.seeds[i] = this.seedSeq++;
+    this.deadT[i] = 0;
+    this.bestDist[i] = Infinity;
+    this.sinceProgress[i] = 0;
+    return true;
   }
 
   /**
@@ -166,41 +384,10 @@ export class ZombieTest {
       if (d === Infinity || near > TOO_FAR || this.sinceProgress[i]! > STUCK_AFTER) {
         const kind = ZOMBIE_STATS[h.kind[i]!]!.id;
         h.remove(i);
-        if (!this.spawnOne(kind)) this.toSpawn++; // try again with the next spawn
+        const t = this.tgt[Math.floor(Math.random() * this.tgt.length)]!;
+        if (!this.spawnAround(t, kind, 20, 35)) this.plan.unshift({ at: this.waveT, kind, group: -1 });
       }
     }
-  }
-
-  private pickKind(): string {
-    let total = 0;
-    for (const [, w, from] of MIX) if (this.wave >= from) total += w;
-    let r = Math.random() * total;
-    for (const [k, w, from] of MIX) {
-      if (this.wave < from) continue;
-      if ((r -= w) <= 0) return k;
-    }
-    return 'shambler';
-  }
-
-  /** Somewhere 20–45 m from every player, on the walkable map; it climbs out of the mud. */
-  private spawnOne(kind: string): boolean {
-    const nav = this.horde.nav;
-    for (let tries = 0; tries < 20; tries++) {
-      const n = nav.randomRoamNode();
-      if (n < 0) return false;
-      const x = nav.px[n]!, y = nav.py[n]!, z = nav.pz[n]!;
-      let near = Infinity;
-      for (const t of this.tgt) near = Math.min(near, Math.hypot(t.x - x, t.z - z));
-      if (near < 20 || near > 45) continue;
-      const i = this.horde.spawn(zombieKindIndex(kind), x, y, z, kind !== 'major');
-      if (i < 0) return false;
-      this.seeds[i] = this.seedSeq++;
-      this.deadT[i] = 0;
-      this.bestDist[i] = Infinity;
-      this.sinceProgress[i] = 0;
-      return true;
-    }
-    return false;
   }
 
   /**

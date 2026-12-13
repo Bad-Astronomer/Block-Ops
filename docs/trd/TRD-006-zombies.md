@@ -241,6 +241,12 @@ the owner wants to see the zombies first.
   wave 10), spawns 20–45 m from players, zombie hitboxes in the normal hitscan (head ×2, knife, frags, fire), swipes as
   damage, respawn on death. Client: `game/ZombiesClient.ts` draws `zsnap` (20 Hz) and plays `zev` events. No points,
   gates, barricades or down / revive yet (Z1 proper). `scripts/zombie-soak.ts` checks it headless.
+- **Z1 started (2026-12-13): the horde director + wave rules** are live in the test mode (ZombieTest.ts): wave plans of
+  surges (5-10, one spot, rotating bearing, 25-40 m; exposed targets 12-25 m and more sprinters) + ~30 % loners; extra
+  crater loners near exposed players; alive cap 75 solo +8 per player (max 100); size (10 + 8 wave)(0.6 + 0.2 players);
+  waves end only with no Brute / Major alive and <= 15 % small fry left; 30 s breaks with F = ready (all ready: 3 s);
+  the Major joins the 2nd surge every 10th wave. scripts/director-sim.ts runs 10 waves in-process: surges clump as
+  designed, a Brute held wave 9 open, about 0.1 ms per tick.
 - **Trench bridges** on Mudline (owner): 16 duckboard bridges across the spawn trenches, front-line bays and saps, so the
   horde doesn't funnel through the trench ends. Lightmap + sound map re-baked.
 - Skins darkened per owner ("more scary, darker, less cartoony, brutal"): a grime pass (darken, desaturate, grit; blood
