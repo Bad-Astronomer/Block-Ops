@@ -575,10 +575,13 @@ export class Viewmodel {
       const u = Math.min(1, reload);
       if (u > TAP.in && u < TAP.out) {
         const into = u < TAP.hit ? ease((u - TAP.in) / (TAP.hit - TAP.in)) : 1 - ease((u - TAP.hit) / (TAP.out - TAP.hit));
-        // The side that faces the camera in the reload pose (+x); the far side would hide the hand behind the gun.
-        const side = this.tmpA.set(box.max.x + 0.02, box.min.y * 0.38 + box.max.y * 0.62, box.max.z - (h.grip + 0.3) * len);
+        // The side of the gun that faces the camera (owner: the slap is on the player's side, never the far side):
+        // the eye's position in gun space says which side that is.
+        const eye = this.gun.worldToLocal(this.camera.getWorldPosition(this.tmpB));
+        const near = eye.x >= (box.min.x + box.max.x) * 0.5 ? 1 : -1;
+        const side = this.tmpA.set(near > 0 ? box.max.x + 0.02 : box.min.x - 0.02, box.min.y * 0.38 + box.max.y * 0.62, box.max.z - (h.grip + 0.3) * len);
         // approach from out to the side and below, so it reads as a swing, not a slide
-        side.x += (1 - into) * 0.08;
+        side.x += near * (1 - into) * 0.08;
         side.y -= (1 - into) * 0.06;
         arms.leftAt.copy(side);
         arms.useLeftAt = true;
