@@ -361,6 +361,7 @@ export class Hud {
   }
 
   setMode(mode: 'menu' | 'practice' | 'online') {
+    this.hideDeathCard(); // a new session / the menu never inherits the last one's killcam
     this.topRight.hidden = mode !== 'practice';
     this.roomBadge.hidden = mode !== 'online';
     $('match-bar').hidden = mode !== 'online';
@@ -619,7 +620,8 @@ export class Hud {
   }
 
   hideDeathCard() {
-    $('death-card').hidden = true;
+    const card = $('death-card');
+    if (!card.hidden) card.hidden = true;
   }
 
   showScoreboard(v: boolean) {

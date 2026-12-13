@@ -842,6 +842,12 @@ export class Game {
         this.scoped = false;
         this.hud.setScoped(false);
       }
+      if (s.net) this.updateTeamHeads(s);
+      // Alive: no killcam card or killer highlight, whatever path got us here (spawn message, match restart, rejoin).
+      if (s.alive) {
+        this.hud.hideDeathCard();
+        s.remotes?.setHighlight(0);
+      }
       return;
     }
     p.eyePosition(alpha, frameDt, this.tmpEye);
