@@ -113,7 +113,7 @@ brighter with an amber key (no box).
 - **Markers:** you (amber arrow, centre), teammates (team-colour arrows, always), enemies **only when spotted**: a
   red dot for 2 s when they fire an unsuppressed gun (CoD-style; suppressors keep you off it), and while a teammate can
   see them (optional, later). Smoke clouds as grey discs, fires as orange discs, live grenades as small dots.
-- **Zoomed in (owner):** shows only ~40 m around you, never the whole map, so it helps you find your way without
+- **Zoomed in (owner):** shows only ~60 m around you (was 40, owner: too zoomed in), never the whole map, so it helps you find your way without
   giving the map away. Redrawn at 30 Hz, no allocations.
 - Match score + timer stay top-centre as now.
 

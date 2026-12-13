@@ -9,7 +9,7 @@ import type { GrenadeArea, MapDef } from '@blockops/shared';
 
 /** Canvas size (CSS px) and how many metres it shows across. */
 const SIZE = 184;
-const SPAN_M = 40;
+const SPAN_M = 60; // owner: 40 was too zoomed in
 /** Map image resolution (px per metre). */
 const PX_PER_M = 6;
 /** How long an enemy stays on the map after firing (ms). */
