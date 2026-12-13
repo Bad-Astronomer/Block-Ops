@@ -31,8 +31,8 @@ export const ZOMBIE_KINDS: Record<ZombieKind, ZombieKindDef> = {
   sprinter: { kind: 'sprinter', name: 'Sprinter', skins: ['stormer', 'bare', 'tommy'], scale: 1, speed: 7.2, twitch: 1.6 },
   lunger: { kind: 'lunger', name: 'Lunger', skins: ['stormer', 'bandaged', 'gasmask'], scale: 1, speed: 3.2, twitch: 1.8 },
   crawler: { kind: 'crawler', name: 'Crawler', skins: ['tommy', 'bare', 'greatcoat', 'gasmask'], scale: 1, speed: 1.6, twitch: 1.4 },
-  gasser: { kind: 'gasser', name: 'Gasser', skins: ['gasser'], scale: 1.08, speed: 1.6, twitch: 0.8 },
-  brute: { kind: 'brute', name: 'Brute', skins: ['brute'], scale: 1.38, speed: 2.0, twitch: 0.5 },
+  gasser: { kind: 'gasser', name: 'Gasser', skins: ['gasser', 'gasserResp', 'gasserBare'], scale: 1.08, speed: 1.6, twitch: 0.8 },
+  brute: { kind: 'brute', name: 'Brute', skins: ['brute', 'butcher', 'armoured'], scale: 1.38, speed: 2.0, twitch: 0.5 },
   sapper: { kind: 'sapper', name: 'Sapper', skins: ['sapper'], scale: 1, speed: 2.6, twitch: 1.2 },
 };
 
@@ -87,6 +87,8 @@ export class Zombie {
   readonly injuries: number;
   /** Headgear + face details (ZombieSkins.rollLook): the voxel head layer. */
   readonly look: number;
+  /** Head scale to restore after a head-off death (brutes have small heads). */
+  private headRest: THREE.Vector3 | null = null;
 
   // inputs
   speed = 0;
@@ -162,14 +164,27 @@ export class Zombie {
       for (const b of [BONE.legRU, BONE.legLU]) this.bones[b]!.scale.setScalar(1e-4);
     }
     if (k === 'gasser') {
-      // Swollen torso; head and arms keep their size.
-      const bx = 1.45, by = 1.12, bz = 1.7;
+      // Swollen torso, each one differently (owner: variety): head and arms keep their size; the head a touch small.
+      const bx = 1.3 + this.rand() * 0.3, by = 1.05 + this.rand() * 0.15, bz = 1.5 + this.rand() * 0.4;
       this.bones[BONE.body]!.scale.set(bx, by, bz);
-      for (const b of [BONE.head, BONE.armRU, BONE.armLU]) this.bones[b]!.scale.set(1 / bx, 1 / by, 1 / bz);
+      const hs = 0.88 + this.rand() * 0.1;
+      this.bones[BONE.head]!.scale.set(hs / bx, hs / by, hs / bz);
+      this.headRest = this.bones[BONE.head]!.scale.clone();
+      for (const b of [BONE.armRU, BONE.armLU]) this.bones[b]!.scale.set(1 / bx, 1 / by, 1 / bz);
     }
     if (k === 'brute') {
-      // Long, heavy arms.
-      for (const b of [BONE.armRU, BONE.armLU]) this.bones[b]!.scale.set(1.15, 1.25, 1.15);
+      // Every brute its own hulk (owner: more variety): chest width and depth, a small head sunk between the shoulders,
+      // and lopsided arms — one swollen up to 1.45×. Children are counter-scaled so only the intended part grows.
+      const bw = 1 + this.rand() * 0.25, bd = 1 + this.rand() * 0.3;
+      this.bones[BONE.body]!.scale.set(bw, 1, bd);
+      const hs = 0.8 + this.rand() * 0.12;
+      this.bones[BONE.head]!.scale.set(hs / bw, hs, hs / bd);
+      this.headRest = this.bones[BONE.head]!.scale.clone();
+      const big = 1.25 + this.rand() * 0.2, small = 1.05 + this.rand() * 0.12;
+      const swollenRight = this.rand() < 0.5;
+      for (const [b, k2] of [[BONE.armRU, swollenRight ? big : small], [BONE.armLU, swollenRight ? small : big]] as const) {
+        this.bones[b]!.scale.set(k2 / bw, 1.15 + (k2 - 1) * 0.5, k2 / bd);
+      }
     }
     // Dismemberment: a missing forearm collapses the lower bone (the elbow becomes the stump), a whole arm the upper.
     const inj = this.injuries;
@@ -232,8 +247,9 @@ export class Zombie {
   reset() {
     this.deathT = -1;
     this.headOff = false;
-    this.bones[BONE.head]!.scale.setScalar(this.def.kind === 'gasser' ? 1 : 1);
-    if (this.def.kind === 'gasser') this.bones[BONE.head]!.scale.set(1 / 1.45, 1 / 1.12, 1 / 1.7);
+    if (this.headRest) this.bones[BONE.head]!.scale.copy(this.headRest);
+    else if (this.def.kind === 'gasser') this.bones[BONE.head]!.scale.set(1 / 1.45, 1 / 1.12, 1 / 1.7);
+    else this.bones[BONE.head]!.scale.setScalar(1);
     this.tilt.rotation.set(0, 0, 0);
     this.tilt.position.set(0, 0, 0);
     this.mesh.visible = true;
@@ -523,7 +539,17 @@ function rollInjuries(kind: ZombieKind, rand: () => number): number {
     else if (a < 0.5) m |= side ? INJURY.armR | INJURY.armLLower : INJURY.armL | INJURY.armRLower;
   }
   const f = rand();
-  const faceOk = kind !== 'gasser' || f < 0.15;
+  if (kind === 'brute') {
+    if (f < 0.7) m |= rand() < 0.5 ? INJURY.faceR : INJURY.faceL;
+    else if (f < 0.85) m |= INJURY.jaw;
+    return m;
+  }
+  if (kind === 'gasser') {
+    if (f < 0.35) m |= rand() < 0.5 ? INJURY.faceR : INJURY.faceL;
+    else if (f < 0.45) m |= INJURY.scalp;
+    return m;
+  }
+  const faceOk = true;
   if (faceOk) {
     if (f < 0.22) m |= rand() < 0.5 ? INJURY.faceR : INJURY.faceL;
     else if (f < 0.36) m |= INJURY.jaw;

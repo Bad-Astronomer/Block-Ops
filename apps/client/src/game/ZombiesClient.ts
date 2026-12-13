@@ -67,7 +67,7 @@ export class ZombiesClient {
     const kind = ZOMBIE_STATS[kindIdx]?.id ?? 'shambler';
     const v: View = { slot, seed, kind, z: null, boss: null, root: new THREE.Group(), x, y, zz: z, yaw, tx: x, ty: y, tz: z, tyaw: yaw, speed: 0, state, seen: 0, dead: false };
     if (kind === 'major') {
-      v.boss = new Major();
+      v.boss = new Major(hashSeed(seed));
       v.root = v.boss.root;
       v.boss.act('roar');
     } else {

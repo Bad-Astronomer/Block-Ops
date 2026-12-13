@@ -27,6 +27,8 @@ export interface BoxDef {
   paint: FacePaint;
   /** Glow (emissive) paint for the same face; default: nothing glows. */
   glow?: FacePaint;
+  /** Rotation (radians, XYZ) about the box centre, for slanted parts (rifles stuck in a back, wire coils). */
+  rot?: V3;
 }
 
 /** Pixel art inside one face rect of the atlas; seeded noise keeps surfaces from looking flat. */
@@ -154,8 +156,17 @@ export function buildBoxModel(bones: BoneDef[], boxes: BoxDef[], seed = 7): BoxM
     const uvs: [number, number][] = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]];
     const bone = boneIdx.get(s.box.bone) ?? 0;
     for (let i = 0; i < 4; i++) {
-      pos.push(...C[s.face][i]!);
-      nrm.push(...N[s.face]);
+      if (s.box.rot) {
+        const m = rotOf(s.box);
+        const c = C[s.face][i]!;
+        const v = tmpV.set(c[0] - m.cx, c[1] - m.cy, c[2] - m.cz).applyMatrix4(m.mat);
+        pos.push(v.x + m.cx, v.y + m.cy, v.z + m.cz);
+        const n = tmpV.set(...N[s.face]).applyMatrix4(m.mat);
+        nrm.push(n.x, n.y, n.z);
+      } else {
+        pos.push(...C[s.face][i]!);
+        nrm.push(...N[s.face]);
+      }
       uv.push(...uvs[i]!);
       skin.push(bone);
     }
@@ -204,4 +215,16 @@ export function skinBoxModel(model: BoxModel, material: THREE.Material): { mesh:
   mesh.bind(new THREE.Skeleton(list));
   mesh.frustumCulled = false;
   return { mesh, bones, rest };
+}
+
+const tmpV = new THREE.Vector3();
+const rots = new WeakMap<BoxDef, { mat: THREE.Matrix4; cx: number; cy: number; cz: number }>();
+function rotOf(b: BoxDef) {
+  let r = rots.get(b);
+  if (!r) {
+    const mat = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(b.rot![0], b.rot![1], b.rot![2]));
+    r = { mat, cx: (b.min[0] + b.max[0]) / 2, cy: (b.min[1] + b.max[1]) / 2, cz: (b.min[2] + b.max[2]) / 2 };
+    rots.set(b, r);
+  }
+  return r;
 }

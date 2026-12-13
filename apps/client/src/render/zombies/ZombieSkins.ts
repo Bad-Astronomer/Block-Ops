@@ -12,7 +12,7 @@ import { voxelHeadGeometry } from './VoxelHead.ts';
  */
 export type ZombieSkinId =
   | 'tommy' | 'gasmask' | 'bandaged' | 'bare' | 'greatcoat' | 'stormer'
-  | 'gasser' | 'brute' | 'sapper';
+  | 'gasser' | 'gasserResp' | 'gasserBare' | 'brute' | 'butcher' | 'armoured' | 'sapper';
 
 export interface ZombieSkinDef {
   id: ZombieSkinId;
@@ -126,6 +126,19 @@ function tornChest(p: Painter, x = 2, y = 4) {
   p.on('body', 0, 'front', x, y, 4, 4, 0x1e1413, 0.08);
   for (const r of [y, y + 2]) p.on('body', 0, 'front', x, r, 4, 1, BONE, 0.06);
   p.on('body', 0, 'front', x + 1, y + 1, 2, 1, BLOOD_FRESH, 0.1);
+}
+
+/** A gasser's body: swollen sick skin, the tunic split over the belly, blisters (a few glowing faintly), dark veins. */
+function gasserBody(p: Painter, g: Painter, sick: number, tunic: number) {
+  p.fill('body', 0, sick, 0.14);
+  p.ring('body', 1, 6, 12, tunic, 0.1);
+  for (const [x, y] of [[1, 2], [5, 3], [3, 5], [6, 6], [2, 8]] as const) p.on('body', 0, 'front', x, y, 1, 1, 0x8f9a62, 0.06);
+  for (const [x, y] of [[5, 3], [2, 8]] as const) g.on('body', 0, 'front', x, y, 1, 1, 0x404040, 0);
+  for (const x of [0, 4, 7]) p.on('body', 0, 'front', x, 1, 1, 4, 0x3a3a2c, 0.06); // veins
+  p.limbs('arm', (a) => p.fill(a, 0, sick, 0.14));
+  p.limbs('arm', (a) => p.on(a, 0, 'front', 1, 3, 2, 1, 0x8f9a62, 0.06));
+  deadHands(p, sick);
+  trenchLegs(p, FIELD_DARK);
 }
 
 // ---- the skins ---------------------------------------------------------------------------------------------------
@@ -263,59 +276,173 @@ export const ZOMBIE_SKINS: ZombieSkinDef[] = [
   },
   {
     id: 'gasser',
-    name: 'Gasser',
-    glow: 0x7fd65a,
+    name: 'Gasser (hooded)',
+    glow: 0xa8c46a,
     paint: (p, g) => {
-      // Swollen, blistered skin; cracked mask leaking green; veins glowing faintly.
-      const sick = 0x7d8a5a;
+      // Swollen under a canvas hood mask: small lenses, a canister, gas seeping from a torn cheek.
+      const sick = 0x6a7350;
       deadFace(p, g, sick, 3, { jaw: false });
-      // Old-style mask: canvas hood strapped over a swollen face, small round lenses, a canister hanging off it.
-      p.on('head', 1, 'front', 0, 2, 8, 6, 0x4a4836, 0.1);
-      p.on('head', 1, 'front', 1, 3, 2, 2, 0x3a2a18, 0.04);
-      p.on('head', 1, 'front', 5, 3, 2, 2, 0x3a2a18, 0.04);
-      p.on('head', 1, 'front', 1, 3, 1, 1, 0x7fa055, 0.03);
-      p.on('head', 1, 'front', 6, 4, 1, 1, 0x7fa055, 0.03);
-      g.on('head', 1, 'front', 1, 3, 1, 1, 0xffffff, 0);
-      g.on('head', 1, 'front', 6, 4, 1, 1, 0xffffff, 0);
-      p.on('head', 1, 'front', 3, 6, 2, 2, 0x2b2a22, 0.05); // canister
-      // Torn open on one cheek: blistered skin with gas seeping out.
-      p.on('head', 1, 'front', 6, 6, 2, 2, sick, 0.12);
-      p.on('head', 1, 'front', 7, 6, 1, 1, 0x88c060, 0.06);
-      g.on('head', 1, 'front', 7, 6, 1, 1, 0x707070, 0);
-      p.ring('head', 1, 2, 3, 0x2b2a22, 0.05); // strap
-      p.fill('body', 0, sick, 0.12);
-      p.ring('body', 1, 6, 12, FIELD_GREY, 0.08); // tunic split open over the belly
-      for (const [x, y] of [[1, 2], [5, 3], [3, 5], [6, 6]] as const) {
-        p.on('body', 0, 'front', x, y, 1, 1, 0xa8c070, 0.05); // blisters
-        g.on('body', 0, 'front', x, y, 1, 1, 0x505050, 0);
+      p.on('head', 1, 'front', 0, 2, 8, 6, 0x413f30, 0.12);
+      p.on('head', 1, 'front', 1, 3, 2, 2, 0x2e2416, 0.04);
+      p.on('head', 1, 'front', 5, 3, 2, 2, 0x2e2416, 0.04);
+      p.on('head', 1, 'front', 1, 3, 1, 1, 0x7f9455, 0.03);
+      p.on('head', 1, 'front', 6, 4, 1, 1, 0x7f9455, 0.03);
+      g.on('head', 1, 'front', 1, 3, 1, 1, 0xd0d0d0, 0);
+      g.on('head', 1, 'front', 6, 4, 1, 1, 0xd0d0d0, 0);
+      p.on('head', 1, 'front', 3, 6, 2, 2, 0x26251e, 0.05); // canister
+      p.on('head', 1, 'front', 6, 6, 2, 2, sick, 0.14);
+      p.on('head', 1, 'front', 7, 6, 1, 1, 0x7c9a52, 0.06);
+      g.on('head', 1, 'front', 7, 6, 1, 1, 0x606060, 0);
+      p.ring('head', 1, 2, 3, 0x26251e, 0.05); // strap
+      gasserBody(p, g, sick, FIELD_GREY);
+    },
+  },
+  {
+    id: 'gasserResp',
+    name: 'Gasser (respirator)',
+    glow: 0xb8c878,
+    paint: (p, g) => {
+      // A box respirator: goggles, a mouthpiece and a hose down to a cracked canister on the chest, leaking.
+      const sick = 0x646b4c;
+      deadFace(p, g, sick, 3, { jaw: false });
+      p.on('head', 1, 'front', 0, 2, 8, 3, 0x2a2822, 0.08); // goggle band
+      p.on('head', 1, 'front', 1, 3, 2, 1, 0x56603a, 0.05);
+      p.on('head', 1, 'front', 5, 3, 2, 1, 0x56603a, 0.05);
+      g.on('head', 1, 'front', 1, 3, 2, 1, 0x9a9a9a, 0);
+      g.on('head', 1, 'front', 5, 3, 2, 1, 0x9a9a9a, 0);
+      p.on('head', 1, 'front', 2, 5, 4, 2, 0x1f1e1a, 0.06); // mouthpiece
+      p.on('head', 1, 'front', 3, 7, 2, 1, 0x1f1e1a, 0.06);
+      p.ring('head', 1, 3, 4, 0x2a2822, 0.06);
+      p.on('body', 1, 'front', 3, 0, 2, 4, 0x1f1e1a, 0.06); // hose
+      p.on('body', 1, 'front', 2, 4, 4, 3, 0x3c3a2a, 0.08); // canister box
+      p.on('body', 1, 'front', 3, 5, 2, 1, 0x7c9a52, 0.06); // the crack
+      g.on('body', 1, 'front', 3, 5, 2, 1, 0x808080, 0);
+      gasserBody(p, g, sick, KHAKI);
+    },
+  },
+  {
+    id: 'gasserBare',
+    name: 'Gasser (bare)',
+    glow: 0x9ab860,
+    paint: (p, g) => {
+      // No mask at all: a face swollen shut, milky eyes, boils, the mouth hanging open and breathing gas.
+      const sick = 0x707856, boil = 0x8a8a5a;
+      deadFace(p, g, sick, 3, { jaw: false });
+      p.on('head', 0, 'front', 1, 3, 2, 1, sick, 0.1); // lids swollen half shut
+      p.on('head', 0, 'front', 5, 3, 2, 1, sick, 0.1);
+      p.on('head', 0, 'front', 2, 6, 4, 2, 0x1e1a12, 0.06); // open mouth
+      p.on('head', 0, 'front', 3, 6, 2, 1, 0x7c9a52, 0.08);
+      g.on('head', 0, 'front', 3, 6, 2, 1, 0x707070, 0);
+      // Boils and swellings stand out of the face (voxel layer).
+      for (const [f, x, y] of [['front', 0, 2], ['front', 6, 1], ['front', 7, 5], ['right', 2, 4], ['left', 5, 2], ['top', 3, 3]] as const) {
+        p.on('head', 1, f, x, y, 1, 1, boil, 0.1);
       }
-      p.limbs('arm', (a) => p.fill(a, 0, sick, 0.12));
-      deadHands(p, sick);
-      trenchLegs(p, FIELD_DARK);
+      p.on('head', 1, 'front', 0, 5, 1, 2, sick, 0.12); // swollen jowl
+      p.on('head', 1, 'right', 5, 5, 2, 2, sick, 0.12);
+      gasserBody(p, g, sick, FIELD_DARK);
     },
   },
   {
     id: 'brute',
-    name: 'Brute',
-    glow: 0xff4a2a,
+    name: 'Brute (plated)',
+    glow: 0xd9dccf,
     paint: (p, g) => {
-      // Stitched-together giant: iron face plate bolted on, bare torso with sutures, chains.
-      deadFace(p, g, ROT_DARK, 3, { jaw: false });
-      p.on('head', 1, 'front', 0, 1, 8, 5, 0x3f3f3a, 0.08);
-      p.on('head', 1, 'front', 1, 2, 6, 1, 0x161412, 0.02); // eye slit
-      g.on('head', 1, 'front', 2, 2, 1, 1, 0xffffff, 0);
-      g.on('head', 1, 'front', 5, 2, 1, 1, 0xffffff, 0);
-      for (const x of [0, 7]) p.on('head', 1, 'front', x, 1, 1, 1, 0x8a7a55, 0); // bolts
-      p.on('head', 0, 'front', 2, 6, 4, 2, BLOOD_DARK, 0.1);
-      p.fill('body', 0, ROT_DARK, 0.1);
-      for (const y of [2, 6, 9]) p.on('body', 0, 'front', 0, y, 8, 1, 0x2a2420, 0.04); // sutures
-      for (const x of [1, 3, 5, 7]) p.on('body', 0, 'front', x, 1, 1, 10, 0x2a2420, 0.04);
-      p.ring('body', 1, 4, 5, STEEL, 0.1); // chain across the chest
-      spots(p, 'body', 0, BLOOD, [['front', 1, 3, 3, 2], ['front', 4, 7, 3, 3], ['back', 2, 2, 4, 6]]);
-      p.limbs('arm', (a) => p.fill(a, 0, ROT_DARK, 0.1));
-      p.limbs('arm', (a) => p.ring(a, 1, 8, 11, STEEL, 0.1)); // shackles
-      deadHands(p, ROT_DARK);
-      trenchLegs(p, 0x302f27);
+      // A rusted iron plate bolted over the upper face, the jaw below it torn open; stitched bare torso, iron collar.
+      deadFace(p, g, 0x4b4d40, 3, { jaw: false });
+      const iron = 0x3a352f, rust = 0x5a3a24;
+      p.on('head', 1, 'front', 0, 0, 8, 5, iron, 0.12);
+      p.on('head', 1, 'front', 1, 3, 6, 1, 0x0d0b0a, 0.02); // eye slit
+      p.on('head', 1, 'front', 2, 3, 1, 1, 0x6e6a5a, 0.02);
+      p.on('head', 1, 'front', 5, 3, 1, 1, 0x6e6a5a, 0.02);
+      g.on('head', 1, 'front', 2, 3, 1, 1, 0xb0b0b0, 0);
+      g.on('head', 1, 'front', 5, 3, 1, 1, 0xb0b0b0, 0);
+      for (const [x, y] of [[0, 0], [7, 0], [0, 4], [7, 4]] as const) p.on('head', 1, 'front', x, y, 1, 1, 0x6a5a3e, 0.05); // rivets
+      for (const x of [1, 4, 6]) p.on('head', 1, 'front', x, 1 + (x % 2), 1, 2, rust, 0.15); // rust runs
+      p.on('head', 1, 'right', 2, 1, 4, 1, 0x2a2420, 0.05); // the strap round the back
+      p.on('head', 1, 'left', 2, 1, 4, 1, 0x2a2420, 0.05);
+      p.on('head', 1, 'back', 0, 1, 8, 1, 0x2a2420, 0.05);
+      // Jaw: hanging open under the plate, teeth, old blood.
+      p.on('head', 0, 'front', 1, 5, 6, 3, 0x2a0c0a, 0.12);
+      for (let x = 1; x < 7; x += 2) p.on('head', 0, 'front', x, 5, 1, 1, 0x8a7f62, 0.05);
+      p.on('head', 0, 'front', 3, 7, 2, 1, 0x4a1310, 0.1);
+      // Torso: sutured grey flesh, an iron collar with a broken chain.
+      p.fill('body', 0, 0x45473b, 0.12);
+      for (const y of [2, 6, 9]) p.on('body', 0, 'front', 0, y, 8, 1, 0x1f1b18, 0.05);
+      for (const x of [1, 3, 5, 7]) if (x !== 3) p.on('body', 0, 'front', x, 1, 1, 10, 0x1f1b18, 0.05);
+      p.ring('body', 1, 0, 2, iron, 0.12);
+      p.on('body', 1, 'front', 3, 2, 2, 5, 0x55554e, 0.12); // chain hanging down the chest
+      spots(p, 'body', 0, BLOOD_DARK, [['front', 1, 3, 3, 2], ['front', 5, 7, 3, 3], ['back', 2, 2, 4, 6]]);
+      p.limbs('arm', (a) => p.fill(a, 0, 0x45473b, 0.12));
+      p.limbs('arm', (a) => p.ring(a, 1, 8, 10, iron, 0.12)); // shackles
+      deadHands(p, 0x3d3f34);
+      trenchLegs(p, 0x2a2923);
+    },
+  },
+  {
+    id: 'butcher',
+    name: 'Brute (butcher)',
+    glow: 0xffd28a,
+    paint: (p, g) => {
+      // Bald and bloated, heavy brow; a blood-soaked leather apron over a bare chest; bloody to the elbows.
+      const flesh = 0x5e5c4c, fleshDark = 0x46463a;
+      deadFace(p, g, flesh, 3);
+      p.top('head', 0, flesh, 0.12);
+      p.on('head', 0, 'front', 0, 2, 8, 1, fleshDark, 0.06); // brow
+      p.on('head', 0, 'top', 2, 1, 4, 5, fleshDark, 0.14); // blotched scalp
+      p.on('head', 1, 'front', 1, 2, 6, 1, 0x4a483b, 0.08); // the brow stands out (voxel layer)
+      p.on('head', 1, 'right', 3, 3, 2, 3, 0x4a483b, 0.12); // swollen ear
+      p.fill('body', 0, flesh, 0.13);
+      p.on('body', 0, 'front', 2, 1, 4, 3, fleshDark, 0.1);
+      // Apron: front of the jacket layer, down over the thighs, straps round the neck and back.
+      const apron = 0x2f241a;
+      p.on('body', 1, 'front', 1, 2, 6, 10, apron, 0.14);
+      p.on('body', 1, 'front', 1, 0, 1, 2, apron, 0.08);
+      p.on('body', 1, 'front', 6, 0, 1, 2, apron, 0.08);
+      p.on('body', 1, 'back', 0, 6, 8, 1, apron, 0.08);
+      p.limbs('leg', (l) => p.on(l, 1, 'front', 0, 0, 4, 5, apron, 0.14));
+      spots(p, 'body', 1, BLOOD, [['front', 2, 4, 3, 4], ['front', 4, 8, 2, 3]]);
+      spots(p, 'body', 1, BLOOD_FRESH, [['front', 3, 6, 2, 2]]);
+      // Arms: bare, bloody from the hands to the elbows.
+      p.limbs('arm', (a) => {
+        p.fill(a, 0, flesh, 0.13);
+        // Dried, patchy blood (dark brown-red, not paint): heavier toward the hands.
+        p.ring(a, 0, 8, 12, 0x2e0d0b, 0.22);
+        spots(p, a, 0, 0x3a100d, [['front', 0, 5, 2, 3], ['right', 1, 6, 3, 2], ['back', 2, 4, 2, 4], ['left', 0, 6, 2, 2]]);
+        spots(p, a, 0, BLOOD, [['front', 1, 9, 2, 2]]);
+      });
+      trenchLegs(p, 0x2a2620);
+    },
+  },
+  {
+    id: 'armoured',
+    name: 'Brute (armoured)',
+    glow: 0xe4ecff,
+    paint: (p, g) => {
+      // Trench armour: a riveted steel breastplate and back plate over a coat, a visored helmet, leather gauntlets.
+      deadFace(p, g, 0x4b4d40, 3);
+      const steel = 0x3b3e3a, steelDark = 0x2c2e2b, rivet = 0x5c5a4c, coat = 0x3a382c;
+      p.top('head', 1, steel, 0.1);
+      p.ring('head', 1, 0, 3, steel, 0.1);
+      p.on('head', 1, 'front', 0, 1, 8, 6, steelDark, 0.1); // visor
+      p.on('head', 1, 'front', 1, 3, 6, 1, 0x0a0908, 0.02); // slit
+      g.on('head', 1, 'front', 2, 3, 1, 1, 0xc0c0c0, 0);
+      g.on('head', 1, 'front', 5, 3, 1, 1, 0xc0c0c0, 0);
+      for (const x of [0, 7]) p.on('head', 1, 'front', x, 2, 1, 1, rivet, 0.04);
+      p.on('head', 1, 'front', 3, 5, 2, 1, 0x1a1816, 0.04); // breathing holes
+      p.fill('body', 0, coat, 0.1);
+      // Breastplate: three overlapping plates, rivets down the edges, dents and scratches.
+      for (const [y0, h] of [[0, 4], [4, 4], [8, 3]] as const) {
+        p.on('body', 1, 'front', 0, y0, 8, h, steel, 0.12);
+        p.on('body', 1, 'front', 0, y0 + h - 1, 8, 1, steelDark, 0.06);
+        p.on('body', 1, 'back', 0, y0, 8, h, steel, 0.12);
+      }
+      for (const y of [1, 5, 9]) { p.on('body', 1, 'front', 0, y, 1, 1, rivet, 0.04); p.on('body', 1, 'front', 7, y, 1, 1, rivet, 0.04); }
+      spots(p, 'body', 1, 0x5a3a24, [['front', 2, 2, 2, 1], ['front', 5, 6, 1, 2], ['back', 3, 4, 2, 2]]); // rust
+      spots(p, 'body', 1, BLOOD_DARK, [['front', 3, 7, 3, 2]]);
+      p.limbs('arm', (a) => p.fill(a, 0, coat, 0.1));
+      p.limbs('arm', (a) => p.ring(a, 1, 0, 3, steel, 0.1)); // pauldrons
+      p.limbs('arm', (a) => { p.ring(a, 0, 8, 12, 0x2c2017, 0.1); p.ring(a, 1, 8, 10, 0x2c2017, 0.1); }); // gauntlets
+      trenchLegs(p, 0x2e2c24);
     },
   },
   {
@@ -442,7 +569,7 @@ export function zombieSkin(id: ZombieSkinId, injuries = 0, look = 0): ZombieSkin
 export const HAT = { keep: 0, hood: 1, bandage: 2, knit: 3, aviator: 4, helmet: 5, cap: 6 } as const;
 export const DETAIL = { flaps: 1, boils: 2, wire: 4, hair: 8, crust: 16, brow: 32 } as const;
 /** Skins whose own headgear is their identity (masks, plates, lamps): they only get face details. */
-const KEEP_HAT: ZombieSkinId[] = ['gasmask', 'gasser', 'brute', 'sapper', 'bandaged'];
+const KEEP_HAT: ZombieSkinId[] = ['gasmask', 'gasser', 'gasserResp', 'gasserBare', 'brute', 'butcher', 'armoured', 'sapper', 'bandaged'];
 
 /** Pick a look for a zombie wearing `skin`. Nearly everyone gets something on the head. */
 export function rollLook(skin: ZombieSkinId, rand: () => number): number {

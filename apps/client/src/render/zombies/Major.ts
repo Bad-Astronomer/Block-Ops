@@ -14,33 +14,56 @@ import { buildBoxModel, skinBoxModel, type BoneDef, type BoxDef, type BoxModel, 
  */
 
 // ---- palette -----------------------------------------------------------------------------------------------------
-const COAT = 0x33342b;
-const COAT_DARK = 0x25261f;
-const COAT_EDGE = 0x41412f;
 const BRASS = 0x7a6532;
-const FLESH = 0x6b6f5a;
-const FLESH_DARK = 0x4a4c3e;
-const VEIN = 0x2f2b2a;
-const BLOOD = 0x5a1010;
-const BLOOD_DARK = 0x330808;
-const BONE_C = 0xc4b99a;
+const FLESH = 0x5f634f;
+const FLESH_DARK = 0x43453a;
+const VEIN = 0x2a2626;
+const BLOOD = 0x4a0e0c;
+const BLOOD_DARK = 0x2c0807;
+const BONE_C = 0xb3a98a;
 const RUBBER = 0x1d1e1a;
-const IRON = 0x3f3833;
-const RUST = 0x6e3f22;
-const WIRE = 0x8b8b82;
+const IRON = 0x3a3430;
+const RUST = 0x5e3820;
+const WIRE = 0x7e7e76;
 const LEATHER = 0x2a2018;
-const MUD = 0x3a3026;
-const CAP_BAND = 0x4a1414;
-const FLAG = 0x4e1d18;
+const MUD = 0x342b22;
+const FLAG = 0x40201a;
+const LENS = 0xffc48a;
+
+/** Greatcoat colours (owner: variety): field grey, khaki, black. */
+const COATS = [
+  { base: 0x30312a, dark: 0x22231d, edge: 0x3c3c2e, band: 0x3a1a16 },
+  { base: 0x3b3424, dark: 0x2a2519, edge: 0x494030, band: 0x2c2a1e },
+  { base: 0x222120, dark: 0x171615, edge: 0x2e2c29, band: 0x3c3a34 },
+];
+type Coat = (typeof COATS)[number];
+
+/**
+ * A Major is put together from parts (owner: more variety) — rolled from a seed, so every client builds the same one:
+ * coat colour, weapon arm, head, and what's on his back.
+ */
+export interface MajorLook {
+  coat: number;
+  weapon: 'club' | 'spade' | 'cleaver';
+  head: 'cap' | 'helmet' | 'torn';
+  back: 'flag' | 'rifles' | 'wire';
+}
+export function rollMajorLook(seed: number): MajorLook {
+  let s = (Math.floor(Math.abs(seed)) % 2147483646) + 1;
+  const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  r(); r();
+  const pick = <T,>(a: readonly T[]) => a[Math.floor(r() * a.length)]!;
+  return { coat: Math.floor(r() * COATS.length), weapon: pick(['club', 'spade', 'cleaver'] as const), head: pick(['cap', 'helmet', 'torn', 'torn'] as const), back: pick(['flag', 'rifles', 'wire'] as const) };
+}
 
 // ---- paints ------------------------------------------------------------------------------------------------------
-const coat = (mudBelow = true): FacePaint => (p, f, w, h) => {
-  p.fill(COAT, 0.08);
-  p.speckle(Math.floor(w * h * 0.08), COAT_DARK);
+const coatPaint = (c: Coat, mudBelow = true): FacePaint => (p, f, w, h) => {
+  p.fill(c.base, 0.08);
+  p.speckle(Math.floor(w * h * 0.08), c.dark);
   if (f !== 'py' && f !== 'ny' && mudBelow) p.rect(0, h * 0.7, w, h * 0.3, MUD, 0.18);
   p.blots(Math.max(1, Math.floor(w * h / 120)), BLOOD_DARK, 3);
   if (f === 'py' || f === 'ny') return;
-  p.rect(0, 0, w, 1, COAT_EDGE, 0.05);
+  p.rect(0, 0, w, 1, c.edge, 0.05);
 };
 const flesh: FacePaint = (p, _f, w, h) => {
   p.fill(FLESH, 0.1);
@@ -62,21 +85,37 @@ const iron: FacePaint = (p, _f, w, h) => {
   for (let k = -h; k < w; k += 5) for (let i = 0; i < h; i++) {
     const x = k + i;
     if (x >= 0 && x < w) p.px(x, i, WIRE, 0.1);
-    if (i % 3 === 0 && x + 1 < w && x >= 0) p.px(x + 1, i, 0xa8a89c, 0.05); // barbs
+    if (i % 3 === 0 && x + 1 < w && x >= 0) p.px(x + 1, i, 0x9a9a8e, 0.05); // barbs
   }
   p.blots(Math.floor((w * h) / 40), BLOOD_DARK, 2);
 };
+const steel: FacePaint = (p, _f, w, h) => {
+  p.fill(0x4a4c48, 0.12);
+  p.blots(Math.floor((w * h) / 25) + 1, RUST, 2, 0.15);
+  p.blots(Math.floor((w * h) / 30) + 1, BLOOD_DARK, 2, 0.15);
+};
+const edge: FacePaint = (p, _f, w, h) => {
+  // A blade: dull steel, a bright worn edge along one side, dried blood.
+  p.fill(0x55585a, 0.1);
+  p.rect(0, 0, 1, h, 0x8e928f, 0.05);
+  p.blots(Math.floor((w * h) / 12) + 1, BLOOD_DARK, 2, 0.15);
+};
 const rubber: FacePaint = (p) => p.fill(RUBBER, 0.06);
 const brass: FacePaint = (p) => p.fill(BRASS, 0.1);
-const metal: FacePaint = (p) => { p.fill(0x55585a, 0.12); p.speckle(3, RUST); };
+const metal: FacePaint = (p) => { p.fill(0x50534f, 0.12); p.speckle(3, RUST); };
+const wood: FacePaint = (p) => { p.fill(0x3a2c20, 0.1); p.speckle(2, 0x2a2018); };
+const wireCoil: FacePaint = (p, _f, w, h) => {
+  // Barbed-wire coil: sparse strands with barbs, the rest see-through.
+  p.fill(WIRE, 0.12);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if ((x + y * 2) % 4 !== 0 && (x * 3 + y) % 5 !== 0) p.clear(x, y);
+};
 
 /** Torso: greatcoat front torn open over the ribcage, brass buttons down one flap, belt, a cross-strap. */
-const torso: FacePaint = (p, f, w, h) => {
-  coat(false)(p, f, w, h);
+const torsoPaint = (c: Coat): FacePaint => (p, f, w, h) => {
+  coatPaint(c, false)(p, f, w, h);
   if (f === 'nz') {
     const cx = Math.floor(w / 2);
-    // Cavity with ribs.
-    p.rect(cx - 7, 4, 14, 13, 0x1a1110, 0.08);
+    p.rect(cx - 7, 4, 14, 13, 0x150e0d, 0.08);
     p.rect(cx - 8, 3, 16, 1, BLOOD_DARK, 0.1);
     p.rect(cx - 8, 17, 16, 2, BLOOD, 0.12);
     for (let r = 5; r < 16; r += 3) {
@@ -84,7 +123,7 @@ const torso: FacePaint = (p, f, w, h) => {
       p.rect(cx + 2, r, 5, 1, BONE_C, 0.06);
     }
     p.rect(cx - 1, 4, 2, 12, BONE_C, 0.06); // sternum
-    p.rect(cx - 2, 9, 4, 3, 0xb04a1c, 0.1); // the ember heart
+    p.rect(cx - 2, 9, 4, 3, 0x9a4a1e, 0.1); // the ember heart
     for (let y = 3; y < h - 4; y += 3) p.rect(cx - 11, y, 2, 1, BRASS, 0.08); // buttons
     p.rect(0, h - 3, w, 2, LEATHER, 0.05); // belt
     for (let i = 0; i < Math.min(w, h); i++) p.px(Math.floor(w * 0.72) - i * 0.6, i, LEATHER, 0.05); // cross-strap
@@ -97,33 +136,48 @@ const torsoGlow: FacePaint = (p, f, w) => {
   p.rect(cx - 1, 8, 2, 1, 0x808080, 0);
   p.rect(cx - 1, 12, 2, 1, 0x808080, 0);
 };
-/** Head: gas-mask rubber over rotten flesh, round lenses. */
-const head: FacePaint = (p, f, w, h) => {
+/** Head: gas-mask rubber over rotten flesh with round lenses — or (torn) half the mask ripped off, skull beneath. */
+const headPaint = (torn: boolean): FacePaint => (p, f, w, h) => {
+  const ly = Math.floor(h * 0.32);
   if (f === 'nz') {
     p.fill(RUBBER, 0.06);
-    const ly = Math.floor(h * 0.32);
-    p.rect(1, ly, 4, 4, 0x2c1a12, 0.04);
     p.rect(w - 5, ly, 4, 4, 0x2c1a12, 0.04);
-    p.rect(2, ly + 1, 2, 2, 0xff6a2a, 0.05);
-    p.rect(w - 4, ly + 1, 2, 2, 0xff6a2a, 0.05);
+    p.rect(w - 4, ly + 1, 2, 2, LENS, 0.05);
     p.rect(w - 4, ly, 1, 3, 0x6a5a3a, 0); // cracked lens
+    if (torn) {
+      // The left half is gone: bare skull, a deep socket with the eye still burning, teeth, a ragged rubber edge.
+      const half = Math.floor(w / 2);
+      p.rect(0, 0, half, h, BONE_C, 0.12);
+      p.rect(1, ly, 3, 3, 0x0e0807, 0.04);
+      p.rect(2, ly + 1, 1, 1, LENS, 0.03);
+      p.rect(0, Math.floor(h * 0.72), half, 1, 0x0e0807, 0.04);
+      for (let x = 0; x < half; x += 2) p.rect(x, Math.floor(h * 0.72), 1, 1, 0x948a6c, 0.04); // teeth
+      for (let y = 0; y < h; y++) p.rect(half - 1 + (y % 3 === 0 ? 1 : 0), y, 1, 1, BLOOD_DARK, 0.1); // torn edge
+      p.blots(3, BLOOD_DARK, 2);
+    } else {
+      p.rect(1, ly, 4, 4, 0x2c1a12, 0.04);
+      p.rect(2, ly + 1, 2, 2, LENS, 0.05);
+    }
   } else if (f === 'py') flesh(p, f, w, h);
   else {
     flesh(p, f, w, h);
     p.rect(0, 2, w, 2, RUBBER, 0.05); // mask straps
   }
 };
-const headGlow: FacePaint = (p, f, w, h) => {
+const headGlow = (torn: boolean): FacePaint => (p, f, w, h) => {
   if (f !== 'nz') return;
   const ly = Math.floor(h * 0.32);
-  p.rect(2, ly + 1, 2, 2, 0xffffff, 0);
   p.rect(w - 4, ly + 1, 2, 2, 0xffffff, 0);
-  p.rect(1, ly + 1, 1, 2, 0x606060, 0);
   p.rect(w - 2, ly + 1, 1, 2, 0x606060, 0);
+  if (torn) p.rect(2, ly + 1, 1, 1, 0xffffff, 0);
+  else {
+    p.rect(2, ly + 1, 2, 2, 0xffffff, 0);
+    p.rect(1, ly + 1, 1, 2, 0x606060, 0);
+  }
 };
-const cap: FacePaint = (p, f, w, h) => {
-  p.fill(0x272822, 0.06);
-  if (f !== 'py' && f !== 'ny') p.rect(0, h - 2, w, 2, CAP_BAND, 0.06);
+const capPaint = (c: Coat): FacePaint => (p, f, w, h) => {
+  p.fill(c.dark, 0.06);
+  if (f !== 'py' && f !== 'ny') p.rect(0, h - 2, w, 2, c.band, 0.06);
   if (f === 'nz') p.rect(Math.floor(w / 2) - 1, 0, 2, 2, BRASS, 0.05); // badge
 };
 const lanternPaint: FacePaint = (p, f, w, h) => {
@@ -135,9 +189,8 @@ const lanternGlow: FacePaint = (p, f, w, h) => {
 };
 const flagPaint: FacePaint = (p, _f, w, h) => {
   p.fill(FLAG, 0.12);
-  p.rect(0, Math.floor(h * 0.4), w, 2, 0x2a1210, 0.06);
+  p.rect(0, Math.floor(h * 0.4), w, 2, 0x231010, 0.06);
   p.rect(Math.floor(w * 0.35), Math.floor(h * 0.15), Math.floor(w * 0.3), Math.floor(h * 0.3), 0x15100f, 0.05); // stitched black disc
-  // Tatters: torn edge and holes.
   for (let x = 0; x < w; x++) {
     const tear = Math.floor(p.rnd() * p.rnd() * h * 0.5);
     p.clear(x, h - tear, 1, tear);
@@ -145,7 +198,6 @@ const flagPaint: FacePaint = (p, _f, w, h) => {
   for (let i = 0; i < 5; i++) p.clear(Math.floor(p.rnd() * w), Math.floor(p.rnd() * h * 0.8), 2, 1);
   for (let y = 0; y < h; y++) if (p.rnd() < 0.3) p.clear(w - 1 - Math.floor(p.rnd() * 3), y, 3, 1);
 };
-const wood: FacePaint = (p) => { p.fill(0x3e2f22, 0.1); };
 
 // ---- the model ---------------------------------------------------------------------------------------------------
 const BONES: BoneDef[] = [
@@ -167,13 +219,16 @@ const BONES: BoneDef[] = [
   { name: 'flag', parent: 'torso', at: [0, 2.3, 0.56] },
 ];
 
-const box = (bone: string, min: V3, max: V3, paint: FacePaint, glow?: FacePaint): BoxDef => ({ bone, min, max, paint, glow });
+const box = (bone: string, min: V3, max: V3, paint: FacePaint, glow?: FacePaint, rot?: V3): BoxDef => ({ bone, min, max, paint, glow, rot });
 const mirror = (b: BoxDef, bone: string): BoxDef => ({ ...b, bone, min: [-b.max[0], b.min[1], b.min[2]], max: [-b.min[0], b.max[1], b.max[2]] });
 
-function boxes(): BoxDef[] {
+function boxes(look: MajorLook): BoxDef[] {
+  const c = COATS[look.coat] ?? COATS[0]!;
+  const coat = (mud = true) => coatPaint(c, mud);
   const shinR = box('shinR', [0.2, 0.18, -0.24], [0.64, 0.74, 0.26], coat());
   const bootR = box('shinR', [0.18, 0, -0.42], [0.66, 0.24, 0.28], leather);
   const legR = box('legR', [0.2, 0.66, -0.25], [0.64, 1.38, 0.25], coat());
+  const torn = look.head === 'torn';
   const list: BoxDef[] = [
     shinR, bootR, legR, mirror(shinR, 'shinL'), mirror(bootR, 'shinL'), mirror(legR, 'legL'),
     box('pelvis', [-0.74, 1.12, -0.44], [0.74, 1.62, 0.44], coat(false)),
@@ -185,28 +240,14 @@ function boxes(): BoxDef[] {
     box('coatB', [-0.76, 0.45, 0.38], [0.76, 1.3, 0.48], coat()),
     // Torso: narrow belly, huge chest, and a hump of shoulders that rises above the head.
     box('torso', [-0.7, 1.5, -0.5], [0.7, 2.0, 0.46], coat(false)),
-    box('torso', [-1.0, 1.95, -0.66], [1.0, 2.8, 0.56], torso, torsoGlow),
+    box('torso', [-1.0, 1.95, -0.66], [1.0, 2.8, 0.56], torsoPaint(c), torsoGlow),
     box('torso', [-0.85, 2.55, -0.35], [0.85, 3.2, 0.66], coat(false)),
     box('torso', [-0.5, 3.1, -0.15], [0.5, 3.32, 0.5], coat(false)),
     box('torso', [-0.12, 2.05, -0.98], [0.12, 2.42, -0.66], rubber), // mask hose down the chest
     box('torso', [-0.16, 1.98, -1.0], [0.16, 2.14, -0.66], metal), // filter canister
-    // Head sunk low and forward under the hump; cap, mask snout.
-    box('head', [-0.3, 2.3, -1.12], [0.3, 2.86, -0.56], head, headGlow),
-    box('head', [-0.33, 2.84, -1.14], [0.33, 2.98, -0.54], cap),
-    box('head', [-0.33, 2.81, -1.3], [0.33, 2.86, -1.12], cap),
-    box('head', [-0.13, 2.36, -1.32], [0.13, 2.6, -1.1], rubber),
-    // Right arm: swollen, iron plate on the shoulder, the fused club.
-    box('armR', [0.8, 1.6, -0.4], [1.4, 2.72, 0.32], flesh),
-    box('armR', [0.76, 2.5, -0.46], [1.5, 2.86, 0.4], iron),
-    box('armR', [1.0, 2.86, -0.2], [1.18, 3.2, -0.02], metal), // pauldron spikes
-    box('armR', [1.22, 2.86, 0.1], [1.4, 3.1, 0.28], metal),
-    box('foreR', [0.84, 0.82, -0.38], [1.4, 1.7, 0.34], flesh),
-    box('foreR', [0.7, 0.08, -0.56], [1.52, 0.86, 0.44], iron),
-    box('foreR', [1.52, 0.3, -0.18], [1.66, 0.46, -0.04], metal), // spikes
-    box('foreR', [0.56, 0.5, 0.0], [0.7, 0.64, 0.14], metal),
-    box('foreR', [1.0, 0.36, -0.7], [1.14, 0.5, -0.56], metal),
-    box('foreR', [1.2, 0.0, 0.44], [1.34, 0.14, 0.58], metal),
-    box('foreR', [0.9, -0.06, -0.2], [1.04, 0.08, -0.06], metal),
+    // Head sunk low and forward under the hump; the mask snout (gone with the torn half).
+    box('head', [-0.3, 2.3, -1.12], [0.3, 2.86, -0.56], headPaint(torn), headGlow(torn)),
+    torn ? box('head', [0.0, 2.36, -1.3], [0.13, 2.6, -1.1], rubber) : box('head', [-0.13, 2.36, -1.32], [0.13, 2.6, -1.1], rubber),
     // Left arm: long and thin, an epaulette, a claw-like hand round the lantern ring.
     box('armL', [-1.14, 1.58, -0.13], [-0.86, 2.56, 0.13], coat(false)),
     box('armL', [-1.2, 2.38, -0.22], [-0.78, 2.66, 0.22], brass),
@@ -215,16 +256,81 @@ function boxes(): BoxDef[] {
     box('lantern', [-1.03, 0.56, -0.08], [-0.97, 0.76, -0.02], brass),
     box('lantern', [-1.14, 0.2, -0.19], [-0.86, 0.56, 0.09], lanternPaint, lanternGlow),
     box('lantern', [-1.16, 0.54, -0.21], [-0.84, 0.6, 0.11], brass),
-    // The standard on his back.
-    box('flag', [-0.05, 1.9, 0.5], [0.05, 4.15, 0.6], wood),
-    box('flag', [0.05, 3.15, 0.53], [1.0, 3.95, 0.57], flagPaint),
+    // Right upper arm: swollen, iron plate on the shoulder.
+    box('armR', [0.8, 1.6, -0.4], [1.4, 2.72, 0.32], flesh),
+    box('armR', [0.76, 2.5, -0.46], [1.5, 2.86, 0.4], iron),
+    box('armR', [1.0, 2.86, -0.2], [1.18, 3.2, -0.02], metal),
+    box('armR', [1.22, 2.86, 0.1], [1.4, 3.1, 0.28], metal),
+    box('foreR', [0.84, 0.82, -0.38], [1.4, 1.7, 0.34], flesh),
   ];
+  // Headgear.
+  if (look.head === 'helmet') {
+    list.push(box('head', [-0.36, 2.82, -1.16], [0.36, 3.06, -0.52], steel)); // steel dome
+    list.push(box('head', [-0.42, 2.78, -1.2], [0.42, 2.84, -0.48], steel)); // brim
+    list.push(box('head', [-0.36, 2.98, -1.0], [0.36, 3.04, -0.95], RIDGE)); // ridge
+  } else {
+    const cap = capPaint(c);
+    list.push(box('head', [-0.33, 2.84, -1.14], [0.33, 2.98, -0.54], cap));
+    list.push(box('head', [-0.33, 2.81, -1.3], [0.33, 2.86, -1.12], cap));
+  }
+  // Weapon arm.
+  if (look.weapon === 'club') {
+    list.push(
+      box('foreR', [0.7, 0.08, -0.56], [1.52, 0.86, 0.44], iron),
+      box('foreR', [1.52, 0.3, -0.18], [1.66, 0.46, -0.04], metal),
+      box('foreR', [0.56, 0.5, 0.0], [0.7, 0.64, 0.14], metal),
+      box('foreR', [1.0, 0.36, -0.7], [1.14, 0.5, -0.56], metal),
+      box('foreR', [1.2, 0.0, 0.44], [1.34, 0.14, 0.58], metal),
+      box('foreR', [0.9, -0.06, -0.2], [1.04, 0.08, -0.06], metal),
+    );
+  } else if (look.weapon === 'spade') {
+    // A trench spade grown into the hand: wire-bound wrist, a long haft, a wide blade.
+    list.push(
+      box('foreR', [0.86, 0.68, -0.36], [1.38, 0.9, 0.32], iron), // wire-bound wrist
+      box('foreR', [1.06, -0.1, -0.08], [1.18, 0.7, 0.04], wood), // haft
+      box('foreR', [0.82, -0.75, -0.06], [1.42, -0.08, 0.02], edge), // blade
+      box('foreR', [0.86, -0.1, -0.1], [1.38, -0.02, 0.06], metal), // socket
+    );
+  } else {
+    // A cleaver blade fused along the forearm and out past the fist.
+    list.push(
+      box('foreR', [0.86, 0.7, -0.36], [1.38, 0.88, 0.32], iron),
+      box('foreR', [1.08, -0.85, -0.42], [1.16, 1.4, 0.1], edge, undefined, [0.12, 0, 0]),
+      box('foreR', [1.04, 0.85, -0.44], [1.2, 0.95, 0.16], metal), // guard
+    );
+  }
+  // What's on his back.
+  if (look.back === 'flag') {
+    list.push(box('flag', [-0.05, 1.9, 0.5], [0.05, 4.15, 0.6], wood));
+    list.push(box('flag', [0.05, 3.15, 0.53], [1.0, 3.95, 0.57], flagPaint));
+  } else if (look.back === 'rifles') {
+    // Rifles and bayonets stuck in his back at angles, like a pincushion.
+    const rifles: [V3, V3][] = [
+      [[-0.45, 2.6, 0.55], [0.5, 0, 0.35]],
+      [[0.1, 2.9, 0.6], [0.7, 0, -0.15]],
+      [[0.5, 2.4, 0.5], [0.45, 0, -0.5]],
+      [[-0.2, 2.2, 0.52], [0.9, 0, 0.1]],
+    ];
+    for (const [[x, y, z], rot] of rifles) {
+      list.push(box('flag', [x - 0.04, y - 0.1, z - 0.04], [x + 0.04, y + 1.1, z + 0.04], wood, undefined, rot));
+      list.push(box('flag', [x - 0.02, y + 1.1, z - 0.02], [x + 0.02, y + 1.45, z + 0.02], edge, undefined, rot)); // bayonet
+    }
+  } else {
+    // Coils of barbed wire slung over the hump and round the shoulders.
+    list.push(box('flag', [-0.8, 2.9, 0.1], [0.8, 3.35, 0.7], wireCoil, undefined, [0.2, 0, 0]));
+    list.push(box('flag', [-0.95, 2.4, 0.35], [-0.55, 3.0, 0.75], wireCoil, undefined, [0, 0, 0.3]));
+    list.push(box('flag', [0.55, 2.4, 0.35], [0.95, 3.0, 0.75], wireCoil, undefined, [0, 0, -0.3]));
+  }
   return list;
 }
+const RIDGE: FacePaint = (p) => p.fill(0x3a3c38, 0.08);
 
-let shared: BoxModel | null = null;
-function model(): BoxModel {
-  return (shared ??= buildBoxModel(BONES, boxes(), 31));
+const models = new Map<string, BoxModel>();
+function model(look: MajorLook): BoxModel {
+  const key = `${look.coat}|${look.weapon}|${look.head}|${look.back}`;
+  let m = models.get(key);
+  if (!m) models.set(key, (m = buildBoxModel(BONES, boxes(look), 31)));
+  return m;
 }
 
 export type MajorAction = 'slam' | 'swing' | 'roar';
@@ -259,9 +365,13 @@ export class Major {
   /** Set for one update when the club hits the ground (camera shake, dust, damage in the real game). */
   slamImpact = false;
 
-  constructor() {
-    const m = model();
-    this.material = new THREE.MeshLambertMaterial({ map: m.map, emissiveMap: m.glow, emissive: new THREE.Color(0xffa060), emissiveIntensity: 1.8, alphaTest: 0.5, side: THREE.DoubleSide });
+  readonly look: MajorLook;
+
+  /** `seed`: the server's (every client builds the same Major); default random. */
+  constructor(seed = Math.random() * 1e9) {
+    this.look = rollMajorLook(seed);
+    const m = model(this.look);
+    this.material = new THREE.MeshLambertMaterial({ map: m.map, emissiveMap: m.glow, emissive: new THREE.Color(0xffc488), emissiveIntensity: 1.6, alphaTest: 0.5, side: THREE.DoubleSide });
     const sk = skinBoxModel(m, this.material);
     this.mesh = sk.mesh;
     this.mesh.castShadow = true;

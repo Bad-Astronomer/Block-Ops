@@ -148,6 +148,8 @@ const HP: Record<string, number> = { shambler: 110, sprinter: 80, lunger: 90, cr
 let slotSeq = 0;
 /** Lab: force these INJURY bits on new zombies (zlab.injuries(n); null = random). */
 let forceInjuries: number | null = null;
+/** Lab: force this skin on new zombies (zlab.skin('gasserResp'); null = the kind's random pick). */
+let forceSkin: string | null = null;
 
 function spawn(kind: ZombieKind | 'major', at?: [number, number], rise = true) {
   const f = me.feet;
@@ -171,7 +173,7 @@ function spawn(kind: ZombieKind | 'major', at?: [number, number], rise = true) {
     a.root = a.boss.root;
     a.boss.act('roar');
   } else {
-    a.z = new Zombie(kind, undefined, undefined, forceInjuries ?? undefined);
+    a.z = new Zombie(kind, undefined, (forceSkin ?? undefined) as never, forceInjuries ?? undefined);
     a.root = a.z.root;
     if (rise) a.z.act('rise');
   }
@@ -490,6 +492,7 @@ Object.assign(window, {
     anim: (a: string) => { animSel.value = a; animSel.onchange?.(new Event('change')); },
     studio: setStudio,
     injuries: (m: number | null) => { forceInjuries = m; },
+    skin: (s: string | null) => { forceSkin = s; },
     look: (y: number, p = 0) => { yaw = y; pitch = p; },
     frame,
   },
