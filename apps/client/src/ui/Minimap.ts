@@ -82,7 +82,7 @@ export class Minimap {
     const r = 8 * this.dpr, n = SIZE * this.dpr;
     this.clip = new Path2D();
     this.clip.roundRect(0, 0, n, n, r);
-    this.font = `800 ${10 * this.dpr}px system-ui, sans-serif`;
+    this.font = `700 ${10 * this.dpr}px 'Chakra Petch', system-ui, sans-serif`;
   }
 
   set visible(v: boolean) {
