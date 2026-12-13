@@ -48,6 +48,8 @@ const BLAST_HOLD_CENTRE = 2.6;
 /** Blown-away cubes regrow slower than bullet holes (owner): seconds from gone to full size. */
 const BLAST_REGROW = 1.5;
 const CHILDREN = SPLIT_POOL * 8;
+/** A bullet removes an already split cube when it passes within this share of the cube's reach (owner: 90%). */
+const SPLIT_HIT = 0.9;
 /** Child offsets (x 1/4 of the parent's size): the 8 octants. */
 const OCT = [-1, -1, -1, 1, -1, -1, -1, 1, -1, 1, 1, -1, -1, -1, 1, 1, -1, 1, -1, 1, 1, 1, 1, 1];
 const SMOKE_TOP = new THREE.Color(0xffffff);
@@ -272,8 +274,8 @@ export class AreaFx {
         if (d2 > reach * reach) continue;
         let k = split[i]!;
         if (k >= 0) {
-          // Already split (owner): any bullet touching it takes all of its halves.
-          cc.fill(-CARVE_HOLD * REFILL_RATE, k * 8, k * 8 + 8);
+          // Already split (owner): a bullet within 90% of its reach takes all of its halves (the outer 10% is a miss).
+          if (d2 < SPLIT_HIT * SPLIT_HIT * reach * reach) cc.fill(-CARVE_HOLD * REFILL_RATE, k * 8, k * 8 + 8);
           continue;
         }
         const wholeChance = 1 - (Math.sqrt(d2) / size - WHOLE_SURE) / (WHOLE_NEVER - WHOLE_SURE);
