@@ -60,13 +60,13 @@ function lit(): THREE.Scene {
 }
 
 /** Side view (from +X) framing `obj`'s bounding box in a w×h image with a margin. */
-function frame(obj: THREE.Object3D, w: number, h: number, margin = 1.08): THREE.OrthographicCamera {
+function frame(obj: THREE.Object3D, w: number, h: number, margin = 1.08, minHalfW = 0): THREE.OrthographicCamera {
   obj.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(obj);
   const size = box.getSize(new THREE.Vector3());
   const center = box.getCenter(new THREE.Vector3());
   const aspect = w / h;
-  const halfW = Math.max(size.z / 2, (size.y / 2) * aspect) * margin;
+  const halfW = Math.max(size.z / 2, (size.y / 2) * aspect, minHalfW) * margin;
   const cam = new THREE.OrthographicCamera(-halfW, halfW, halfW / aspect, -halfW / aspect, 0.01, 10);
   cam.position.set(center.x + 3, center.y, center.z);
   cam.lookAt(center);
@@ -101,16 +101,23 @@ export function weaponSilhouette(id: string): Promise<string> {
     const r = getRenderer(W, H);
     const scene = new THREE.Scene();
     const v = visualFor(id);
-    const wm = await loadWeaponModel(v.file, v.length);
+    // The knife model is oversized for first person; on the HUD it's drawn at a real karambit's length.
+    const wm = await loadWeaponModel(v.file, v.kind === 'knife' ? SIL_KNIFE_LENGTH : v.length);
     const mesh = new THREE.Mesh(wm.geometry, SILHOUETTE);
     scene.add(mesh);
-    r.render(scene, frame(mesh, W, H, 1.02));
+    r.render(scene, frame(mesh, W, H, 1.02, SIL_MIN_SPAN / 2));
     const url = r.domElement.toDataURL('image/png');
     releaseSoon();
     return url;
   });
 }
 const SILHOUETTE = new THREE.MeshBasicMaterial({ color: 0xffffff });
+/**
+ * Silhouettes of anything shorter than this (m) are drawn at this span, so knives, pistols and grenades keep their size
+ * relative to the guns instead of filling the box (owner: the karambit looked bigger than the rifles).
+ */
+const SIL_MIN_SPAN = 0.6;
+const SIL_KNIFE_LENGTH = 0.2;
 
 /** Option card image. The suppressor is per gun (its own model), so pass the gun for barrel attachments. */
 export function attachmentIcon(id: string, gunId = ''): Promise<string> {
