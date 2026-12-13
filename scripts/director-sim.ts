@@ -21,7 +21,7 @@ const zt = new ZombieTest(world, MUDLINE, {
 const h = zt.horde;
 const DT = 1 / 60;
 let t = 0;
-interface Stat { start: number; spawns: { t: number; x: number; z: number; kind: string }[]; peak: number; costs: number[]; bigBlocked: boolean }
+interface Stat { start: number; spawns: { t: number; x: number; y: number; z: number; kind: string }[]; peak: number; costs: number[]; bigBlocked: boolean }
 const stats = new Map<number, Stat>();
 const seen = new Set<number>();
 const known = new Int32Array(h.cap).fill(-1);
@@ -45,7 +45,7 @@ while (zt.wave <= Number(wavesArg) && t < 1800) {
     const seed = (zt as unknown as { seeds: Int32Array }).seeds[i]!;
     if (known[i] !== seed) {
       known[i] = seed;
-      if (!seen.has(seed)) { seen.add(seed); st.spawns.push({ t, x: h.x[i]!, z: h.z[i]!, kind: ZOMBIE_STATS[h.kind[i]!]!.id }); }
+      if (!seen.has(seed)) { seen.add(seed); st.spawns.push({ t, x: h.x[i]!, y: h.y[i]!, z: h.z[i]!, kind: ZOMBIE_STATS[h.kind[i]!]!.id }); }
     }
     if (s === ZState.Dead) continue;
     alive++;
@@ -77,4 +77,7 @@ for (const [w, s] of stats) {
   const kinds = [...new Set(s.spawns.map((x) => x.kind))].join('/');
   console.log(`wave ${String(w).padStart(2)}: ${s.spawns.length} spawned — surges [${surges.join(', ')}], ${loners} loners/small; peak alive ${s.peak}; ${isNaN(len) ? 'unfinished' : `wave + break ${len.toFixed(0)} s`}${s.bigBlocked ? ' (held open by a big one ✓)' : ''}; tick avg ${avg.toFixed(2)} ms, worst ${worst.toFixed(1)} ms; ${kinds}`);
 }
+const all = [...stats.values()].flatMap((s) => s.spawns);
+const under = all.filter((sp) => sp.y < -1);
+console.log(`spawns: ${all.length}, lowest y ${Math.min(...all.map((sp) => sp.y)).toFixed(2)}, below trench depth: ${under.length}`);
 console.log('notices:', [...new Set(notices)].slice(0, 12).join(' | '));

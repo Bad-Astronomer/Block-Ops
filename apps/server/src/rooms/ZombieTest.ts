@@ -98,6 +98,16 @@ export class ZombieTest {
     this.deadT = new Float32Array(this.horde.cap);
     this.bestDist = new Float32Array(this.horde.cap);
     this.sinceProgress = new Float32Array(this.horde.cap);
+    this.surface = surfaceNodes(world, nav);
+    this.isSurface = new Uint8Array(nav.count);
+    for (let i = 0; i < this.surface.length; i++) this.isSurface[this.surface[i]!] = 1;
+  }
+
+  /** Walkable nodes zombies may climb out of (owner: the surface only — never in trenches, dugouts or tunnels). */
+  private surface: Int32Array;
+  private isSurface: Uint8Array;
+  private randomSurfaceNode(): number {
+    return this.surface.length ? this.surface[Math.floor(Math.random() * this.surface.length)]! : -1;
   }
 
   private los(ax: number, ay: number, az: number, bx: number, by: number, bz: number): boolean {
@@ -312,10 +322,10 @@ export class ZombieTest {
     for (let tries = 0; tries < 6; tries++) {
       const a = Math.random() * Math.PI * 2, r = Math.random() * 3;
       const k = nav.nearest(s.x + Math.sin(a) * r, s.y, s.z + Math.cos(a) * r);
-      if (k < 0 || !this.onMainMap(k)) continue;
+      if (k < 0 || !this.isSurface[k]) continue;
       return this.spawnAt(p.kind, nav.px[k]!, nav.py[k]!, nav.pz[k]!);
     }
-    return this.spawnAt(p.kind, s.x, s.y, s.z);
+    return this.spawnAt(p.kind, s.x, s.y, s.z); // the surge spot itself is a surface node
   }
 
   /** A walkable point `dMin`–`dMax` from `t`, ideally near `bearing`, and not closer than `dMin` to anyone. */
@@ -323,7 +333,7 @@ export class ZombieTest {
     const nav = this.horde.nav;
     let best: { x: number; y: number; z: number } | null = null, bestScore = Infinity;
     for (let tries = 0; tries < 40; tries++) {
-      const n = nav.randomRoamNode();
+      const n = this.randomSurfaceNode();
       if (n < 0) break;
       const x = nav.px[n]!, y = nav.py[n]!, z = nav.pz[n]!;
       const d = Math.hypot(x - t.x, z - t.z);
@@ -344,11 +354,6 @@ export class ZombieTest {
   private spawnAround(t: { x: number; z: number }, kind: string, dMin: number, dMax: number): boolean {
     const pt = this.pickSpot(t, dMin, dMax);
     return !!pt && this.spawnAt(kind, pt.x, pt.y, pt.z);
-  }
-
-  private onMainMap(k: number): boolean {
-    const nav = this.horde.nav;
-    return nav.roam.length > 0 && nav.comp[k] === nav.comp[nav.roam[0]!];
   }
 
   private spawnAt(kind: string, x: number, y: number, z: number): boolean {
@@ -485,3 +490,34 @@ function rayBox(ox: number, oy: number, oz: number, dx: number, dy: number, dz: 
 }
 
 const round = (v: number) => Math.round(v * 100) / 100;
+
+/**
+ * The surface (owner, 2026-12-13: zombies only ever spawn up top): walkable nodes on the main map that are above trench
+ * depth (y > −1 m: crater bottoms are −0.9, fire steps −1.2, trench floors −2), have open sky overhead (no dugout,
+ * tunnel or comm-trench roof), and aren't within 1 m of a drop into a trench (exit stairs, the lip). Computed once per
+ * room (a few thousand rays at creation).
+ */
+function surfaceNodes(world: RAPIER.World, nav: Horde['nav']): Int32Array {
+  const ray = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 1, z: 0 });
+  const main = nav.roam.length ? nav.comp[nav.roam[0]!]! : -1;
+  const out: number[] = [];
+  for (let k = 0; k < nav.count; k++) {
+    const y = nav.py[k]!;
+    if (y < -1 || nav.comp[k] !== main) continue;
+    ray.origin.x = nav.px[k]!; ray.origin.y = y + 0.3; ray.origin.z = nav.pz[k]!;
+    if (world.castRay(ray, 40, true, undefined, PLAYER_MOVE_FILTER)) continue; // a roof overhead
+    // Not next to a trench: no node within 1 m (2 cells) that sits more than 1 m lower.
+    const cx = nav.cellX(nav.px[k]!), cz = nav.cellZ(nav.pz[k]!);
+    let lip = false;
+    for (let dz = -2; dz <= 2 && !lip; dz++) for (let dx = -2; dx <= 2 && !lip; dx++) {
+      const ix = cx + dx, iz = cz + dz;
+      if (ix < 0 || iz < 0 || ix >= nav.nx || iz >= nav.nz) continue;
+      const col = iz * nav.nx + ix;
+      let top = -Infinity;
+      for (let j = nav.colStart[col]!, e = j + nav.colCount[col]!; j < e; j++) top = Math.max(top, nav.py[j]!);
+      if (top !== -Infinity && top < y - 1) lip = true;
+    }
+    if (!lip) out.push(k);
+  }
+  return Int32Array.from(out);
+}
