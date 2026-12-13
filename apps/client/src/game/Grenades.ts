@@ -144,6 +144,11 @@ export class ClientGrenades {
     return this.areaSim.add(def, owner, team, x, y, z);
   }
 
+  /** A tracer from a to b: carve the smoke along it (visual only). */
+  carve(a: THREE.Vector3, b: THREE.Vector3) {
+    this.fx.carve(a.x, a.y, a.z, b.x, b.y, b.z);
+  }
+
   /** Does smoke block the view between two points (name tags, practice)? */
   smokeBlocks(a: THREE.Vector3, b: THREE.Vector3): boolean {
     return smokeBlocks(this.areas, a.x, a.y, a.z, b.x, b.y, b.z);

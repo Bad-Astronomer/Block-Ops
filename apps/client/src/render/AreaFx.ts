@@ -23,6 +23,12 @@ const SETTLE_SPREAD = 0.14;
 const CLEAR_RADIUS = 1.25;
 const CLEAR_RATE = 5;
 const REFILL_RATE = 1.6;
+/**
+ * Bullets carve the smoke (owner, visual only: name tags / line of sight are unchanged): cubes within CARVE_RADIUS m of
+ * a tracer's line vanish, stay gone a moment (the clear value goes below 0) and then refill like the clearing around you.
+ */
+const CARVE_RADIUS = 0.9;
+const CARVE_HOLD = 0.9;
 const SMOKE_TOP = new THREE.Color(0xffffff);
 const SMOKE_BOTTOM = new THREE.Color(0xd9dee2);
 const FLAME_HOT = new THREE.Color(0xfff0a0);
@@ -35,8 +41,10 @@ interface Vis {
   kind: 'smoke' | 'fire';
   slot: number;
   cubes?: SmokeCube[];
-  /** Per cube: 1 = full, → 0 while a body is close (smoke clearing around players). */
+  /** Per cube: 1 = full, → 0 while a body is close (smoke clearing around players); below 0 = carved by a bullet. */
   clear?: Float32Array;
+  /** Per cube: its centre this frame (x, y, z), for bullet carving. */
+  pos?: Float32Array;
   flames?: Flame[];
   seen: boolean;
   lastAge: number;
@@ -131,7 +139,7 @@ export class AreaFx {
       }
       if (this.core.instanceColor) this.core.instanceColor.needsUpdate = true;
       if (this.rim.instanceColor) this.rim.instanceColor.needsUpdate = true;
-      return { kind: 'smoke', cubes, clear: new Float32Array(SMOKE_CUBES).fill(1), ...base };
+      return { kind: 'smoke', cubes, clear: new Float32Array(SMOKE_CUBES).fill(1), pos: new Float32Array(SMOKE_CUBES * 3), ...base };
     }
     const flames: Flame[] = [];
     for (let i = 0; i < FLAMES; i++) {
@@ -182,6 +190,29 @@ export class AreaFx {
     if (this.fire.instanceColor) this.fire.instanceColor.needsUpdate = true;
   }
 
+  /** A bullet flew from a to b: carve a tunnel through any smoke on that line (visual only). */
+  carve(ax: number, ay: number, az: number, bx: number, by: number, bz: number) {
+    const dx = bx - ax, dy = by - ay, dz = bz - az;
+    const len2 = dx * dx + dy * dy + dz * dz;
+    if (len2 < 1e-6) return;
+    for (const v of this.vis.values()) {
+      if (v.kind !== 'smoke') continue;
+      // Skip clouds the line doesn't come near (their centre vs the segment, with the cloud's reach).
+      let t = ((v.x - ax) * dx + (v.y + 1.3 - ay) * dy + (v.z - az) * dz) / len2;
+      t = Math.max(0, Math.min(1, t));
+      const cx = ax + dx * t - v.x, cy = ay + dy * t - v.y - 1.3, cz = az + dz * t - v.z;
+      if (cx * cx + cy * cy + cz * cz > 30) continue; // > ~5.5 m away
+      const pos = v.pos!, clear = v.clear!;
+      for (let i = 0; i < SMOKE_CUBES; i++) {
+        const px = pos[i * 3]!, py = pos[i * 3 + 1]!, pz = pos[i * 3 + 2]!;
+        let u = ((px - ax) * dx + (py - ay) * dy + (pz - az) * dz) / len2;
+        u = Math.max(0, Math.min(1, u));
+        const ex = ax + dx * u - px, ey = ay + dy * u - py, ez = az + dz * u - pz;
+        if (ex * ex + ey * ey + ez * ez < CARVE_RADIUS * CARVE_RADIUS) clear[i] = -CARVE_HOLD * REFILL_RATE;
+      }
+    }
+  }
+
   private hide(v: Vis) {
     if (v.kind === 'smoke') {
       for (let i = 0; i < SMOKE_CUBES; i++) {
@@ -219,7 +250,9 @@ export class AreaFx {
       clear[i] = near ? Math.max(0, clear[i]! - dt * CLEAR_RATE) : Math.min(1, clear[i]! + dt * REFILL_RATE);
       // Pops out of the canister, swells, breaks up cube by cube at the end.
       const fade = a.age < c.fadeAt ? 1 : Math.max(0, 1 - (a.age - c.fadeAt) / 0.9);
-      const sz = c.size * Math.min(1, a.age / 0.5 + 0.15) * fade * clear[i]!;
+      const sz = c.size * Math.min(1, a.age / 0.5 + 0.15) * fade * Math.max(0, clear[i]!);
+      const pos = v.pos!;
+      pos[i * 3] = x; pos[i * 3 + 1] = y; pos[i * 3 + 2] = z;
       const mesh = c.rim ? this.rim : this.core;
       (c.rim ? this.core : this.rim).setMatrixAt(idx, this.zero);
       if (sz <= 0.01) {
