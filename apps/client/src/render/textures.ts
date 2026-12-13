@@ -38,6 +38,7 @@ type PixelSurface = 'tile' | 'brick' | 'concrete' | 'crate' | 'metal' | 'grass';
 const PIXEL_ALIAS: Record<Surface, PixelSurface> = {
   tile: 'tile', brick: 'brick', concrete: 'concrete', crate: 'crate', metal: 'metal', grass: 'grass',
   sand: 'grass', plaster: 'concrete', stone: 'tile', wood: 'crate', flat: 'grass',
+  mud: 'grass', sandbag: 'tile',
 };
 
 const painters: Record<PixelSurface, Painter> = {
@@ -145,6 +146,8 @@ export const SURFACE_SCALE: Record<Surface, number | 'face'> = {
   stone: 2,
   wood: 'face',
   flat: 4,
+  mud: 4,
+  sandbag: 2,
 };
 
 // ───────────── Toon look: minimal 16-px textures ─────────────
@@ -242,11 +245,37 @@ const minimalMarks: Record<Surface, Mark> = {
     px(ctx, 14, 2, 1, 3, 232);
     px(ctx, 6, 11, 1, 1, 214);
   },
+  mud(ctx) {
+    // Churned earth: two soft darker patches, a few pebbles, one water-filled rut
+    px(ctx, 1, 2, 5, 3, 236);
+    px(ctx, 2, 1, 3, 5, 236);
+    px(ctx, 9, 9, 6, 3, 238);
+    px(ctx, 10, 8, 4, 5, 238);
+    for (const [x, y] of [[12, 2], [4, 11], [7, 6], [14, 14]]) {
+      px(ctx, x!, y!, 2, 1, 255);
+      px(ctx, x!, y! + 1, 2, 1, 222);
+    }
+    px(ctx, 2, 14, 6, 1, 220);
+  },
+  sandbag(ctx) {
+    // Four courses of fat bags (0.25 m tall, 0.5 m long), offset every other row, with a dark seam round each
+    for (let row = 0; row < 4; row++) {
+      const y = row * 4;
+      px(ctx, 0, y + 3, M, 1, 196);
+      const off = row % 2 ? 4 : 0;
+      for (const x of [off, off + 8]) {
+        px(ctx, x % M, y, 1, 3, 206);
+        px(ctx, (x + 2) % M, y, 4, 1, 255); // bulge highlight
+        px(ctx, (x + 6) % M, y + 1, 1, 1, 224); // tie
+      }
+    }
+  },
 };
 
 /** Metres covered by one repeat of a minimal texture. */
 export const MINIMAL_SCALE: Record<Surface, number> = {
   flat: 4, grass: 4, metal: 4, crate: 2, sand: 2.5, plaster: 8, concrete: 3, stone: 2, tile: 2, brick: 2, wood: 1.6,
+  mud: 3, sandbag: 1,
 };
 /** Canvas size for surfaces that need more room than the default 16 px. */
 const MINIMAL_SIZE: Partial<Record<Surface, number>> = { plaster: 64 };

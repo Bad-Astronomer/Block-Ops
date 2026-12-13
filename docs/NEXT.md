@@ -29,14 +29,17 @@ _Last updated 2026-12-12 (M3 closed out; most of M4 done: CS-based arsenal, load
   `docs/design/WEAPONS.md` → Attachments; tech in ADR-0006; details in "Attachments" below.
 - **Heads-up: a second Claude session works on maps** (Saffron, lightmaps, props) in this repo. Stage only your own files
   (never `git add -A`). The Vite watcher sometimes misses edits on this PC: if the browser serves old code, restart
-  `npm run dev` (kill whatever holds ports 5173 / 2567 first).
+  `npm run dev` (kill whatever holds ports 5174 / 2568 first — NOT 5173/2567, that's the tunneled playtest build).
 - **What's next (owner to choose):** the rest of **M4** (frag + smoke grenades as a 5th tile in the tablet's equipment strip,
   attachment slots for more guns), then **M5 deploy** (production build with NODE_ENV=production so the dev tuning is off,
   hosting, HTTPS). Owner confirmed 60 fps on the Mac (2026-12-12); licence is MIT. Still owner-side: 8-player perf in the first office game. Detailed designs are below. Then **M4 Arsenal I** (TRD-004).
 - Repo: https://github.com/Bad-Astronomer/Block-Ops (public, `main`, last pushed commit `6b973bd`).
-- Run: `npm run dev` (server :2567 + client :5173). Dev showcase hotbar: `http://localhost:5173/?dev` → Practice.
+- Run: `npm run dev` (server :2568 + client :5174). Dev showcase hotbar: `http://localhost:5174/?dev` → Practice.
+- **Playtest build (friends, via tunnel):** `npm run playtest` (build + server :2567 + preview :5173) and `npm run tunnel`
+  (Cloudflare quick tunnel → :5173; the page reaches the game server via the `/gs` proxy). Only push builds there
+  after asking the owner — friends may be mid-match. Restarting playtest keeps the URL; restarting the tunnel changes it.
   Model viewer: `/armory.html`.
-- **LAN play (owner plays from the M4 Air + this PC):** ports are fixed (Vite `strictPort` 5173, server 2567, both on all
+- **LAN play (owner plays from the M4 Air + this PC):** ports are fixed (dev: Vite `strictPort` 5174, server 2568; playtest: 5173/2567, all on all
   interfaces). The server prints `LAN: play at http://<ip>:5173` on start; this PC is currently `http://192.168.1.201:5173`
   (DHCP, so it can change). The client finds the server on the same host as the page. Windows Firewall already allows
   `node.exe` on the Public profile. `navigator.clipboard` doesn't work on plain-http LAN addresses, so COPY falls back to `execCommand`.
@@ -459,9 +462,28 @@ Models already exist (`WeaponCatalog.ts`). Replace the `?dev` hotbar with real l
   with 128 rays each, per-ray clamp, smoothed and interpolated back up) and treats lamps as 0.3 m balls (8 samples) so their shadows have soft edges.
   Bake time ~40 s per time of day; lightmaps ~700 KB each. Tunables at the top of `scripts/bake-lightmap.ts`
   (`BOUNCE_GAIN`, `LAMP_RADIUS`, `SUN_SCALE`, `AMBIENT_SCALE`, `AO_FLOOR`).
-- **Dev tool:** `/mapview.html` (`?time=night` for the night version) (orbit, T top-down, R roofs, 1–6 views, F walk mode with the real `PlayerBody`).
+- **Dev tool:** `/mapview.html` (`?map=mudline`, `?time=night`) (orbit, T top-down, R roofs, 1–6 views, F walk mode with the real `PlayerBody`;
+  console `mapview.at(pos, target)`, `mapview.debug(true)` = fog off + exposure up for dark maps, `mapview.shot()`).
 - Walk tests (scripted, both halves): ramps, canal steps, bridge, workshop stairs/balcony, all doors pass.
 - Open: owner playtest feedback; shadow map covers ~107 m on Saffron (coarser than Arena); spawn-yard camping not assessed.
+
+## Maps: Mudline, the dark trench map (2026-12-13)
+
+Full design, layout table, screenshots and what's open: **[docs/design/MAP_MUDLINE.md](design/MAP_MUDLINE.md)**.
+- Night-only: the map sets `time: 'night', lampsOn: true` on itself and has no `night` variant; `timesOf()` then returns
+  `['night']`, the room screen offers only Night, and `MatchRoom` picks the first allowed time.
+- New map features (all opt-in): `overcast` (sky without moon/stars), `wires` + `forest` (drawn by `render/Backdrop.ts`, one
+  unlit mesh each, not baked), `propTint`, `Block.buried` (faces never seen: not drawn, one lightmap texel; Saffron
+  unaffected), surfaces `mud` + `sandbag`.
+- The ground is generated from a 1 m height grid in `mudline.ts` (`carve`, `emitGrid`); revetments come from the grid.
+- `npm run bake:maps -- mudline` bakes one map (map ids and `day`/`night` can be combined).
+- Verified: typecheck, walk tests on every route for both halves, the look in the map viewer and in practice with and without a
+  flashlight. Not yet: an online two-player test, owner playtest, a frame-time check on the M4 Air (the map is ~90k triangles,
+  similar draw calls to Saffron).
+- Owner feedback round 1 (2026-12-13): zig-zag communication trenches replaced with straight roofed ones; a cross tunnel
+  under no-man's-land links both saps through the mid tunnel; floating trees/rock in the east MG nest moved.
+- Proposed, waiting on the owner: flares, muzzle-flash light, body-cam filter, bullets passing through wire, per-surface
+  footsteps.
 
 ## Trackpad aim toggle (2026-12-12)
 - **Z toggles aim** (owner: Mac players on trackpads can't hold right-click). `Game.aimToggle`: guns only, cleared on
@@ -513,7 +535,7 @@ Models already exist (`WeaponCatalog.ts`). Replace the `?dev` hotbar with real l
   `yaw = atan2(−dx, −dz)`, `pitch = atan2(dy, dist)` toward `remotes.positionOf(id)` (+1.0 chest / +1.55 head).
   To capture the victim's death screen, **hook `net.onDeath` in the victim tab before firing** (tool calls are too slow to poll).
 - Background dev servers die at their time limit, but **Vite/tsx children can survive as orphans** or die silently.
-  Check `Get-NetTCPConnection -LocalPort 5173,2567` and stop the stale PIDs before restarting. If the lobby says "offline",
+  Check `Get-NetTCPConnection -LocalPort 5174,2568` (dev) and stop the stale PIDs before restarting. If the lobby says "offline",
   the server process is gone.
 - **Short matches for testing:** add `?matchsecs=20` to the URL of the tab that **creates** the room (10–3600 s). The bot helper
   used for the two-tab test (walkTo / aimAt / shoot, real-time rAF stub) is in the session scratchpad as `driver.js`; it's short
@@ -522,6 +544,14 @@ Models already exist (`WeaponCatalog.ts`). Replace the `?dev` hotbar with real l
 - Extra players in a test room may be the owner playing live, so don't disturb them.
 
 ## Known issues and tech debt
+
+- **Ctrl+W closed the tab (fixed 2026-12-13).** Browsers keep Ctrl+W/T/N and ignore `preventDefault`. Clicking into the game
+  now also goes fullscreen and calls the Keyboard Lock API (`Input.takeKeyboard`, Chrome/Edge), which is the only way a
+  page receives those keys. Escape is not locked, so it still frees the mouse. **Order matters:** pointer lock is requested
+  first and synchronously, because `requestFullscreen()` uses up Chrome's click permission (doing fullscreen first paused
+  the game on match start and made Resume only go fullscreen). If the switch drops the lock, it is retaken without
+  flashing the pause menu. Elsewhere (Firefox/Safari, or if fullscreen
+  is refused), a "Leave site?" prompt during a match is the safety net (`beforeunload` in `main.ts`, skipped on Vite reloads).
 - Every `?dev` hotbar rifle/sniper/shotgun/SMG fires the KV-47 profile (pistols fire the Service). Remote avatars show the
   loadout weapon for their slot, not the dev-hotbar model.
 - Movement speed by held weapon (WEAPONS.md: knife ×1.1, pistol ×1.05, rifle ×0.95) isn't implemented yet; it needs the

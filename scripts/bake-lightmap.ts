@@ -440,7 +440,10 @@ function bake(id: string, map: MapDef) {
 }
 
 await RAPIER.init();
-const only = process.argv[2]; // optional: bake just one time of day, e.g. `npm run bake:maps -- night`
+// Optional filters, any order: a time of day and/or a map id, e.g. `npm run bake:maps -- night` or `-- mudline`
+const args = process.argv.slice(2);
+const onlyTime = args.find((a) => a === 'day' || a === 'night');
+const onlyMaps = args.filter((a) => a !== onlyTime);
 for (const m of MAPS)
-  if (m.def.lightmap)
-    for (const time of timesOf(m.def)) if (!only || only === time) bake(`${m.id} ${time}`, mapAt(m.def, time));
+  if (m.def.lightmap && (!onlyMaps.length || onlyMaps.includes(m.id)))
+    for (const time of timesOf(m.def)) if (!onlyTime || onlyTime === time) bake(`${m.id} ${time}`, mapAt(m.def, time));

@@ -1,7 +1,7 @@
 import { Room, type Client } from 'colyseus';
 import {
   ATTACHMENTS,
-  ARENA,
+  SAFFRON,
   mapById,
   timesOf,
   type TimeOfDay,
@@ -187,8 +187,8 @@ const FROZEN_WEAPON = { fire: false, alt: false, reload: false, toggleMode: fals
  * kill limit, results screen and auto-restart.
  */
 export class MatchRoom extends Room {
-  private map: MapDef = ARENA;
-  private mapId = 'arena';
+  private map: MapDef = SAFFRON;
+  private mapId = 'saffron';
   private time: TimeOfDay = 'day';
   private world!: RAPIER.World;
   private players = new Map<string, ServerPlayer>();
@@ -221,7 +221,8 @@ export class MatchRoom extends Room {
     const chosen = mapById(options?.map);
     this.map = chosen.def;
     this.mapId = chosen.id;
-    this.time = options?.time === 'night' && timesOf(chosen.def).includes('night') ? 'night' : 'day';
+    const times = timesOf(chosen.def);
+    this.time = times.find((t) => t === options?.time) ?? times[0]!;
     this.world = createMapWorld(this.map);
     this.nades = new GrenadeSim(this.world);
     this.areas = new AreaSim(this.world);

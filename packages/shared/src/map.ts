@@ -2,7 +2,9 @@
 export type Surface =
   | 'tile' | 'brick' | 'concrete' | 'crate' | 'metal' | 'grass'
   // Added for the toon look (the pixel look draws them with the nearest of the six above):
-  | 'sand' | 'plaster' | 'stone' | 'wood' | 'flat';
+  | 'sand' | 'plaster' | 'stone' | 'wood' | 'flat'
+  // Added for Mudline (trenches):
+  | 'mud' | 'sandbag';
 
 export interface Block {
   /** Centre position (m). */
@@ -18,6 +20,11 @@ export interface Block {
   noCollide?: boolean;
   /** Collider only (not drawn): the shape under a model prop. */
   hidden?: boolean;
+  /**
+   * Faces that can never be seen (bit `1 << f`, faces in LM_FACES order: +X −X +Y −Y +Z −Z). They are not drawn and
+   * get one lightmap texel. When set, it replaces the default guess (undersides at or below the ground are hidden).
+   */
+  buried?: number;
 }
 
 /** A decorative model. Visual only: give it a `hidden` block if it should block players and bullets. */
@@ -67,6 +74,30 @@ export interface MapMood {
   ambient: { sky: number; ground: number; intensity: number };
 }
 
+/** Barbed wire along a straight line on the ground (drawn by the client; the map adds its collider as a hidden block). */
+export interface WireDef {
+  a: [number, number];
+  b: [number, number];
+  /** Height of the posts (m). */
+  h: number;
+  /** Boundary fence: taller posts, more strands. Otherwise a low entanglement with a coil. */
+  fence?: boolean;
+}
+
+/** Scenery forest around the outside of the map: bare trunks fading into the fog. Not collidable, not baked. */
+export interface ForestDef {
+  /** Gap between the map edge and the first trees (m). */
+  margin: number;
+  /** How far out the trees go (m). Past the fog's far distance they cost draws but show nothing. */
+  depth: number;
+  /** Average distance between trees (m). */
+  spacing: number;
+  height: [number, number];
+  color: number;
+  /** Colour of the ground the forest stands on. */
+  ground: number;
+}
+
 export interface MapDef {
   name: string;
   size: [number, number];
@@ -88,9 +119,18 @@ export interface MapDef {
    * Same blocks and props as the day map, so collision and layout are identical. Resolve with `mapAt()`.
    */
   night?: MapMood & { lightmapFile: string };
-  /** Set by `mapAt()`: which time of day this resolved definition is, and whether its lamps are lit. */
+  /**
+   * Set by `mapAt()`: which time of day this resolved definition is, and whether its lamps are lit.
+   * A map that is ALWAYS dark (Mudline) sets `time: 'night', lampsOn: true` on itself and has no `night`.
+   */
   time?: TimeOfDay;
   lampsOn?: boolean;
+  /** Multiplies every prop's colours (Kenney's palette is bright; a muddy map darkens and greys it). */
+  propTint?: number;
+  /** Night sky without moon or stars. */
+  overcast?: boolean;
+  wires?: WireDef[];
+  forest?: ForestDef;
   blocks: Block[];
   props?: PropDef[];
   spawns: SpawnPoint[];

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import {
-  ARENA,
+  SAFFRON,
   mapAt,
   mapById,
   COMBAT,
@@ -185,7 +185,8 @@ export class Game {
   private matchPhase: MatchMsg['phase'] | null = null;
   private killcamYaw = 0;
   private killcamPitch = 0;
-  private map: MapDef = ARENA;
+  /** Saffron by day until a match picks a map: it is also the scene behind the main menu on boot. */
+  private map: MapDef = SAFFRON;
   private s: Session | null = null;
 
   private acc = 0;

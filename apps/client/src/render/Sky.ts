@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { MapDef } from '@blockops/shared';
 
-/** Cheap gradient sky dome + a soft sun disc (day) or a crescent moon and blocky stars (night). One draw call, follows the camera. */
+/** Cheap gradient sky dome + a soft sun disc (day), a crescent moon and blocky stars (night) or nothing (overcast night). One draw call, follows the camera. */
 export function createSky(map: MapDef): THREE.Mesh {
   const sunDir = new THREE.Vector3(...map.sun.dir).normalize();
   const mat = new THREE.ShaderMaterial({
@@ -11,7 +11,8 @@ export function createSky(map: MapDef): THREE.Mesh {
       bottom: { value: new THREE.Color(map.sky.bottom) },
       sunDir: { value: sunDir },
       moonSide: { value: new THREE.Vector3().crossVectors(sunDir, new THREE.Vector3(0, 1, 0)).normalize() },
-      night: { value: map.time === 'night' ? 1 : 0 },
+      // 0 = day (sun disc), 1 = clear night (moon + stars), 2 = overcast night (nothing but the gradient)
+      night: { value: map.time === 'night' ? (map.overcast ? 2 : 1) : 0 },
     },
     vertexShader: /* glsl */ `
       varying vec3 vDir;
@@ -28,7 +29,9 @@ export function createSky(map: MapDef): THREE.Mesh {
         vec3 col = h > 0.0 ? mix(horizon, top, pow(h, 0.6)) : mix(horizon, bottom, pow(-h, 0.5));
         vec3 dir = normalize(vDir); // the dome is coarse: the interpolated direction is not unit length
         float s = max(dot(dir, sunDir), 0.0);
-        if (night > 0.5) {
+        if (night > 1.5) {
+          // Overcast: cloud cover, nothing shows through
+        } else if (night > 0.5) {
           // Crescent = a disc with a second, offset disc bitten out of it. Dim halo so it doesn't light the sky up.
           float disc = smoothstep(cos(0.050), cos(0.047), s);
           float bite = smoothstep(cos(0.046), cos(0.043), dot(dir, normalize(sunDir + moonSide * 0.03 + vec3(0.0, 0.012, 0.0))));

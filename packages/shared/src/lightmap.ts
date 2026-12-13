@@ -44,7 +44,9 @@ const ATLAS_WIDTH = 2048;
 /** Texel count of one face. Undersides at or below ground level are never seen, so they get one texel. */
 function faceTexels(b: Block, f: number, density: number): [number, number] {
   const face = LM_FACES[f]!;
-  if (face.n[1] < 0 && !b.r && b.p[1] - b.s[1] / 2 <= 0.01) return [1, 1];
+  if (b.buried !== undefined) {
+    if ((b.buried >> f) & 1) return [1, 1];
+  } else if (face.n[1] < 0 && !b.r && b.p[1] - b.s[1] / 2 <= 0.01) return [1, 1];
   return [Math.max(1, Math.ceil(b.s[face.u] * density)), Math.max(1, Math.ceil(b.s[face.v] * density))];
 }
 

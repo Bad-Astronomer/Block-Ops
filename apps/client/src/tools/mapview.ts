@@ -1,15 +1,19 @@
 /**
  * Dev tool: look at a map on its own, without touching the game.
- * Open http://localhost:5173/mapview.html
+ * Open http://localhost:5174/mapview.html (?map=mudline, ?time=night)
  */
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { PLAYER, PlayerBody, SAFFRON, SAFFRON_AREAS, mapAt, TICK_DT, createMapWorld, initPhysics, type MapDef } from '@blockops/shared';
+import { MUDLINE_AREAS, PLAYER, PlayerBody, SAFFRON_AREAS, mapAt, mapById, TICK_DT, createMapWorld, initPhysics, type MapDef } from '@blockops/shared';
 import { buildMapMeshes } from '../render/MapBuilder.ts';
 import { createSky } from '../render/Sky.ts';
 
-const map: MapDef = mapAt(SAFFRON, new URLSearchParams(location.search).get('time'));
-const areas = SAFFRON_AREAS;
+// ?map=mudline picks the map, ?time=night the time of day (where the map has one)
+const params = new URLSearchParams(location.search);
+const picked = mapById(params.get('map') ?? 'saffron');
+const map: MapDef = mapAt(picked.def, params.get('time'));
+const AREAS: Record<string, { name: string; p: [number, number] }[]> = { saffron: SAFFRON_AREAS, mudline: MUDLINE_AREAS };
+const areas = AREAS[picked.id] ?? [];
 /** Blocks whose underside is above this are treated as roofs (hidden with R). */
 const ROOF_Y = 4.7;
 
@@ -50,6 +54,7 @@ for (const s of map.spawns) {
   );
   m.position.set(s.p[0], s.p[1] + 2.4, s.p[2]);
   m.rotation.x = Math.PI;
+  m.name = 'spawn-marker';
   scene.add(m);
 }
 
@@ -204,13 +209,35 @@ requestAnimationFrame(frame);
 Object.assign(window, {
   mapview: {
     view: (k: string) => VIEWS[k]?.(),
+    /** Inspect a dark map: fog off and the exposure turned up (`debug(false)` restores the real look). */
+    debug: (on: boolean, exposure = 6, keepFog = false) => {
+      scene.fog = on && !keepFog ? null : new THREE.Fog(map.fog.color, map.fog.near, map.fog.far);
+      renderer.toneMapping = on ? THREE.LinearToneMapping : THREE.NoToneMapping;
+      renderer.toneMappingExposure = exposure;
+      scene.traverse((o) => {
+        const m = (o as THREE.Mesh).material as THREE.Material | undefined;
+        if (m) m.needsUpdate = true;
+      });
+    },
+    /** Camera at `pos` looking at `target`. */
+    at: (pos: [number, number, number], target: [number, number, number]) => view(pos, target),
     roofs: (on: boolean) => (roofs.visible = on),
+    /** Show / hide the spawn markers (hidden for map-picker thumbnails). */
+    markers: (on: boolean) => scene.traverse((o) => o.name === 'spawn-marker' && (o.visible = on)),
     labels: (on: boolean) => (labels.visible = on),
-    shot: () => {
+    shot: (w?: number, h?: number) => {
       controls.update();
       sky.position.copy(camera.position);
       renderer.render(scene, camera);
-      return canvas.toDataURL('image/jpeg', 0.85);
+      if (!w || !h) return canvas.toDataURL('image/jpeg', 0.85);
+      // Scaled + centre-cropped to w × h (map-picker thumbnails)
+      const c = document.createElement('canvas');
+      c.width = w;
+      c.height = h;
+      const k = Math.max(w / canvas.width, h / canvas.height);
+      const sw = w / k, sh = h / k;
+      c.getContext('2d')!.drawImage(canvas, (canvas.width - sw) / 2, (canvas.height - sh) / 2, sw, sh, 0, 0, w, h);
+      return c.toDataURL('image/jpeg', 0.86);
     },
   },
 });

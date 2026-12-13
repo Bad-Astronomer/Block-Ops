@@ -52,12 +52,30 @@ export class Input {
     document.addEventListener('pointerlockchange', () => {
       this.locked = document.pointerLockElement === this.canvas;
       if (!this.locked) this.reset();
+      // Going fullscreen can drop the pointer lock for a moment; it is taken back once the switch is done
+      // (see goFullscreen), so don't flash the pause menu for it.
+      if (!this.locked && this.fsSwitching) return;
       this.onLockChange(this.locked);
     });
   }
 
-  /** Request pointer lock with raw (unaccelerated) mouse input where supported (Chrome/Edge). */
+  /** True while a fullscreen switch we started is in flight. */
+  private fsSwitching = false;
+
+  /**
+   * Request pointer lock with raw (unaccelerated) mouse input where supported (Chrome/Edge), then go fullscreen and
+   * take the keyboard (see goFullscreen).
+   *
+   * Order matters: Chrome only grants pointer lock straight after a click, and requestFullscreen() uses that click up.
+   * So the pointer lock is requested first, synchronously, and fullscreen follows without being awaited.
+   */
   async lock(): Promise<void> {
+    const locking = this.requestLock();
+    this.goFullscreen();
+    await locking;
+  }
+
+  private async requestLock(): Promise<void> {
     try {
       // `unadjustedMovement` disables OS mouse acceleration — important for consistent aim.
       await (this.canvas.requestPointerLock as (o?: object) => Promise<void>)({ unadjustedMovement: true });
@@ -68,6 +86,37 @@ export class Input {
         /* user dismissed or browser refused */
       }
     }
+  }
+
+  /**
+   * Fullscreen + Keyboard Lock (Chrome/Edge). Browsers keep Ctrl+W / Ctrl+T / Ctrl+N for themselves and ignore
+   * preventDefault, so crouch-walking (Ctrl+W) closed the tab; Keyboard Lock is the only way a page receives those,
+   * and it only works in element fullscreen. Escape is NOT locked: it still frees the mouse (and leaves fullscreen).
+   * Firefox / Safari have no Keyboard Lock: they stay windowed, and the leave-page prompt (main.ts) is the fallback.
+   */
+  private goFullscreen() {
+    const kb = (navigator as Navigator & { keyboard?: { lock?: (codes?: string[]) => Promise<void> } }).keyboard;
+    if (!kb?.lock) return;
+    const keys = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'KeyR', 'KeyT', 'KeyN', 'KeyF', 'KeyG', 'KeyB', 'KeyC',
+      'KeyZ', 'KeyX', 'KeyV', 'Space', 'Tab', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9'];
+    if (document.fullscreenElement) {
+      kb.lock(keys).catch(() => {});
+      return;
+    }
+    this.fsSwitching = true;
+    document.documentElement
+      .requestFullscreen({ navigationUI: 'hide' })
+      .then(() => kb.lock!(keys))
+      .catch(() => {}) // refused: play windowed, nothing else changes
+      .finally(() => {
+        this.fsSwitching = false;
+        if (this.locked) return;
+        // The switch dropped the lock: take it back (allowed without a click once fullscreen). If the browser
+        // says no, fall back to the normal unlocked state, i.e. the pause menu, where one click resumes.
+        void this.requestLock().then(() => {
+          if (!this.locked) this.onLockChange(false);
+        });
+      });
   }
 
   down(code: string): boolean {

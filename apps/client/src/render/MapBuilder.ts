@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { lightmapLayout, type Block, type LightmapMeta, type LmRect, type MapDef, type PropDef, type Surface } from '@blockops/shared';
+import { buildBackdrop } from './Backdrop.ts';
 import { MINIMAL_SCALE, SURFACE_SCALE, minimalTexture, surfaceTexture } from './textures.ts';
 
 /**
@@ -50,6 +51,7 @@ function addBlock(buf: Buffers, b: Block, toon: boolean, lm?: { rects: LmRect[];
   tmpColor.setHex(b.color, THREE.SRGBColorSpace);
 
   for (let fi = 0; fi < FACES.length; fi++) {
+    if (b.buried && (b.buried >> fi) & 1) continue; // never seen
     const f = FACES[fi]!;
     const rect = lm?.rects[lm.at + fi];
     const na = f.n.findIndex((x) => x !== 0);
@@ -144,7 +146,7 @@ function bakedPropMaterial(map: THREE.Texture | null): THREE.MeshBasicMaterial {
 }
 
 /** All of a map's props as one mesh per kit (kit = the folder, which shares one colour texture). */
-async function addProps(group: THREE.Group, props: PropDef[], bakedMeta?: Promise<LightmapMeta | null>) {
+async function addProps(group: THREE.Group, props: PropDef[], bakedMeta?: Promise<LightmapMeta | null>, tint?: number) {
   const loaded = await Promise.all(props.map((p) => loadProp(p.model)));
   const baked = (await bakedMeta) ?? null;
   const byKit = new Map<string, { parts: THREE.BufferGeometry[]; map: THREE.Texture | null }>();
@@ -179,6 +181,7 @@ async function addProps(group: THREE.Group, props: PropDef[], bakedMeta?: Promis
   });
   for (const [kit, k] of byKit) {
     const mat = baked ? bakedPropMaterial(k.map) : new THREE.MeshToonMaterial({ map: k.map, gradientMap: toonGradient() });
+    if (tint !== undefined) mat.color.setHex(tint);
     const mesh = new THREE.Mesh(mergeGeometries(k.parts)!, mat);
     for (const g of k.parts) g.dispose();
     mesh.name = `map:props:${kit}`;
@@ -244,7 +247,7 @@ export function buildMapMeshes(
         })
         .catch(() => null)
     : undefined;
-  if (map.props?.length && opts.props !== false) void addProps(group, map.props, meta).catch((e) => console.error('map props failed to load', e));
+  if (map.props?.length && opts.props !== false) void addProps(group, map.props, meta, map.propTint).catch((e) => console.error('map props failed to load', e));
   // One lightmap texture shared by every surface mesh (uses the second UV set).
   const lightTex = meta?.then((m) =>
     m
@@ -259,6 +262,8 @@ export function buildMapMeshes(
       : null,
   );
   if (map.lampsOn && map.lights?.length && opts.props !== false) group.add(lampGlows(map));
+  const backdrop = opts.props !== false ? buildBackdrop(map) : null;
+  if (backdrop) group.add(backdrop);
   let drawnIndex = 0;
   const bySurface = new Map<Surface, Buffers>();
   for (const b of map.blocks) {

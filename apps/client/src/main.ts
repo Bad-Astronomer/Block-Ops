@@ -1,5 +1,6 @@
 import './style.css';
-import { MATCH, MAX_PLAYERS, WEAPONS, mapById, sanitizeName, timesOf, type TimeOfDay } from '@blockops/shared';
+import { MATCH, MAX_PLAYERS, WEAPONS, mapById, sanitizeName } from '@blockops/shared';
+import { MapPicker, TIME_ICON } from './ui/MapPicker.ts';
 import { Game } from './game/Game.ts';
 import { Lobby, type NetSession } from './net/Net.ts';
 import { LoadoutPanel } from './ui/LoadoutPanel.ts';
@@ -25,22 +26,13 @@ const serverStatus = $('server-status');
 const newRoomName = $<HTMLInputElement>('new-room-name');
 const newRoomMax = $<HTMLSelectElement>('new-room-max');
 const newRoomTime = $<HTMLSelectElement>('new-room-time');
-const newRoomMap = $<HTMLSelectElement>('new-room-map');
-const newRoomLight = $<HTMLSelectElement>('new-room-light');
-// Only offer the times of day the chosen map has.
-const syncLight = () => {
-  const times = timesOf(mapById(newRoomMap.value).def);
-  for (const o of newRoomLight.options) o.disabled = !times.includes(o.value as TimeOfDay);
-  if (newRoomLight.selectedOptions[0]?.disabled) newRoomLight.value = 'day';
-};
-newRoomMap.addEventListener('change', syncLight);
-syncLight();
 const newRoomKills = $<HTMLSelectElement>('new-room-kills');
 const newRoomHp = $<HTMLSelectElement>('new-room-hp');
 const matchActions = $('match-actions');
 const switchTeamBtn = $<HTMLButtonElement>('switch-team');
 const restartBtn = $<HTMLButtonElement>('restart-match');
-const createBtn = $<HTMLButtonElement>('create-room');
+const createBtn = $<HTMLButtonElement>('create-go');
+const createOpenBtn = $<HTMLButtonElement>('create-open');
 const joinCode = $<HTMLInputElement>('join-code');
 const joinBtn = $<HTMLButtonElement>('join-room');
 const practiceBtn = $<HTMLButtonElement>('practice');
@@ -128,7 +120,8 @@ syncStageWeapon();
 new MutationObserver(() => (menu.hidden ? locker.stage.stop() : locker.stage.start())).observe(menu, { attributes: true, attributeFilter: ['hidden'] });
 
 // Settings / help modals.
-const modals = [$('settings-modal'), $('help-modal')];
+const createModal = $('create-modal');
+const modals = [$('settings-modal'), $('help-modal'), createModal];
 const openModal = (m: HTMLElement) => {
   for (const x of modals) x.hidden = x !== m;
 };
@@ -193,6 +186,16 @@ const lock = () => {
   game.sfx.unlock();
   void game.input.lock();
 };
+
+// Safety net for browsers without Keyboard Lock (and before the first click): Ctrl+W during a match asks
+// "Leave site?" instead of closing the tab. Skipped for the dev server's own full reloads.
+let devReload = false;
+import.meta.hot?.on('vite:beforeFullReload', () => (devReload = true));
+window.addEventListener('beforeunload', (e) => {
+  if (!game.inMatch || devReload) return;
+  e.preventDefault();
+  e.returnValue = '';
+});
 
 /** DEV-only F4 tuning panel (see bottom of file); null in production builds. */
 let devPanel: { open: boolean; setOpen(v: boolean): void } | null = null;
@@ -281,9 +284,12 @@ function renderRooms() {
       el.innerHTML = `<div><div class="name"></div><div class="meta"></div></div><span class="count"></span><button class="btn tiny">JOIN</button>`;
       el.querySelector('.name')!.textContent = r.metadata?.roomName ?? 'Room';
       const m = r.metadata;
-      el.querySelector('.meta')!.textContent = m?.timeLimit
-        ? `TDM · ${m.map}${m.time === 'night' ? ' (night)' : ''} · ${m.timeLimit} min · ${m.killLimit} kills${m.maxHp && m.maxHp !== 100 ? ` · ${m.maxHp} HP` : ''} · ${r.roomId}`
-        : `${m?.map ?? ''} · ${r.roomId}`;
+      const meta = el.querySelector('.meta')!;
+      const mapName = m?.map ? mapById(m.map).def.name : '';
+      meta.textContent = m?.timeLimit
+        ? `TDM · ${mapName} · ${m.timeLimit} min · ${m.killLimit} kills${m.maxHp && m.maxHp !== 100 ? ` · ${m.maxHp} HP` : ''} · ${r.roomId}`
+        : `${mapName} · ${r.roomId}`;
+      if (m?.time) meta.insertAdjacentHTML('afterbegin', TIME_ICON[m.time === 'night' ? 'night' : 'day']);
       el.querySelector('.count')!.textContent = `${r.clients}/${r.maxClients}`;
       if (!full) el.addEventListener('click', () => void enterOnline(() => lobby.join(r.roomId, { playerName: playerName(), loadout: game.settings.loadout, nades: game.settings.nades, att: game.loadoutAtt() })));
       return el;
@@ -332,6 +338,8 @@ function friendlyError(err: unknown): string {
 }
 
 createBtn.addEventListener('click', () => {
+  if (pickerMode === 'practice') return void startPractice();
+  createModal.hidden = true;
   const name = playerName();
   const roomName = sanitizeName(newRoomName.value, `${name}'s room`);
   const maxPlayers = Math.min(MAX_PLAYERS, Number(newRoomMax.value) || 8);
@@ -339,7 +347,7 @@ createBtn.addEventListener('click', () => {
   const killLimit = Number(newRoomKills.value) || MATCH.defaultKillLimit;
   const matchSeconds = Number(new URLSearchParams(location.search).get('matchsecs')) || undefined; // testing
   const maxHp = Number(newRoomHp.value) || MATCH.defaultHp;
-  void enterOnline(() => lobby.create({ roomName, maxPlayers, map: newRoomMap.value, time: newRoomLight.value as TimeOfDay, playerName: name, timeLimit, killLimit, maxHp, matchSeconds, loadout: game.settings.loadout, nades: game.settings.nades, att: game.loadoutAtt() }));
+  void enterOnline(() => lobby.create({ roomName, maxPlayers, map: picker.pick.map, time: picker.pick.time, playerName: name, timeLimit, killLimit, maxHp, matchSeconds, loadout: game.settings.loadout, nades: game.settings.nades, att: game.loadoutAtt() }));
 });
 /** Quick play: the busiest room that has space, or a new room with the default settings. */
 quickBtn.addEventListener('click', () => {
@@ -363,16 +371,64 @@ joinBtn.addEventListener('click', () => {
 joinCode.addEventListener('keydown', (e) => {
   if (e.key === 'Enter') joinBtn.click();
 });
-practiceBtn.addEventListener('click', async () => {
+async function startPractice() {
   if (busy) return;
   setBusy(true);
   showError('');
-  await game.startPractice(newRoomMap.value, newRoomLight.value);
+  createModal.hidden = true;
+  await game.startPractice(picker.pick.map, picker.pick.time);
   history.replaceState(null, '', location.pathname);
   setBusy(false);
   showMenu();
   lock();
-});
+}
+
+// ── Map picker (create room / practice): one card per map and time of day, room rules behind a settings panel
+const roomSettings = $('room-settings');
+const roomSettingsSum = $('room-settings-sum');
+const roomSettingsBtn = $<HTMLButtonElement>('room-settings-btn');
+const createGoText = $('create-go-text');
+const createGoMap = $('create-go-map');
+let pickerMode: 'create' | 'practice' = 'create';
+const heroImg = $<HTMLImageElement>('hero-img');
+const heroTime = $('hero-time');
+const heroName = $('hero-name');
+const heroBlurb = $('hero-blurb');
+const heroMeta = $('hero-meta');
+const picker = new MapPicker(
+  $('map-grid'),
+  (v) => {
+    createGoMap.innerHTML = TIME_ICON[v.time];
+    createGoMap.append(` ${v.name}`);
+    // The big preview on the left
+    heroImg.src = v.thumb;
+    heroTime.className = `hero-time t-${v.time}`;
+    heroTime.innerHTML = TIME_ICON[v.time];
+    heroTime.append(v.time === 'day' ? 'Day' : 'Night');
+    heroName.textContent = v.name;
+    heroBlurb.textContent = v.blurb;
+    heroMeta.textContent = `Team deathmatch · ${v.size[0]} × ${v.size[1]} m`;
+  },
+  () => createBtn.click(),
+);
+const syncRoomSettings = () => {
+  const opt = (s: HTMLSelectElement) => s.selectedOptions[0]?.textContent ?? '';
+  roomSettingsSum.textContent = `${opt(newRoomTime)} · first to ${opt(newRoomKills)} · ${opt(newRoomHp)} · ${opt(newRoomMax)}`;
+};
+for (const s of [newRoomTime, newRoomKills, newRoomHp, newRoomMax]) s.addEventListener('change', syncRoomSettings);
+syncRoomSettings();
+function openPicker(mode: 'create' | 'practice') {
+  pickerMode = mode;
+  $('create-title').textContent = mode === 'create' ? 'Create a room' : 'Practice';
+  createGoText.textContent = mode === 'create' ? 'CREATE ROOM' : 'START PRACTICE';
+  roomSettingsBtn.hidden = mode !== 'create'; // practice has no room rules
+  roomSettings.hidden = true;
+  openModal(createModal);
+}
+createOpenBtn.addEventListener('click', () => openPicker('create'));
+practiceBtn.addEventListener('click', () => openPicker('practice'));
+roomSettingsBtn.addEventListener('click', () => (roomSettings.hidden = false));
+$('room-settings-done').addEventListener('click', () => (roomSettings.hidden = true));
 
 playBtn.addEventListener('click', lock);
 canvas.addEventListener('click', () => {

@@ -2,7 +2,7 @@
 
 **Status: DECIDED (2026-12-12): Quaternius Ultimate Guns Pack (CC0)**, downloaded by the owner as GLB.
 Files are in `apps/client/public/models/weapons/quaternius/` (renamed, see the mapping below). View them all in game lighting
-at **http://localhost:5173/armory.html** (dev tool, `apps/client/src/tools/armory.ts`).
+at **http://localhost:5174/armory.html** (dev tool, `apps/client/src/tools/armory.ts`).
 
 Measured: 25 models, **750–2,800 tris each**, **no textures**, 3–6 flat-colour materials per gun (wood / metal / black…),
 FBX2glTF export with a node scale of 100 and −90° X rotation, normalised at load time.
@@ -105,6 +105,14 @@ In use on Saffron: **Pirate Kit 2.1** (palms, rowing boats, rocks, stall frame, 
 **Survival Kit 2.0** (boxes, barrels, canvas stall, signposts, workbench, bucket, planks). Only the models a map uses are
 (plus **Graveyard Kit** for the lamp post and lantern, in `props/lamps/`) copied to `apps/client/public/models/props/<kit>/` (with the kit's `Textures/colormap.png` and `License.txt`); the full
 zips are kept in `assets-src/props/kenney/`. Pirate Kit is roughly metre scale; Survival Kit needs about ×3–×5.
+**Mudline** (2026-12-13) adds, from the same zips: Survival Kit tree logs and stumps, duckboards (`floor-old`), large ammo
+boxes, chest, bedroll, campfire pit, tools, rocks, spiked barricade (`fence-fortified`); and Graveyard Kit stumps, debris,
+broken fence, rocks, hay bale and a shovel in dirt (`props/graveyard/`, original colours). A map can dim the whole Kenney
+palette with `propTint`. No CC0 trench, sandbag or barbed-wire kit was found (Kenney, Quaternius, KayKit), so those are
+built in-engine: sandbags and revetments are blocks with new `sandbag` / `mud` minimal textures, and wire is generated
+geometry (`render/Backdrop.ts`).
+Other CC0 packs checked for later (not downloaded): Kenney City Kit (Industrial), Retro Urban Kit, Space Station Kit;
+KayKit Halloween / Furniture Bits; Nailfighter Low-Poly Bunker Modular (itch.io, listed CC0).
 
 ## Free option: Quaternius Ultimate Guns Pack (CC0)
 

@@ -78,9 +78,20 @@ both teams get the same ground, and each half carries its team's colour (teal in
 
 Buildings and ground are the game's own blocks in a flat toon style; the palms, boats, barrels, boxes and stalls are
 models from [Kenney](https://kenney.nl)'s Pirate Kit and Survival Kit (CC0), merged into two draw calls.
-Pick it in the **Map** box when you create a room or start practice (it is the default; Arena is still there). Each
+Pick it in the **Map** box when you create a room or start practice (Saffron by day is the default). Each
 team spawns in its own yard. Dev tool: fly around it, or press `F` to walk it, at **`/mapview.html`**.
 Source: [`packages/shared/src/maps/saffron.ts`](packages/shared/src/maps/saffron.ts).
+
+### 🌑 Also: Mudline (night only)
+
+A pitch-dark trench map: two trench lines with fire steps and saps, a cratered no-man's-land, a ruined farmhouse, a dead
+grove, covered trenches, and tunnels under no-man's-land down to a collapsed bunker. Four dim lanterns light the whole map. Bring a flashlight. Barbed wire
+marks the edge, and an endless dead forest fades into the fog. Design: [docs/design/MAP_MUDLINE.md](docs/design/MAP_MUDLINE.md).
+
+<p align="center">
+  <img src="docs/media/mudline-nml.jpg" alt="Mudline at night: a practice dummy caught in a flashlight beam in no-man's-land" width="49%" />
+  <img src="docs/media/mudline-tunnel.jpg" alt="Mudline: the tunnel to the bunker by flashlight" width="49%" />
+</p>
 
 ## 🔫 The arsenal (preview)
 
@@ -113,14 +124,16 @@ spread), plus our **Sixer** revolver. Pick them on the in-game **loadout tablet*
 ```bash
 # Node 22+ (24 recommended)
 npm install
-npm run dev          # game server on :2567 + client on http://localhost:5173
+npm run dev          # game server on :2568 + client on http://localhost:5174
+npm run playtest     # build, then serve it: game server :2567 + client http://localhost:5173
+npm run tunnel       # public https URL for :5173 (Cloudflare quick tunnel) so friends can join
 ```
 
-Open **http://localhost:5173** in **Chrome** (it supports raw mouse input), enter a name, then **Create** a room or
+Open **http://localhost:5174** (dev) in **Chrome** (it supports raw mouse input), enter a name, then **Create** a room or
 **Practice offline**. Share the room code, or the **COPY** link from the Esc menu.
 
-**Playing on your LAN:** the ports are fixed (**5173** client, **2567** game server) and listen on every network
-interface. On start the server prints `LAN: play at http://<your-PC-ip>:5173`. Open that on any other machine on the
+**Playing on your LAN:** the ports are fixed (dev: **5174** client, **2568** game server; playtest build: **5173** / **2567**) and listen on every network
+interface. On start the server prints `LAN: play at http://<your-PC-ip>:<client port>`. Open that on any other machine on the
 same network (Chrome or Safari on a Mac both work). Allow Node through the firewall for those two ports when prompted.
 
 **Creating a room:** pick Time (5–30 min, default 15), Kills (25–150, default 75) and Health (50–200, default 100; the AWP, Scout and Sixer one-shot rules ignore it). Orange vs Teal; the first team to

@@ -193,12 +193,80 @@ input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1
 .room .meta { font-size: 11px; opacity: 0.6; }
 .room .count { font-variant-numeric: tabular-nums; font-size: 13px; opacity: 0.85; }
 .room.full { opacity: 0.45; cursor: default; }
-.create-box { display: grid; gap: 10px; padding: 0 12px 12px; }
-.create-opts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-.create-opts label { display: grid; gap: 3px; font-size: 11px; opacity: 0.8; }
-.create-opts select, .settings select { background: #0f131a; color: #fff; border: 1px solid #39414f; border-radius: 5px; padding: 6px; font: inherit; font-size: 13px; min-width: 0; width: 100%; }
-.create-opts select:disabled { opacity: 0.7; }
-.create-box input { width: 100%; }
+.room-settings select, .settings select { background: #0f131a; color: #fff; border: 1px solid #39414f; border-radius: 5px; padding: 6px; font: inherit; font-size: 13px; min-width: 0; width: 100%; }
+.room .meta .time-icon { width: 12px; height: 12px; margin-right: 4px; vertical-align: -2px; }
+
+/* ── Map picker (create room / practice): big preview left, map list right, action bar below ── */
+.modal-card.picker {
+  position: relative; display: grid; grid-template-rows: auto 1fr auto; gap: 16px;
+  width: min(1080px, calc(100vw - 48px)); height: min(640px, calc(100vh - 48px)); overflow: hidden; padding: 20px 22px;
+}
+.time-icon { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.time-icon[aria-label='Night'] { fill: currentColor; stroke: none; }
+.picker-body { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 18px; min-height: 0; }
+.picker-hero { position: relative; min-height: 0; border-radius: 12px; overflow: hidden; background: #0b0e13; border: 1px solid #2a313d; }
+.picker-hero img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.picker-hero::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 45%, rgba(6, 8, 12, 0.92)); pointer-events: none; }
+.hero-info { position: absolute; left: 22px; right: 22px; bottom: 18px; z-index: 1; display: grid; gap: 4px; }
+.hero-info h3 { margin: 0; font-size: 34px; letter-spacing: 0.08em; text-transform: uppercase; line-height: 1; }
+.hero-info p { margin: 0; font-size: 14px; opacity: 0.85; }
+.hero-info .hero-meta { font-size: 12px; opacity: 0.55; letter-spacing: 0.04em; }
+.hero-time {
+  justify-self: start; display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px 4px 8px; margin-bottom: 4px;
+  border-radius: 999px; font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; background: rgba(8, 10, 14, 0.7);
+}
+.hero-time .time-icon { width: 15px; height: 15px; }
+.hero-time.t-day { color: #ffd668; }
+.hero-time.t-night { color: #bcd0ff; }
+.picker-side { display: grid; grid-template-rows: auto 1fr; gap: 8px; min-height: 0; }
+.picker-side .mm-label { margin: 0; }
+.map-grid { display: grid; align-content: start; gap: 8px; overflow-y: auto; padding-right: 2px; }
+.map-card {
+  position: relative; display: grid; grid-template-columns: 104px 1fr; align-items: center; gap: 12px; padding: 6px; text-align: left; cursor: pointer;
+  background: #0f131a; color: #fff; border: 2px solid #2a313d; border-radius: 10px; font: inherit; transition: border-color 0.12s, background 0.12s;
+}
+.map-card:hover { border-color: #4a5466; background: #131821; }
+.map-card.on { border-color: var(--accent); background: #19160c; }
+.mc-img { display: block; aspect-ratio: 16 / 10; border-radius: 6px; overflow: hidden; background: linear-gradient(160deg, #2a3342, #12161d); }
+.t-night .mc-img { background: linear-gradient(160deg, #141a2a, #05070b); }
+.mc-img img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.map-card.no-img .mc-img img { display: none; }
+.mc-info { display: grid; gap: 3px; min-width: 0; padding-right: 26px; }
+.mc-info b { font-size: 14px; letter-spacing: 0.06em; text-transform: uppercase; }
+.mc-info small { font-size: 11.5px; line-height: 1.3; opacity: 0.6; }
+.mc-time { position: absolute; top: 9px; right: 10px; display: grid; place-items: center; }
+.mc-time .time-icon { width: 17px; height: 17px; }
+.t-day .mc-time { color: #ffd668; }
+.t-night .mc-time { color: #bcd0ff; }
+.create-foot { display: flex; gap: 12px; align-items: stretch; justify-content: space-between; }
+.create-foot .btn.big { min-width: 260px; }
+.create-foot .btn.big small { display: flex; align-items: center; gap: 6px; }
+.create-foot .btn.big .time-icon { width: 14px; height: 14px; }
+.room-settings-btn {
+  display: flex; align-items: center; gap: 12px; padding: 8px 16px; cursor: pointer; text-align: left;
+  background: #0f131a; color: #fff; border: 1px solid #39414f; border-radius: 10px; font: inherit;
+}
+.room-settings-btn:hover { border-color: var(--accent); }
+.room-settings-btn svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.room-settings-btn span { display: grid; gap: 2px; }
+.room-settings-btn small { font-size: 12px; opacity: 0.65; }
+.room-settings-btn[hidden] { display: none; }
+@media (max-width: 760px) {
+  .modal-card.picker { height: auto; max-height: calc(100vh - 32px); overflow-y: auto; }
+  .picker-body { grid-template-columns: 1fr; }
+  .picker-hero { aspect-ratio: 16 / 10; }
+  .create-foot { flex-direction: column; }
+}
+.room-settings {
+  position: absolute; left: 22px; bottom: 96px; width: min(380px, calc(100% - 32px)); z-index: 1;
+  display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 16px;
+  background: #151a22; border: 2px solid #3a4352; border-radius: 12px; box-shadow: 0 18px 50px rgba(0, 0, 0, 0.6);
+}
+.room-settings[hidden] { display: none; }
+.room-settings header { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; }
+.room-settings label { display: grid; gap: 4px; font-size: 11px; opacity: 0.9; }
+.room-settings label.wide { grid-column: 1 / -1; }
+.room-settings input { width: 100%; }
 
 .pause-room { display: flex; gap: 18px; align-items: center; background: rgba(20, 25, 33, 0.8); border: 1px solid #333c4b; border-radius: 9px; padding: 6px 12px; }
 .pause-room span { display: flex; align-items: center; gap: 8px; }

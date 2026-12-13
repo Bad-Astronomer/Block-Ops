@@ -1,20 +1,23 @@
 import type { MapDef, TimeOfDay } from '../map.ts';
-import { ARENA } from './arena.ts';
+import { MUDLINE } from './mudline.ts';
 import { SAFFRON } from './saffron.ts';
 
+// Arena is no longer playable (owner, 2026-12-13); its definition stays for the dev tools' studio lighting.
 export { ARENA } from './arena.ts';
 export { SAFFRON, SAFFRON_AREAS } from './saffron.ts';
+export { MUDLINE, MUDLINE_AREAS } from './mudline.ts';
 
 /** Every playable map. The id is what goes over the wire and into room options. */
 export const MAPS: { id: string; def: MapDef }[] = [
   { id: 'saffron', def: SAFFRON },
-  { id: 'arena', def: ARENA },
+  { id: 'mudline', def: MUDLINE },
 ];
 export const DEFAULT_MAP_ID = 'saffron';
 
 /** Times of day a map can be played at. */
 export function timesOf(map: MapDef): TimeOfDay[] {
-  return map.night ? ['day', 'night'] : ['day'];
+  if (map.night) return ['day', 'night'];
+  return [map.time ?? 'day']; // night-only maps (Mudline) say so on themselves
 }
 
 const resolved = new Map<MapDef, MapDef>();
