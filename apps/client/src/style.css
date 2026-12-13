@@ -419,12 +419,43 @@ output { font-variant-numeric: tabular-nums; opacity: 0.8; }
 #banner.show { animation: bannerin 1.5s ease-out forwards; }
 @keyframes bannerin { 0% { opacity: 0; transform: translateX(-50%) scale(1.25); } 10% { opacity: 1; transform: translateX(-50%) scale(1); } 80% { opacity: 1; } 100% { opacity: 0; transform: translateX(-50%) scale(1); } }
 @keyframes kfin { from { transform: translateX(20px); opacity: 0; } }
-#death-card { position: absolute; left: 50%; top: 64%; transform: translateX(-50%); display: grid; justify-items: center; gap: 2px; padding: 12px 26px;
-  background: rgba(14, 17, 23, 0.78); border: 2px solid rgba(255, 107, 90, 0.6); border-radius: 8px; text-shadow: none; }
-#death-card small { font-size: 11px; letter-spacing: 0.2em; opacity: 0.7; }
-#death-card b { font-size: 24px; letter-spacing: 0.04em; }
-#death-card span { font-size: 13px; opacity: 0.8; }
-#death-card em { font-style: normal; font-size: 12px; color: var(--accent); margin-top: 4px; font-weight: 700; letter-spacing: 0.1em; }
+/* Minimap (top-right): zoomed in, rotating; the kill feed / practice score sit under it. */
+#minimap { position: absolute; right: 20px; top: 14px; width: 184px; height: 184px; border-radius: 8px; box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.35); opacity: 0.92; }
+#hud #killfeed, #hud #top-right { top: 210px; }
+
+/* Killcam card (bottom-centre): killer's head, name, streak, HP + distance, gun + how; damage taken / given; respawn. */
+#death-card { position: absolute; left: 50%; bottom: 34px; transform: translateX(-50%); width: 520px; max-width: calc(100vw - 32px); padding: 14px 16px 12px;
+  background: var(--hud-panel); border-radius: 6px; text-shadow: none; }
+.dc-by { font-size: 10px; font-weight: 800; letter-spacing: 0.2em; opacity: 0.6; }
+.dc-row { display: flex; align-items: center; gap: 14px; margin-top: 8px; }
+.dc-head { width: 56px; height: 56px; image-rendering: pixelated; border-radius: 3px; }
+.dc-who { display: grid; gap: 3px; min-width: 0; }
+.dc-who b { font-size: 22px; font-weight: 900; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dc-streak { font-size: 10px; font-weight: 800; letter-spacing: 0.1em; color: var(--accent); }
+.dc-hp { display: flex; align-items: center; gap: 8px; font-size: 11px; opacity: 0.85; }
+.dc-bar { display: block; width: 130px; height: 8px; border-radius: 2px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
+.dc-bar i { display: block; height: 100%; width: 0; }
+.dc-gun { margin-left: auto; display: grid; justify-items: end; gap: 5px; }
+.dc-sil { height: 40px; max-width: 170px; object-fit: contain; }
+.dc-how { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.dc-how span { display: inline-flex; align-items: center; gap: 3px; font-size: 10px; font-weight: 800; letter-spacing: 0.08em; }
+.dc-how .glyph { width: 13px; height: 13px; }
+.dc-how .hs { color: #ff5a4a; }
+.dc-big { width: 40px; height: 40px; }
+.dc-big.fire { color: #ff8a3a; }
+.dc-solo { display: flex; align-items: center; gap: 12px; padding: 4px 0; }
+.dc-solo b { font-size: 20px; font-weight: 900; letter-spacing: 0.06em; }
+#dc-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+#dc-stats:empty { display: none; }
+#dc-stats div { padding: 6px 8px; border-radius: 3px; background: rgba(255, 255, 255, 0.05); font-size: 12px; }
+#dc-stats b { font-size: 16px; }
+#dc-stats .tk b { color: #ff5a4a; }
+#dc-stats .gv b { color: var(--accent); }
+.dc-foot { display: flex; align-items: center; gap: 10px; margin-top: 12px; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; opacity: 0.85; }
+#dc-ring { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: conic-gradient(var(--accent) calc(var(--p, 1) * 360deg), rgba(255, 255, 255, 0.12) 0); }
+#dc-ring i { display: grid; place-items: center; width: 19px; height: 19px; border-radius: 50%; background: #1b1e24; font-style: normal; font-size: 10px; font-weight: 800; }
+.dc-keys { margin-left: auto; font-weight: 600; letter-spacing: 0.04em; opacity: 0.75; }
+.dc-keys kbd { margin: 0 2px 0 8px; }
 #scoreboard .team { margin-top: 8px; font-size: 12px; font-weight: 800; letter-spacing: 0.15em; }
 #scoreboard li .kda { margin-left: auto; font-variant-numeric: tabular-nums; opacity: 0.85; font-weight: 600; }
 
@@ -651,7 +682,6 @@ output { font-variant-numeric: tabular-nums; opacity: 0.8; }
 .tab-swap:hover { color: var(--acc); background: rgba(240, 194, 75, 0.14); }
 .tab-swap svg { width: 16px; height: 16px; }
 @media (max-width: 720px) { .tab-slots, .tab-kit-row { grid-template-columns: 1fr 1fr; } .tab-cust-body { grid-template-columns: 1fr; } .tab-pick-body { grid-template-columns: 1fr; } }
-#death-card .dc-hint { margin-top: 6px; font-size: 10px; letter-spacing: 0.1em; opacity: 0.6; }
 
 /* ---------- 1× optic reticle (red dot / holo), at the aim point while aiming through the sight ---------- */
 #reticle { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }

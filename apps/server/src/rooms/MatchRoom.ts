@@ -44,6 +44,7 @@ import {
   flashBlind,
   smokeBlocks,
   KILL_MOD,
+  type KillcamMsg,
   WEAPONS,
   type FlashMsg,
   DEFAULT_GRENADES,
@@ -128,6 +129,20 @@ interface HistoryEntry extends HitboxPose {
 /** A loadout change is applied immediately within this window after spawning, if the player hasn't fired (CS buy time). */
 const LOADOUT_GRACE_TICKS = 10 * TICK_RATE;
 
+/** Damage between two players during one life (killcam). */
+interface LifeLog {
+  taken: number;
+  takenHits: number;
+  takenHeads: number;
+  given: number;
+  givenHits: number;
+}
+function lifeOf(p: { life: Map<number, LifeLog> }, other: number): LifeLog {
+  let l = p.life.get(other);
+  if (!l) p.life.set(other, (l = { taken: 0, takenHits: 0, takenHeads: 0, given: 0, givenHits: 0 }));
+  return l;
+}
+
 interface ServerPlayer {
   id: number;
   client: Client;
@@ -160,6 +175,8 @@ interface ServerPlayer {
   lastKillTick: number;
   /** A flashbang blinded them until this tick (kill feed: killed while blind). */
   blindUntil: number;
+  /** This life: damage taken from / given to each other player (killcam damage summary). */
+  life: Map<number, LifeLog>;
   // combat
   hp: number;
   alive: boolean;
@@ -364,6 +381,7 @@ export class MatchRoom extends Room {
       multi: 0,
       lastKillTick: -9999,
       blindUntil: 0,
+      life: new Map(),
       hp: this.maxHp,
       alive: true,
       respawnTick: 0,
@@ -458,6 +476,7 @@ export class MatchRoom extends Room {
     p.loadout = makeLoadout(p.loadoutIds, p.nadeIds);
     p.protectedUntil = this.serverTick + Math.round(COMBAT.spawnProtection * TICK_RATE);
     p.damageLog.clear();
+    p.life.clear();
     // Keep the held slot (the client's Weapon.reset() does the same), so draw timers stay in sync.
     const slot = p.weapon.slot;
     p.weapon = createWeaponState(p.loadout, modsFrom([this.attFor(p, 0), this.attFor(p, 1)]));
@@ -745,6 +764,16 @@ export class MatchRoom extends Room {
     const log = v.damageLog.get(attacker.id);
     v.damageLog.set(attacker.id, { amount: (log && this.serverTick - log.tick < COMBAT.assistWindow * TICK_RATE ? log.amount : 0) + dealt, tick: this.serverTick });
     const killed = v.hp <= 0;
+    if (attacker !== v) {
+      // Killcam summary: what each side did to the other this life.
+      const lv = lifeOf(v, attacker.id);
+      lv.taken += dealt;
+      lv.takenHits++;
+      if (head) lv.takenHeads++;
+      const la = lifeOf(attacker, v.id);
+      la.given += dealt;
+      la.givenHits++;
+    }
     const af = attacker.body.feet;
     const dmgMsg: DamageMsg = [attacker.id, Math.round(dealt), round(af.x), round(af.z), Math.max(0, Math.round(v.hp))];
     v.client.send('dmg', dmgMsg);
@@ -797,6 +826,19 @@ export class MatchRoom extends Room {
     }
     v.damageLog.clear();
     const f = v.body.feet;
+    if (killer && killer !== v) {
+      const l = v.life.get(killer.id);
+      const kf = killer.body.feet;
+      const cam: KillcamMsg = [
+        killer.id,
+        Math.round(l?.taken ?? 0), l?.takenHits ?? 0, l?.takenHeads ?? 0,
+        Math.round(l?.given ?? 0), l?.givenHits ?? 0,
+        Math.max(0, Math.round(killer.hp)),
+        Math.round(Math.hypot(kf.x - f.x, kf.y - f.y, kf.z - f.z)),
+      ];
+      v.client.send('killcam', cam);
+    }
+    v.life.clear();
     const msg: DeathMsg = {
       killer: killer?.id ?? 0,
       victim: v.id,

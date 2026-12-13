@@ -2,6 +2,7 @@ import { reticleSvg, type ReticleChoice } from '../render/Reticles.ts';
 import { TEAMS, type WeaponDef } from '@blockops/shared';
 import { glyph, hpColor } from './HudIcons.ts';
 import { weaponSilhouette } from './WeaponIcons.ts';
+import { Minimap } from './Minimap.ts';
 
 const hex = (c: number) => '#' + c.toString(16).padStart(6, '0');
 /** 754 → "12:34" */
@@ -79,6 +80,9 @@ export class Hud {
   private namesFor = 0;
   private attMask = -1;
   private shownReload = -2;
+
+  /** Top-right minimap (docs/design/HUD.md → Minimap). */
+  readonly minimap = new Minimap($('hud'));
 
   constructor() {
     const bl = $('bottom-left');
@@ -507,14 +511,36 @@ export class Hud {
     this.bannerTimer = window.setTimeout(() => el.classList.remove('show'), 1500);
   }
 
-  showDeathCard(killer: string, weapon: string) {
-    $('death-killer').textContent = killer;
-    $('death-weapon').textContent = weapon ? `with ${weapon}` : '';
-    $('death-card').hidden = false;
+  /**
+   * Killcam card (docs/design/HUD.md → Killcam): `body` is built by Announcer (killer, gun, how, their HP);
+   * the respawn ring and key hints are always at the bottom. Returns the body element for later fills.
+   */
+  showDeathCard(body: string): HTMLElement {
+    const card = $('death-card');
+    if (!card.dataset.built) {
+      card.dataset.built = '1';
+      card.innerHTML = `<div id="dc-body"></div><div id="dc-stats"></div><div class="dc-foot"><span id="dc-ring"><i id="death-timer"></i></span><span>RESPAWNING</span><span class="dc-keys"><kbd>B</kbd> loadout <kbd>Tab</kbd> scores</span></div>`;
+    }
+    const el = $('dc-body');
+    el.innerHTML = body;
+    $('dc-stats').innerHTML = '';
+    card.hidden = false;
+    return el;
   }
 
-  setDeathTimer(seconds: number) {
-    this.set($('death-timer'), 'deathT', seconds > 0 ? `RESPAWNING IN ${Math.ceil(seconds)}` : 'RESPAWNING…');
+  /** Killcam damage summary (taken / given), filled when the server's numbers are in. */
+  setDeathStats(html: string) {
+    $('dc-stats').innerHTML = html;
+  }
+
+  /** Respawn countdown: seconds left and the share of the wait still to go (ring). */
+  setDeathTimer(seconds: number, left = 0) {
+    this.set($('death-timer'), 'deathT', seconds > 0 ? String(Math.ceil(seconds)) : '');
+    const p = Math.round(Math.max(0, Math.min(1, left)) * 60) / 60;
+    if (this.last.get('deathP') !== String(p)) {
+      this.last.set('deathP', String(p));
+      $('dc-ring').style.setProperty('--p', String(p));
+    }
   }
 
   hideDeathCard() {

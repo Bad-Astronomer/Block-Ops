@@ -29,6 +29,7 @@ import type { AttachmentSet, WeaponMods } from './weapons/attachments.ts';
  *   'hit'     HitMsg                        to the shooter: confirmed damage
  *   'dmg'     DamageMsg                     to the victim: damage taken + attacker position
  *   'death'   DeathMsg                      broadcast: kill feed / effects
+ *   'killcam' KillcamMsg                    to the victim, just before 'death': damage summary + killer's state
  *   'boom'    BoomMsg                       broadcast: a grenade went off (server-decided; damage already applied)
  *   'flash'   FlashMsg                      to a player a flashbang blinded: how long + where it went off
  *   'spawn'   SpawnMsg                      to the player: (re)spawned
@@ -218,6 +219,12 @@ export type AckMsg = [number, BodyState, number, number];
 export type HitMsg = [number, number, number, number];
 /** To the victim: [attackerId, damage, attackerX, attackerZ, hpAfter] */
 export type DamageMsg = [number, number, number, number, number];
+/**
+ * Killcam card (docs/design/HUD.md → Killcam), to the victim: [killerId, taken, takenHits, takenHeads, given,
+ * givenHits, killerHp, distance m]. Taken / given = between you and your killer during your life.
+ */
+export type KillcamMsg = [number, number, number, number, number, number, number, number];
+
 /** How a kill happened, for the kill feed / killcam (DeathMsg.mods bits). Wallbang: reserved (no penetration yet). */
 export const KILL_MOD = { smoke: 1, blind: 2, noscope: 4, wallbang: 8 } as const;
 

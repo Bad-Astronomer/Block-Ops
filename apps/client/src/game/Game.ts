@@ -19,6 +19,7 @@ import {
   type GrenadeIds,
   type GrenadeArea,
   type FlashMsg,
+  type KillcamMsg,
   flashBlind,
   FLASH_BLIND,
   sanitizeAttachments,
@@ -118,8 +119,6 @@ interface Session {
 /** Bodies that clear smoke around them (just you; the buffer allows more). */
 const MAX_BODIES = 4;
 
-/** Kill-feed name for a weapon id. */
-const weaponName = (id: string) => (id === 'fall' ? 'the void' : (WEAPONS[id]?.name ?? id));
 /** Shot sound family of a weapon id. */
 const shotKindOf = (id: string): ShotKind => {
   const d = WEAPONS[id];
@@ -165,8 +164,10 @@ export class Game {
   private railOn = true;
   /** Skin texture whose head is on the health bar (redrawn when it changes). */
   private hudHeadTex: THREE.Texture | null = null;
-  /** Kill feed / event log / streak banners. */
+  /** Kill feed / event log / streak banners / killcam card. */
   private announcer!: Announcer;
+  /** Killcam numbers from the server, waiting for the 'death' that follows. */
+  private killcamNums: KillcamMsg | null = null;
   private beams = new Beams();
   private railRay = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: -1 });
   private railFrom = new THREE.Vector3();
@@ -235,6 +236,7 @@ export class Game {
     this.input = new Input(canvas);
     this.renderer = new Renderer(canvas);
     const map = this.map;
+    this.hud.minimap.setMap(map);
 
     this.scene.fog = new THREE.Fog(map.fog.color, map.fog.near, map.fog.far);
     this.sky = createSky(map);
@@ -313,6 +315,7 @@ export class Game {
   private setMap(map: MapDef) {
     if (map === this.map) return;
     this.map = map;
+    this.hud.minimap.setMap(map);
     const fog = this.scene.fog as THREE.Fog;
     fog.color.setHex(map.fog.color);
     fog.near = map.fog.near;
@@ -447,6 +450,7 @@ export class Game {
       nades.onSnapshot(snap[0], snap[2], snap[3]);
     };
     net.onFlash = ([secs]: FlashMsg) => this.flashed(secs);
+    net.onKillcam = (k: KillcamMsg) => (this.killcamNums = k);
     net.onBoom = ([id, typeIdx, owner, x, y, z]: BoomMsg) => {
       nades.onBoom(id, owner, net.myId);
       this.boomFx(GRENADES[typeIdx], this.boomPos.set(x, y, z));
@@ -485,7 +489,7 @@ export class Game {
       this.hud.damageFrom(-rel); // + = to the right on screen
       this.sfx.land(5);
     };
-    net.onDeath = (m: DeathMsg) => this.onDeath(s, m, nameOf);
+    net.onDeath = (m: DeathMsg) => this.onDeath(s, m);
     net.onMatch = (m: MatchMsg) => this.onMatch(s, m, nameOf);
     net.onNotice = (text: string) => this.hud.flashToast(text.toUpperCase());
     net.onTune = (o) => {
@@ -504,6 +508,7 @@ export class Game {
       this.selectSlot(this.wantSlot, true);
       this.hud.setHealth(m.maxHp, m.maxHp);
       this.hud.hideDeathCard();
+      remotes.setHighlight(0);
       this.viewmodel.setHidden(false);
     };
     net.onLoadout = (ids: LoadoutIds) => {
@@ -758,7 +763,14 @@ export class Game {
       const p = s.player;
       this.updateWeaponHud(s);
       this.hud.tick(frameDt);
-      if (s.death) this.hud.setDeathTimer((s.death.respawnAt - performance.now()) / 1000);
+      if (s.death) {
+        const left = (s.death.respawnAt - performance.now()) / 1000;
+        this.hud.setDeathTimer(left, left / COMBAT.respawnTime);
+      }
+      // Minimap: from the camera (follows the killcam too); teammates + enemies who just fired; smoke / fire.
+      const cam = this.camera.position;
+      const myTeam = s.net?.roster.get(s.net.myId)?.team ?? 0;
+      this.hud.minimap.update(cam.x, cam.z, this.camera.rotation.y, myTeam, s.remotes ? s.remotes.forEachMarker : null, s.nades.areas);
       this.hud.setSpeed(p.horizontalSpeed);
       this.hud.setSpread(
         s.weapon.currentSpread({ speed: p.horizontalSpeed, grounded: p.move.grounded, crouched: p.move.crouched }),
@@ -1220,10 +1232,9 @@ export class Game {
   }
 
   /** Kill feed, cube burst, my death (killcam + card) or my kill (skill pop-ups). */
-  private onDeath(s: Session, m: DeathMsg, nameOf: (id: number) => string) {
+  private onDeath(s: Session, m: DeathMsg) {
     const net = s.net!;
     const me = net.myId;
-    const weapon = weaponName(m.weapon);
     const victimTeam = net.roster.get(m.victim)?.team ?? 0;
     this.announcer.onDeath(m, net.roster, me);
     this.effects.cubeBurst(new THREE.Vector3(m.x, m.y, m.z), skinStore.palette(m.victim, victimTeam));
@@ -1236,7 +1247,10 @@ export class Game {
       this.killcamYaw = s.player.yaw;
       this.killcamPitch = 0;
       this.hud.setHealth(0, s.maxHp);
-      this.hud.showDeathCard(m.killer ? nameOf(m.killer) : 'the void', m.killer ? weapon : '');
+      this.announcer.deathCard(m, net.roster);
+      if (this.killcamNums && this.killcamNums[0] === m.killer) this.announcer.killcamStats(this.killcamNums, s.maxHp);
+      this.killcamNums = null;
+      s.remotes?.setHighlight(m.killer !== me ? m.killer : 0);
       this.sfx.land(12);
       return;
     }
@@ -1270,6 +1284,8 @@ export class Game {
     if (from) start.set(from.x, from.y + 1.35, from.z).lerp(start, 0.25); // start near their avatar's gun
     s.remotes.onShot(shooterId);
     const quiet = s.remotes.suppressedOf(shooterId);
+    // Minimap: an enemy firing an unsuppressed gun shows up for a moment (owner).
+    if (!quiet && s.net && s.net.roster.get(shooterId)?.team !== s.net.roster.get(s.net.myId)?.team) this.hud.minimap.ping(shooterId);
     this.effects.tracer(start, end, quiet); // suppressed shots: slightly fainter tracer (owner)
     s.nades.carve(start, end); // bullets carve the smoke (visual only)
     if (m[6] !== 0 || m[7] !== 0 || m[8] !== 0) this.effects.impact(end, new THREE.Vector3(m[6], m[7], m[8]));

@@ -1,8 +1,8 @@
-import { KILL_MOD, TEAMS, type DeathMsg, type RosterEntry } from '@blockops/shared';
+import { KILL_MOD, TEAMS, type DeathMsg, type KillcamMsg, type RosterEntry } from '@blockops/shared';
 import { skinStore } from '../net/Skins.ts';
 import type { Sfx } from '../audio/Sfx.ts';
 import type { Hud } from './Hud.ts';
-import { glyph, headUrl } from './HudIcons.ts';
+import { glyph, headUrl, hpColor } from './HudIcons.ts';
 import { weaponSilhouette } from './WeaponIcons.ts';
 
 /**
@@ -90,6 +90,57 @@ export class Announcer {
       .join(' · ');
     this.hud.banner(title, sub, true);
     this.sfx.streak(Math.max(m.multi, streak ? 3 : 1));
+  }
+
+  /**
+   * Your death: the killcam card (killer's head, name, streak, gun + how, their HP + distance once the server's numbers
+   * are in). Falls and self-kills get a glyph and a line instead.
+   */
+  deathCard(m: DeathMsg, roster: ReadonlyMap<number, RosterEntry>) {
+    if (!m.killer || m.killer === m.victim) {
+      const [g, text] = !m.killer ? (['fall', 'YOU FELL'] as const) : m.weapon === 'molotov' ? (['fire', 'YOU BURNED'] as const) : (['skull', 'YOU BLEW YOURSELF UP'] as const);
+      this.hud.showDeathCard(`<div class="dc-solo">${glyph(g, 'glyph dc-big')}<b>${text}</b></div>`);
+      return;
+    }
+    const r = roster.get(m.killer);
+    const team = r?.team ?? 0;
+    const name = esc(r?.name ?? `Player ${m.killer}`);
+    const head = headUrl(skinStore.look(m.killer, team).tex);
+    const streak = m.streak >= 3 ? `ON A ${m.streak} STREAK${STREAKS[m.streak] ? ' · ' + STREAKS[m.streak] : ''}` : '';
+    let how = '';
+    if (m.head) how += `<span class="hs">${glyph('headshot')}HEADSHOT</span>`;
+    if (m.mods & KILL_MOD.wallbang) how += `<span>${glyph('wallbang')}WALLBANG</span>`;
+    if (m.mods & KILL_MOD.smoke) how += `<span>${glyph('smoke')}THROUGH SMOKE</span>`;
+    if (m.mods & KILL_MOD.blind) how += `<span>${glyph('blind')}WHILE BLIND</span>`;
+    if (m.mods & KILL_MOD.noscope) how += `<span>${glyph('noscope')}NO-SCOPE</span>`;
+    const gun = m.weapon === 'molotov' ? glyph('fire', 'glyph dc-big fire') : `<img class="dc-sil" alt="">`;
+    const body = this.hud.showDeathCard(
+      `<small class="dc-by">KILLED BY</small>` +
+        `<div class="dc-row"><img class="dc-head" src="${head}" style="box-shadow:0 0 0 2px ${teamCss(team)}" alt="">` +
+        `<div class="dc-who"><b style="color:${teamCss(team)}">${name}</b>${streak ? `<small class="dc-streak">${streak}</small>` : ''}` +
+        `<div class="dc-hp"><span class="dc-bar"><i></i></span><span class="dc-hpn"></span></div></div>` +
+        `<div class="dc-gun">${gun}<div class="dc-how">${how}</div></div></div>`,
+    );
+    const img = body.querySelector<HTMLImageElement>('.dc-sil');
+    if (img) void weaponSilhouette(m.weapon).then((u) => (img.src = u));
+  }
+
+  /** The server's killcam numbers: killer's HP left + distance, and what you two did to each other this life. */
+  killcamStats(k: KillcamMsg, maxHp: number) {
+    const [, taken, takenHits, takenHeads, given, givenHits, hp, dist] = k;
+    const bar = document.querySelector<HTMLElement>('#dc-body .dc-bar i');
+    const num = document.querySelector<HTMLElement>('#dc-body .dc-hpn');
+    if (bar && num) {
+      const f = Math.max(0, Math.min(1, hp / maxHp));
+      bar.style.width = f * 100 + '%';
+      bar.style.background = hpColor(f);
+      num.textContent = `${hp} HP · ${dist} m`;
+    }
+    const hits = (n: number) => `${n} hit${n === 1 ? '' : 's'}`;
+    this.hud.setDeathStats(
+      `<div class="tk">Taken <b>${taken}</b> in ${hits(takenHits)}${takenHeads ? ` · ${takenHeads} head` : ''}</div>` +
+        `<div class="gv">Given <b>${given}</b> in ${hits(givenHits)}</div>`,
+    );
   }
 
   /** Roster update: joined / left / switched team lines (the first roster after joining is taken silently). */

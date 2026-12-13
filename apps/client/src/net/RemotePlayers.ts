@@ -281,6 +281,20 @@ export class RemotePlayers {
     return r.slot === 2 ? 'karambit' : (r.loadout[r.slot] ?? 'kv47');
   }
 
+  /** Everyone's map marker data (minimap): id, position, yaw, team, dead. No allocation. */
+  forEachMarker = (cb: (id: number, x: number, z: number, yaw: number, team: number, dead: boolean) => void) => {
+    for (const r of this.remotes.values()) cb(r.id, r.pos.x, r.pos.z, r.yaw, r.team, r.dead);
+  };
+
+  private highlighted = 0;
+  /** Killcam: tint one player red (0 = nobody). */
+  setHighlight(id: number) {
+    if (id === this.highlighted) return;
+    this.remotes.get(this.highlighted)?.avatar.setHighlight(false);
+    this.highlighted = id;
+    this.remotes.get(id)?.avatar.setHighlight(true);
+  }
+
   /** Whether a player's gun has its suppressor on (quiet shot, no tracer). */
   /** Another player fired (third-person kick, bolt / pump cycle). */
   onShot(id: number) {

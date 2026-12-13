@@ -250,6 +250,18 @@ export class Character {
     this.cookB = 0; // the swing starts from the full wind-up itself
   }
 
+  private highlighted = false;
+  /** Killcam: tint your killer red so they're easy to find. */
+  setHighlight(on: boolean) {
+    if (on === this.highlighted) return;
+    this.highlighted = on;
+    if (this.flashT <= 0) this.applyHighlight();
+  }
+  private applyHighlight() {
+    if (this.highlighted) this.material.emissive.setRGB(0.55, 0.06, 0.03);
+    else this.material.emissive.setScalar(0);
+  }
+
   /** Brief white flash (practice dummies when hit). */
   flash(seconds = 0.08) {
     this.flashT = seconds;
@@ -454,7 +466,8 @@ export class Character {
 
     if (this.flashT > 0) {
       this.flashT -= dt;
-      this.material.emissive.setScalar(this.flashT > 0 ? 0.6 : 0);
+      if (this.flashT > 0) this.material.emissive.setScalar(0.6);
+      else this.applyHighlight();
     }
 
     const b = this.bones;

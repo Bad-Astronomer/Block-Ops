@@ -98,8 +98,8 @@ immersive in Zombies.
 - [x] H1 Visual parts: skin heads, weapon silhouettes, glyph set, tokens
 - [x] H2 Health bar + vertical weapon HUD (head, colour bands, damage chip, regen sweep, dims when full; slot list on switch, grenade pips, attachment glyphs, reload bar)
 - [x] H3 Kill feed (heads, silhouettes, headshot / smoke / blind / no-scope glyphs) + event log + streaks / multi-kills / first blood / shutdown (server-decided, announced to everyone)
-- [ ] H4 Killcam card + damage summary
-- [ ] H5 Minimap
+- [x] H4 Killcam card (killer head, name, streak, gun + how, their HP + distance) + damage taken / given (server per-life log), respawn ring, killer tinted red
+- [x] H5 Minimap (zoomed 40 m, rotating, drawn from the map blocks; teammates, enemies 2 s after unsuppressed shots, smoke / fire)
 - [ ] H6 (optional) Replay killcam
 
 ## M5 — Deploy & play with the office 💤
