@@ -83,7 +83,9 @@ switch.
 ## 4. Weapon HUD (bottom-right), vertical
 
 Owner (2026-12-13, after trying the first version): **a consistent, fixed column**. Every slot is always shown with
-its icon; nothing changes size when you switch, pick up or run out; a switch only fades the names in.
+its icon; nothing changes size when you switch, pick up or run out. The slot list (names, icons, keys, counts) fades
+in on a switch and out again after 2 s; the equipped weapon's big icon and the ammo stay. The selected row is just
+brighter with an amber key (no box).
 
 ```
         KV-47   ═══╦══▶  1          ← names fade in for 2 s on a switch (left of the column), then fade out

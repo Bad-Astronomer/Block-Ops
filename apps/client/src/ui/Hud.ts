@@ -15,7 +15,7 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getEleme
 
 /** Weapon HUD attachment bits (setAttachments). */
 export const ATT_BIT = { optic: 1, suppressor: 2, grip: 4, laser: 8, light: 16, railOn: 32 } as const;
-/** How long the slot names stay up after a switch (s). */
+/** How long the slot list stays up after a switch (s); then only the equipped weapon's big icon + ammo remain. */
 const NAMES_SHOWN = 2;
 /** Health: the white "damage chip" holds this long, then drains at CHIP_DRAIN of max HP per second. */
 const CHIP_HOLD = 0.4;
@@ -63,7 +63,7 @@ export class Hud {
   private shownFill = -1;
   private shownChip = -1;
   private shownColor = -1;
-  // Weapon HUD (bottom-right): a fixed column of all slots, always shown; names fade in on a switch.
+  // Weapon HUD (bottom-right): a fixed column; the slot list fades in on a switch, the big icon + ammo stay.
   private wpBox!: HTMLElement;
   private wpList!: HTMLElement;
   private wpAtt!: HTMLElement;
@@ -217,7 +217,7 @@ export class Hud {
     if (row) this.toggle(row, 'out', n === 0);
   }
 
-  /** The weapon in hand: its row lights up; `announce` (a switch) fades the slot names in for a moment. */
+  /** The weapon in hand: its row lights up; `announce` (a switch) fades the slot list in for a moment. */
   setSlot(slot: number, announce: boolean) {
     if (announce) {
       this.namesFor = NAMES_SHOWN;
