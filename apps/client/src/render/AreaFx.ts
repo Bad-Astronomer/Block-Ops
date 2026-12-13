@@ -43,8 +43,8 @@ const WHOLE_NEVER = 0.7;
  * stay gone longer the closer they were, so the hole refills from its edges inward (BLAST_HOLD_EDGE .. BLAST_HOLD_CENTRE s).
  */
 const BLAST_RADIUS = 3.5;
-const BLAST_HOLD_EDGE = 0.4;
-const BLAST_HOLD_CENTRE = 1.6;
+const BLAST_HOLD_EDGE = 2.0;
+const BLAST_HOLD_CENTRE = 2.6;
 /** Blown-away cubes regrow slower than bullet holes (owner): seconds from gone to full size. */
 const BLAST_REGROW = 1.5;
 const CHILDREN = SPLIT_POOL * 8;
