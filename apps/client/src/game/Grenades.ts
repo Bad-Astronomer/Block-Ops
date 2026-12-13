@@ -15,6 +15,11 @@ import { visualFor } from './WeaponCatalog.ts';
 const MAX_SHOWN = 24;
 const ARC_POINTS = 64;
 const ARC_STEP = 1 / 60;
+/** Dots every this many arc samples; they flow toward the landing spot at DOT_FLOW samples per second. */
+const DOT_GAP = 3;
+const DOT_FLOW = 9;
+/** Landing pulse: a ring that grows to the blast radius and fades, every PULSE_TIME s. */
+const PULSE_TIME = 0.9;
 
 interface RemoteNade {
   id: number;
@@ -41,6 +46,10 @@ export class ClientGrenades {
   private geos = new Map<string, THREE.BufferGeometry>();
   private arcDots: THREE.InstancedMesh;
   private ring: THREE.Mesh;
+  private pulse: THREE.Mesh;
+  private pulseMat: THREE.MeshBasicMaterial;
+  private arcClock = 0;
+  private flow = 0;
   private arcBuf = new Float32Array(ARC_POINTS * 3);
   private landed = { hit: false, nx: 0, ny: 1, nz: 0 };
   private m = new THREE.Matrix4();
@@ -82,7 +91,12 @@ export class ClientGrenades {
     );
     this.ring.renderOrder = 5;
     this.ring.visible = false;
-    this.group.add(this.arcDots, this.ring);
+    // Expanding ring on the landing spot, true size: shows where the blast reaches.
+    this.pulseMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.4, depthWrite: false, fog: false, side: THREE.DoubleSide });
+    this.pulse = new THREE.Mesh(new THREE.RingGeometry(0.93, 1, 40).rotateX(-Math.PI / 2), this.pulseMat);
+    this.pulse.renderOrder = 5;
+    this.pulse.visible = false;
+    this.group.add(this.arcDots, this.ring, this.pulse);
     for (const g of GRENADES) void this.loadGeo(g.id);
   }
 
@@ -147,18 +161,28 @@ export class ClientGrenades {
    * Show the aim arc from a throw start (no bounces): dots along the flight until it first touches the map, plus a
    * ring on the landing spot. `start` null hides it.
    */
-  showArc(world: RAPIER.World, start: { x: number; y: number; z: number; vx: number; vy: number; vz: number } | null, eye?: THREE.Vector3) {
+  showArc(world: RAPIER.World, start: { x: number; y: number; z: number; vx: number; vy: number; vz: number } | null, eye?: THREE.Vector3, dt = 0, blastRadius = 0) {
     if (!start) {
       this.arcDots.visible = false;
       this.ring.visible = false;
+      this.pulse.visible = false;
+      this.arcClock = 0;
       return;
     }
+    this.arcClock += dt;
+    this.flow = (this.flow + dt * DOT_FLOW) % DOT_GAP;
     const n = predictArc(world, start, this.arcBuf, ARC_STEP, 3, this.landed);
     const b = this.arcBuf;
-    // Every 3rd sample = a dot (dotted line); skip the first few so it starts in front of the hand.
+    // A dot every DOT_GAP samples, sliding along the flight toward the landing spot (marching dots); skip the first
+    // few samples so it starts in front of the hand.
     let k = 0;
-    for (let i = 4; i < n && k < ARC_POINTS; i += 3) {
-      this.v.set(b[i * 3]!, b[i * 3 + 1]!, b[i * 3 + 2]!);
+    for (let f = 4 + this.flow; f < n - 1 && k < ARC_POINTS; f += DOT_GAP) {
+      const i = Math.floor(f), u = f - i;
+      this.v.set(
+        b[i * 3]! + (b[i * 3 + 3]! - b[i * 3]!) * u,
+        b[i * 3 + 1]! + (b[i * 3 + 4]! - b[i * 3 + 1]!) * u,
+        b[i * 3 + 2]! + (b[i * 3 + 5]! - b[i * 3 + 2]!) * u,
+      );
       // Same size on screen near and far (a 3.5 cm cube vanishes at range).
       this.s.setScalar(eye ? Math.max(1, this.v.distanceTo(eye) * 0.2) : 1);
       this.q.identity();
@@ -175,7 +199,18 @@ export class ClientGrenades {
       this.ring.quaternion.setFromUnitVectors(this.up, this.n);
       this.ring.scale.setScalar(eye ? Math.max(1, this.ring.position.distanceTo(eye) * 0.05) : 1);
       this.ring.visible = true;
-    } else this.ring.visible = false;
+      if (blastRadius > 0) {
+        const u = (this.arcClock % PULSE_TIME) / PULSE_TIME;
+        this.pulse.position.copy(this.ring.position);
+        this.pulse.quaternion.copy(this.ring.quaternion);
+        this.pulse.scale.setScalar(Math.max(0.05, blastRadius * (1 - (1 - u) * (1 - u))));
+        this.pulseMat.opacity = 0.45 * (1 - u);
+        this.pulse.visible = true;
+      } else this.pulse.visible = false;
+    } else {
+      this.ring.visible = false;
+      this.pulse.visible = false;
+    }
   }
 
   /** Place grenade models: local sim ones as they are, server ones interpolated at `renderTick`. */

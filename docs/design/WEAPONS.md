@@ -111,7 +111,8 @@ Scoped snipers are inaccurate when not scoped (no-scopes are a fun gamble, not r
 - **Throwing:** press = pull the pin and a short **wind-up** (0.25 s); hold = **cook** (frag and flash: the fuse is
   running, a ring beside the crosshair shows what's left, red near the end); release = throw (a release during the
   wind-up throws when it ends). While holding, a **faint dotted arc** shows the flight to where it first lands, with a
-  ring there. **The arc doesn't show bounces.** Switching weapon with the pin out puts the pin back.
+  ring there. **The arc doesn't show bounces.** The dots flow toward the landing spot and a ring pulses out from it to
+  the kill radius (owner); the arc follows the smoothed view, so it doesn't drift while strafing or sprinting. Switching weapon with the pin out puts the pin back.
 - **Overcooking blows up in your hand.** Dying with a cooking grenade drops it live at your feet.
 - **Practice:** unlimited grenades (the slot refills after each throw).
 - **Who it affects:** frags, flashbangs and molotovs hit **enemies and yourself, never teammates**.

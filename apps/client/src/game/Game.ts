@@ -1296,10 +1296,11 @@ export class Game {
     const st = s.weapon.st;
     const cooking = !!g && st.cook >= 0 && s.alive && !this.paused;
     if (cooking) {
+      // From the smoothed (render-interpolated) eye, not the 60 Hz sim position: the arc moves with the view instead
+      // of stepping behind it while strafing / sprinting (owner). The real throw uses the sim eye (a few mm away).
       const p = s.player;
-      const f = p.feet;
-      throwStart(g, eyeOf(f.x, f.y, f.z, p.move.crouched), p.yaw, p.pitch, p.move.vel, this.nadeStart);
-      s.nades.showArc(s.physics.world, this.nadeStart, this.camera.position);
+      throwStart(g, this.camera.position, p.yaw, p.pitch, p.move.vel, this.nadeStart);
+      s.nades.showArc(s.physics.world, this.nadeStart, this.camera.position, frameDt, g.killRadius ?? g.radius ?? 1.5);
     } else s.nades.showArc(s.physics.world, null);
     this.hud.setCook(cooking && g.cook ? Math.max(0, 1 - st.cook / g.fuse) : null);
     if (this.switchBackAt && performance.now() >= this.switchBackAt) {
@@ -1309,7 +1310,6 @@ export class Game {
         this.selectSlot(back, true);
       } else if (s.weapon.grenade) this.selectSlot(this.wantSlot, true); // practice refill: draw the next grenade
     }
-    void frameDt;
   }
 
   private updateStats(frameDt: number, simMs: number) {
