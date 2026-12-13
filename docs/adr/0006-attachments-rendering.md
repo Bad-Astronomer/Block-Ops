@@ -22,7 +22,7 @@ pack (CC0). Three technical questions came up while tuning them with the owner:
    1–2× only); snipers keep the ADR-0005 overlay. Sniper scopes (2026-12-13) use the same lens on their eyepiece at
    the scope's own magnification (4× Longbow, 2.5× Sparrow) only during the aim-in transition; the overlay still takes
    over at full aim. Their rear glass is baked into a window 60% of the eyepiece (`scripts/chunkify-weapons.mjs`,
-   `rearGlass`; the models' own is too tiny) and the lens draws only the oval inside it, so it stays within the tube.
+   `rearGlass`; the models' own is too tiny) and the lens draws only the octagon inside it (matching the low-poly tube), so it stays within the scope.
 2. **Model fixes are baked into the files.** `scripts/fix-attachments.mjs` reads the untouched originals in
    `assets-src/weapons/pichuliru/` and writes the served GLBs: removes built-in reticles, moves misplaced glass, narrows
    or thickens models, recolours (the R4's gun colours, muted accents) and drops unused models. Code only handles
