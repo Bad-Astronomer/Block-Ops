@@ -742,6 +742,8 @@ output { font-variant-numeric: tabular-nums; opacity: 0.8; }
   --screen: repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.022) 0 1px, transparent 1px 3px), linear-gradient(180deg, var(--scr2), var(--scr));
 }
 #menu .mm { gap: 18px 40px; padding: 22px 40px 16px; }
+/* Side panels sit vertically centred beside you (owner). */
+#menu .mm-left, #menu .mm-right { align-self: center; }
 
 /* Top strip = the tablet's title bar */
 #menu .mm-top { padding-bottom: 12px; border-bottom: 2px solid var(--tline); }
