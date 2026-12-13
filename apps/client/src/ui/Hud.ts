@@ -4,6 +4,7 @@ import { glyph, hpColor } from './HudIcons.ts';
 import { weaponSilhouette } from './WeaponIcons.ts';
 import { Minimap } from './Minimap.ts';
 import { teamCss } from './teamColors.ts';
+import { ResultsTablet, type ResultsData } from './ResultsTablet.ts';
 
 const hex = (c: number) => '#' + c.toString(16).padStart(6, '0');
 /** 754 → "12:34" */
@@ -392,43 +393,18 @@ export class Hud {
     }
   }
 
-  /** End-of-match card: winner banner, final score, awards. */
-  showResults(winner: number, scores: [number, number], myTeam: number, awards: { label: string; name: string; value: string }[]) {
-    const title = $('res-title');
-    if (winner < 0) {
-      title.textContent = 'DRAW';
-      title.style.color = '';
-    } else {
-      title.textContent = winner === myTeam ? 'VICTORY' : 'DEFEAT';
-      title.style.color = teamCss(winner, myTeam);
-    }
-    // Your team first (off-white), then the enemy (red).
-    const score = $('res-score');
-    score.innerHTML = '<span class="me"></span> – <span class="foe"></span>';
-    score.querySelector('.me')!.textContent = `YOU ${scores[myTeam as 0 | 1]}`;
-    score.querySelector('.foe')!.textContent = `${scores[(1 - myTeam) as 0 | 1]} THEM`;
-    $('res-awards').replaceChildren(
-      ...awards.map((a) => {
-        const li = document.createElement('li');
-        const label = document.createElement('small');
-        label.textContent = a.label;
-        const who = document.createElement('b');
-        who.textContent = a.name;
-        const v = document.createElement('span');
-        v.textContent = a.value;
-        who.append(v);
-        li.append(label, who);
-        return li;
-      }),
-    );
-    $('results').hidden = false;
+  /** End-of-match results tablet (ui/ResultsTablet.ts): over everything else on screen. */
+  readonly results = new ResultsTablet();
+  showResults(d: ResultsData) {
+    this.results.show(d);
   }
 
   setResultsTimer(seconds: number) {
-    this.set($('res-next'), 'resT', `NEXT MATCH IN ${Math.max(0, Math.ceil(seconds))}`);
+    this.results.setTimer(seconds);
   }
 
   hideResults() {
+    this.results.hide();
     $('results').hidden = true;
   }
 

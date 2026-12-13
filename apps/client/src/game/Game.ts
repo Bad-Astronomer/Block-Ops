@@ -207,6 +207,9 @@ export class Game {
     const at = this.respawnAt.get(r.id) ?? 0;
     this.hud.setHeadState(r.id, dead, mate ? (at - this.headPass.now) / 1000 : -1);
   };
+  /** This match: who killed you (killer id → times) and whom you killed (victim id → times), for the results tablet. */
+  private killedBy = new Map<number, number>();
+  private killedWho = new Map<number, number>();
   /** Killcam numbers from the server, waiting for the 'death' that follows. */
   private killcamNums: KillcamMsg | null = null;
   private beams = new Beams();
@@ -733,13 +736,34 @@ export class Game {
       if (a?.topFragger) awards.push({ label: 'TOP FRAGGER', name: nameOf(a.topFragger), value: `${a.topKills} kill${a.topKills === 1 ? "" : "s"}` });
       if (a?.bestKd) awards.push({ label: 'BEST K/D', name: nameOf(a.bestKd), value: a.kd.toFixed(2) });
       if (a?.headhunter) awards.push({ label: 'HEADHUNTER', name: nameOf(a.headhunter), value: `${a.headshots} headshot${a.headshots === 1 ? "" : "s"}` });
-      this.hud.showResults(m.winner ?? -1, m.scores, myTeam, awards);
+      const net = s.net!;
+      const head = (id: number, team: number) => headUrl(skinStore.look(id, team).tex);
+      const duel = (map: Map<number, number>) =>
+        [...map]
+          .map(([id, count]) => {
+            const r = net.roster.get(id);
+            return { id, count, name: r?.name ?? nameOf(id), head: head(id, r?.team ?? 0) };
+          })
+          .sort((a, b) => b.count - a.count);
+      this.hud.showResults({
+        winner: m.winner ?? -1,
+        myTeam,
+        myId: net.myId,
+        scores: m.scores,
+        map: this.map.name,
+        rows: [...net.roster.values()].map((r) => ({ id: r.id, name: r.name, team: r.team, kills: r.kills, deaths: r.deaths, assists: r.assists, hs: r.hs ?? 0, head: head(r.id, r.team), bot: r.bot })),
+        awards,
+        killedBy: duel(this.killedBy),
+        killed: duel(this.killedWho),
+      });
       if (m.winner === myTeam) this.sfx.kill();
       // Victory or defeat music while everyone waits for the next match (a draw is a defeat)
       this.playResultsMusic(m.winner === myTeam ? 'victory' : 'defeat');
     } else if (m.phase === 'playing' && prev === 'results') {
       this.playResultsMusic(null);
       this.hud.hideResults();
+      this.killedBy.clear();
+      this.killedWho.clear();
       s.kills = [];
       s.lastKiller = 0;
       this.hud.flashToast('NEW MATCH');
@@ -751,6 +775,8 @@ export class Game {
     if (!s) return;
     this.s = null;
     this.matchPhase = null;
+    this.killedBy.clear();
+    this.killedWho.clear();
     this.playResultsMusic(null);
     if (s.targets) this.scene.remove(s.targets.group);
     s.nades.clear();
@@ -1455,6 +1481,10 @@ export class Game {
     const me = net.myId;
     const victimTeam = net.roster.get(m.victim)?.team ?? 0;
     this.respawnAt.set(m.victim, performance.now() + COMBAT.respawnTime * 1000);
+    if (m.killer && m.killer !== m.victim) {
+      if (m.victim === me) this.killedBy.set(m.killer, (this.killedBy.get(m.killer) ?? 0) + 1);
+      else if (m.killer === me) this.killedWho.set(m.victim, (this.killedWho.get(m.victim) ?? 0) + 1);
+    }
     this.announcer.onDeath(m, net.roster, me);
     this.effects.cubeBurst(new THREE.Vector3(m.x, m.y, m.z), skinStore.palette(m.victim, victimTeam));
 

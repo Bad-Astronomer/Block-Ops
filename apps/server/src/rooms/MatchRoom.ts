@@ -1200,6 +1200,7 @@ export class MatchRoom extends Room {
       kills: p.kills,
       deaths: p.deaths,
       assists: p.assists,
+      hs: p.headshots,
       loadout: [p.loadoutIds[0], p.loadoutIds[1]],
       att: [this.attFor(p, 0), this.attFor(p, 1)],
       nades: copyNades(p.nadeIds),

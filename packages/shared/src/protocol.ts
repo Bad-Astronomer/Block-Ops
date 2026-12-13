@@ -297,6 +297,8 @@ export interface RosterEntry {
   kills: number;
   deaths: number;
   assists: number;
+  /** Headshot kills this match (results tablet: HS %). */
+  hs: number;
   /** Current [primary, secondary] (other players' weapon models + shot sounds). */
   loadout: LoadoutIds;
   /** Attachments on [primary, secondary] (validated for those guns). */
