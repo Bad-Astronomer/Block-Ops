@@ -165,7 +165,6 @@ export class LoadoutPanel {
   private nadeTiles: HTMLButtonElement[] = [];
   private kitSpeed!: HTMLElement;
   private cards = new Map<string, HTMLElement>();
-  private pickingSlot: 0 | 1 | 2 | null = null;
   // customization view
   private custom!: HTMLElement;
   private customSlot: 0 | 1 | 2 | null = null;
@@ -204,8 +203,10 @@ export class LoadoutPanel {
           const slot = this.customSlot ?? (this.home.hidden ? null : this.hoverTile);
           if (slot !== null) this.showPicker(slot);
         } else if (e.code === 'Escape' && this.open) {
-          if (this.pickingSlot !== null || this.customSlot !== null) this.showHome();
-          else this.toggle(); // closing = back to the game
+          // Esc's home is the MATCH tab (owner): from any other tab or sub-screen, Esc goes there; on MATCH it
+          // resumes (or, between matches, goes back to RESULTS). Outside a match there's no MATCH tab: Esc closes.
+          if (this.host.match() && this.tab !== 'match') this.showTab('match');
+          else this.toggle();
         }
       },
       true,
@@ -273,7 +274,7 @@ export class LoadoutPanel {
     if (tab === 'loadout') this.showHome();
     else {
       this.home.hidden = this.picker.hidden = this.custom.hidden = true;
-      this.pickingSlot = this.customSlot = null;
+      this.customSlot = null;
     }
     if (tab === 'match') this.fillMatch(m);
     if (tab === 'settings') this.settingsView.replaceChildren(this.host.settingsForm());
@@ -515,7 +516,6 @@ export class LoadoutPanel {
   }
 
   private showHome() {
-    this.pickingSlot = null;
     this.customSlot = null;
     this.home.hidden = false;
     this.picker.hidden = true;
@@ -531,7 +531,6 @@ export class LoadoutPanel {
   /** Weapon customization (Bodycam): the gun with its attachments and its fixed attachment slots. */
   private showCustomize(slot: 0 | 1 | 2) {
     this.customSlot = slot;
-    this.pickingSlot = null;
     this.home.hidden = true;
     this.picker.hidden = true;
     this.custom.hidden = false;
@@ -686,7 +685,6 @@ export class LoadoutPanel {
   }
 
   private showPicker(slot: 0 | 1 | 2) {
-    this.pickingSlot = slot;
     this.customSlot = null;
     this.home.hidden = true;
     this.custom.hidden = true;
