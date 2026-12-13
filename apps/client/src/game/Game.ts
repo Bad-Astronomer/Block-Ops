@@ -594,11 +594,6 @@ export class Game {
     net.onZRevive = (m) => this.zhud.onRevive(m, net.roster.get(m[0]!)?.name ?? 'them');
     net.onZDownedList = (m) => (this.zDownedIds = Array.isArray(m) ? m : []);
     net.onZOver = (m) => this.zhud.onOver(m);
-    if (net.lastZState) net.onZState(net.lastZState); // sent while the map was loading
-    if (net.lastZAmmo) net.onZAmmo(net.lastZAmmo);
-    if (net.lastZDown) net.onZDown(net.lastZDown);
-    if (net.lastZHud) this.zhud.onState(net.lastZHud); // sent while the map was loading
-    if (net.lastZPoints) this.zhud.onPoints(net.lastZPoints);
     player.spawn(welcome.spawn.x, welcome.spawn.y, welcome.spawn.z, welcome.spawn.yaw);
     const weapon = new Weapon(physics);
     weapon.setLoadout(welcome.spawn.loadout, welcome.spawn.mods, welcome.spawn.nades);
@@ -607,6 +602,12 @@ export class Game {
     this.scene.add(nades.group);
     const s: Session = { kind: 'online', physics, player, weapon, targets: null, net, remotes, pending: [], seq: 0, alive: true, hp: maxHp, death: null, lastKiller: 0, kills: [], maxHp, spawnedAt: performance.now(), firedSinceSpawn: false, nades };
     this.s = s;
+    // Zombies messages sent while the map was loading (the session must exist first: ammo goes into its weapon).
+    if (net.lastZState) net.onZState(net.lastZState);
+    if (net.lastZAmmo) net.onZAmmo(net.lastZAmmo);
+    if (net.lastZDown) net.onZDown(net.lastZDown);
+    if (net.lastZHud) this.zhud.onState(net.lastZHud);
+    if (net.lastZPoints) this.zhud.onPoints(net.lastZPoints);
     this.hud.setHealth(maxHp, maxHp);
     const nameOf = (id: number) => net.roster.get(id)?.name ?? (id === 0 ? 'the void' : `Player ${id}`);
 
