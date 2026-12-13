@@ -271,6 +271,11 @@ export class AreaFx {
         const d2 = segDist2(ax, ay, az, dx, dy, dz, len2, px, py, pz);
         if (d2 > reach * reach) continue;
         let k = split[i]!;
+        if (k >= 0) {
+          // Already split (owner): any bullet touching it takes all of its halves.
+          cc.fill(-CARVE_HOLD * REFILL_RATE, k * 8, k * 8 + 8);
+          continue;
+        }
         const wholeChance = 1 - (Math.sqrt(d2) / size - WHOLE_SURE) / (WHOLE_NEVER - WHOLE_SURE);
         if (k < 0 && Math.random() < wholeChance) {
           clear[i] = Math.min(clear[i]!, -CARVE_HOLD * REFILL_RATE);
