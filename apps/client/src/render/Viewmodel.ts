@@ -24,8 +24,9 @@ const SWING_FP = { x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0 };
 const GRENADE_FP = { x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0 };
 const FP_THROW_TIME = 0.4;
 const RELOAD_MIX = { x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0 };
-/** Long-gun reload tap (fractions of the reload): the left hand swings in, knocks the side of the rifle at `hit`, leaves. */
-const TAP = { in: 0.56, hit: 0.7, out: 0.86 };
+/** Long-gun reload slap (fractions of the reload): the left hand swings in from `in`, smacks the side at `hit`, then
+ *  settles onto the handguard over `settle` and holds the gun for the rest of the reload. */
+const TAP = { in: 0.56, hit: 0.7, settle: 0.1 };
 const POSE_KEYS = ['x', 'y', 'z', 'rx', 'ry', 'rz'] as const;
 const ease = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 
@@ -572,19 +573,31 @@ export class Viewmodel {
       // for the tap (owner): it swings in from the side, knocks the side of the receiver above the mag well, leaves.
       arms.leftAway = this.magB;
       const u = Math.min(1, reload);
-      if (u > TAP.in && u < TAP.out) {
-        const into = u < TAP.hit ? ease((u - TAP.in) / (TAP.hit - TAP.in)) : 1 - ease((u - TAP.hit) / (TAP.out - TAP.hit));
+      // Reload just finished (pose still blending back): the hand is already on the gun.
+      if (reload <= 0) {
+        arms.leftAway = 0;
+        return;
+      }
+      if (u > TAP.in) {
         // The side of the gun that faces the camera (owner: the slap is on the player's side, never the far side):
         // the eye's position in gun space says which side that is.
         const eye = this.gun.worldToLocal(this.camera.getWorldPosition(this.tmpB));
         const near = eye.x >= (box.min.x + box.max.x) * 0.5 ? 1 : -1;
         const side = this.tmpA.set(near > 0 ? box.max.x + 0.02 : box.min.x - 0.02, box.min.y * 0.38 + box.max.y * 0.62, box.max.z - (h.grip + 0.3) * len);
-        // approach from out to the side and below, so it reads as a swing, not a slide
-        side.x += near * (1 - into) * 0.08;
-        side.y -= (1 - into) * 0.06;
-        arms.leftAt.copy(side);
+        if (u < TAP.hit) {
+          // swing in from out to the side and below, so it reads as a swing, not a slide
+          const into = ease((u - TAP.in) / (TAP.hit - TAP.in));
+          side.x += near * (1 - into) * 0.08;
+          side.y -= (1 - into) * 0.06;
+          arms.leftAt.copy(side);
+          arms.leftAway = this.magB * (1 - into);
+        } else {
+          // Owner (CS MP5-style slap): the smack flows straight into holding the gun — slide to the handguard and stay.
+          const hold = ease((u - TAP.hit) / TAP.settle);
+          arms.leftAt.copy(side).lerp(arms.supportPoint(this.tmpB), hold);
+          arms.leftAway = 0;
+        }
         arms.useLeftAt = true;
-        arms.leftAway = this.magB * (1 - into);
       }
       return;
     }
