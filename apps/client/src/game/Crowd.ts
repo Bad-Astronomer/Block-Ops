@@ -56,6 +56,7 @@ export class Crowd {
   private ray = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: -1, z: 0 });
   private tmpA = new THREE.Vector3();
   private tmpB = new THREE.Vector3();
+  private tmpC = new THREE.Vector3();
   private tmpFwd = new THREE.Vector3();
   private tmpNdc = new THREE.Vector3();
   private center = new THREE.Vector3();
@@ -108,6 +109,20 @@ export class Crowd {
     r.dir.x = dx; r.dir.y = 0; r.dir.z = dz;
     const hit = this.physics.world.castRay(r, len, true, undefined, PLAYER_MOVE_FILTER);
     return hit ? hit.timeOfImpact : -1;
+  }
+
+  /** First map hit from `from` toward `to` (map only): shortens `to` to the hit; true if something was in the way. */
+  private clipToMap(from: THREE.Vector3, to: THREE.Vector3): boolean {
+    const r = this.ray;
+    const dx = to.x - from.x, dy = to.y - from.y, dz = to.z - from.z;
+    const len = Math.hypot(dx, dy, dz);
+    if (len < 0.01) return false;
+    r.origin.x = from.x; r.origin.y = from.y; r.origin.z = from.z;
+    r.dir.x = dx / len; r.dir.y = dy / len; r.dir.z = dz / len;
+    const hit = this.physics.world.castRay(r, len, true, undefined, PLAYER_MOVE_FILTER);
+    if (!hit) return false;
+    to.set(from.x + r.dir.x * hit.timeOfImpact, from.y + r.dir.y * hit.timeOfImpact, from.z + r.dir.z * hit.timeOfImpact);
+    return true;
   }
 
   /** A random standable spot 'min'..'max' m from the centre (the player). */
@@ -195,16 +210,24 @@ export class Crowd {
         b.burst -= dt;
         b.nextShot -= dt;
         if (b.nextShot <= 0 && b.reload <= 0) {
-          b.nextShot = b.slot === 1 ? 0.25 : b.weapons[0] === 'longbow' || b.weapons[0] === 'sparrow' ? 1.3 : b.weapons[0] === 'breacher' ? 0.9 : 0.1;
-          b.char.fire();
-          const from = this.tmpA.set(b.pos.x - Math.sin(b.yaw) * 0.6, b.pos.y + 1.35, b.pos.z - Math.cos(b.yaw) * 0.6);
-          // Near-misses around you (they never hit).
-          const to = this.tmpB.set(cam.x + rand(-1.5, 1.5), cam.y + rand(-0.8, 0.8), cam.z + rand(-1.5, 1.5));
-          to.sub(from).multiplyScalar(1.6).add(from);
-          this.onShot(from, to, b.weapons[b.slot]!);
-          if (--b.ammo <= 0) {
-            b.reload = b.slot === 1 ? 2.2 : 2.8;
-            b.burst = 0;
+          // Like a real player: only shoot with a clear line to you, from a muzzle that isn't through a wall, and the
+          // tracer stops at the first wall.
+          const eye = this.tmpA.set(b.pos.x, b.pos.y + 1.5, b.pos.z);
+          const muzzle = this.tmpC.set(b.pos.x - Math.sin(b.yaw) * 0.6, b.pos.y + 1.35, b.pos.z - Math.cos(b.yaw) * 0.6);
+          if (this.clipToMap(eye, this.tmpB.set(cam.x, cam.y - 0.3, cam.z)) || this.clipToMap(eye, muzzle)) {
+            b.nextShot = 0.2;
+          } else {
+            b.char.fire();
+            const from = this.tmpA.copy(muzzle);
+            // Near-misses around you (they never hit).
+            const to = this.tmpB.set(cam.x + rand(-1.5, 1.5), cam.y + rand(-0.8, 0.8), cam.z + rand(-1.5, 1.5));
+            to.sub(from).multiplyScalar(1.6).add(from);
+            this.clipToMap(from, to);
+            this.onShot(from, to, b.weapons[b.slot]!);
+            if (--b.ammo <= 0) {
+              b.reload = b.slot === 1 ? 2.2 : 2.8;
+              b.burst = 0;
+            }
           }
         }
       } else if (b.slot === 2 && Math.random() < dt * 0.8) {
