@@ -4,7 +4,7 @@ import type { GrenadeArea, MapDef } from '@blockops/shared';
  * Minimap (docs/design/HUD.md → Minimap; owner 2026-12-13): top-right, zoomed in to the area around you (not the whole
  * map), rotating with your view. Teammates always; enemies only for a moment after they fire an unsuppressed gun;
  * smoke and fire as discs. The map itself is drawn once from the map's blocks (top-down, by height) and then just
- * blitted rotated onto a small 2D canvas at ~30 Hz. No per-frame allocations.
+ * blitted rotated onto a small 2D canvas every frame (owner: 30 Hz felt choppy while turning). No per-frame allocations.
  */
 
 /** Canvas size (CSS px) and how many metres it shows across. */
@@ -14,7 +14,6 @@ const SPAN_M = 60; // owner: 40 was too zoomed in
 const PX_PER_M = 6;
 /** How long an enemy stays on the map after firing (ms). */
 const PING_MS = 2000;
-const REDRAW_MS = 33;
 
 /** Something to draw: another player. */
 export type MarkerSource = (cb: (id: number, x: number, z: number, yaw: number, team: number, dead: boolean) => void) => void;
@@ -29,7 +28,7 @@ export class Minimap {
   private h = 0;
   private dpr = 1;
   private clip: Path2D;
-  private last = 0;
+  private font = '';
   private pings = new Map<number, number>();
   // Per-frame state for the marker callback (set before forEach; avoids a closure per frame).
   private myTeam = 0;
@@ -83,6 +82,7 @@ export class Minimap {
     const r = 8 * this.dpr, n = SIZE * this.dpr;
     this.clip = new Path2D();
     this.clip.roundRect(0, 0, n, n, r);
+    this.font = `800 ${10 * this.dpr}px system-ui, sans-serif`;
   }
 
   set visible(v: boolean) {
@@ -143,11 +143,10 @@ export class Minimap {
     this.pings.clear();
   }
 
-  /** Redraw (throttled to ~30 Hz). `yaw` = your view's yaw (0 = −Z). */
+  /** Redraw (every frame, so it turns as smoothly as the view). `yaw` = your view's yaw (0 = −Z). */
   update(px: number, pz: number, yaw: number, myTeam: number, markers: MarkerSource | null, areas: readonly GrenadeArea[]) {
     const now = performance.now();
-    if (now - this.last < REDRAW_MS || this.el.hidden) return;
-    this.last = now;
+    if (this.el.hidden) return;
     if ((window.devicePixelRatio || 1) !== this.dpr && this.dpr !== 2) this.resize();
     const g = this.g, d = this.dpr, n = SIZE * d, s = (SIZE / SPAN_M) * d;
     const ca = Math.cos(yaw), sa = Math.sin(yaw);
@@ -183,7 +182,7 @@ export class Minimap {
     this.arrow(7 * d, '#f0c24b');
     g.setTransform(1, 0, 0, 1, 0, 0);
     const rr = n / 2 - 9 * d;
-    g.font = `800 ${10 * d}px system-ui, sans-serif`;
+    g.font = this.font;
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     g.fillStyle = 'rgba(255, 255, 255, 0.75)';
