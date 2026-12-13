@@ -64,7 +64,7 @@ export function captureScene(renderer: THREE.WebGLRenderer) {
 
 
 /** Lens surface: shows the captured world (zoomed) + a screen-centre reticle. */
-function lensMaterial(zoom: number, style: ReticleShape | 'none', glass: THREE.Box3): THREE.ShaderMaterial {
+function lensMaterial(zoom: number, style: ReticleShape | 'none', glass: THREE.Box3, localRim = false): THREE.ShaderMaterial {
   const center = glass.getCenter(new THREE.Vector3());
   const half = glass.getSize(new THREE.Vector3()).multiplyScalar(0.5);
   return new THREE.ShaderMaterial({
@@ -75,6 +75,7 @@ function lensMaterial(zoom: number, style: ReticleShape | 'none', glass: THREE.B
       uColor: { value: new THREE.Color(0xff2a1f) },
       uCenter: { value: center },
       uHalf: { value: new THREE.Vector2(Math.max(half.x, 1e-4), Math.max(half.y, 1e-4)) },
+      uLocalRim: { value: localRim ? 1 : 0 },
     },
     vertexShader: /* glsl */ `
       uniform vec3 uCenter;
@@ -92,7 +93,7 @@ function lensMaterial(zoom: number, style: ReticleShape | 'none', glass: THREE.B
     fragmentShader: /* glsl */ `
       uniform sampler2D tScene;
       uniform vec2 uRes;
-      uniform float uPx, uZoom;
+      uniform float uPx, uZoom, uLocalRim;
       uniform int uStyle;
       uniform vec3 uColor;
       varying vec2 vLocal;
@@ -106,7 +107,8 @@ function lensMaterial(zoom: number, style: ReticleShape | 'none', glass: THREE.B
           // Magnified: fisheye (stronger zoom in the middle, rolling off to the rim), a little colour fringe and a
           // rim vignette — reads as real glass and hides the upscaling. r = distance from the aim point / lens radius.
           vec2 dpx = gl_FragCoord.xy - 0.5 * uRes;
-          float r = length(dpx) / (0.26 * uRes.y);
+          // (sniper scopes: the rim is the lens's own edge — the lens moves across the screen while aiming in)
+          float r = uLocalRim > 0.5 ? min(length(vLocal), 1.1) : length(dpx) / (0.26 * uRes.y);
           float bulge = 1.0 - 0.28 * r * r;
           vec2 off = (uv - 0.5) / uZoom * bulge;
           vec2 fringe = off * 0.012 * r * r;
@@ -142,6 +144,14 @@ function lensMaterial(zoom: number, style: ReticleShape | 'none', glass: THREE.B
       }`,
     toneMapped: false,
   });
+}
+
+/**
+ * Sniper scope eyepiece (owner, 2026-12-13): the same lens at the scope's own magnification, seen while aiming in;
+ * once fully aimed the scope overlay takes over (ADR-0005). `rear` = the eyepiece glass bounds (gun space).
+ */
+export function sniperLensMaterial(zoom: number, rear: THREE.Box3): THREE.ShaderMaterial {
+  return lensMaterial(zoom, 'none', rear, true);
 }
 
 export async function mountOptic(id: string, mount: [number, number, number], k: number, seeThrough: boolean, theme?: string, scale = 1): Promise<MountedOptic | null> {

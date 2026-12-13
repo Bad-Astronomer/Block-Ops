@@ -2,7 +2,7 @@ import { ATT_VISUALS } from '../game/WeaponCatalog.ts';
 import * as THREE from 'three';
 import { WEAPONS } from '@blockops/shared';
 import { WEAPON_MATERIAL, loadWeaponModel } from './WeaponModels.ts';
-import { OPTIC_BODY_LAYER, mountGrip, mountOptic, mountRail, setLensReticle, setViewmodelLens } from './Optics.ts';
+import { OPTIC_BODY_LAYER, mountGrip, mountOptic, mountRail, setLensReticle, setViewmodelLens, sniperLensMaterial } from './Optics.ts';
 import type { ReticleChoice } from './Reticles.ts';
 import type { WeaponVisual } from '../game/WeaponCatalog.ts';
 import { FirstPersonArms } from './character/FirstPersonArms.ts';
@@ -159,13 +159,16 @@ export class Viewmodel {
     this.railId = rail;
     this.loading = true;
     try {
-      const wm = await loadWeaponModel(v.file, v.length);
+      // Scoped snipers: glass split off so the eyepiece can be a zoomed lens while aiming in (sniperLens below).
+      const scoped = v.kind === 'sniper' && !!v.scope;
+      const wm = await loadWeaponModel(v.file, v.length, scoped ? { stripGlass: true } : {});
       if (token !== this.loadToken) return; // a newer switch won
       this.loading = false;
       if (this.model) this.gun.remove(this.model);
       this.gun.remove(this.placeholder);
       this.model = new THREE.Mesh(wm.geometry, WEAPON_MATERIAL);
       this.gun.add(this.model);
+      this.sniperLens = scoped ? this.addSniperLens(wm, v.scope!.zoom) : null;
       this.draw = 1;
       this.visual = v;
       this.arms.setWeapon(v.id, v.kind, wm.box);
@@ -242,6 +245,41 @@ export class Viewmodel {
   }
 
   private visual: WeaponVisual | null = null;
+  /** Scoped sniper's eyepiece lens (null otherwise). */
+  private sniperLens: THREE.ShaderMaterial | null = null;
+
+  /**
+   * Sniper eyepiece (owner, 2026-12-13): the rear scope glass (baked bigger by chunkify-weapons) becomes a lens showing
+   * the world at the scope's magnification, so aiming in zooms into the scope before the overlay takes over at full
+   * aim (unchanged, ADR-0005). The objective (front) glass stays plain glass.
+   */
+  private addSniperLens(wm: Awaited<ReturnType<typeof loadWeaponModel>>, fovMul: number): THREE.ShaderMaterial | null {
+    const glass = wm.glassGeometry;
+    if (!glass || !wm.glassRear) return null;
+    const pos = glass.attributes.position!;
+    const cut = wm.glassRear.min.z - 1e-4;
+    const rear: number[] = [], front: number[] = [];
+    for (let t = 0; t < pos.count; t += 3) {
+      const z = (pos.getZ(t) + pos.getZ(t + 1) + pos.getZ(t + 2)) / 3;
+      (z >= cut ? rear : front).push(t);
+    }
+    const pick = (tris: number[]) => {
+      const g = new THREE.BufferGeometry();
+      for (const name of ['position', 'normal', 'color'] as const) {
+        const src = glass.attributes[name] as THREE.BufferAttribute | undefined;
+        if (!src) continue;
+        const arr = new Float32Array(tris.length * 9);
+        tris.forEach((t, k) => arr.set((src.array as Float32Array).subarray(t * 3, t * 3 + 9), k * 9));
+        g.setAttribute(name, new THREE.BufferAttribute(arr, 3));
+      }
+      return g;
+    };
+    if (front.length) this.model!.add(new THREE.Mesh(pick(front), WEAPON_MATERIAL));
+    if (!rear.length) return null;
+    const lens = sniperLensMaterial(1 / fovMul, wm.glassRear);
+    this.model!.add(new THREE.Mesh(pick(rear), lens));
+    return lens;
+  }
   private ironAds = new THREE.Vector3();
   private opticGroup: THREE.Group | null = null;
   private opticId: string | null = null;
@@ -269,7 +307,7 @@ export class Viewmodel {
       this.opticGroup = null;
     }
     this.hasOptic = false;
-    setViewmodelLens(false);
+    setViewmodelLens(this.sniperLens !== null); // a sniper's eyepiece lens still needs the scene copy
     this.adsPos.copy(this.ironAds);
     const mount = this.visual?.mounts?.optic;
     if (!id || !mount) return;
