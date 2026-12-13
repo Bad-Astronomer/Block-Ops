@@ -82,6 +82,7 @@ import { Weapon } from './Weapon.ts';
 import { Targets } from './Targets.ts';
 import { ClientGrenades } from './Grenades.ts';
 import { ZombiesClient } from './ZombiesClient.ts';
+import { ZombiesHud } from '../ui/ZombiesHud.ts';
 import { skinStore } from '../net/Skins.ts';
 import { ATT_VISUALS, visualFor, type WeaponVisual } from './WeaponCatalog.ts';
 
@@ -189,6 +190,8 @@ export class Game {
   private effects = new Effects();
   /** Zombies test mode: the server's horde, drawn (online sessions). */
   private zombies: ZombiesClient | null = null;
+  /** Zombies HUD (wave, points, break); switches itself on when the room sends Zombies state. */
+  private zhud = new ZombiesHud();
   private viewmodel: Viewmodel;
   private scoped = false;
   /** Loadout slot the player wants (0 = primary, 1 = secondary, 2 = melee). */
@@ -558,6 +561,10 @@ export class Game {
     this.scene.add(zombies.group);
     net.onZSnap = (m) => zombies.onSnap(m);
     net.onZEvent = (m) => zombies.onEvent(m);
+    net.onZHud = (m) => this.zhud.onState(m);
+    net.onZPoints = (m) => this.zhud.onPoints(m);
+    if (net.lastZHud) this.zhud.onState(net.lastZHud); // sent while the map was loading
+    if (net.lastZPoints) this.zhud.onPoints(net.lastZPoints);
     player.spawn(welcome.spawn.x, welcome.spawn.y, welcome.spawn.z, welcome.spawn.yaw);
     const weapon = new Weapon(physics);
     weapon.setLoadout(welcome.spawn.loadout, welcome.spawn.mods, welcome.spawn.nades);
@@ -836,6 +843,7 @@ export class Game {
       s.remotes.clear();
       this.scene.remove(s.remotes.group);
     }
+    this.zhud.dispose();
     if (this.zombies) {
       this.zombies.clear();
       this.scene.remove(this.zombies.group);
@@ -1473,7 +1481,10 @@ export class Game {
     }
     if (!live || !holdingGun || this.wantSlot !== this.aimToggleSlot) this.aimToggle = false;
     const aim = inp.ads || this.aimToggle;
-    if (inp.consumePressed('KeyF') && s.net) s.net.sendZReady(); // Zombies: ready during the break
+    if (inp.consumePressed('KeyF') && s.net && this.zhud.active) {
+      s.net.sendZReady(); // Zombies: ready during the break
+      this.zhud.toggledReady();
+    }
     if (inp.consumePressed('KeyT') && live && s.weapon.rail) {
       this.railOn = !this.railOn;
       this.sfx.dry(); // click

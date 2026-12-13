@@ -123,6 +123,12 @@ export class NetSession {
   /** Zombies test mode: the horde (ZombiesClient) — 'zsnap' snapshots and 'zev' events. */
   onZSnap: (m: number[]) => void = () => {};
   onZEvent: (m: number[]) => void = () => {};
+  /** Zombies: the wave / break state ('zhud') and your points ('zpts'). */
+  onZHud: (m: number[]) => void = () => {};
+  onZPoints: (m: number[]) => void = () => {};
+  /** The latest of each, kept so the game can catch up if they arrived before it was listening (map still loading). */
+  lastZHud: number[] | null = null;
+  lastZPoints: number[] | null = null;
   /** A grenade went off (server-decided). */
   onBoom: (m: BoomMsg) => void = () => {};
   /** A flashbang blinded you (server-decided). */
@@ -194,6 +200,8 @@ export class NetSession {
     this.on('death', (m: DeathMsg) => this.onDeath(m));
     this.on('zsnap', (m: number[]) => this.onZSnap(m));
     this.on('zev', (m: number[]) => this.onZEvent(m));
+    this.on('zhud', (m: number[]) => { this.lastZHud = m; this.onZHud(m); });
+    this.on('zpts', (m: number[]) => { this.lastZPoints = [m[0]!, 0]; this.onZPoints(m); });
     this.on('spawn', (m: SpawnMsg) => this.onSpawn(m));
     this.on('match', (m: MatchMsg) => {
       this.match = m;

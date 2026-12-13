@@ -320,6 +320,7 @@ export class MatchRoom extends Room {
           if (p) this.zombieHurt(p, amount, x, z);
         },
         broadcast: (type, msg) => this.broadcast(type, msg),
+        sendTo: (id, type, msg) => this.playerById(id)?.client.send(type, msg),
         notice: (text) => this.broadcast('notice', text),
       });
     }
@@ -479,6 +480,7 @@ export class MatchRoom extends Room {
     this.syncBots();
     this.broadcastRoster();
     this.sendMatch(client);
+    this.zombies?.welcome(p.id);
     this.skins.sendAll(client);
     if (this.phase === 'results') this.sendVotes(client);
     if (DEV_TUNING && Object.keys(tuneOverrides).length) client.send('tune', tuneOverrides);
@@ -919,7 +921,7 @@ export class MatchRoom extends Room {
   private burn(a: GrenadeArea, dmg: number) {
     const owner = this.playerById(a.owner);
     if (!owner || this.phase !== 'playing') return;
-    this.zombies?.blast(a.x, a.y, a.z, a.radius, dmg * 1.5, owner.yaw);
+    this.zombies?.blast(a.x, a.y, a.z, a.radius, dmg * 1.5, owner.yaw, owner.id);
     for (const o of this.players.values()) {
       if (!o.alive || (o !== owner && o.team === a.team)) continue;
       const f = o.body.feet;
@@ -964,7 +966,7 @@ export class MatchRoom extends Room {
     }
     if (g.type !== 'frag' || !owner || this.phase !== 'playing') return;
     const def = GRENADES[g.typeIdx]!;
-    this.zombies?.blast(g.x, g.y, g.z, def.radius ?? 6, 450, owner.yaw);
+    this.zombies?.blast(g.x, g.y, g.z, def.radius ?? 6, 450, owner.yaw, owner.id);
     for (const o of this.players.values()) {
       if (!o.alive || (o !== owner && o.team === g.team)) continue;
       const f = o.body.feet;
@@ -1037,7 +1039,7 @@ export class MatchRoom extends Room {
       // Headshots ×2 on zombies (docs/design/ZOMBIES.md).
       const dmg = damageFor('chest', zh.t) * (zh.head ? 2 : 1) * backstabMul;
       const at = { x: eye.x + dir.x * zh.t, y: eye.y + dir.y * zh.t, z: eye.z + dir.z * zh.t };
-      const killed = this.zombies.damage(zh.i, dmg, zh.head, shooter.yaw, at);
+      const killed = this.zombies.damage(zh.i, dmg, zh.head, shooter.yaw, at, { id: shooter.id, knife: !visual });
       const hitMsg: HitMsg = [0, Math.round(dmg), zh.head ? 1 : 0, killed ? 1 : 0];
       shooter.client.send('hit', hitMsg);
       if (killed) {

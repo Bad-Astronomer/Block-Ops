@@ -29,11 +29,16 @@ export interface ZombieHost {
   /** A zombie's swipe landed on player `id`. */
   hurt(id: number, amount: number, fromX: number, fromZ: number): void;
   broadcast(type: string, msg: unknown): void;
+  /** One player only (points, the HUD on join). */
+  sendTo(id: number, type: string, msg: unknown): void;
   notice(text: string): void;
 }
 
 /** Break between waves (owner: 30 s); everyone pressing F (ready) cuts it to a 3 s countdown. */
 const BREAK = 30;
+/** Points (ZOMBIES.md → Points and buying). */
+const START_POINTS = 500;
+const PTS = { hit: 10, kill: 60, head: 100, knife: 130, wave: 50 } as const;
 const FIRST_BREAK = 10;
 /** Recycle a zombie that hasn't gained 2 m on its route in this long (stuck, wandering a tunnel…) (s). */
 const STUCK_AFTER = 25;
@@ -83,13 +88,19 @@ export class ZombieTest {
   /** The wave ends when this few small fry are left (and no big ones); they roll into the next wave. */
   private leftover = 0;
   private ready = new Set<number>();
-  private announced = 0;
   private bestDist: Float32Array;
   private sinceProgress: Float32Array;
   private checkT = 0;
   private ray = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 1, y: 0, z: 0 });
   private tgt: { id: number; x: number; y: number; z: number }[] = [];
   kills = 0;
+  /** Points per player id (personal; ZOMBIES.md). */
+  private points = new Map<number, number>();
+  /** Last 'zhud' sent (only re-sent when it changes). */
+  private hudKey = '';
+  /** Players who have had their points + the HUD state (re-sent on their first standing tick: the join-time send can
+   *  arrive before the client is listening). */
+  private welcomed = new Set<number>();
 
   constructor(private world: RAPIER.World, map: MapDef, private host: ZombieHost) {
     const nav = navFor(map, world);
@@ -129,6 +140,33 @@ export class ZombieTest {
     this.breakT = FIRST_BREAK;
     this.ready.clear();
     this.kills = 0;
+    this.points.clear();
+    this.welcomed.clear();
+    this.hudKey = '';
+  }
+
+  pointsOf(id: number): number {
+    return this.points.get(id) ?? START_POINTS;
+  }
+
+  /** Give (or take, if negative) points; tells that player (the HUD shows the change). */
+  award(id: number, n: number) {
+    const v = this.pointsOf(id) + n;
+    this.points.set(id, v);
+    this.host.sendTo(id, 'zpts', [v, n]);
+  }
+
+  /** A player joined: their points and the wave state. */
+  welcome(id: number) {
+    this.host.sendTo(id, 'zpts', [this.pointsOf(id), 0]);
+    this.host.sendTo(id, 'zhud', this.hudMsg());
+  }
+
+  /** 'zhud' [wave, phase (0 break, 1 wave), break seconds left, ready, standing]. */
+  private hudMsg(): number[] {
+    const standing = this.tgt.length;
+    const ready = this.tgt.filter((t) => this.ready.has(t.id)).length;
+    return [this.wave, this.phase === 'wave' ? 1 : 0, this.phase === 'break' ? Math.max(0, Math.ceil(this.breakT)) : 0, ready, standing];
   }
 
   /** A player pressed F during the break: toggle ready. Everyone standing ready → the next wave in 3 s. */
@@ -138,10 +176,7 @@ export class ZombieTest {
     else this.ready.add(id);
     const ids = this.tgt.map((t) => t.id);
     const n = ids.filter((i) => this.ready.has(i)).length;
-    if (ids.length && n === ids.length) {
-      this.breakT = Math.min(this.breakT, 3);
-      this.host.notice('Everyone ready');
-    } else this.host.notice(`Ready ${n} / ${ids.length}`);
+    if (ids.length && n === ids.length) this.breakT = Math.min(this.breakT, 3);
   }
 
   /** Alive cap (owner: 75–100): 75 solo, +8 per extra player, at most 100. */
@@ -155,9 +190,16 @@ export class ZombieTest {
     this.tgt = this.host.targets();
     h.targets.length = 0;
     for (const t of this.tgt) h.targets.push({ x: t.x, y: t.y, z: t.z, alive: true });
+    for (const t of this.tgt) if (!this.welcomed.has(t.id)) { this.welcomed.add(t.id); this.welcome(t.id); }
 
     if (this.phase === 'break') this.tickBreak(dt);
     else this.tickWave(dt);
+    const hud = this.hudMsg();
+    const key = hud.join(',');
+    if (key !== this.hudKey) {
+      this.hudKey = key;
+      this.host.broadcast('zhud', hud);
+    }
 
     h.step(dt);
     for (let e = 0; e < h.evCount; e++) {
@@ -184,11 +226,6 @@ export class ZombieTest {
   private tickBreak(dt: number) {
     if (!this.tgt.length) return; // nobody standing: the clock waits
     this.breakT -= dt;
-    const left = Math.ceil(this.breakT);
-    if ((left === 10 || left === 5) && this.announced !== left) {
-      this.announced = left;
-      this.host.notice(`Next wave in ${left} s`);
-    }
     if (this.breakT <= 0) this.startWave();
   }
 
@@ -228,7 +265,7 @@ export class ZombieTest {
     this.waveT = 0;
     this.phase = 'wave';
     this.ready.clear();
-    this.host.notice(this.wave % 10 === 0 ? `Wave ${this.wave} — The Major` : `Wave ${this.wave}`);
+    if (this.wave % 10 === 0) this.host.notice('The Major');
   }
 
   private tickWave(dt: number) {
@@ -267,8 +304,7 @@ export class ZombieTest {
     if (small <= this.leftover) {
       this.phase = 'break';
       this.breakT = BREAK;
-      this.announced = 0;
-      this.host.notice(`Wave ${this.wave} held — next in ${BREAK} s (F: ready)`);
+      for (const t of this.tgt) this.award(t.id, PTS.wave);
     }
   }
 
@@ -426,12 +462,16 @@ export class ZombieTest {
   }
 
   /** Damage a zombie. Returns true if it died. `fromYaw` = the shooter's yaw (which way it falls). */
-  damage(i: number, amount: number, head: boolean, fromYaw: number, at: Vec3): boolean {
+  damage(i: number, amount: number, head: boolean, fromYaw: number, at: Vec3, by?: { id: number; knife: boolean }): boolean {
     const h = this.horde;
     if (h.state[i] === ZState.Free || h.state[i] === ZState.Dead) return false;
     h.hp[i]! -= amount;
     this.host.broadcast('zev', [10, i, round(at.x), round(at.y), round(at.z), head ? 1 : 0]);
-    if (h.hp[i]! > 0) return false;
+    if (h.hp[i]! > 0) {
+      if (by) this.award(by.id, PTS.hit);
+      return false;
+    }
+    if (by) this.award(by.id, by.knife ? PTS.knife : head ? PTS.head : PTS.kill);
     h.kill(i);
     this.deadT[i] = 0;
     this.kills++;
@@ -441,12 +481,12 @@ export class ZombieTest {
   }
 
   /** Frag / fire: every zombie within `r` of the point takes damage falling off to 0 at the edge. */
-  blast(x: number, y: number, z: number, r: number, dmg: number, fromYaw: number) {
+  blast(x: number, y: number, z: number, r: number, dmg: number, fromYaw: number, ownerId?: number) {
     const h = this.horde;
     for (let i = 0; i < h.cap; i++) {
       if (h.state[i] === ZState.Free || h.state[i] === ZState.Dead) continue;
       const d = Math.hypot(h.x[i]! - x, (h.y[i]! - y) * 0.7, h.z[i]! - z);
-      if (d < r) this.damage(i, dmg * (1 - d / r), false, fromYaw, { x: h.x[i]!, y: h.y[i]! + 1, z: h.z[i]! });
+      if (d < r) this.damage(i, dmg * (1 - d / r), false, fromYaw, { x: h.x[i]!, y: h.y[i]! + 1, z: h.z[i]! }, ownerId !== undefined ? { id: ownerId, knife: false } : undefined);
     }
   }
 
