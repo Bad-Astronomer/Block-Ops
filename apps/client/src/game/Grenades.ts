@@ -278,10 +278,10 @@ export class ClientGrenades {
   }
 
   /** Place grenade models: local sim ones as they are, server ones interpolated at `renderTick`. */
-  render(dt: number, renderTick: number, myId: number) {
+  render(dt: number, renderTick: number, myId: number, bodies: Float32Array, nBodies: number) {
     this.spin += dt * 9;
     if (!this.authoritative) for (const a of this.netList) a.age += dt; // between snapshots
-    this.fx.update(dt, this.areas);
+    this.fx.update(dt, this.areas, bodies, nBodies);
     let used = 0;
     let ownLocal = false;
     for (const g of this.sim.list) {

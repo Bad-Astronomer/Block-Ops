@@ -3,9 +3,11 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { PLAYER_MOVE_FILTER, SMOKE_GROW, type GrenadeArea } from '@blockops/shared';
 
 /**
- * Smoke clouds and molotov fires (grenade areas), two instanced meshes for all of them:
- *  - smoke: big soft grey cubes that billow out from the canister, drift and turn slowly, then break up at the end
- *    (opaque, so the cloud really hides what's behind it)
+ * Smoke clouds and molotov fires (grenade areas), instanced meshes shared by all of them:
+ *  - smoke (owner pass 2026-12-13): upright voxel puffs (no tumbling), a solid core that really hides what's behind it
+ *    plus a half-see-through outer shell for soft edges, lighter on top. It billows out, then slowly **settles** (sinks
+ *    and spreads along the ground), and **clears around you when you're inside it** (your screen only: cubes near you
+ *    fade out, then refill; everyone else sees the full cloud).
  *  - fire: small unlit flame cubes licking up from the floor (yellow → orange → red as they rise and shrink), each
  *    placed on the actual ground under it (stairs, kerbs)
  * Per-cube randomness is fixed per area (seeded by its id), so a cloud looks the same frame to frame.
@@ -14,14 +16,33 @@ const SMOKE_CUBES = 100;
 const MAX_SMOKES = 6;
 const FLAMES = 52;
 const MAX_FIRES = 5;
-const SMOKE_GREYS = [0xc9ccce, 0xd6d8da, 0xbfc3c6, 0xe1e3e4, 0xb3b7ba];
+/** Settling over the cloud's life: the top sinks by this share of the height, the sides spread by this share. */
+const SETTLE_SINK = 0.3;
+const SETTLE_SPREAD = 0.14;
+/** Cubes this close (m, horizontal) to a body inside the cloud fade out; how fast they fade / refill (1/s). */
+const CLEAR_RADIUS = 1.25;
+const CLEAR_RATE = 5;
+const REFILL_RATE = 1.6;
+const SMOKE_TOP = new THREE.Color(0xe6e8ea);
+const SMOKE_BOTTOM = new THREE.Color(0xa9adb1);
 const FLAME_HOT = new THREE.Color(0xfff0a0);
 const FLAME_MID = new THREE.Color(0xff9a1f);
 const FLAME_END = new THREE.Color(0xc8321a);
 
-interface SmokeCube { ox: number; oy: number; oz: number; size: number; spin: number; phase: number; fadeAt: number; color: number }
+interface SmokeCube { ox: number; oy: number; oz: number; size: number; yaw: number; phase: number; fadeAt: number; rim: boolean }
 interface Flame { x: number; y: number; z: number; size: number; life: number; phase: number }
-interface Vis { kind: 'smoke' | 'fire'; slot: number; cubes?: SmokeCube[]; flames?: Flame[]; seen: boolean; lastAge: number; duration: number; x: number; y: number; z: number }
+interface Vis {
+  kind: 'smoke' | 'fire';
+  slot: number;
+  cubes?: SmokeCube[];
+  /** Per cube: 1 = full, → 0 while a body is close (smoke clearing around players). */
+  clear?: Float32Array;
+  flames?: Flame[];
+  seen: boolean;
+  lastAge: number;
+  duration: number;
+  x: number; y: number; z: number;
+}
 
 /** Small deterministic RNG (mulberry32) so a cloud is the same every frame. */
 function rng(seed: number) {
@@ -37,7 +58,9 @@ function rng(seed: number) {
 
 export class AreaFx {
   readonly group = new THREE.Group();
-  private smoke: THREE.InstancedMesh;
+  /** Smoke: solid core + see-through shell (each cube lives in one of them; its slot in the other stays empty). */
+  private core: THREE.InstancedMesh;
+  private rim: THREE.InstancedMesh;
   private fire: THREE.InstancedMesh;
   private vis = new Map<number, Vis>();
   private smokeSlots: boolean[] = new Array(MAX_SMOKES).fill(false);
@@ -57,10 +80,17 @@ export class AreaFx {
     /** A fire went out early (smoke put it out): steam puff here. */
     private onFireOut: (x: number, y: number, z: number) => void,
   ) {
-    // Mostly self-lit (emissive) so the cubes read as soft smoke, not a pile of lit rocks; a little sun shading stays.
-    this.smoke = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({ color: 0x8a8d90, emissive: 0x9ea2a5 }), SMOKE_CUBES * MAX_SMOKES);
-    this.fire = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false }), FLAMES * MAX_FIRES);
-    for (const im of [this.smoke, this.fire]) {
+    const box = new THREE.BoxGeometry(1, 1, 1);
+    // Mostly self-lit (emissive) so it reads as soft smoke rather than lit rocks; a little sun shading stays.
+    this.core = new THREE.InstancedMesh(box, new THREE.MeshLambertMaterial({ color: 0x8a8d90, emissive: 0x8f9396 }), SMOKE_CUBES * MAX_SMOKES);
+    this.rim = new THREE.InstancedMesh(
+      box,
+      new THREE.MeshLambertMaterial({ color: 0x8a8d90, emissive: 0x8f9396, transparent: true, opacity: 0.5, depthWrite: false }),
+      SMOKE_CUBES * MAX_SMOKES,
+    );
+    this.rim.renderOrder = 2;
+    this.fire = new THREE.InstancedMesh(box, new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false }), FLAMES * MAX_FIRES);
+    for (const im of [this.core, this.rim, this.fire]) {
       im.frustumCulled = false;
       im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       for (let i = 0; i < im.count; i++) {
@@ -77,23 +107,31 @@ export class AreaFx {
     if (slot < 0) return null; // too many at once: the extra one isn't drawn (still works)
     slots[slot] = true;
     const r = rng(a.id * 7919 + 13);
+    const base = { slot, seen: true, lastAge: a.age, duration: a.duration, x: a.x, y: a.y, z: a.z };
     if (a.kind === 'smoke') {
       const cubes: SmokeCube[] = [];
       for (let i = 0; i < SMOKE_CUBES; i++) {
-        // A wide, low bank (owner: wider than tall): near-straight sides, only the top edge rounds in; denser low down.
+        // A wide, low bank: near-straight sides, only the top edge rounds in; denser low down.
         const h = Math.pow(r(), 0.9) * a.height;
         const top = h / a.height;
-        const rr = a.radius * Math.sqrt(r()) * (top > 0.7 ? 1 - (top - 0.7) * 0.8 : 1);
+        const edge = Math.sqrt(r());
+        const rr = a.radius * edge * (top > 0.7 ? 1 - (top - 0.7) * 0.8 : 1);
         const ang = r() * Math.PI * 2;
         cubes.push({
           ox: Math.cos(ang) * rr, oy: 0.4 + h * 0.8, oz: Math.sin(ang) * rr,
-          size: 0.9 + r() * 0.8, spin: (r() - 0.5) * 0.5, phase: r() * 6.28,
-          fadeAt: a.duration - 2.6 + r() * 1.6, color: SMOKE_GREYS[Math.floor(r() * SMOKE_GREYS.length)]!,
+          size: 0.85 + r() * 0.75, yaw: (r() - 0.5) * 0.6, phase: r() * 6.28,
+          fadeAt: a.duration - 2.6 + r() * 1.6,
+          // Outer shell (sides and top) = the see-through cubes: soft edges, the core still hides everything.
+          rim: edge > 0.78 || top > 0.78,
         });
+        // Lighter toward the top.
+        this.c.copy(SMOKE_BOTTOM).lerp(SMOKE_TOP, Math.min(1, top * 1.1 + (r() - 0.5) * 0.15));
+        this.core.setColorAt(slot * SMOKE_CUBES + i, this.c);
+        this.rim.setColorAt(slot * SMOKE_CUBES + i, this.c);
       }
-      for (let i = 0; i < SMOKE_CUBES; i++) this.smoke.setColorAt(slot * SMOKE_CUBES + i, this.c.setHex(cubes[i]!.color));
-      if (this.smoke.instanceColor) this.smoke.instanceColor.needsUpdate = true;
-      return { kind: 'smoke', slot, cubes, seen: true, lastAge: a.age, duration: a.duration, x: a.x, y: a.y, z: a.z };
+      if (this.core.instanceColor) this.core.instanceColor.needsUpdate = true;
+      if (this.rim.instanceColor) this.rim.instanceColor.needsUpdate = true;
+      return { kind: 'smoke', cubes, clear: new Float32Array(SMOKE_CUBES).fill(1), ...base };
     }
     const flames: Flame[] = [];
     for (let i = 0; i < FLAMES; i++) {
@@ -107,11 +145,14 @@ export class AreaFx {
       const y = hit ? a.y + 0.8 - hit.timeOfImpact : a.y;
       flames.push({ x, y, z, size: 0.24 + r() * 0.3 + (rr < a.radius * 0.5 ? 0.14 : 0), life: 0.45 + r() * 0.45, phase: r() });
     }
-    return { kind: 'fire', slot, flames, seen: true, lastAge: a.age, duration: a.duration, x: a.x, y: a.y, z: a.z };
+    return { kind: 'fire', flames, ...base };
   }
 
-  /** Draw every area for this frame (areas = the authoritative list: server's online, local in practice). */
-  update(dt: number, areas: readonly GrenadeArea[]) {
+  /**
+   * Draw every area for this frame (areas = the authoritative list: server's online, local in practice).
+   * `bodies` = feet positions (x, y, z triples) of everyone who should clear smoke around them; `nBodies` of them.
+   */
+  update(dt: number, areas: readonly GrenadeArea[], bodies: Float32Array, nBodies: number) {
     this.clock += dt;
     for (const v of this.vis.values()) v.seen = false;
     for (const a of areas) {
@@ -124,45 +165,74 @@ export class AreaFx {
       }
       v.seen = true;
       v.lastAge = a.age;
-      if (v.kind === 'smoke') this.drawSmoke(a, v);
+      if (v.kind === 'smoke') this.drawSmoke(a, v, dt, bodies, nBodies);
       else this.drawFire(a, v);
     }
     // Areas that ended: free their slots (a fire that ended early was put out by smoke: steam).
     for (const [id, v] of this.vis) {
       if (v.seen) continue;
       if (v.kind === 'fire' && v.lastAge < v.duration - 0.4) this.onFireOut(v.x, v.y + 0.3, v.z);
-      const base = v.kind === 'smoke' ? SMOKE_CUBES : FLAMES;
-      const im = v.kind === 'smoke' ? this.smoke : this.fire;
-      for (let i = 0; i < base; i++) im.setMatrixAt(v.slot * base + i, this.zero);
+      this.hide(v);
       (v.kind === 'smoke' ? this.smokeSlots : this.fireSlots)[v.slot] = false;
       this.vis.delete(id);
     }
-    this.smoke.instanceMatrix.needsUpdate = true;
+    this.core.instanceMatrix.needsUpdate = true;
+    this.rim.instanceMatrix.needsUpdate = true;
     this.fire.instanceMatrix.needsUpdate = true;
     if (this.fire.instanceColor) this.fire.instanceColor.needsUpdate = true;
   }
 
-  private drawSmoke(a: GrenadeArea, v: Vis) {
+  private hide(v: Vis) {
+    if (v.kind === 'smoke') {
+      for (let i = 0; i < SMOKE_CUBES; i++) {
+        this.core.setMatrixAt(v.slot * SMOKE_CUBES + i, this.zero);
+        this.rim.setMatrixAt(v.slot * SMOKE_CUBES + i, this.zero);
+      }
+    } else for (let i = 0; i < FLAMES; i++) this.fire.setMatrixAt(v.slot * FLAMES + i, this.zero);
+  }
+
+  private drawSmoke(a: GrenadeArea, v: Vis, dt: number, bodies: Float32Array, nBodies: number) {
     const grow = Math.min(1, a.age / SMOKE_GROW);
-    const out = 1 - (1 - grow) * (1 - grow) * (1 - grow); // ease out: billows fast, settles
+    const out = 1 - (1 - grow) * (1 - grow) * (1 - grow); // ease out: billows fast
+    // Settling: after it has billowed out, the cloud slowly sinks and spreads along the ground.
+    const settle = Math.min(1, Math.max(0, (a.age - SMOKE_GROW) / (a.duration - SMOKE_GROW - 1)));
+    const sink = 1 - SETTLE_SINK * settle * (2 - settle);
+    const spread = out * (1 + SETTLE_SPREAD * settle);
     const t = this.clock;
     const cubes = v.cubes!;
+    const clear = v.clear!;
     for (let i = 0; i < cubes.length; i++) {
       const c = cubes[i]!;
-      // Pops out of the canister, swells, drifts a little, breaks up cube by cube at the end.
+      const idx = v.slot * SMOKE_CUBES + i;
+      const x = a.x + c.ox * spread, z = a.z + c.oz * spread;
+      const y = a.y + c.oy * (0.4 + 0.6 * out) * sink;
+      // Clear around bodies inside the cloud (horizontal distance to their axis, within their height).
+      let near = false;
+      for (let b = 0; b < nBodies; b++) {
+        const bx = bodies[b * 3]!, by = bodies[b * 3 + 1]!, bz = bodies[b * 3 + 2]!;
+        const dx = x - bx, dz = z - bz;
+        if (dx * dx + dz * dz < CLEAR_RADIUS * CLEAR_RADIUS && y > by - 0.5 && y < by + 2.3) {
+          near = true;
+          break;
+        }
+      }
+      clear[i] = near ? Math.max(0, clear[i]! - dt * CLEAR_RATE) : Math.min(1, clear[i]! + dt * REFILL_RATE);
+      // Pops out of the canister, swells, breaks up cube by cube at the end.
       const fade = a.age < c.fadeAt ? 1 : Math.max(0, 1 - (a.age - c.fadeAt) / 0.9);
-      const sz = c.size * Math.min(1, a.age / 0.5 + 0.15) * fade;
+      const sz = c.size * Math.min(1, a.age / 0.5 + 0.15) * fade * clear[i]!;
+      const mesh = c.rim ? this.rim : this.core;
+      (c.rim ? this.core : this.rim).setMatrixAt(idx, this.zero);
       if (sz <= 0.01) {
-        this.smoke.setMatrixAt(v.slot * SMOKE_CUBES + i, this.zero);
+        mesh.setMatrixAt(idx, this.zero);
         continue;
       }
-      const bob = Math.sin(t * 0.6 + c.phase) * 0.12;
-      this.v.set(a.x + c.ox * out, a.y + c.oy * (0.4 + 0.6 * out) + bob + (1 - fade) * 0.6, a.z + c.oz * out);
-      this.e.set(c.phase + t * c.spin, c.phase * 0.7 + t * c.spin * 0.8, 0);
+      const bob = Math.sin(t * 0.5 + c.phase) * 0.08;
+      this.v.set(x, y + bob + (1 - fade) * 0.5, z);
+      this.e.set(0, c.yaw + Math.sin(t * 0.15 + c.phase) * 0.08, 0); // upright voxels, the slightest drift
       this.q.setFromEuler(this.e);
-      this.s.set(sz, sz, sz);
+      this.s.set(sz, sz * 0.9, sz);
       this.m.compose(this.v, this.q, this.s);
-      this.smoke.setMatrixAt(v.slot * SMOKE_CUBES + i, this.m);
+      mesh.setMatrixAt(idx, this.m);
     }
   }
 
@@ -193,15 +263,12 @@ export class AreaFx {
   }
 
   clear() {
-    for (const [, v] of this.vis) {
-      const base = v.kind === 'smoke' ? SMOKE_CUBES : FLAMES;
-      const im = v.kind === 'smoke' ? this.smoke : this.fire;
-      for (let i = 0; i < base; i++) im.setMatrixAt(v.slot * base + i, this.zero);
-    }
+    for (const v of this.vis.values()) this.hide(v);
     this.vis.clear();
     this.smokeSlots.fill(false);
     this.fireSlots.fill(false);
-    this.smoke.instanceMatrix.needsUpdate = true;
+    this.core.instanceMatrix.needsUpdate = true;
+    this.rim.instanceMatrix.needsUpdate = true;
     this.fire.instanceMatrix.needsUpdate = true;
   }
 }

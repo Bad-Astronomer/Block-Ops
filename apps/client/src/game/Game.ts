@@ -110,6 +110,9 @@ interface Session {
   nades: ClientGrenades;
 }
 
+/** Bodies that clear smoke around them (just you; the buffer allows more). */
+const MAX_BODIES = 4;
+
 /** Kill-feed name for a weapon id. */
 const weaponName = (id: string) => (id === 'fall' ? 'the void' : (WEAPONS[id]?.name ?? id));
 /** Shot sound family of a weapon id. */
@@ -188,6 +191,15 @@ export class Game {
   /** After a throw: when to switch back to the previous weapon (performance.now ms; 0 = none). */
   private switchBackAt = 0;
   private nadeStart = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 };
+  private bodyBuf = new Float32Array(MAX_BODIES * 3);
+  private bodyN = 0;
+  private pushBody = (x: number, y: number, z: number) => {
+    if (this.bodyN >= MAX_BODIES) return;
+    const i = this.bodyN++ * 3;
+    this.bodyBuf[i] = x;
+    this.bodyBuf[i + 1] = y;
+    this.bodyBuf[i + 2] = z;
+  };
   private boomPos = new THREE.Vector3();
   private punch = 0;
   private fovCurrent = 90;
@@ -1359,7 +1371,11 @@ export class Game {
 
   /** Per frame: draw grenades, the aim arc + fuse ring while cooking, and switch back after a throw. */
   private updateGrenades(s: Session, frameDt: number) {
-    s.nades.render(frameDt, s.remotes?.renderTick ?? 0, s.net?.myId ?? 1);
+    // Smoke clears around you on your own screen only (owner: a client-side view aid when you walk into smoke;
+    // everyone else still sees the full cloud, other players and dummies don't clear it).
+    this.bodyN = 0;
+    if (s.alive) this.pushBody(this.camera.position.x, this.camera.position.y - 1.6, this.camera.position.z);
+    s.nades.render(frameDt, s.remotes?.renderTick ?? 0, s.net?.myId ?? 1, this.bodyBuf, this.bodyN);
     // Fires crackle now and then (positional).
     for (const a of s.nades.areas) {
       if (a.kind === 'fire' && Math.random() < frameDt * 7) this.sfx.crackle(a.x, a.y, a.z, this.camera.position.distanceTo(this.boomPos.set(a.x, a.y, a.z)));
