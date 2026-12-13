@@ -143,7 +143,15 @@ for (const m of modals) {
   });
 }
 window.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && !menu.hidden) for (const m of modals) m.hidden = true;
+  if (e.key !== 'Escape' || menu.hidden) return;
+  // Esc closes the innermost thing first: the room settings panel, then the picker / modal.
+  const rs = document.getElementById('room-settings');
+  if (rs && !rs.hidden) {
+    rs.hidden = true;
+    document.getElementById('room-settings-btn')?.classList.remove('open');
+    return;
+  }
+  for (const m of modals) m.hidden = true;
 });
 
 nameInput.value = settings.playerName;
@@ -419,6 +427,7 @@ const roomSettingsBtn = $<HTMLButtonElement>('room-settings-btn');
 const createGoText = $('create-go-text');
 const createGoMap = $('create-go-map');
 let pickerMode: 'create' | 'practice' = 'create';
+let heroSize = '';
 const heroImg = $<HTMLImageElement>('hero-img');
 const heroTime = $('hero-time');
 const heroName = $('hero-name');
@@ -436,14 +445,27 @@ const picker = new MapPicker(
     heroTime.append(`${v.time === 'day' ? 'Day' : 'Night'}${v.weather === 'rain' ? ' · Storm' : ''}`);
     heroName.textContent = v.name;
     heroBlurb.textContent = v.blurb;
-    heroMeta.textContent = `Team deathmatch · ${v.size[0]} × ${v.size[1]} m`;
+    heroSize = `${v.size[0]} × ${v.size[1]} m`;
+    syncHeroMeta();
   },
   () => createBtn.click(),
 );
 const syncRoomSettings = () => {
   const opt = (s: HTMLSelectElement) => s.selectedOptions[0]?.textContent ?? '';
   roomSettingsSum.textContent = `${opt(newRoomTime)} · first to ${opt(newRoomKills)} · ${opt(newRoomHp)} · ${opt(newRoomMax)}${newRoomBots.value ? ` · ${opt(newRoomBots).toLowerCase()} bots` : ''}`;
+  syncHeroMeta();
 };
+/** Under the map name: mode + size, and (creating a room) the room rules, so they're visible without opening the gear. */
+function syncHeroMeta() {
+  const base = `Team deathmatch · ${heroSize}`;
+  heroMeta.textContent = pickerMode === 'create' ? `${base} · ${roomSettingsSum.textContent}` : base;
+}
+/** Room settings panel (gear over the preview): toggles, closes on Done / outside click / Esc. */
+function setRoomSettings(open: boolean) {
+  roomSettings.hidden = !open;
+  roomSettingsBtn.classList.toggle('open', open);
+  roomSettingsBtn.setAttribute('aria-expanded', String(open));
+}
 for (const s of [newRoomTime, newRoomKills, newRoomHp, newRoomMax, newRoomBots]) s.addEventListener('change', syncRoomSettings);
 syncRoomSettings();
 function openPicker(mode: 'create' | 'practice') {
@@ -451,13 +473,19 @@ function openPicker(mode: 'create' | 'practice') {
   $('create-title').textContent = mode === 'create' ? 'Create a room' : 'Practice';
   createGoText.textContent = mode === 'create' ? 'CREATE ROOM' : 'START PRACTICE';
   roomSettingsBtn.hidden = mode !== 'create'; // practice has no room rules
-  roomSettings.hidden = true;
+  setRoomSettings(false);
+  syncHeroMeta();
   openModal(createModal);
 }
 createOpenBtn.addEventListener('click', () => openPicker('create'));
 practiceBtn.addEventListener('click', () => openPicker('practice'));
-roomSettingsBtn.addEventListener('click', () => (roomSettings.hidden = false));
-$('room-settings-done').addEventListener('click', () => (roomSettings.hidden = true));
+roomSettingsBtn.addEventListener('click', () => setRoomSettings(roomSettings.hidden));
+$('room-settings-done').addEventListener('click', () => setRoomSettings(false));
+// A click anywhere else in the picker closes the panel (the gear toggles it itself).
+createModal.addEventListener('click', (e) => {
+  const t = e.target as HTMLElement;
+  if (!roomSettings.hidden && !roomSettings.contains(t) && !roomSettingsBtn.contains(t)) setRoomSettings(false);
+});
 
 playBtn.addEventListener('click', lock);
 canvas.addEventListener('click', () => {

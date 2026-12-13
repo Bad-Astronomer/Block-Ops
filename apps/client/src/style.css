@@ -849,14 +849,19 @@ output { font-variant-numeric: tabular-nums; opacity: 0.8; }
 #menu .room-settings-btn:hover { border-color: var(--red-500); background: rgba(12, 12, 14, 0.85); }
 #menu .room-settings-btn > span { display: none; }
 #menu .room-settings-btn[hidden] { display: none; }
-/* The settings panel opens right under the gear. */
-#menu .room-settings { left: auto; bottom: auto; right: 352px; top: 122px; }
+/* The settings panel drops down under the gear (same grid cell, so it always lines up with it), never over it. */
+#menu .room-settings {
+  position: relative; grid-column: 1; grid-row: 2; justify-self: end; align-self: start; z-index: 3;
+  left: auto; right: auto; top: auto; bottom: auto; margin: 62px 12px 0 0; width: min(380px, calc(100% - 24px));
+}
+#menu .room-settings-btn.open { border-color: var(--red-500); background: rgba(58, 21, 23, 0.9); }
+/* Dark native dropdown lists on the dark screen */
+#menu select { color-scheme: dark; }
 @media (max-width: 760px) {
   #menu .modal-card.picker { grid-template-columns: 1fr; grid-template-rows: auto; }
   #menu .picker-hero, #menu .picker-side, #menu .create-foot #create-go { grid-column: 1; grid-row: auto; }
   #menu .create-foot #create-go { width: 100%; margin: 0; }
   #menu .room-settings-btn { grid-row: 2; }
-  #menu .room-settings { right: 16px; }
 }
 #menu .room-settings { background: var(--screen); border: 0; border-radius: 6px; box-shadow: var(--bezel); }
 #menu .settings label input[type='range'] { accent-color: var(--red-500); }
