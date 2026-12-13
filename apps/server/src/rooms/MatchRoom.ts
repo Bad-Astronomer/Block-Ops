@@ -132,6 +132,8 @@ const VARIANTS = MAPS.flatMap(({ id, def }) =>
   timesOf(def).flatMap((time) => weathersOf(def).map((weather) => ({ id: mapVariantId(id, time, weather), map: id, time, weather, name: def.name }))),
 );
 const VARIANT_IDS = new Set(VARIANTS.map((v) => v.id));
+/** Seconds left on the results once every human has voted. */
+const ALL_VOTED_DELAY = 3;
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no 0/O/1/I confusion
 const activeCodes = new Set<string>();
@@ -353,6 +355,15 @@ export class MatchRoom extends Room {
       if (this.phase !== 'results' || typeof id !== 'string' || !VARIANT_IDS.has(id) || !this.players.has(client.sessionId)) return;
       this.votes.set(client.sessionId, id);
       this.sendVotes();
+      // Every human has voted: no need to wait out the results, start in 3 s (owner).
+      const humans = [...this.players.values()].filter((p) => !p.bot);
+      if (humans.length && humans.every((p) => this.votes.has(p.client.sessionId))) {
+        const soon = this.serverTick + ALL_VOTED_DELAY * TICK_RATE;
+        if (soon < this.phaseEndsTick) {
+          this.phaseEndsTick = soon;
+          this.sendMatch(); // everyone's countdown jumps to 3
+        }
+      }
     });
 
     this.onMessage('team', (client) => {
