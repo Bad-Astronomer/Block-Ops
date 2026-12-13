@@ -71,6 +71,7 @@ import { WEAPON_MATERIAL } from '../render/WeaponModels.ts';
 import { Sfx, stepKindOf } from '../audio/Sfx.ts';
 import { ATT_BIT, Hud } from '../ui/Hud.ts';
 import { headUrl } from '../ui/HudIcons.ts';
+import type { ResultsData } from '../ui/ResultsTablet.ts';
 import { Announcer } from '../ui/Announcer.ts';
 import type { Settings } from '../ui/settings.ts';
 import type { NetSession } from '../net/Net.ts';
@@ -128,6 +129,8 @@ interface Session {
 /** Bodies that clear smoke around them (just you; the buffer allows more). */
 /** Behind the main menu, always: Mudline at night in its thunderstorm (owner 2026-12-13). */
 const MENU_MAP = mapAt(MUDLINE, 'night', 'rain');
+/** World speed during the end-of-match finale. */
+const FINALE_SLOWMO = 0.25;
 const MAX_BODIES = 4;
 
 /** Shot sound family of a weapon id. */
@@ -214,6 +217,15 @@ export class Game {
   private killedWho = new Map<number, number>();
   /** Id of the map being played online (map vote: which card is the current one). */
   private mapId = 'saffron';
+  private finaleAt = new THREE.Vector3();
+  /** World time scale (1 = normal; the end-of-match finale slows it). */
+  private timeScale = 1;
+  /**
+   * End-of-match finale (owner 2026-12-13): time slows, the losing team explodes one by one (nearest first), then the
+   * results tablet. `due` = real-time ms per explosion; `show` = when the tablet comes up.
+   */
+  private finale: { s: Session; t: number; queue: { id: number; at: number }[]; show: number; data: ResultsData; me: boolean } | null = null;
+
   /** Results screen up (between matches)? main.ts frees the mouse for it and keeps the Esc tablet away. */
   get inResults(): boolean {
     return this.matchPhase === 'results';
@@ -764,7 +776,7 @@ export class Game {
             return { id, count, name: r?.name ?? nameOf(id), head: head(id, r?.team ?? 0) };
           })
           .sort((a, b) => b.count - a.count);
-      this.hud.showResults({
+      this.startFinale(s, m.winner ?? -1, {
         winner: m.winner ?? -1,
         myTeam,
         myId: net.myId,
@@ -778,11 +790,11 @@ export class Game {
         heads: new Map([...net.roster.values()].map((r) => [r.id, head(r.id, r.team)])),
       });
       if (m.winner === myTeam) this.sfx.kill();
-      this.onResultsPhase(true);
       // Victory or defeat music while everyone waits for the next match (a draw is a defeat)
       this.playResultsMusic(m.winner === myTeam ? 'victory' : 'defeat');
     } else if (m.phase === 'playing' && prev === 'results') {
       this.playResultsMusic(null);
+      this.endFinale(s);
       this.hud.hideResults();
       this.onResultsPhase(false);
       this.killedBy.clear();
@@ -798,6 +810,8 @@ export class Game {
     if (!s) return;
     this.s = null;
     this.matchPhase = null;
+    this.finale = null;
+    this.timeScale = 1;
     this.killedBy.clear();
     this.killedWho.clear();
     this.playResultsMusic(null);
@@ -935,14 +949,17 @@ export class Game {
     this.lightViewmodel();
 
     s?.targets?.render(alpha);
-    s?.remotes?.update(frameDt, this.camera, s ? this.losFor(s) : null);
+    // End-of-match finale: world effects and other players run slowed (the net sim keeps real time).
+    this.updateFinale(frameDt);
+    const worldDt = frameDt * this.timeScale;
+    s?.remotes?.update(worldDt, this.camera, s ? this.losFor(s) : null);
     if (s) this.updateGrenades(s, frameDt);
     // Audio listener follows the camera (other players' shots are positional).
     this.camera.getWorldDirection(this.tmpFwd);
     this.tmpUp.set(0, 1, 0).applyQuaternion(this.camera.quaternion);
     const cp = this.camera.position;
     this.sfx.setListener(cp.x, cp.y, cp.z, this.tmpFwd.x, this.tmpFwd.y, this.tmpFwd.z, this.tmpUp.x, this.tmpUp.y, this.tmpUp.z);
-    this.effects.update(frameDt);
+    this.effects.update(worldDt);
     if (s) {
       const sliding = s.player.move.slideTime > 0;
       const look = this.armsLook();
@@ -1151,6 +1168,83 @@ export class Game {
     this.headPass.s = s;
     this.headPass.now = performance.now();
     net.roster.forEach(this.updateHead);
+  }
+
+  /** Begin the finale: queue the losing team's living players (nearest first), slow time. */
+  private startFinale(s: Session, winner: number, data: ResultsData) {
+    const net = s.net!;
+    const loser = winner < 0 ? -1 : 1 - winner;
+    const cam = this.camera.position;
+    const queue: { id: number; d: number }[] = [];
+    for (const r of net.roster.values()) {
+      if (r.team !== loser) continue;
+      if (r.id === net.myId) {
+        if (s.alive) queue.push({ id: r.id, d: -1 }); // you go first if you lost (it's your screen)
+        continue;
+      }
+      if (s.remotes?.isDead(r.id)) continue;
+      const p = s.remotes?.positionOf(r.id);
+      if (p) queue.push({ id: r.id, d: p.distanceTo(cam) });
+    }
+    queue.sort((a, b) => a.d - b.d);
+    const t0 = performance.now(), first = 600, gap = 320;
+    this.finale = {
+      s,
+      t: t0,
+      queue: queue.map((q, i) => ({ id: q.id, at: t0 + first + i * gap })),
+      show: t0 + first + Math.max(0, queue.length - 1) * gap + (queue.length ? 1400 : 900),
+      data,
+      me: false,
+    };
+  }
+
+  /** Each frame: ease time down, blow up whoever is due, then bring up the results. */
+  private updateFinale(frameDt: number) {
+    const f = this.finale;
+    if (!f) {
+      if (this.timeScale < 1) this.timeScale = Math.min(1, this.timeScale + frameDt * 1.5);
+      return;
+    }
+    const now = performance.now();
+    this.timeScale += (FINALE_SLOWMO - this.timeScale) * Math.min(1, frameDt * 3);
+    while (f.queue.length && f.queue[0]!.at <= now) this.blowUp(f, f.queue.shift()!.id);
+    if (now >= f.show) {
+      this.finale = null;
+      this.hud.showResults(f.data);
+      this.onResultsPhase(true);
+    }
+  }
+
+  /** One player goes: grenade blast + their skin-coloured cubes; they stay hidden until the next match. */
+  private blowUp(f: NonNullable<typeof this.finale>, id: number) {
+    const s = f.s;
+    const net = s.net!;
+    const team = net.roster.get(id)?.team ?? 0;
+    const at = this.boomPos;
+    if (id === net.myId) {
+      const p = s.player.feet;
+      at.set(p.x, p.y, p.z);
+      this.viewmodel.setHidden(true);
+      this.shake = Math.max(this.shake, 0.09);
+      f.me = true;
+    } else {
+      const p = s.remotes?.positionOf(id);
+      if (!p) return;
+      at.copy(p);
+      s.remotes!.blown.add(id);
+    }
+    this.effects.cubeBurst(this.finaleAt.set(at.x, at.y + 1, at.z), skinStore.palette(id, team));
+    this.effects.explosion(this.finaleAt.set(at.x, at.y + 0.6, at.z));
+    const d = this.camera.position.distanceTo(at);
+    this.sfx.explosion(at.x, at.y, at.z, d);
+    if (d < 25) this.shake = Math.max(this.shake, 0.02 + 0.05 * (1 - d / 25));
+  }
+
+  /** Next match (or leaving): everyone visible again, normal time. */
+  private endFinale(s: Session) {
+    this.finale = null;
+    s.remotes?.blown.clear();
+    if (s.alive) this.viewmodel.setHidden(false);
   }
 
   /** `/` → chat box; online it goes to everyone in the room, in practice it just shows. */

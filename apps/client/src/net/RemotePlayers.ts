@@ -201,7 +201,7 @@ export class RemotePlayers {
       r.dead = (s.flags & PF.DEAD) !== 0;
       // Dead players vanish (the cube burst plays instead); spawn-protected players shimmer.
       const protectedNow = (s.flags & PF.PROTECTED) !== 0;
-      r.avatar.root.visible = !r.dead && (!protectedNow || Math.sin(this.clock * 30) > -0.3);
+      r.avatar.root.visible = !r.dead && !this.blown.has(r.id) && (!protectedNow || Math.sin(this.clock * 30) > -0.3);
       r.avatar.update(dt, this.pos, yaw, pitch, a.speed + (c.speed - a.speed) * t, r.crouched, (s.flags & PF.GROUNDED) !== 0, (s.flags & PF.SLIDING) !== 0, an);
       r.yaw = yaw;
       r.pitch = pitch;
@@ -286,6 +286,9 @@ export class RemotePlayers {
   forEachMarker = (cb: (id: number, x: number, z: number, yaw: number, team: number, dead: boolean) => void) => {
     for (const r of this.remotes.values()) cb(r.id, r.pos.x, r.pos.z, r.yaw, r.team, r.dead);
   };
+
+  /** End-of-match finale: players already blown up (hidden until the next match). */
+  readonly blown = new Set<number>();
 
   /** Is this player dead right now (as of the latest snapshot)? */
   isDead(id: number): boolean {
