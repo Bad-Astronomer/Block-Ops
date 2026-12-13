@@ -59,7 +59,8 @@ import type { ReticleChoice } from '../render/Reticles.ts';
 import { MAX_LIGHTS, clearFlashlights, enableFlashlights, setFlashlight } from '../render/Flashlights.ts';
 import { WEAPON_MATERIAL } from '../render/WeaponModels.ts';
 import { Sfx, type ShotKind } from '../audio/Sfx.ts';
-import { Hud } from '../ui/Hud.ts';
+import { ATT_BIT, Hud } from '../ui/Hud.ts';
+import { headUrl } from '../ui/HudIcons.ts';
 import type { Settings } from '../ui/settings.ts';
 import type { NetSession } from '../net/Net.ts';
 import { RemotePlayers } from '../net/RemotePlayers.ts';
@@ -161,6 +162,8 @@ export class Game {
   /** Rail device (laser / flashlight) on — T toggles; starts on. Sent with every input (others see it; the laser's
    *  hip-fire bonus only counts while it's on). */
   private railOn = true;
+  /** Skin texture whose head is on the health bar (redrawn when it changes). */
+  private hudHeadTex: THREE.Texture | null = null;
   private beams = new Beams();
   private railRay = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: -1 });
   private railFrom = new THREE.Vector3();
@@ -746,11 +749,8 @@ export class Game {
 
     if (s && !this.paused) {
       const p = s.player;
-      const gun = s.weapon.gun;
-      // Shell reloads count up round by round instead of showing "··".
-      if (gun) this.hud.setAmmo(s.weapon.mag, gun.magSize, s.weapon.reloading > 0 && !s.weapon.st.shellReloading);
-      else this.hud.setAmmo(0, 0, false);
-      this.hud.setFireMode(!gun ? 'melee' : s.weapon.suppressed ? `${s.weapon.mode} · suppressed` : s.weapon.mode);
+      this.updateWeaponHud(s);
+      this.hud.tick(frameDt);
       if (s.death) this.hud.setDeathTimer((s.death.respawnAt - performance.now()) / 1000);
       this.hud.setSpeed(p.horizontalSpeed);
       this.hud.setSpread(
@@ -878,8 +878,51 @@ export class Game {
     const optic = this.opticInSlot(slot);
     this.viewmodel.setReticle(optic ? this.reticleFor(optic) : null);
     void this.viewmodel.setWeapon(visualFor(id), !!s?.weapon.st.suppressed[slot], optic, s?.weapon.st.grip[slot] || null, s?.weapon.st.rail[slot] || null);
-    this.hud.setWeaponName(WEAPONS[id]?.name ?? id);
+    if (s) this.hud.setLoadout(s.weapon.loadout);
+    this.hud.setSlot(slot, !silent);
     if (!silent) this.sfx.dry();
+  }
+
+  /**
+   * Bottom HUD each frame (docs/design/HUD.md → Health, Weapon HUD): your head, the slot list / grenade counts, the
+   * weapon in hand with its attachments, ammo / reload. Hud only touches the DOM when something changed.
+   */
+  private updateWeaponHud(s: Session) {
+    const w = s.weapon, st = w.st, slot = st.slot;
+    const look = this.armsLook();
+    if (look && look.tex !== this.hudHeadTex) {
+      this.hudHeadTex = look.tex;
+      this.hud.setHead(headUrl(look.tex));
+    }
+    this.hud.setLoadout(w.loadout);
+    const practice = s.kind === 'practice';
+    for (let i = 0; i < w.loadout.length; i++) {
+      if (w.loadout[i]!.kind === 'grenade') this.hud.setNadeCount(i, practice ? -1 : (st.mags[i] ?? 0));
+    }
+    const def = w.loadout[slot];
+    const gun = w.gun;
+    if (gun) {
+      const full = w.reloading > 0 && !st.shellReloading; // shell reloads count up round by round instead
+      this.hud.setAmmo(w.mag, gun.magSize, full ? Math.min(1, 1 - w.reloading / gun.reloadTime) : -1);
+      this.hud.setFireMode(w.mode);
+    } else if (def?.kind === 'grenade') {
+      this.hud.setAmmo(practice ? -1 : (st.mags[slot] ?? 0), -1);
+      this.hud.setFireMode(def.cook ? 'cook' : 'throw');
+    } else {
+      this.hud.setAmmo(0, 0);
+      this.hud.setFireMode('');
+    }
+    let mask = 0;
+    if (slot < 2) {
+      if (this.opticInSlot(slot)) mask |= ATT_BIT.optic;
+      if (st.suppressed[slot]) mask |= ATT_BIT.suppressor;
+      if (st.grip[slot]) mask |= ATT_BIT.grip;
+      const rail = ATTACHMENTS[st.rail[slot] ?? '']?.kind;
+      if (rail === 'laser') mask |= ATT_BIT.laser;
+      else if (rail === 'light') mask |= ATT_BIT.light;
+      if (this.railOn) mask |= ATT_BIT.railOn;
+    }
+    this.hud.setAttachments(mask);
   }
 
   /** Current loadout ids (settings) — what the loadout screen shows as selected. */

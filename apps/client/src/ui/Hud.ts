@@ -1,5 +1,7 @@
 import { reticleSvg, type ReticleChoice } from '../render/Reticles.ts';
-import { TEAMS } from '@blockops/shared';
+import { TEAMS, type WeaponDef } from '@blockops/shared';
+import { glyph, hpColor } from './HudIcons.ts';
+import { weaponSilhouette } from './WeaponIcons.ts';
 
 const hex = (c: number) => '#' + c.toString(16).padStart(6, '0');
 /** 754 → "12:34" */
@@ -11,16 +13,25 @@ const clock = (sec: number) => {
 /** DOM HUD. Only touches the DOM when a value actually changes (cheap per frame). */
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
+/** Weapon HUD attachment bits (setAttachments). */
+export const ATT_BIT = { optic: 1, suppressor: 2, grip: 4, laser: 8, light: 16, railOn: 32 } as const;
+/** How long the slot list stays open after a switch (s). */
+const LIST_OPEN = 2;
+/** Health: the white "damage chip" holds this long, then drains at CHIP_DRAIN of max HP per second. */
+const CHIP_HOLD = 0.4;
+const CHIP_DRAIN = 0.6;
+/** Health dims after this long at full HP without being hit (s). */
+const HP_DIM_AFTER = 5;
+
 export class Hud {
   private root = $('hud');
   private crosshair = $('crosshair');
   private hitmarker = $('hitmarker');
   private toast = $('toast');
-  private ammo = $('ammo');
-  private ammoMag = $('ammo-mag');
-  private ammoMax = $('ammo-max');
-  private reloadHint = $('reload-hint');
-  private speed = $('speed');
+  private ammo!: HTMLElement;
+  private ammoMag!: HTMLElement;
+  private reloadHint!: HTMLElement;
+  private speed!: HTMLElement;
   private score = $('score-val');
   private debug = $('debug');
   private topRight = $('top-right');
@@ -35,8 +46,112 @@ export class Hud {
   private glowTimer = 0;
   private last = new Map<string, string>();
 
+  // Health (bottom-left, docs/design/HUD.md → Health).
+  private hpBox!: HTMLElement;
+  private hpHead!: HTMLImageElement;
+  private hpFill!: HTMLElement;
+  private hpChip!: HTMLElement;
+  private hpNum!: HTMLElement;
+  private hpMaxEl!: HTMLElement;
+  private hp = 100;
+  private maxHp = 100;
+  private chipHp = 100;
+  private chipHold = 0;
+  private sinceHit = 99;
+  private regenFor = 0;
+  private hitFlash = 0;
+  private shownFill = -1;
+  private shownChip = -1;
+  private shownColor = -1;
+  // Weapon HUD (bottom-right, vertical).
+  private wpList!: HTMLElement;
+  private wpPips!: HTMLElement;
+  private wpSil!: HTMLImageElement;
+  private wpAtt!: HTMLElement;
+  private reloadBar!: HTMLElement;
+  private reloadFill!: HTMLElement;
+  private ammoUnit!: HTMLElement;
+  private loadout: readonly WeaponDef[] | null = null;
+  private rows: HTMLElement[] = [];
+  private rowCounts: (HTMLElement | null)[] = [];
+  private pipEls: (HTMLElement | null)[] = [];
+  private nadeCounts: number[] = [];
+  private slot = -1;
+  private listOpen = 0;
+  private attMask = -1;
+  private shownReload = -2;
+
+  constructor() {
+    const bl = $('bottom-left');
+    bl.innerHTML = `<div id="hp"><img id="hp-head" alt=""><div id="hp-bar"><i id="hp-chip"></i><i id="hp-fill"></i><i class="ticks"></i></div><b id="hp-num">100</b><small id="hp-max"></small></div><div id="speed" hidden>0.0 m/s</div>`;
+    this.hpBox = $('hp');
+    this.hpHead = $<HTMLImageElement>('hp-head');
+    this.hpFill = $('hp-fill');
+    this.hpChip = $('hp-chip');
+    this.hpNum = $('hp-num');
+    this.hpMaxEl = $('hp-max');
+    this.speed = $('speed');
+    const br = $('bottom-right');
+    br.innerHTML = `<div id="wp-list"></div><div id="wp-pips"></div><img id="wp-sil" alt=""><div id="wp-name"><span id="wp-att"></span><b id="weapon-name"></b><span id="fire-mode"></span></div><div id="ammo"><span id="ammo-mag">30</span><small id="ammo-unit">/ 30</small></div><div id="reload-bar" hidden><i></i></div><div id="reload-hint">[R] RELOAD</div>`;
+    this.wpList = $('wp-list');
+    this.wpPips = $('wp-pips');
+    this.wpSil = $<HTMLImageElement>('wp-sil');
+    this.wpAtt = $('wp-att');
+    this.reloadBar = $('reload-bar');
+    this.reloadFill = this.reloadBar.firstElementChild as HTMLElement;
+    this.ammo = $('ammo');
+    this.ammoMag = $('ammo-mag');
+    this.ammoUnit = $('ammo-unit');
+    this.reloadHint = $('reload-hint');
+  }
+
   show(v: boolean) {
     this.root.hidden = !v;
+  }
+
+  /** Per-frame HUD animation (health chip / regen / dim, slot list timer). Touches the DOM only on change. */
+  tick(dt: number) {
+    this.sinceHit += dt;
+    if (this.chipHold > 0) this.chipHold -= dt;
+    else if (this.chipHp > this.hp) this.chipHp = Math.max(this.hp, this.chipHp - CHIP_DRAIN * this.maxHp * dt);
+    if (this.chipHp < this.hp) this.chipHp = this.hp;
+    if (this.regenFor > 0) this.regenFor -= dt;
+    if (this.hitFlash > 0) this.hitFlash -= dt;
+    const max = Math.max(1, this.maxHp);
+    const fill = Math.round((Math.max(0, this.hp) / max) * 1000) / 10;
+    if (fill !== this.shownFill) {
+      this.shownFill = fill;
+      this.hpFill.style.width = fill + '%';
+    }
+    const chip = Math.round((this.chipHp / max) * 1000) / 10;
+    if (chip !== this.shownChip) {
+      this.shownChip = chip;
+      this.hpChip.style.width = chip + '%';
+    }
+    const col = Math.round(fill);
+    if (col !== this.shownColor) {
+      this.shownColor = col;
+      const c = hpColor(col / 100);
+      this.hpFill.style.background = c;
+      this.hpNum.style.color = col < 30 ? c : '';
+    }
+    this.toggle(this.hpFill, 'regen', this.regenFor > 0 && this.hp < this.maxHp);
+    this.toggle(this.hpBox, 'hit', this.hitFlash > 0);
+    this.toggle(this.hpBox, 'low', this.hp > 0 && this.hp < this.maxHp * 0.2);
+    this.toggle(this.hpBox, 'dim', this.hp >= this.maxHp && this.sinceHit > HP_DIM_AFTER);
+    if (this.listOpen > 0) {
+      this.listOpen -= dt;
+      if (this.listOpen <= 0) this.toggle(this.wpList, 'open', false);
+    }
+  }
+
+  private toggle(el: HTMLElement, cls: string, on: boolean) {
+    if (el.classList.contains(cls) !== on) el.classList.toggle(cls, on);
+  }
+
+  /** Your head at the corner of the health bar (data URL from HudIcons.headUrl). */
+  setHead(url: string) {
+    if (this.hpHead.getAttribute('src') !== url) this.hpHead.src = url;
   }
 
   private set(el: HTMLElement, key: string, text: string) {
@@ -45,11 +160,111 @@ export class Hud {
     el.textContent = text;
   }
 
-  setAmmo(mag: number, max: number, reloading: boolean) {
-    this.set(this.ammoMag, 'mag', reloading ? '··' : String(mag));
-    this.set(this.ammoMax, 'max', String(max));
-    this.ammo.classList.toggle('low', mag <= max * 0.2);
-    this.reloadHint.classList.toggle('show', !reloading && mag <= max * 0.2);
+  /**
+   * Ammo under the weapon. Guns: `mag / max`, `reload` = 0..1 progress of a full-magazine reload (−1 = none).
+   * Melee: max 0 (hidden). Grenades: max −1, `mag` = how many left (−1 = unlimited, practice).
+   */
+  setAmmo(mag: number, max: number, reload = -1) {
+    const nade = max < 0;
+    this.toggle(this.ammo, 'none', max === 0);
+    this.set(this.ammoMag, 'mag', nade && mag < 0 ? '∞' : String(mag));
+    this.set(this.ammoUnit, 'unit', nade ? 'left' : `/ ${max}`);
+    const low = max > 0 && mag <= max * 0.25;
+    this.toggle(this.ammo, 'low', low);
+    this.toggle(this.reloadHint, 'show', low && reload < 0);
+    const r = reload < 0 ? -1 : Math.round(reload * 50) / 50;
+    if (r !== this.shownReload) {
+      this.shownReload = r;
+      this.reloadBar.hidden = r < 0;
+      if (r >= 0) this.reloadFill.style.width = r * 100 + '%';
+    }
+  }
+
+  /** The weapon slots (keys 1–6): rebuilds the slot list and grenade pips when the loadout changes. */
+  setLoadout(defs: readonly WeaponDef[]) {
+    if (defs === this.loadout) return;
+    this.loadout = defs;
+    this.rows = [];
+    this.rowCounts = [];
+    this.pipEls = [];
+    this.nadeCounts = [];
+    const list: HTMLElement[] = [], pips: HTMLElement[] = [];
+    defs.forEach((d, i) => {
+      const row = document.createElement('div');
+      row.className = 'wp-row';
+      row.innerHTML = `<span class="k">${i + 1}</span><span class="n">${d.name.toUpperCase()}</span><img alt=""><span class="c"></span>`;
+      const img = row.querySelector('img')!;
+      void weaponSilhouette(d.id).then((u) => (img.src = u));
+      this.rows.push(row);
+      this.rowCounts.push(d.kind === 'grenade' ? (row.querySelector('.c') as HTMLElement) : null);
+      list.push(row);
+      if (d.kind === 'grenade') {
+        const pip = document.createElement('div');
+        pip.className = 'wp-pip';
+        pip.innerHTML = `<span></span><img alt="">`;
+        const pimg = pip.querySelector('img')!;
+        void weaponSilhouette(d.id).then((u) => (pimg.src = u));
+        pips.push(pip);
+        this.pipEls.push(pip);
+      } else this.pipEls.push(null);
+      this.nadeCounts.push(-2);
+    });
+    this.wpList.replaceChildren(...list);
+    this.wpPips.replaceChildren(...pips);
+    const cur = this.slot;
+    this.slot = -1;
+    if (cur >= 0) this.setSlot(cur, false);
+  }
+
+  /** Grenades left in a slot (−1 = unlimited, practice); used-up slots go dim. */
+  setNadeCount(slot: number, n: number) {
+    if (this.nadeCounts[slot] === n) return;
+    this.nadeCounts[slot] = n;
+    const text = n < 0 ? '∞' : `×${n}`;
+    const c = this.rowCounts[slot];
+    if (c) c.textContent = text;
+    const pip = this.pipEls[slot];
+    if (pip) {
+      pip.firstElementChild!.textContent = text;
+      this.toggle(pip, 'out', n === 0);
+    }
+    const row = this.rows[slot];
+    if (row) this.toggle(row, 'out', n === 0);
+  }
+
+  /** The weapon in hand: silhouette, name; `announce` opens the slot list for a moment (a switch). */
+  setSlot(slot: number, announce: boolean) {
+    if (announce) {
+      this.listOpen = LIST_OPEN;
+      this.toggle(this.wpList, 'open', true);
+    }
+    if (slot === this.slot) return;
+    const prev = this.rows[this.slot];
+    if (prev) prev.classList.remove('on');
+    this.slot = slot;
+    this.rows[slot]?.classList.add('on');
+    const d = this.loadout?.[slot];
+    if (!d) return;
+    this.set($('weapon-name'), 'weapon', d.name.toUpperCase());
+    this.wpSil.style.visibility = 'hidden';
+    void weaponSilhouette(d.id).then((u) => {
+      if (this.slot !== slot || this.loadout?.[slot] !== d) return;
+      this.wpSil.src = u;
+      this.wpSil.style.visibility = '';
+    });
+  }
+
+  /** Tiny glyphs for what's fitted to the gun in hand (ATT_BIT mask); a switched-on laser / light glows. */
+  setAttachments(mask: number) {
+    if (mask === this.attMask) return;
+    this.attMask = mask;
+    let h = '';
+    if (mask & ATT_BIT.optic) h += glyph('optic');
+    if (mask & ATT_BIT.suppressor) h += glyph('suppressor');
+    if (mask & ATT_BIT.grip) h += glyph('grip');
+    if (mask & ATT_BIT.laser) h += glyph('laser', mask & ATT_BIT.railOn ? 'glyph on' : 'glyph');
+    if (mask & ATT_BIT.light) h += glyph('light', mask & ATT_BIT.railOn ? 'glyph on' : 'glyph');
+    this.wpAtt.innerHTML = h;
   }
 
   setSpeed(mps: number) {
@@ -225,9 +440,20 @@ export class Hud {
     this.scoreboardList.replaceChildren(...nodes);
   }
 
-  /** Health readout + low-health vignette (relative to the room's max health). */
+  /** Health bar + low-health vignette (relative to the room's max health). */
   setHealth(hp: number, maxHp = 100) {
-    this.set($('health-val'), 'hp', String(Math.max(0, Math.round(hp))));
+    if (hp < this.hp - 0.01) {
+      // Took damage: the chip shows what this hit took, then drains.
+      if (this.chipHold <= 0 && this.chipHp <= this.hp) this.chipHp = this.hp;
+      this.chipHold = CHIP_HOLD;
+      this.sinceHit = 0;
+      if (hp > 0) this.hitFlash = 0.15;
+    } else if (hp > this.hp + 0.01 && hp - this.hp < maxHp * 0.5) this.regenFor = 0.3; // regenerating (not a respawn)
+    if (hp > this.hp + maxHp * 0.5 || maxHp !== this.maxHp) this.chipHp = hp; // respawn / new max: no chip
+    this.hp = hp;
+    this.maxHp = maxHp;
+    this.set(this.hpNum, 'hp', String(Math.max(0, Math.round(hp))));
+    this.set(this.hpMaxEl, 'hpmax', maxHp !== 100 ? `/${maxHp}` : '');
     const lowAt = maxHp * 0.45;
     const low = Math.max(0, Math.min(1, (lowAt - hp) / lowAt));
     $('lowhp').style.opacity = low.toFixed(2);
@@ -288,10 +514,6 @@ export class Hud {
     this.scoreboard.hidden = !v;
   }
 
-  setWeaponName(name: string) {
-    this.set($('weapon-name'), 'weapon', name.toUpperCase());
-  }
-
   setScoped(scoped: boolean) {
     const el = $('scope');
     if (el.hidden === !scoped) return;
@@ -312,6 +534,7 @@ export class Hud {
 
   showDebug(v: boolean) {
     this.debug.hidden = !v;
+    this.speed.hidden = !v; // speed readout: a dev number, only with the debug overlay (minimal HUD)
   }
 
   setDebug(text: string) {

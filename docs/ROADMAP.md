@@ -95,8 +95,8 @@ in code with TACZ / Punchy / Fresh Animations as visual references. Replaces the
 Owner direction 2026-12-13: health bottom-left with your head, vertical weapon HUD bottom-right, rotating minimap
 top-right, icon kill feed under it, event log above health, kill streaks, killcam in the same style; minimal HUD,
 immersive in Zombies.
-- [ ] H1 Visual parts: skin heads, weapon silhouettes, glyph set, tokens
-- [ ] H2 Health bar + vertical weapon HUD
+- [x] H1 Visual parts: skin heads, weapon silhouettes, glyph set, tokens
+- [x] H2 Health bar + vertical weapon HUD (head, colour bands, damage chip, regen sweep, dims when full; slot list on switch, grenade pips, attachment glyphs, reload bar)
 - [ ] H3 Kill feed + event log + streaks / multi-kills / first blood / shutdown (server)
 - [ ] H4 Killcam card + damage summary
 - [ ] H5 Minimap

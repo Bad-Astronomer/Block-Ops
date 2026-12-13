@@ -91,6 +91,27 @@ export function weaponIcon(id: string): Promise<string> {
   });
 }
 
+/**
+ * HUD / kill-feed silhouette (docs/design/HUD.md): the real model in flat white, side view, barrel to the right,
+ * no tilt. Same cache and renderer queue as the icons.
+ */
+export function weaponSilhouette(id: string): Promise<string> {
+  return queued(`s:${id}`, async () => {
+    const W = 240, H = 80;
+    const r = getRenderer(W, H);
+    const scene = new THREE.Scene();
+    const v = visualFor(id);
+    const wm = await loadWeaponModel(v.file, v.length);
+    const mesh = new THREE.Mesh(wm.geometry, SILHOUETTE);
+    scene.add(mesh);
+    r.render(scene, frame(mesh, W, H, 1.02));
+    const url = r.domElement.toDataURL('image/png');
+    releaseSoon();
+    return url;
+  });
+}
+const SILHOUETTE = new THREE.MeshBasicMaterial({ color: 0xffffff });
+
 /** Option card image. The suppressor is per gun (its own model), so pass the gun for barrel attachments. */
 export function attachmentIcon(id: string, gunId = ''): Promise<string> {
   const sup = id === SUPPRESSOR ? visualFor(gunId).suppressor : undefined;
