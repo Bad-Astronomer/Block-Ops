@@ -2,6 +2,7 @@ import './style.css';
 import './render/DarkDesat.ts'; // darkness desaturation: patches the shared shader chunk before anything compiles
 import { MATCH, MAX_PLAYERS, WEAPONS, mapById, sanitizeName } from '@blockops/shared';
 import { MapPicker, pickIcons } from './ui/MapPicker.ts';
+import { enhanceSelects } from './ui/Dropdown.ts';
 import { MenuMusic } from './audio/MenuMusic.ts';
 import { Game } from './game/Game.ts';
 import { Lobby, type NetSession } from './net/Net.ts';
@@ -137,6 +138,8 @@ const openModal = (m: HTMLElement) => {
 $('settings-btn').addEventListener('click', () => openModal(modals[0]!));
 $('help-btn').addEventListener('click', () => openModal(modals[1]!));
 $('all-keys').addEventListener('click', () => openModal(modals[1]!));
+// Custom dropdowns (tablet style) over every menu <select>; the selects stay the source of truth.
+enhanceSelects(document.querySelectorAll<HTMLSelectElement>('#menu select'));
 for (const m of modals) {
   m.addEventListener('click', (e) => {
     if (e.target === m || (e.target as HTMLElement).closest('[data-close]')) m.hidden = true;

@@ -844,7 +844,7 @@ output { font-variant-numeric: tabular-nums; opacity: 0.8; }
 #menu .picker-hero { grid-column: 1; grid-row: 2 / 4; }
 #menu .picker-side { grid-column: 2; grid-row: 2; }
 #menu .create-foot #create-go { grid-column: 2; grid-row: 3; width: 298px; height: 81px; min-width: 0; margin-right: 2px; align-content: center; } /* = a map card (the list keeps a 2 px scrollbar gutter) */
-#menu .room-settings-btn { grid-column: 1; grid-row: 2; justify-self: end; align-self: start; z-index: 2; margin: 12px; width: 40px; height: 40px; padding: 0;
+#menu .room-settings-btn { grid-column: 1; grid-row: 2; justify-self: end; align-self: start; z-index: 2; margin: 14px 12px; width: 40px; height: 40px; padding: 0;
   display: grid; place-items: center; background: rgba(12, 12, 14, 0.72); border: 2px solid rgba(255, 255, 255, 0.14); border-radius: 6px; color: var(--ink); }
 #menu .room-settings-btn:hover { border-color: var(--red-500); background: rgba(12, 12, 14, 0.85); }
 #menu .room-settings-btn > span { display: none; }
@@ -856,13 +856,36 @@ output { font-variant-numeric: tabular-nums; opacity: 0.8; }
   align-content: start; grid-template-columns: 1fr 1fr; gap: 16px 18px; padding: 22px 24px;
   background: var(--screen); border: 2px solid var(--tline); border-radius: 6px; box-shadow: none;
 }
-#menu .room-settings header { padding-right: 52px; margin-bottom: 2px; } /* clear of the gear */
+/* The title's divider stops short of the gear, and the gear sits level with the title. */
+#menu .room-settings header { margin: 0 52px 2px 0; padding-bottom: 12px; }
 #menu .room-settings h2 { margin: 0; padding: 0; border: 0; }
 #menu .room-settings label { gap: 6px; font-size: 11px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: var(--dim); opacity: 1; }
-#menu .room-settings input, #menu .room-settings select { font-size: 15px; padding: 10px 12px; text-transform: none; letter-spacing: 0; }
+#menu .room-settings input, #menu .room-settings select { font-size: 15px; font-weight: 600; padding: 10px 12px; text-transform: none; letter-spacing: 0; }
 #menu .room-settings-btn.open { border-color: var(--red-500); background: rgba(58, 21, 23, 0.9); }
-/* Dark native dropdown lists on the dark screen */
-#menu select { color-scheme: dark; }
+/* Custom dropdowns (ui/Dropdown.ts): the native select stays hidden underneath. */
+#menu select.dd-native { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.dd { position: relative; text-transform: none; letter-spacing: 0; }
+.settings label .dd { grid-column: 1 / -1; }
+.dd-btn {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; padding: 10px 12px; cursor: pointer;
+  background: rgba(0, 0, 0, 0.28); border: 2px solid var(--tline, rgba(255, 255, 255, 0.09)); border-radius: 4px;
+  color: var(--ink); font: 600 15px/1.2 inherit; font-family: inherit; text-align: left; transition: border-color 0.1s, background 0.1s;
+}
+.dd-btn:hover { border-color: rgba(216, 66, 58, 0.55); }
+.dd-btn:focus-visible, .dd.open .dd-btn { outline: 0; border-color: var(--red-500); background: rgba(0, 0, 0, 0.4); }
+.dd-btn svg { width: 16px; height: 16px; flex: none; fill: none; stroke: var(--dim); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; transition: transform 0.12s; }
+.dd.open .dd-btn svg { transform: rotate(180deg); stroke: var(--red-500); }
+.dd-list {
+  position: absolute; left: 0; right: 0; top: calc(100% + 6px); z-index: 20; max-height: 260px; overflow-y: auto; padding: 4px;
+  background: linear-gradient(180deg, #1d1e22, #16171a); border: 2px solid rgba(255, 255, 255, 0.12); border-radius: 6px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6); scrollbar-width: thin; scrollbar-color: #3a3c42 transparent; animation: ddin 0.1s ease-out;
+}
+.dd.up .dd-list { top: auto; bottom: calc(100% + 6px); }
+@keyframes ddin { from { opacity: 0; transform: translateY(-4px); } }
+.dd-opt { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 10px; border-radius: 4px; cursor: pointer; color: var(--ink); font-size: 14px; font-weight: 600; }
+.dd-opt.act { background: rgba(216, 66, 58, 0.14); }
+.dd-opt.on { color: var(--red-300); }
+.dd-opt svg { width: 15px; height: 15px; flex: none; fill: none; stroke: var(--red-500); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
 @media (max-width: 760px) {
   #menu .modal-card.picker { grid-template-columns: 1fr; grid-template-rows: auto; }
   #menu .picker-hero, #menu .picker-side, #menu .create-foot #create-go { grid-column: 1; grid-row: auto; }
