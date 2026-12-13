@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import {
   SAFFRON,
+  MUDLINE,
   MAPS,
   mapAt,
   mapById,
@@ -123,6 +124,8 @@ interface Session {
 }
 
 /** Bodies that clear smoke around them (just you; the buffer allows more). */
+/** Behind the main menu, always: Mudline at night in its thunderstorm (owner 2026-12-13). */
+const MENU_MAP = mapAt(MUDLINE, 'night', 'rain');
 const MAX_BODIES = 4;
 
 /** Shot sound family of a weapon id. */
@@ -225,7 +228,7 @@ export class Game {
   private killcamYaw = 0;
   private killcamPitch = 0;
   /** Saffron by day until a match picks a map: it is also the scene behind the main menu on boot. */
-  private map: MapDef = SAFFRON;
+  private map: MapDef = SAFFRON; // replaced by MENU_MAP at the end of the constructor
   private storm: StormFx | null = null;
   /** Storm audio plays only in a match that isn't paused (owner: no rain in the menu). */
   private stormAudible = false;
@@ -304,9 +307,6 @@ export class Game {
       this.sun.shadow.map = null;
     };
 
-    this.scene.add(enableFlashlights(buildMapMeshes(map, this.renderer.maxAnisotropy)));
-    this.loadAcoustics(map);
-    this.smokeBase = smokeBaseOf(map);
     smokeLighting.at = (x, y, z, out) => this.smokeLightAt(x, y, z, out);
     this.sfx.envAt = (x, y, z, out) => this.acoustics.sample(x, y, z, out);
     this.sfx.occludedAt = (x, y, z) => this.soundOccluded(x, y, z);
@@ -315,6 +315,8 @@ export class Game {
     this.viewmodel = new Viewmodel(sunDir);
     void this.viewmodel.setWeapon(visualFor('kv47'));
     this.scene.add(this.camera);
+    // The menu backdrop: stormy Mudline (owner). setMap builds its meshes, lamps, acoustics and the storm.
+    this.setMap(MENU_MAP);
 
     this.applySettings(settings);
     window.addEventListener('resize', () => this.onResize());
@@ -770,6 +772,7 @@ export class Game {
     applyTuning({});
     this.onTuning({});
     this.hud.setMode('menu');
+    this.setMap(MENU_MAP); // back to the stormy Mudline backdrop
   }
 
   setPaused(p: boolean) {
