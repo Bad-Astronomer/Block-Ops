@@ -150,6 +150,58 @@ export class Hud {
     if (el.classList.contains(cls) !== on) el.classList.toggle(cls, on);
   }
 
+  // Team heads beside the score (Valorant-style): your team left, enemies right.
+  private teamKey = '';
+  private teamEls = new Map<number, { el: HTMLElement; t: HTMLElement; dead: boolean; secs: number }>();
+
+  /**
+   * Who's in the match, as heads beside the score: `left` = your team (you included), `right` = enemies.
+   * Rebuilt only when the line-up or a skin changes (`key`).
+   */
+  setTeamHeads(key: string, left: { id: number; url: string; me: boolean }[], right: { id: number; url: string }[]) {
+    if (key === this.teamKey) return;
+    this.teamKey = key;
+    const bar = $('match-bar');
+    const side = (id: string) => {
+      let el = document.getElementById(id);
+      if (!el) {
+        el = document.createElement('div');
+        el.id = id;
+        el.className = 'tb-side';
+        bar.append(el);
+      }
+      return el;
+    };
+    this.teamEls.clear();
+    const build = (list: { id: number; url: string; me?: boolean }[], host: HTMLElement) =>
+      host.replaceChildren(
+        ...list.map((p) => {
+          const el = document.createElement('div');
+          el.className = 'tb-p' + (p.me ? ' me' : '');
+          el.innerHTML = `<img src="${p.url}" alt=""><i></i>`;
+          this.teamEls.set(p.id, { el, t: el.lastElementChild as HTMLElement, dead: false, secs: -1 });
+          return el;
+        }),
+      );
+    build(left, side('tb-left'));
+    build(right, side('tb-right'));
+  }
+
+  /** A head's state: dead (greyed) and, for your team, seconds until they respawn (−1 = don't show). */
+  setHeadState(id: number, dead: boolean, secs: number) {
+    const e = this.teamEls.get(id);
+    if (!e) return;
+    if (e.dead !== dead) {
+      e.dead = dead;
+      e.el.classList.toggle('dead', dead);
+    }
+    const s = dead && secs > 0 ? Math.ceil(secs) : -1;
+    if (s !== e.secs) {
+      e.secs = s;
+      e.t.textContent = s > 0 ? String(s) : '';
+    }
+  }
+
   /** Your head at the corner of the health bar (data URL from HudIcons.headUrl). */
   setHead(url: string) {
     if (this.hpHead.getAttribute('src') !== url) this.hpHead.src = url;

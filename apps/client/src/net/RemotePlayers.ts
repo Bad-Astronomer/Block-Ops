@@ -286,6 +286,11 @@ export class RemotePlayers {
     for (const r of this.remotes.values()) cb(r.id, r.pos.x, r.pos.z, r.yaw, r.team, r.dead);
   };
 
+  /** Is this player dead right now (as of the latest snapshot)? */
+  isDead(id: number): boolean {
+    return this.remotes.get(id)?.dead ?? false;
+  }
+
   private highlighted = 0;
   /** Killcam: tint one player red (0 = nobody). */
   setHighlight(id: number) {

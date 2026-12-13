@@ -20,6 +20,7 @@ import {
   type GrenadeArea,
   type FlashMsg,
   type KillcamMsg,
+  type RosterEntry,
   flashBlind,
   FLASH_BLIND,
   sanitizeAttachments,
@@ -167,6 +168,21 @@ export class Game {
   /** Kill feed / event log / streak banners / killcam card. */
   private announcer!: Announcer;
   /** Killcam numbers from the server, waiting for the 'death' that follows. */
+  /** When each player respawns (performance.now ms), from 'death' messages: team heads' countdowns. */
+  private respawnAt = new Map<number, number>();
+  private teamHeadsKey = '';
+  private teamHeadsSkins = -1;
+  /** Per-frame head-state pass (bound once; no closure per frame). */
+  private headPass: { s: Session | null; now: number } = { s: null, now: 0 };
+  private readonly updateHead = (r: RosterEntry) => {
+    const s = this.headPass.s!;
+    const net = s.net!;
+    const me = r.id === net.myId;
+    const dead = me ? !s.alive : (s.remotes?.isDead(r.id) ?? false);
+    const mate = r.team === (net.roster.get(net.myId)?.team ?? 0);
+    const at = this.respawnAt.get(r.id) ?? 0;
+    this.hud.setHeadState(r.id, dead, mate ? (at - this.headPass.now) / 1000 : -1);
+  };
   private killcamNums: KillcamMsg | null = null;
   private beams = new Beams();
   private railRay = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: -1 });
@@ -490,6 +506,7 @@ export class Game {
       const attackerYaw = Math.atan2(-(ax - f.x), -(az - f.z));
       let rel = attackerYaw - player.yaw;
       rel = Math.atan2(Math.sin(rel), Math.cos(rel));
+      this.teamHeadsKey = ''; // line-up changed: rebuild the heads beside the score
       this.hud.damageFrom(-rel); // + = to the right on screen
       this.sfx.land(5);
     };
@@ -797,6 +814,7 @@ export class Game {
       }
     }
     this.updateStats(frameDt, simMs);
+      if (s.net) this.updateTeamHeads(s);
     this.renderer.adapt(frameDt * 1000);
   }
 
@@ -931,6 +949,31 @@ export class Game {
       this.hud.setHead(headUrl(look.tex));
     }
     this.hud.setLoadout(w.loadout);
+  /**
+   * Heads beside the score (Valorant-style): your team on the left, enemies on the right; dead ones greyed, your
+   * teammates with their respawn countdown. Rebuilt when the line-up or a skin changes, states updated each frame.
+   */
+  private updateTeamHeads(s: Session) {
+    const net = s.net!;
+    // Rebuild only when the roster changed (onRoster clears the key) or a skin finished loading.
+    if (!this.teamHeadsKey || this.teamHeadsSkins !== skinStore.version) {
+      const key = `${net.myId}|${skinStore.version}|${[...net.roster.values()].map((r) => `${r.id}:${r.team}`).join(',')}`;
+      this.teamHeadsKey = key;
+      this.teamHeadsSkins = skinStore.version;
+      const myTeam = net.roster.get(net.myId)?.team ?? 0;
+      const left: { id: number; url: string; me: boolean }[] = [], right: { id: number; url: string }[] = [];
+      for (const r of net.roster.values()) {
+        const url = headUrl(skinStore.look(r.id, r.team).tex);
+        if (r.team === myTeam) left.push({ id: r.id, url, me: r.id === net.myId });
+        else right.push({ id: r.id, url });
+      }
+      this.hud.setTeamHeads(key, left, right);
+    }
+    this.headPass.s = s;
+    this.headPass.now = performance.now();
+    net.roster.forEach(this.updateHead);
+  }
+
     const practice = s.kind === 'practice';
     for (let i = 0; i < w.loadout.length; i++) {
       if (w.loadout[i]!.kind === 'grenade') this.hud.setNadeCount(i, practice ? -1 : (st.mags[i] ?? 0));
@@ -1278,6 +1321,7 @@ export class Game {
       const tags: string[] = [];
       if (m.weapon === 'karambit') tags.push('KNIFED');
       else if (m.head) tags.push('HEADSHOT');
+    this.respawnAt.set(m.victim, performance.now() + COMBAT.respawnTime * 1000);
       if (s.lastKiller === m.victim) {
         tags.push('REVENGE');
         s.lastKiller = 0;

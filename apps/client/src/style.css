@@ -202,6 +202,9 @@ input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1
 }
 .time-icon { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .time-icon[aria-label='Night'] { fill: currentColor; stroke: none; }
+.mc-time { display: flex !important; gap: 4px; }
+.rain-icon { color: #8fb6e8; }
+.room .meta .rain-icon { margin-left: -2px; }
 .picker-body { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 18px; min-height: 0; }
 .picker-hero { position: relative; min-height: 0; border-radius: 12px; overflow: hidden; background: #0b0e13; border: 1px solid #2a313d; }
 .picker-hero img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
@@ -479,6 +482,16 @@ output { font-variant-numeric: tabular-nums; opacity: 0.8; }
 #mb-team-0.mine { background: #f08a3c; color: #fff; }
 #mb-team-1.mine { background: #2ec4c4; color: #fff; }
 #match-bar .mb-team.mine b { text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45); }
+/* Team heads beside the score (Valorant-style): your team left, enemies right; dead = greyed (+ countdown for mates). */
+#match-bar .tb-side { display: flex; align-items: center; gap: 3px; padding: 0 6px; }
+#tb-left { order: -2; }
+#tb-right { order: 2; }
+.tb-p { position: relative; width: 28px; height: 28px; border-radius: 3px; overflow: hidden; background: rgba(14, 17, 23, 0.6); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5); transition: filter 0.2s, opacity 0.2s; }
+.tb-p img { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
+.tb-p.me { box-shadow: 0 0 0 2px var(--accent); }
+.tb-p.dead { opacity: 0.55; }
+.tb-p.dead img { filter: grayscale(1) brightness(0.45); }
+.tb-p i { position: absolute; inset: 0; display: grid; place-items: center; font-style: normal; font-size: 13px; font-weight: 900; color: #fff; text-shadow: 0 1px 2px #000; }
 #match-bar .mb-clock { min-width: 64px; }
 #match-bar .mb-clock.low b { color: #ff6b5a; }
 #results { position: absolute; left: 50%; top: 16%; transform: translateX(-50%); min-width: 360px; display: grid; justify-items: center; gap: 6px; padding: 20px 30px 18px;
