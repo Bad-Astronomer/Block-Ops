@@ -114,7 +114,8 @@ and numbers with a drop shadow, right-aligned to the screen edge, stacked bottom
 - **Markers:** you (amber arrow, centre), teammates (team-colour arrows, always), enemies **only when spotted**: a
   red dot for 2 s when they fire an unsuppressed gun (CoD-style; suppressors keep you off it), and while a teammate can
   see them (optional, later). Smoke clouds as grey discs, fires as orange discs, live grenades as small dots.
-- Redrawn at 30 Hz, no allocations; zoom fixed (~40 m across).
+- **Zoomed in (owner):** shows only ~40 m around you, never the whole map, so it helps you find your way without
+  giving the map away. Redrawn at 30 Hz, no allocations.
 - Match score + timer stay top-centre as now.
 
 ## 6. Kill feed (top-right, under the minimap)
@@ -213,7 +214,8 @@ images, the minimap is one 2D canvas at 30 Hz. No per-frame allocations. Target 
 ## 11. Owner decisions (2026-12-13)
 
 1. Kill feed under the minimap; joins / leaves / team switches above health (later chat). **Approved.**
-2. Minimap rotates with your view; enemies show for 2 s when they fire unsuppressed. **Approved.**
+2. Minimap rotates with your view, zoomed in (only the area around you, not the whole map); enemies show for 2 s when
+   they fire unsuppressed. **Approved.**
 3. Streaks 3 / 5 / 7 / 10 / 15 / 20 (Killing Spree, On Fire, Unstoppable, Dominating, Godlike, Legendary), plus First
    Blood and Shutdown, announced to everyone; multi-kills shown to the killer only. **Approved.**
 4. Cook ring stays at the crosshair. **Approved.**
