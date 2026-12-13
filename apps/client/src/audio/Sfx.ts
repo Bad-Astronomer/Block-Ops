@@ -32,6 +32,11 @@ interface GunVoice {
   ring?: [number, number, number];
   /** Loudness trim so every gun hits its class's target (measured on the master bus, see docs/design/ACOUSTICS.md). */
   level?: number;
+  /**
+   * The cannon (Longbow, the AWP): extra layers no other gun has (a supersonic snap, a sub boom you feel, echoes
+   * rolling back off the map) and it carries across the whole map. Owner: "people should hear it and be scared".
+   */
+  cannon?: boolean;
 }
 
 /** Every gun sounds different (owner, 2026-12-13); families stay recognisable: rifles boom, SMGs snap, snipers thunder. */
@@ -41,7 +46,7 @@ const GUN_VOICES: Record<string, GunVoice> = {
   r4: { crack: [2700, 0.07, 0.58, 0.8], body: [760, 0.18, 0.46], thump: [190, 60, 0.09, 0.45], tail: [420, 0.35, 0.12], level: 1.78 },
   bx: { crack: [2300, 0.08, 0.56, 0.7], body: [640, 0.2, 0.5], thump: [165, 50, 0.11, 0.5], tail: [380, 0.4, 0.14], ring: [1150, 0.12, 0.05], level: 1.45 },
   // Snipers: the Longbow is a cannon with a long roll; the Sparrow a sharp, high crack
-  longbow: { crack: [1600, 0.14, 0.8, 0.5], body: [360, 0.7, 0.75], thump: [105, 26, 0.4, 0.8], tail: [220, 1.1, 0.3], level: 0.76 },
+  longbow: { crack: [1100, 0.14, 0.8, 0.35], body: [260, 0.7, 0.8], thump: [90, 30, 0.35, 0.8], tail: [220, 1.1, 0.3], level: 1.0, cannon: true },
   sparrow: { crack: [2900, 0.09, 0.72, 0.9], body: [600, 0.3, 0.46], thump: [170, 45, 0.16, 0.5], tail: [380, 0.7, 0.18], level: 1.5 },
   // Shotguns: big low blasts; the pump heavier than the auto
   breacher: { crack: [1200, 0.11, 0.7, 0.5], body: [420, 0.45, 0.8], thump: [95, 32, 0.22, 0.7], tail: [260, 0.6, 0.22], level: 0.98 },
@@ -381,7 +386,9 @@ export class Sfx {
   shotAt(x: number, y: number, z: number, dist: number, gun: string, suppressed = false) {
     if (!this.ok) return;
     if (suppressed && dist > 35) return; // suppressed shots don't carry far
-    this.shotVoice(gun, suppressed, GUN_GAIN, this.spatial(x, y, z, Math.min(1, dist / 70)));
+    // The cannon carries: half the air muffling and a little extra level at range, so you hear it map-wide
+    const cannon = !suppressed && !!GUN_VOICES[gun]?.cannon;
+    this.shotVoice(gun, suppressed, GUN_GAIN * (cannon ? 1 + Math.min(0.45, dist / 80) : 1), this.spatial(x, y, z, Math.min(1, dist / (cannon ? 140 : 70))));
   }
 
   private shotVoice(gun: string, suppressed: boolean, vol: number, dest: AudioNode) {
@@ -402,6 +409,13 @@ export class Sfx {
     this.tone(t0, td, tg * vol, 'triangle', t1, 0, dest);
     if (v.tail) this.noise(v.tail[1], v.tail[0], 0.4, v.tail[2] * vol, 'lowpass', 0.035, dest);
     if (v.ring) this.tone(v.ring[0], v.ring[1], v.ring[2] * vol, 'sine', v.ring[0] * 0.97, 0.005, dest);
+    if (v.cannon) {
+      this.noise(0.05, 1700, 0.4, 0.4 * vol, 'bandpass', 0, dest); // the snap, low and wide (no ring)
+      this.tone(60, 0.35, 0.7 * vol, 'sine', 38, 0, dest); // sub thump: a short drop, so it doesn't "boing"
+      // The wind-down (owner: "a big boom and then a wind down"): one continuous rumble after the bang, sweeping
+      // darker as it fades. No pitched tones gliding under it: those made it ring like a banged tin sheet (owner).
+      this.windDown(2.1, 1500, 110, 0.6 * vol, 0.03, dest);
+    }
   }
 
   /** Grenade explosion at a world position: crack + long low rumble, muffled with distance. */
@@ -712,6 +726,30 @@ export class Sfx {
     const loud = 0.55 - 0.35 * dist;
     if (dist < 0.4) this.noise(0.25, 1800, 0.7, loud * 0.6, 'bandpass', delay);
     this.rumble(2.2 + dist * 2.2, 90 + 120 * (1 - dist), loud, delay + 0.05);
+  }
+
+  /**
+   * Noise through a low-pass that sweeps from `f0` down to `f1` over `dur` while it fades: a sound winding down
+   * (bright → dull → gone). Starts `delay` s from now.
+   */
+  private windDown(dur: number, f0: number, f1: number, gain: number, delay: number, dest: AudioNode) {
+    const c = this.ctx!;
+    const t = c.currentTime + delay;
+    const src = c.createBufferSource();
+    src.buffer = this.noiseBuf;
+    src.loop = true;
+    const f = c.createBiquadFilter();
+    f.type = 'lowpass';
+    f.Q.value = 0.3; // no resonant peak sliding down (that's what sounded metallic)
+    f.frequency.setValueAtTime(f0, t);
+    f.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(gain, t + 0.015);
+    g.gain.setTargetAtTime(0, t + 0.06, dur / 4);
+    src.connect(f).connect(g).connect(dest);
+    src.start(t, Math.random() * 0.5);
+    src.stop(t + dur + 0.3);
   }
 
   private rumble(dur: number, freq: number, gain: number, delay: number) {

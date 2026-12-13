@@ -151,6 +151,57 @@ Measured RMS:
 
 Other players' gunfire now sits 10–15 dB over your own steps out to 30 m.
 
+## The Longbow is a cannon (2026-12-13)
+
+Owner: "the AWP should have a distinctly loud bang; people should hear it and be scared of getting one-tapped". The
+Longbow's voice has `cannon: true`, which adds layers no other gun has:
+- a short supersonic snap;
+- a sub boom (72 → 26 Hz) you feel more than hear;
+- two late low rumbles, the shot rolling back off the map.
+
+It also carries: half the air muffling at range and up to +45 % level with distance.
+
+Measured on the master bus:
+
+| | Up close (RMS) | 40 m away (RMS) |
+|---|---|---|
+| KV-47 | −28 dB | −45 dB |
+| Longbow | **−16 dB** (≈ +12 dB) | **−30 dB** (≈ +15 dB) |
+
+**Boom, then a wind-down** (owner: "a big boom and then a wind down"; a long reverb tail and discrete echoes were
+both tried and rejected). After the bang, one continuous decay: noise through a low-pass that sweeps from 2.8 kHz
+down to 140 Hz over 1.9 s while it fades, with a triangle tone falling from 95 Hz to 32 Hz underneath (`windDown()`
+in `audio/Sfx.ts`). It goes to the shot's own destination, so it pans and muffles with distance.
+
+Measured on the master bus: it falls smoothly by about 10 dB per stage with no echo bumps, and its tone darkens as
+it fades.
+
+| After the shot | Level | Brightness |
+|---|---|---|
+| 0–0.1 s | −9 dB | 268 Hz (the sub boom dominates) |
+| 0.3–0.6 s | −24 dB | 960 Hz |
+| 1–1.5 s | −45 dB | 393 Hz |
+| 1.5–2.2 s | −58 dB | 162 Hz |
+
+**Second pass** (owner: "a bit lower; it sounds like a tin / aluminium sheet getting banged"):
+- The gliding triangle tone is gone, and the sub thump only drops 60 → 38 Hz over 0.35 s. Pitched glides read as
+  metal.
+- The wind-down filter is non-resonant (Q 0.3) and runs 1.5 kHz → 110 Hz over 2.1 s.
+- The crack is lower and wider (1.1 kHz, Q 0.35), and so are the body (260 Hz) and the snap (1.7 kHz).
+
+Measured brightness, before → after:
+
+| After the shot | Before | After |
+|---|---|---|
+| Brightest moment (0.3–0.6 s) | 960 Hz | 770 Hz |
+| 0.6–1 s | 742 Hz | 488 Hz |
+| 1–1.5 s | 393 Hz | 306 Hz |
+
+Same smooth decay.
+
+A Longbow 40 m away is about as loud as a rifle fired next to you. Its peak (+4 dB) is caught by the master limiter,
+so the first version (+8.5 dB peak, +14 dB RMS) was trimmed to avoid squashing.
+
 ## Tuning knobs
 
 - **Bake** (`scripts/bake-acoustics.ts`): the `HARD` table, the enclosure weights (0.8 cover, 0.3 walls), and the
