@@ -468,7 +468,12 @@ output { font-variant-numeric: tabular-nums; opacity: 0.8; }
 #match-bar small { display: none; }
 #mb-team-0 { color: #f08a3c; }
 #mb-team-1 { color: #2ec4c4; }
-#match-bar .mb-team.mine { background: linear-gradient(currentColor, currentColor) bottom / 100% 2px no-repeat, var(--hud-panel); }
+/* Your team (CS2 / Valorant style): always on the left, filled in its colour; the enemy's chip stays dark. */
+#match-bar.mine-1 #mb-team-1 { order: -1; }
+#match-bar.mine-1 #mb-team-0 { order: 1; }
+#mb-team-0.mine { background: #f08a3c; color: #fff; }
+#mb-team-1.mine { background: #2ec4c4; color: #fff; }
+#match-bar .mb-team.mine b { text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45); }
 #match-bar .mb-clock { min-width: 64px; }
 #match-bar .mb-clock.low b { color: #ff6b5a; }
 #results { position: absolute; left: 50%; top: 16%; transform: translateX(-50%); min-width: 360px; display: grid; justify-items: center; gap: 6px; padding: 20px 30px 18px;

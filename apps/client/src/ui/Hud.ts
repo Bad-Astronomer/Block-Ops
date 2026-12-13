@@ -348,6 +348,7 @@ export class Hud {
       this.last.set('mbm', mine);
       $('mb-team-0').classList.toggle('mine', myTeam === 0);
       $('mb-team-1').classList.toggle('mine', myTeam === 1);
+      $('match-bar').classList.toggle('mine-1', myTeam === 1); // your team's score always on the left
     }
     const low = !results && remaining <= 30;
     if (this.last.get('mblow') !== String(low)) {
