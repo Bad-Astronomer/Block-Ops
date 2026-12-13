@@ -460,7 +460,7 @@ function syncHeroMeta() {
   const base = `Team deathmatch · ${heroSize}`;
   heroMeta.textContent = pickerMode === 'create' ? `${base} · ${roomSettingsSum.textContent}` : base;
 }
-/** Room settings panel (gear over the preview): toggles, closes on Done / outside click / Esc. */
+/** Room settings (gear over the preview): shown in the preview's place; the gear (or Esc) toggles back. */
 function setRoomSettings(open: boolean) {
   roomSettings.hidden = !open;
   roomSettingsBtn.classList.toggle('open', open);
@@ -480,12 +480,7 @@ function openPicker(mode: 'create' | 'practice') {
 createOpenBtn.addEventListener('click', () => openPicker('create'));
 practiceBtn.addEventListener('click', () => openPicker('practice'));
 roomSettingsBtn.addEventListener('click', () => setRoomSettings(roomSettings.hidden));
-$('room-settings-done').addEventListener('click', () => setRoomSettings(false));
-// A click anywhere else in the picker closes the panel (the gear toggles it itself).
-createModal.addEventListener('click', (e) => {
-  const t = e.target as HTMLElement;
-  if (!roomSettings.hidden && !roomSettings.contains(t) && !roomSettingsBtn.contains(t)) setRoomSettings(false);
-});
+
 
 playBtn.addEventListener('click', lock);
 canvas.addEventListener('click', () => {

@@ -849,11 +849,17 @@ output { font-variant-numeric: tabular-nums; opacity: 0.8; }
 #menu .room-settings-btn:hover { border-color: var(--red-500); background: rgba(12, 12, 14, 0.85); }
 #menu .room-settings-btn > span { display: none; }
 #menu .room-settings-btn[hidden] { display: none; }
-/* The settings panel drops down under the gear (same grid cell, so it always lines up with it), never over it. */
+/* Room settings take the preview's place (owner: no window in a window): same area, the gear toggles between them,
+   changes apply as you make them. */
 #menu .room-settings {
-  position: relative; grid-column: 1; grid-row: 2; justify-self: end; align-self: start; z-index: 3;
-  left: auto; right: auto; top: auto; bottom: auto; margin: 62px 12px 0 0; width: min(380px, calc(100% - 24px));
+  position: relative; grid-column: 1; grid-row: 2 / 4; z-index: 1; left: auto; right: auto; top: auto; bottom: auto; width: auto;
+  align-content: start; grid-template-columns: 1fr 1fr; gap: 16px 18px; padding: 22px 24px;
+  background: var(--screen); border: 2px solid var(--tline); border-radius: 6px; box-shadow: none;
 }
+#menu .room-settings header { padding-right: 52px; margin-bottom: 2px; } /* clear of the gear */
+#menu .room-settings h2 { margin: 0; padding: 0; border: 0; }
+#menu .room-settings label { gap: 6px; font-size: 11px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: var(--dim); opacity: 1; }
+#menu .room-settings input, #menu .room-settings select { font-size: 15px; padding: 10px 12px; text-transform: none; letter-spacing: 0; }
 #menu .room-settings-btn.open { border-color: var(--red-500); background: rgba(58, 21, 23, 0.9); }
 /* Dark native dropdown lists on the dark screen */
 #menu select { color-scheme: dark; }
@@ -862,6 +868,6 @@ output { font-variant-numeric: tabular-nums; opacity: 0.8; }
   #menu .picker-hero, #menu .picker-side, #menu .create-foot #create-go { grid-column: 1; grid-row: auto; }
   #menu .create-foot #create-go { width: 100%; margin: 0; }
   #menu .room-settings-btn { grid-row: 2; }
+  #menu .room-settings { grid-row: 2; }
 }
-#menu .room-settings { background: var(--screen); border: 0; border-radius: 6px; box-shadow: var(--bezel); }
 #menu .settings label input[type='range'] { accent-color: var(--red-500); }
