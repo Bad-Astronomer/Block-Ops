@@ -94,14 +94,31 @@ export interface CharacterAnim {
   sprinting: boolean;
   ads: boolean;
   reloading: boolean;
+  /** Grenade: pin pulled and held (wind-up / cooking). */
+  cooking?: boolean;
 }
-const NO_ANIM: CharacterAnim = { moveX: 0, moveZ: -1, sprinting: false, ads: false, reloading: false };
+const NO_ANIM: CharacterAnim = { moveX: 0, moveZ: -1, sprinting: false, ads: false, reloading: false, cooking: false };
 
 /** Action timings (seconds). */
 const KICK_TIME = 0.12;
 const SWITCH_TIME = 0.4;
 const SLASH_TIME = 0.36;
 const STAB_TIME = 0.42;
+/** Grenade throw: overhand swing forward, then recover. RELEASE = share of the throw when it leaves the hand. */
+const THROW_TIME = 0.5;
+const THROW_SWING = 0.3;
+const THROW_RELEASE = 0.2;
+/**
+ * Grenade poses (aim-frame offsets on top of the grenade hold): WIND = pin pulled, arm cocked back above the shoulder,
+ * left arm pointing ahead; FWD = the end of the overhand swing, arm out in front and low.
+ */
+const NADE_WIND = { x: 0.1, y: 0.56, z: 0.5, pitch: 0.6, twist: -0.45 };
+const NADE_FWD = { x: -0.06, y: 0.12, z: -0.42, pitch: -0.7, twist: 0.4 };
+/** Left hand pointing at the target during the wind-up (body frame). */
+const NADE_POINT = new THREE.Vector3(-0.12, 0.78, -0.52);
+/** Wind-up: the throwing elbow comes up and out to the side. */
+const POLE_ELBOW_UP = new THREE.Vector3(1, -0.15, 0.35);
+const poleNade = new THREE.Vector3();
 const CYCLE = { bolt: { start: 0.12, time: 0.6 }, pump: { start: 0.08, time: 0.36 } };
 /** Reload hand loop (s): full magazines (hand to the mag well, down to the pouch, back) / one shell at a time. */
 const MAG_LOOP = 1.0;
@@ -153,6 +170,10 @@ export class Character {
   private swingT = 99;
   private swingStab = false;
   private switchT = 99;
+  /** Grenade in hand (wind-up / throw animate), wind-up blend, throw clock. */
+  private isNade = false;
+  private cookB = 0;
+  private throwT = 99;
   private reloadB = 0;
   private reloadClock = 0;
   private shellReload = false;
@@ -222,6 +243,13 @@ export class Character {
     this.swingStab = stab;
   }
 
+  /** A grenade left their hand (third person): overhand swing from the wind-up. */
+  throwNade() {
+    if (!this.isNade) return;
+    this.throwT = 0;
+    this.cookB = 0; // the swing starts from the full wind-up itself
+  }
+
   /** Brief white flash (practice dummies when hit). */
   flash(seconds = 0.08) {
     this.flashT = seconds;
@@ -242,6 +270,10 @@ export class Character {
     this.shellReload = !!gun?.shellReload;
     this.cycleT = 99;
     this.reloadClock = 0;
+    this.throwT = 99;
+    this.cookB = 0;
+    this.gun.scale.setScalar(1);
+    this.isNade = def?.kind === 'grenade';
     if (!id) {
       this.hold = null;
       this.gun.visible = false;
@@ -405,6 +437,7 @@ export class Character {
     this.cycleT += dt;
     this.swingT += dt;
     this.switchT += dt;
+    this.throwT += dt;
     if (grounded && !this.wasGrounded && !sliding) this.landT = 1;
     this.wasGrounded = grounded;
     this.landT = Math.max(0, this.landT - dt * 5);
@@ -413,6 +446,7 @@ export class Character {
     this.adsB += ((anim.ads && !anim.reloading ? 1 : 0) - this.adsB) * kb;
     this.reloadB += ((anim.reloading ? 1 : 0) - this.reloadB) * kb;
     this.reloadClock = anim.reloading ? this.reloadClock + dt : 0;
+    this.cookB += ((anim.cooking && this.isNade && this.throwT >= THROW_TIME ? 1 : 0) - this.cookB) * Math.min(1, dt * 14);
     // Movement direction (smoothed so legs don't snap when strafing changes).
     const mk = Math.min(1, dt * 8);
     this.moveX += (anim.moveX - this.moveX) * mk;
@@ -433,7 +467,17 @@ export class Character {
     pelvis.position.set(0, this.layout.bonePos[BONE.pelvis]!.y * stand + CROUCH.hipY * c + SLIDE.hipY * s + breathe * stand - this.landT * 0.09, CROUCH.back * c + SLIDE.back * s);
     const lean = CROUCH.lean * c + SLIDE.lean * s;
     const sw = this.swingPose();
-    const twist = (this.hold ? this.hold.twist : 0) * (1 - this.sprintB * 0.5) + sw.twist;
+    // Grenade: wind-up weight (cocked back) and forward-swing weight (throw).
+    let nW = this.cookB, nF = 0;
+    if (this.isNade && this.throwT < THROW_TIME) {
+      const u = this.throwT / THROW_TIME;
+      const swing = smooth(u / THROW_SWING);
+      nW = 1 - swing;
+      nF = u < THROW_SWING ? swing : 1 - smooth((u - THROW_SWING) / (1 - THROW_SWING));
+    }
+    this.gun.scale.setScalar(this.throwT < THROW_TIME && this.throwT / THROW_TIME > THROW_RELEASE ? 0.001 : 1); // it's in the air now
+    const nadeAct = Math.max(nW, nF);
+    const twist = (this.hold ? this.hold.twist : 0) * (1 - this.sprintB * 0.5) + sw.twist + NADE_WIND.twist * nW + NADE_FWD.twist * nF;
     body.rotation.set(-lean, twist, 0, 'YXZ');
 
     // Legs: IK to the feet. Stride follows distance travelled.
@@ -474,6 +518,11 @@ export class Character {
     if (hh) {
       this.aim.position.x += hh.x - 0.06 * this.adsB + sw.x;
       this.aim.position.z += hh.rear + 0.035 * this.kickT + sw.z;
+      if (nadeAct > 0.001) {
+        this.aim.position.x += NADE_WIND.x * nW + NADE_FWD.x * nF;
+        this.aim.position.y += NADE_WIND.y * nW + NADE_FWD.y * nF;
+        this.aim.position.z += NADE_WIND.z * nW + NADE_FWD.z * nF;
+      }
     }
     let ap = pitch * (hh?.pitchMul ?? 1);
     // Sprint: primaries lowered across the chest; secondaries and the knife point down in front (owner).
@@ -483,6 +532,7 @@ export class Character {
     ap += (-0.35 - ap) * rb; // reload: tipped down to see the magazine
     ap += (-1.1 - ap) * lowered;
     ap += 0.12 * this.kickT + sw.pitch;
+    ap += (NADE_WIND.pitch - ap) * nW * (1 - this.sprintB) + (NADE_FWD.pitch - ap) * nF;
     this.aim.rotation.set(ap, (knifeSprint ? 0 : pistolSprint ? 0.25 : 0.55) * this.sprintB + sw.yaw, 0.5 * rb, 'YXZ');
     this.aim.updateMatrix();
 
@@ -499,8 +549,15 @@ export class Character {
       const pistol = h.support !== null && h.support === h.grip;
       handPoint(box, h.grip, h.gripDrop ?? 0.55, target).add(g);
       this.boltHand(target, box);
-      this.arm(armR, target.applyMatrix4(tmpM2), poleElbowR);
-      if (h.support === null) this.restArm(armL, -1, moving);
+      this.arm(armR, target.applyMatrix4(tmpM2), nW > 0.01 ? poleNade.copy(poleElbowR).lerp(POLE_ELBOW_UP, nW) : poleElbowR);
+      if (h.support === null && nadeAct > 0.01 && this.isNade) {
+        // Grenade: left arm comes up and points ahead during the wind-up, swings down and back on the throw.
+        const a = this.layout.arm;
+        joint.copy(this.layout.bonePos[armL]!);
+        target.set(joint.x, joint.y - (a.upper + a.grip) * 0.95, joint.z - 0.05).lerp(NADE_POINT, nW * (1 - nF));
+        if (nF > 0) target.lerp(tmpV.set(joint.x + 0.05, joint.y - 0.45, joint.z + 0.2), nF * 0.7);
+        this.arm(armL, target, poleElbowL);
+      } else if (h.support === null) this.restArm(armL, -1, moving);
       else if (this.reloadB > 0.5) this.reloadHand(armL, box, g, h);
       else if (pistol) {
         pistolSupport(box, h.grip, target).add(g).applyMatrix4(tmpM2);

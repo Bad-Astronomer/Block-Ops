@@ -88,7 +88,7 @@ export class RemotePlayers {
       let r = this.remotes.get(id);
       if (!r) {
         const info = roster.get(id);
-        r = { id, avatar: new Character(skinStore.look(id, info?.team ?? 0).tex, skinStore.look(id, info?.team ?? 0).slim), buf: [], team: info?.team ?? 0, pos: new THREE.Vector3(x, y, z), crouched: false, dead: false, slot: 0, loadout: info?.loadout ?? [...DEFAULT_LOADOUT], nades: info?.nades ?? [...DEFAULT_GRENADES], suppressed: false, att: info?.att ?? [{}, {}], laser: false, light: false, yaw: 0, pitch: 0, anim: { moveX: 0, moveZ: -1, sprinting: false, ads: false, reloading: false }, lastPos: new THREE.Vector3(x, y, z), swinging: false };
+        r = { id, avatar: new Character(skinStore.look(id, info?.team ?? 0).tex, skinStore.look(id, info?.team ?? 0).slim), buf: [], team: info?.team ?? 0, pos: new THREE.Vector3(x, y, z), crouched: false, dead: false, slot: 0, loadout: info?.loadout ?? [...DEFAULT_LOADOUT], nades: info?.nades ?? [...DEFAULT_GRENADES], suppressed: false, att: info?.att ?? [{}, {}], laser: false, light: false, yaw: 0, pitch: 0, anim: { moveX: 0, moveZ: -1, sprinting: false, ads: false, reloading: false, cooking: false }, lastPos: new THREE.Vector3(x, y, z), swinging: false };
         this.tags.setIdentity(id, info?.name ?? `Player ${id}`, r.team);
         // Show their real weapon + optic straight away (not only after their first slot switch).
         r.avatar.setWeapon(this.weaponIdOf(r));
@@ -188,6 +188,10 @@ export class RemotePlayers {
       an.sprinting = (s.flags & PF.SPRINTING) !== 0;
       an.ads = (s.flags & PF.ADS) !== 0;
       an.reloading = (s.flags & PF.RELOADING) !== 0;
+      // Grenade: pin pulled → wind-up; let go (still alive, still on the grenade) → the throw.
+      const cooking = (s.flags & PF.COOKING) !== 0;
+      if (an.cooking && !cooking && (s.flags & PF.DEAD) === 0 && snapSlot(s.flags) >= 3) r.avatar.throwNade();
+      an.cooking = cooking;
       const swinging = (s.flags & PF.SWING) !== 0;
       if (swinging && !r.swinging) r.avatar.swing((s.flags & PF.STAB) !== 0);
       r.swinging = swinging;
