@@ -45,6 +45,7 @@ import {
   type FlashMsg,
   DEFAULT_GRENADES,
   isValidGrenades,
+  copyNades,
   type GrenadeIds,
   type GrenadeArea,
   type SnapArea,
@@ -286,11 +287,11 @@ export class MatchRoom extends Room {
       const p = this.players.get(client.sessionId);
       if (!p || !isValidGrenades(ids)) return;
       if (this.canSwapNow(p)) {
-        p.nadeIds = [ids[0], ids[1]];
+        p.nadeIds = copyNades(ids);
         this.applyLoadout(p, p.loadoutIds);
         client.send('nades', p.nadeIds);
         this.broadcastRoster();
-      } else p.pendingNades = [ids[0], ids[1]];
+      } else p.pendingNades = copyNades(ids);
     });
 
     this.onMessage('attach', (client, att: unknown) => {
@@ -337,7 +338,7 @@ export class MatchRoom extends Room {
       loadoutIds: [...DEFAULT_LOADOUT],
       pendingLoadout: isValidLoadout(options?.loadout) ? [options.loadout[0], options.loadout[1]] : null,
       nadeIds: [...DEFAULT_GRENADES],
-      pendingNades: isValidGrenades(options?.nades) ? [options.nades[0], options.nades[1]] : null,
+      pendingNades: isValidGrenades(options?.nades) ? copyNades(options.nades) : null,
       att: Array.isArray(options?.att) ? [{ ...(options.att[0] ?? {}) }, { ...(options.att[1] ?? {}) }] : [{}, {}],
       spawnTick: 0,
       railOn: true,
@@ -448,7 +449,7 @@ export class MatchRoom extends Room {
     p.weapon.accuracy = p.loadout[slot]?.kind === 'gun' ? (p.loadout[slot] as { accuracy: { init: number } }).accuracy.init : 0;
     const msg: SpawnMsg = {
       x: best.p[0], y: best.p[1], z: best.p[2], yaw: p.yaw, protectedFor: COMBAT.spawnProtection,
-      loadout: [p.loadoutIds[0], p.loadoutIds[1]], maxHp: this.maxHp, mods: this.modsOf(p), nades: [p.nadeIds[0], p.nadeIds[1]],
+      loadout: [p.loadoutIds[0], p.loadoutIds[1]], maxHp: this.maxHp, mods: this.modsOf(p), nades: copyNades(p.nadeIds),
     };
     if (notify) p.client.send('spawn', msg);
     return msg;
@@ -907,7 +908,7 @@ export class MatchRoom extends Room {
       assists: p.assists,
       loadout: [p.loadoutIds[0], p.loadoutIds[1]],
       att: [this.attFor(p, 0), this.attFor(p, 1)],
-      nades: [p.nadeIds[0], p.nadeIds[1]],
+      nades: copyNades(p.nadeIds),
     }));
     this.broadcast('roster', roster);
   }

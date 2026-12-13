@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import {
   DEFAULT_LOADOUT,
   DEFAULT_GRENADES,
+  copyNades,
   type GrenadeIds,
   aimDir,
   makeLoadout,
@@ -84,7 +85,7 @@ export class Weapon {
   /** New weapons (spawn or loadout change): fresh state, same slot — the server does the same. */
   setLoadout(ids: LoadoutIds, mods?: WeaponMods, nades: GrenadeIds = this.nadeIds) {
     this.loadoutIds = [ids[0], ids[1]];
-    this.nadeIds = [nades[0], nades[1]];
+    this.nadeIds = copyNades(nades);
     this.loadout = makeLoadout(this.loadoutIds, this.nadeIds);
     this.reset(mods ?? { suppressed: [], grip: [], optic: [], rail: [] });
   }

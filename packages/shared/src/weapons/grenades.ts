@@ -21,6 +21,8 @@ export interface GrenadeDef {
   loft: number;
   drawTime: number;
   maxSpeed: number;
+  /** How many you carry of this type per life (owner, like CS: flashbangs 2, the rest 1). */
+  carry: number;
   /**
    * Frag (owner 2026-12-13: one landing on you should kill): within `killRadius` (m) it kills whatever the room's
    * health is; from there the damage falls linearly to 0 at `radius`, as a share of the room's health. Walls block it.
@@ -34,10 +36,10 @@ export interface GrenadeDef {
   area?: { kind: 'smoke' | 'fire'; radius: number; height: number; duration: number; dps?: number };
 }
 
-export const FRAG: GrenadeDef = { kind: 'grenade', id: 'frag', name: 'Frag', fuse: 2.5, cook: true, windup: 0.25, throwSpeed: 15, loft: 0.15, drawTime: 0.5, maxSpeed: 245, killRadius: 2, radius: 6 };
-export const FLASH: GrenadeDef = { kind: 'grenade', id: 'flash', name: 'Flashbang', fuse: 1.5, cook: true, windup: 0.25, throwSpeed: 15, loft: 0.15, drawTime: 0.5, maxSpeed: 245 };
-export const SMOKE: GrenadeDef = { kind: 'grenade', id: 'smoke', name: 'Smoke', fuse: 2, cook: false, windup: 0.25, throwSpeed: 15, loft: 0.15, drawTime: 0.5, maxSpeed: 245, area: { kind: 'smoke', radius: 3.6, height: 2.6, duration: 12 } };
-export const MOLOTOV: GrenadeDef = { kind: 'grenade', id: 'molotov', name: 'Molotov', fuse: 2, cook: false, windup: 0.25, throwSpeed: 14, loft: 0.15, drawTime: 0.5, maxSpeed: 245, area: { kind: 'fire', radius: 3.5, height: 1.2, duration: 7, dps: 40 } };
+export const FRAG: GrenadeDef = { kind: 'grenade', id: 'frag', name: 'Frag', fuse: 2.5, cook: true, windup: 0.25, throwSpeed: 15, loft: 0.15, drawTime: 0.5, maxSpeed: 245, carry: 1, killRadius: 2, radius: 6 };
+export const FLASH: GrenadeDef = { kind: 'grenade', id: 'flash', name: 'Flashbang', fuse: 1.5, cook: true, windup: 0.25, throwSpeed: 15, loft: 0.15, drawTime: 0.5, maxSpeed: 245, carry: 2 };
+export const SMOKE: GrenadeDef = { kind: 'grenade', id: 'smoke', name: 'Smoke', fuse: 2, cook: false, windup: 0.25, throwSpeed: 15, loft: 0.15, drawTime: 0.5, maxSpeed: 245, carry: 1, area: { kind: 'smoke', radius: 3.6, height: 2.6, duration: 12 } };
+export const MOLOTOV: GrenadeDef = { kind: 'grenade', id: 'molotov', name: 'Molotov', fuse: 2, cook: false, windup: 0.25, throwSpeed: 14, loft: 0.15, drawTime: 0.5, maxSpeed: 245, carry: 1, area: { kind: 'fire', radius: 3.5, height: 1.2, duration: 7, dps: 40 } };
 
 /** Every grenade type, in loadout order. Index = network type id. */
 export const GRENADES: GrenadeDef[] = [FRAG, FLASH, SMOKE, MOLOTOV];
@@ -52,13 +54,25 @@ export const GRENADES_READY: GrenadeType[] = ['frag', 'flash', 'smoke', 'molotov
  */
 export const FLASH_BLIND = { maxBlind: 3.2, fullRange: 8, range: 40, minBlind: 0.25, fade: 1.4, behind: 0.12 };
 
-/** A player's two grenade picks (slots 4 and 5): two different types. */
-export type GrenadeIds = [GrenadeType, GrenadeType];
-export const DEFAULT_GRENADES: GrenadeIds = ['frag', 'smoke'];
+/**
+ * A player's grenade picks (owner 2026-12-13, CS-like without buying): three different types on keys 4 / 5 / 6;
+ * flashbangs come two to a slot, the rest one, so at most 4 grenades (CS's limit).
+ */
+export type GrenadeIds = [GrenadeType, GrenadeType, GrenadeType];
+export const NADE_SLOTS = 3;
+export const DEFAULT_GRENADES: GrenadeIds = ['frag', 'flash', 'smoke'];
 
 export function isValidGrenades(ids: unknown): ids is GrenadeIds {
-  return Array.isArray(ids) && ids.length === 2 && ids[0] !== ids[1] && ids.every((id) => typeof id === 'string' && id in GRENADE_BY_ID);
+  return (
+    Array.isArray(ids) &&
+    ids.length === NADE_SLOTS &&
+    new Set(ids).size === NADE_SLOTS &&
+    ids.every((id) => typeof id === 'string' && id in GRENADE_BY_ID)
+  );
 }
+
+/** A fresh copy of grenade picks. */
+export const copyNades = (ids: GrenadeIds): GrenadeIds => [ids[0], ids[1], ids[2]];
 
 /** Grenade physics (shared client / server, physics/Grenades.ts). */
 export const GRENADE_PHYS = {

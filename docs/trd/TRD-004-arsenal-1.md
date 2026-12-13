@@ -56,6 +56,9 @@ Built ahead of finishing M3, at the owner's request ("give me a place to try all
   slots, Whisper optic / barrel / rail; trade-offs shown as stat bar changes; lens-shader optics with reticle
   customization; lasers + flashlights (T); model fixes baked by `scripts/fix-attachments.mjs`; `Z` aim toggle.
 - Not done: third-person wind-up / throw animation and HUD grenade counts (G4).
+- Owner follow-up (CS carry, no buying): three grenade slots (keys 4 / 5 / 6, `SLOT.grenadeC`, `NADE_SLOTS`), three
+  different picks (`GrenadeIds` is a 3-tuple, default frag / flash / smoke), `GrenadeDef.carry` (flashbang 2, others 1);
+  verified online: two flashes from one slot, then it switches back; tablet shows three tiles with "Flashbang ×2".
 
 ### G3 Flashbang (2026-12-13)
 - Shared `flashBlind` (map ray + `smokeBlocks`, facing and distance scaling, `FLASH_BLIND` tunables); `'flash'`

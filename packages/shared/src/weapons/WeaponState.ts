@@ -118,7 +118,7 @@ export function createWeaponState(loadout: WeaponDef[], mods?: WeaponMods): Weap
     slot: 0,
     sprintPenalty: 0,
     draw: 0,
-    mags: loadout.map((d) => (d.kind === 'gun' ? d.magSize : d.kind === 'grenade' && GRENADES_READY.includes(d.id) ? 1 : 0)),
+    mags: loadout.map((d) => (d.kind === 'gun' ? d.magSize : d.kind === 'grenade' && GRENADES_READY.includes(d.id) ? d.carry : 0)),
     reloading: 0,
     cooldown: 0,
     modes: loadout.map((d) => (d.kind === 'gun' ? d.modes[0]! : 'semi')),

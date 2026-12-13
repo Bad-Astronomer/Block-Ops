@@ -17,7 +17,7 @@ import type { AttachmentSet, WeaponMods } from './weapons/attachments.ts';
  *   'team'    (no payload)                   ask to switch team (allowed if teams stay within ±1)
  *   'restart' (no payload)                   host only: restart the match
  *   'loadout' LoadoutIds                     choose [primary, secondary]; applied now if just spawned (≤10 s, not fired), else on respawn
- *   'nades'   GrenadeIds                     choose the two grenades (keys 4 / 5); same timing rule as 'loadout'
+ *   'nades'   GrenadeIds                     choose the three grenades (keys 4 / 5 / 6); same timing rule as 'loadout'
  *   'attach'  [AttachmentSet, AttachmentSet] attachments for [primary, secondary] (cosmetic + own zoom → applied at once)
  *   'tune'    { path, value } | { reset }   DEV ONLY (F4 panel): change a tunable; ignored on production servers
  * Server → client

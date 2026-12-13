@@ -17,6 +17,8 @@ import {
   type GrenadeType,
   GRENADES,
   GRENADES_READY,
+  NADE_SLOTS,
+  copyNades,
   type MeleeDef,
   type WeaponDef,
 } from '@blockops/shared';
@@ -203,13 +205,11 @@ export class LoadoutPanel {
     }
   }
 
-  /** Next grenade type for tile `i` (skips the other tile's type and types that aren't built yet). */
+  /** Next grenade type for tile `i` (skips the other tiles' types and types that aren't built yet). */
   private cycleNade(i: number) {
-    const cur = this.host.nades();
-    const other = cur[1 - i]!;
-    const order = GRENADES.map((g) => g.id).filter((id) => GRENADES_READY.includes(id) && id !== other);
-    const next = order[(order.indexOf(cur[i]!) + 1) % order.length]!;
-    const ids: GrenadeIds = i === 0 ? [next, other] : [other, next];
+    const ids = copyNades(this.host.nades());
+    const order = GRENADES.map((g) => g.id).filter((id) => GRENADES_READY.includes(id) && (id === ids[i] || !ids.includes(id)));
+    ids[i] = order[(order.indexOf(ids[i]!) + 1) % order.length]!;
     this.host.onPickNades(ids);
     this.refresh();
   }
@@ -220,7 +220,9 @@ export class LoadoutPanel {
       const id = nades[i] as GrenadeType;
       if (t.dataset.id === id) return;
       t.dataset.id = id;
-      t.querySelector('b')!.textContent = WEAPONS[id]?.name ?? id;
+      const def = WEAPONS[id];
+      const carry = def?.kind === 'grenade' ? def.carry : 1;
+      t.querySelector('b')!.textContent = (def?.name ?? id) + (carry > 1 ? ` ×${carry}` : '');
       t.querySelector('small')!.textContent = NADE_INFO[id] ?? '';
       void weaponIcon(id).then((url) => {
         if (t.dataset.id === id) t.querySelector('img')!.src = url;
@@ -292,13 +294,13 @@ export class LoadoutPanel {
       </div>`;
     this.kitHp = kit.querySelector('.kit-hp')!;
     this.kitSpeed = kit.querySelector('.kit-speed')!;
-    // Grenades (keys 4 / 5): click a tile to cycle its type (never the same as the other one).
+    // Grenades (keys 4 / 5 / 6): click a tile to cycle its type (never one of the others' types).
     const nadeHead = document.createElement('span');
     nadeHead.className = 'tab-kit-n';
     nadeHead.textContent = 'GRENADES';
     const nadeRow = document.createElement('div');
     nadeRow.className = 'tab-kit-row tab-nade-row';
-    for (let i = 0; i < 2; i++) {
+    for (let i = 0; i < NADE_SLOTS; i++) {
       const t = document.createElement('button');
       t.type = 'button';
       t.className = 'tab-kit-i tab-nade';

@@ -392,7 +392,7 @@ output { font-variant-numeric: tabular-nums; opacity: 0.8; }
 .tab-kit-i.on > svg:first-child { color: #7fd8c0; }
 .tab-kit-i.on > svg:last-child { width: 18px; height: 18px; color: #7fd8c0; }
 /* Grenade tiles (keys 4 / 5): click to cycle the type. */
-.tab-nade-row { grid-template-columns: 1fr 1fr; flex: 0 0 auto; }
+.tab-nade-row { grid-template-columns: 1fr 1fr 1fr; flex: 0 0 auto; }
 .tab-kit:has(.tab-nade-row) { gap: 5px; padding: 8px 12px; }
 .tab-kit:has(.tab-nade-row) .tab-kit-i { padding-top: 5px; padding-bottom: 5px; }
 .tab-nade-row .tab-kit-i { padding: 4px 10px; }

@@ -19,7 +19,7 @@ weapon definitions. Names are placeholders. Rename freely.
 | Primary | `1` | rifle / sniper / shotgun / SMG |
 | Secondary | `2` | pistol |
 | Melee | `3` | knife / karambit |
-| Grenades | `4` and `5` | **two different types** from frag / flashbang / smoke / molotov, picked in the loadout. **One of each per life** (owner, 2026-12-13) |
+| Grenades | `4`, `5`, `6` | **three different types** from frag / flashbang / smoke / molotov, picked in the loadout. **Flashbangs 2, the rest 1 per life**, so at most 4 like CS (owner, 2026-12-13; no buying) |
 
 - Loadout is picked on the death/spawn screen and remembered between matches. **No team restrictions.**
   If a weapon is unpopular, the group can agree not to use it. A host-side "weapon ban" room setting is a possible later addition.
@@ -106,7 +106,7 @@ Scoped snipers are inaccurate when not scoped (no-scopes are a fun gamble, not r
 
 ### Grenades (owner decisions 2026-12-13; replaces the earlier "frag or smoke, G to throw, no cooking" plan)
 
-- **Slots 4 and 5** hold two different types picked in the loadout tablet (two GRENADES tiles under EQUIPMENT; click one to cycle its type), **one of each per life**. Like guns, a new pick applies at once within 10 s of spawning if you haven't fired, otherwise on respawn. Once thrown, that slot is
+- **Slots 4, 5 and 6** hold three different types picked in the loadout tablet (three GRENADES tiles under EQUIPMENT; click one to cycle its type). **Flashbangs come two to a slot, the rest one** (owner: CS's carry without the buying; at most 4). After a throw the next flash comes up; an empty slot switches back to your last weapon. Like guns, a new pick applies at once within 10 s of spawning if you haven't fired, otherwise on respawn. Once thrown, that slot is
   empty until you respawn (keys and the wheel skip it).
 - **Throwing:** press = pull the pin and a short **wind-up** (0.25 s); hold = **cook** (frag and flash: the fuse is
   running, a ring beside the crosshair shows what's left, red near the end); release = throw (a release during the

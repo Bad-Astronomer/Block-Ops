@@ -8,6 +8,7 @@ import {
   ATTACHMENTS,
   SLOT,
   SLOT_COUNT,
+  copyNades,
   WEAPONS,
   GRENADES,
   eyeOf,
@@ -661,6 +662,7 @@ export class Game {
         if (this.input.consumePressed('Digit3')) want = SLOT.melee;
         if (this.input.consumePressed('Digit4')) want = SLOT.grenadeA;
         if (this.input.consumePressed('Digit5')) want = SLOT.grenadeB;
+        if (this.input.consumePressed('Digit6')) want = SLOT.grenadeC;
         if (this.input.consumePressed('KeyQ')) want = this.lastSlot;
         if (wheel !== 0) {
           want = this.wantSlot;
@@ -907,7 +909,7 @@ export class Game {
 
   /** Called by the loadout screen: new grenade picks. Saves them; applies now if allowed, otherwise on respawn. */
   pickNades(ids: GrenadeIds) {
-    this.settings.nades = [ids[0], ids[1]];
+    this.settings.nades = copyNades(ids);
     const s = this.s;
     if (!s) return;
     if (s.kind === 'practice') {
@@ -1300,7 +1302,7 @@ export class Game {
     this.sfx.throwNade();
     s.firedSinceSpawn = true;
     // Practice: unlimited grenades (owner) — the slot refills and a fresh one comes up after the throw.
-    if (s.kind === 'practice') s.weapon.st.mags[s.weapon.st.slot] = 1;
+    if (s.kind === 'practice') s.weapon.st.mags[s.weapon.st.slot] = def.carry;
     const p = s.player;
     const f = p.feet;
     // Same start as the server: eye after this tick's movement, view angles, part of the velocity.

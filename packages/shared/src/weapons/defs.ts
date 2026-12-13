@@ -400,16 +400,16 @@ export function isValidLoadout(ids: unknown): ids is LoadoutIds {
   );
 }
 
-/** Slot 0 = primary, 1 = secondary, 2 = melee, 3 / 4 = grenades (keys 1–5). */
+/** Slot 0 = primary, 1 = secondary, 2 = melee, 3 / 4 / 5 = grenades (keys 1–6). */
 export function makeLoadout(ids: LoadoutIds, nades: GrenadeIds = DEFAULT_GRENADES): WeaponDef[] {
-  return [WEAPONS[ids[0]] ?? KV47, WEAPONS[ids[1]] ?? SERVICE, KARAMBIT, GRENADE_BY_ID[nades[0]] ?? FRAG, GRENADE_BY_ID[nades[1]] ?? FRAG];
+  return [WEAPONS[ids[0]] ?? KV47, WEAPONS[ids[1]] ?? SERVICE, KARAMBIT, GRENADE_BY_ID[nades[0]] ?? FRAG, GRENADE_BY_ID[nades[1]] ?? FRAG, GRENADE_BY_ID[nades[2]] ?? FRAG];
 }
 
 /** Default loadout (kept for code that just needs "a" loadout). */
 export const LOADOUT: WeaponDef[] = makeLoadout(DEFAULT_LOADOUT);
-export const SLOT = { primary: 0, secondary: 1, melee: 2, grenadeA: 3, grenadeB: 4 } as const;
-/** Loadout slots (keys 1–5). */
-export const SLOT_COUNT = 5;
+export const SLOT = { primary: 0, secondary: 1, melee: 2, grenadeA: 3, grenadeB: 4, grenadeC: 5 } as const;
+/** Loadout slots (keys 1–6). */
+export const SLOT_COUNT = 6;
 
 /** Movement multiplier for the weapon in hand (CS: speed comes from the weapon; 250 u/s = ×1). Scoped snipers are slower. */
 export const speedMulOf = (def: WeaponDef | undefined, ads = 0) => {
