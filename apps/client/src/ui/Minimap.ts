@@ -179,7 +179,7 @@ export class Minimap {
     }
     // You (centre, pointing up) and north on the rim.
     g.translate(n / 2, n / 2);
-    this.arrow(7 * d, '#f0c24b');
+    this.arrow(7 * d, '#ecebe8');
     g.setTransform(1, 0, 0, 1, 0, 0);
     const rr = n / 2 - 9 * d;
     g.font = this.font;

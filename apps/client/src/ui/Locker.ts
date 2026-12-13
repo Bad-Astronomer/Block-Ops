@@ -55,7 +55,7 @@ export class CharacterStage {
     const top = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.16, 1.3), new THREE.MeshLambertMaterial({ color: 0x2a313d }));
     top.position.y = -0.08;
     top.receiveShadow = true;
-    const trim = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.05, 1.36), new THREE.MeshLambertMaterial({ color: 0xf0c24b, emissive: 0x3a2a00 }));
+    const trim = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.05, 1.36), new THREE.MeshLambertMaterial({ color: 0xd8423a, emissive: 0x3a0f0e }));
     trim.position.y = -0.185;
     const base = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.2, 1.2), new THREE.MeshLambertMaterial({ color: 0x1c222b }));
     base.position.y = -0.31;
