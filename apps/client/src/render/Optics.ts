@@ -101,6 +101,9 @@ function lensMaterial(zoom: number, style: ReticleShape | 'none', glass: THREE.B
       varying vec3 vViewPos;
       float seg(vec2 p, vec2 a, vec2 b) { vec2 pa = p - a, ba = b - a; float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0); return length(pa - ba * h); }
       void main() {
+        // Sniper eyepieces: the baked glass is a rectangle on the eyepiece face — keep only the oval inside it, so it
+        // reads as a round lens within the scope tube (owner: no square patch sticking out of the scope).
+        if (uLocalRim > 0.5 && dot(vLocal, vLocal) > 1.0) discard;
         vec2 uv = gl_FragCoord.xy / uRes;
         vec3 col;
         if (uZoom > 1.01) {

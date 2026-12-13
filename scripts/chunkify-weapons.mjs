@@ -39,11 +39,12 @@ const less = (preset, k) => ({ widen: 1 + (preset.widen - 1) * k, fatten: preset
 const CONFIG = {
   'assault-rifle-a': DEFAULT, 'assault-rifle-b': DEFAULT, 'assault-rifle-c': less(DEFAULT, 0.9), bullpup: DEFAULT,
   'sniper-a': DEFAULT, 'sniper-b': DEFAULT,
-  // Longbow + Sparrow: rear scope glass = 70% of the eyepiece, on its face (owner 2026-12-13, see rearGlass).
-  'sniper-c': { ...DEFAULT, length: 1.0, rearGlass: { cx: -0.0155, cy: 0.0625, hw: 0.02, hh: 0.0165, z: 0.2295 } },
+  // Longbow + Sparrow: rear scope glass on the eyepiece face, 85% of its size (owner 2026-12-13, see rearGlass); the
+  // lens shader only draws the oval inside this rectangle, which stays within the eyepiece.
+  'sniper-c': { ...DEFAULT, length: 1.0, rearGlass: { cx: -0.0155, cy: 0.0625, hw: 0.0242, hh: 0.02, z: 0.2295 } },
   // Sparrow (Scout, owner 2026-12-13): light grey stock like the real Scout, so nobody mistakes it for the green Longbow
   // (AWP) one-shot rifle. Linear RGBA; the other parts keep their dark metal.
-  'sniper-d': { ...DEFAULT, recolor: { Green: [0.16, 0.165, 0.17, 1] }, length: 0.95, rearGlass: { cx: -0.013, cy: 0.0755, hw: 0.019, hh: 0.0154, z: 0.2355 } },
+  'sniper-d': { ...DEFAULT, recolor: { Green: [0.16, 0.165, 0.17, 1] }, length: 0.95, rearGlass: { cx: -0.013, cy: 0.0755, hw: 0.023, hh: 0.0187, z: 0.2355 } },
   'shotgun-a': DEFAULT, 'shotgun-b': DEFAULT, 'shotgun-short-stock': DEFAULT, 'shotgun-sawed-off': DEFAULT,
   'smg-a': less(DEFAULT, 0.6), 'smg-b': less(DEFAULT, 0.6),
   'pistol-a': PISTOL, 'pistol-b': PISTOL, 'pistol-c': PISTOL, 'pistol-d': PISTOL,
