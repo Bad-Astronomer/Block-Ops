@@ -744,6 +744,9 @@ output { font-variant-numeric: tabular-nums; opacity: 0.8; }
 #menu .mm { gap: 18px 40px; padding: 22px 40px 16px; }
 /* Side panels sit vertically centred beside you (owner). */
 #menu .mm-left, #menu .mm-right { align-self: center; }
+/* Big displays: keep the MacBook Air proportions; the stage column stops growing and the layout stays centred,
+   so the panels stay beside the character instead of drifting to the screen edges (owner). */
+#menu .mm { grid-template-columns: minmax(300px, 360px) minmax(0, 640px) minmax(300px, 360px); justify-content: center; }
 
 /* Top strip = the tablet's title bar */
 #menu .mm-top { padding-bottom: 12px; border-bottom: 2px solid var(--tline); }
