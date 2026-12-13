@@ -75,7 +75,7 @@ Design: [WEAPONS](design/WEAPONS.md) · [CS16_REFERENCE](design/CS16_REFERENCE.m
 - [x] Attachments on the whole cast: snipers (rail), shotguns (1× sights + lights, no lasers), SMGs, all pistols
 - [x] Real weapon models from the chosen asset pack
 
-## CH — Characters ⏳ → [TRD-005](trd/TRD-005-characters.md)
+## CH — Characters ✅ → [TRD-005](trd/TRD-005-characters.md)
 
 Design: [CHARACTERS](design/CHARACTERS.md) · Rendering: [ADR-0007](adr/0007-character-rendering.md).
 Owner direction 2026-12-12: blocky characters wearing **Minecraft-format skins** (PNG upload, classic + slim arms), animated
@@ -88,7 +88,7 @@ in code with TACZ / Punchy / Fresh Animations as visual references. Replaces the
       bolt + pump cycle, weapon switch, knife slash / stab, landing dip. Also fixed: online knife stabs never reached the server
 - [x] CH5 First-person animation: reload pose + left hand mag well → out → new mag → slap, shells fed one at a time (incl. Sixer),
       bolt / pump after each shot, knife slash / stab (no more gun kick on the knife)
-- [ ] CH6 16-character perf test on the M4 Air, LAN test, close-out
+- [x] CH6 16-character stress test (practice F6 / `?crowd=16`): owner's M4 Air holds 16.6 ms frames, worst 17.7 ms at 1.5× (2026-12-13)
 
 ## M5 — Deploy & play with the office 💤
 

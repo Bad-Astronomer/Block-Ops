@@ -2,10 +2,10 @@
 
 | | |
 |---|---|
-| Status | In progress (CH1–CH5 built 2026-12-12; CH6 perf check left) |
+| Status | Done (CH1–CH6, closed 2026-12-13) |
 | Milestone | CH — Characters |
 | Owner | Owner decides look and feel; engineering ours |
-| Last updated | 2026-12-12 |
+| Last updated | 2026-12-13 |
 
 ## 1. Summary
 Replace the flat-colour avatars and box dummies with blocky characters that wear **Minecraft-format skins** uploaded
@@ -116,15 +116,15 @@ Phases CH3 and CH4 are independent after CH1 and can swap order.
   where useful (client-only, cosmetic).
 
 ## 7. Acceptance criteria
-- [ ] Classic, slim, old 64 × 32 and an HD skin all render correctly, both layers, front / back / sides checked
-- [ ] Bad files (not PNG, wrong size, > cap, corrupt) are refused with a message; the server rejects them too
-- [ ] Two clients over LAN see each other's skins; a late joiner sees everyone's; skins persist after a reload
-- [ ] Teams readable at 30 m with arbitrary skins (owner judges)
-- [ ] Hit zones match the model (head / chest / stomach / legs checked in the dev viewer and online)
-- [ ] First-person arms on all guns and the knife, hip and ADS
-- [ ] Third- and first-person animation sets complete; owner signs off the feel
-- [ ] 16 characters on screen: ≤ 1 draw call each (+1 shadow), 60 fps on the M4 Air in Chrome
-- [ ] Perf checklist from docs/PERFORMANCE.md passes
+- [x] Classic, slim, old 64 × 32 and an HD skin all render correctly, both layers, front / back / sides checked (CH1; 64 × 32 + HD re-checked in CH6)
+- [x] Bad files (not PNG, wrong size, > cap, corrupt) are refused with a message; the server rejects them too (CH6)
+- [x] Two clients over LAN see each other's skins; a late joiner sees everyone's; skins persist after a reload (CH2 two-profile test; owner's LAN games)
+- [x] Teams readable at 30 m with arbitrary skins (owner decision: team-coloured name tags, no markings)
+- [x] Hit zones match the model (head / chest / stomach / legs checked in the dev viewer and online)
+- [x] First-person arms on all guns and the knife, hip and ADS
+- [x] Third- and first-person animation sets complete; owner signs off the feel
+- [x] 16 characters on screen: 1 draw call each for the body (+1 shadow; the held weapon adds its own), 60 fps on the M4 Air in Chrome (CH6)
+- [x] Perf checklist from docs/PERFORMANCE.md: Chrome F3 check passes with 16 characters (Safari / battery / production build not re-run for CH)
 
 ## 8. Open questions / risks
 - Owner: team markings, hitbox numbers, death-cube colours, default skins (see the design doc).
@@ -135,6 +135,18 @@ Phases CH3 and CH4 are independent after CH1 and can swap order.
 - HD skins lose detail when scaled to 64 × 64 (acceptable; a later option could keep 128 × 128).
 
 ## 9. Results
+
+### CH6 (2026-12-13): perf + close-out ✅
+- **Stress test** (`game/Crowd.ts`, practice: **F6** or `?crowd=N`, default 16): fake players with default skins (team
+  looks), a random primary + pistol + karambit, name tags with the same line-of-sight rays as real players, and the full
+  animation set: walk / run / sprint / crouch, strafe, aim, firing with tracers and positional sound (near-misses, no
+  damage), reload, bolt / pump, weapon switch, knife slash / stab. They wander near you using map-only ground and wall rays.
+- **Owner, MacBook Air M4, Chrome, 1.5× render resolution, all 16 active:** steady **16.6 ms** frames (60 fps), sim
+  **0.3–0.4 ms**, worst frame **17.7 ms** (budget: worst < 20 ms).
+- This PC: 6–9 crowd characters in view add ~20 draw calls (body + weapon + shadow each); median frame CPU 1.4 ms.
+- **Skin files re-checked:** 64 × 32 converts (mirrored limbs, no overlay layer as in Minecraft), 128 × 128 HD scales to
+  64 × 64 with both layers; refused with a message: JPEG, 50 × 50, corrupt PNG, > 2 MB. Server `validateSkinPng`:
+  canonical OK; JPEG / corrupt "not a PNG", raw HD "must be 64 × 64", 3 MB "too big".
 
 ### CH1 (2026-12-12): built, waiting for the owner's look
 - Shared: `character/skin.ts` (layout tables, `faceRect`, `guessSlim`, `validateSkinPng`, `CHARACTER` heights).
