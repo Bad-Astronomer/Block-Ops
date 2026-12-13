@@ -25,6 +25,12 @@ interface Puff { pos: THREE.Vector3; vel: THREE.Vector3; life: number; size: num
 interface Gib { pos: THREE.Vector3; vel: THREE.Vector3; rot: THREE.Euler; spin: THREE.Vector3; life: number; size: number; floor: number }
 const MAX_GIBS = 200;
 const GIB_LIFE = 1.8;
+/** Grenade blast: glowing cubes (white-yellow → orange → smoke grey), pooled like everything else. */
+interface Blast { x: number; y: number; z: number; vx: number; vy: number; vz: number; age: number; life: number; size: number; rx: number; ry: number }
+const MAX_BLAST = 96;
+const BLAST_HOT = new THREE.Color(0xfff1b0);
+const BLAST_FIRE = new THREE.Color(0xff8a1e);
+const BLAST_SMOKE = new THREE.Color(0x4a4744);
 
 export class Effects {
   readonly group = new THREE.Group();
@@ -37,6 +43,11 @@ export class Effects {
   private gibs: THREE.InstancedMesh;
   private gibData: Gib[] = [];
   private gibCursor = 0;
+  private blast: THREE.InstancedMesh;
+  private blastData: Blast[] = [];
+  private blastCursor = 0;
+  private col = new THREE.Color();
+  private e = new THREE.Euler();
   private m = new THREE.Matrix4();
   private q = new THREE.Quaternion();
   private v = new THREE.Vector3();
@@ -64,7 +75,10 @@ export class Effects {
     this.gibs.setColorAt(0, new THREE.Color(0xffffff));
     // Per-instance tracer colours exist from the start, so the first tracer doesn't recompile the shader.
     for (let i = 0; i < MAX_TRACERS; i++) this.tracers.setColorAt(i, TRACER_COLOR);
-    for (const im of [this.tracers, this.decals, this.puffs, this.gibs]) {
+    // Unlit, so the fireball glows at night too (colour per instance, one draw call).
+    this.blast = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false }), MAX_BLAST);
+    for (let i = 0; i < MAX_BLAST; i++) this.blast.setColorAt(i, BLAST_HOT);
+    for (const im of [this.tracers, this.decals, this.puffs, this.gibs, this.blast]) {
       im.frustumCulled = false;
       im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       for (let i = 0; i < im.count; i++) im.setMatrixAt(i, this.zero);
@@ -136,7 +150,49 @@ export class Effects {
     if (this.gibs.instanceColor) this.gibs.instanceColor.needsUpdate = true;
   }
 
+  /** Frag explosion: a fast fireball of glowing cubes that cools to smoke, plus dark debris cubes. */
+  explosion(at: THREE.Vector3) {
+    for (let i = 0; i < 34; i++) {
+      const slot = this.blastCursor;
+      this.blastCursor = (this.blastCursor + 1) % MAX_BLAST;
+      const u = Math.random() * 2 - 1, a = Math.random() * Math.PI * 2, r = Math.sqrt(1 - u * u);
+      const sp = 2.5 + Math.random() * 6;
+      this.blastData[slot] = {
+        x: at.x, y: at.y + 0.2, z: at.z,
+        vx: Math.cos(a) * r * sp, vy: Math.abs(u) * sp * 0.8 + 1, vz: Math.sin(a) * r * sp,
+        age: 0, life: 0.55 + Math.random() * 0.6, size: 0.35 + Math.random() * 0.45, rx: Math.random() * 3, ry: Math.random() * 3,
+      };
+    }
+    this.cubeBurst(at, [0x2f3136, 0x4a4744, 0x5b4636, 0x2f3136, 0x6b6660, 0x3a3a3a]);
+  }
+
   update(dt: number) {
+    // Blast cubes: fly out with heavy drag, swell then shrink, colour hot → fire → smoke.
+    for (let i = 0; i < MAX_BLAST; i++) {
+      const b = this.blastData[i];
+      if (!b || b.age >= b.life) {
+        this.blast.setMatrixAt(i, this.zero);
+        continue;
+      }
+      b.age += dt;
+      const k = Math.min(1, b.age / b.life);
+      const drag = Math.max(0, 1 - dt * 5);
+      b.vx *= drag; b.vy = b.vy * drag + dt * 1.5; b.vz *= drag;
+      b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
+      const sz = b.size * (k < 0.15 ? 0.4 + k * 4 : 1 - (k - 0.15) * 0.9);
+      this.s.set(sz, sz, sz);
+      this.e.set(b.rx + k * 2, b.ry + k * 1.5, 0);
+      this.q.setFromEuler(this.e);
+      this.v.set(b.x, b.y, b.z);
+      this.m.compose(this.v, this.q, this.s);
+      this.blast.setMatrixAt(i, this.m);
+      if (k < 0.25) this.col.copy(BLAST_HOT).lerp(BLAST_FIRE, k / 0.25);
+      else this.col.copy(BLAST_FIRE).lerp(BLAST_SMOKE, Math.min(1, (k - 0.25) / 0.45));
+      this.blast.setColorAt(i, this.col);
+    }
+    this.blast.instanceMatrix.needsUpdate = true;
+    if (this.blast.instanceColor) this.blast.instanceColor.needsUpdate = true;
+
     // Gibs: gravity, bounce on the floor they spawned on, spin, shrink out.
     for (let i = 0; i < MAX_GIBS; i++) {
       const g = this.gibData[i];

@@ -19,6 +19,8 @@ const FP_SLASH_TIME = 0.36;
 const FP_STAB_TIME = 0.42;
 const FP_CYCLE = { bolt: { start: 0.12, time: 0.6 }, pump: { start: 0.06, time: 0.36 } };
 const SWING_FP = { x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0 };
+const GRENADE_FP = { x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0 };
+const FP_THROW_TIME = 0.4;
 const RELOAD_MIX = { x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0 };
 const POSE_KEYS = ['x', 'y', 'z', 'rx', 'ry', 'rz'] as const;
 const ease = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
@@ -181,6 +183,16 @@ export class Viewmodel {
           this.hip.set(0.13, -0.1 - wm.sightY, -0.48);
           // Lower than the sight line so the grip leaves the screen (no arms yet → no floating pistol).
           this.adsPos.set(0, -wm.sightY - 0.032, -0.44);
+          break;
+        case 'grenade':
+          // Low on the right, upright in the fist (top + lever above it); throws go from here.
+          this.hip.set(0.17, -0.18, -0.52);
+          this.adsPos.copy(this.hip);
+          this.gun.rotation.set(0.2, 0.5, -0.1);
+          this.windupT = 99;
+          this.throwT = 99;
+          this.cooking = false;
+          this.model!.visible = true;
           break;
         case 'knife':
           // Reverse grip close to the chest (owner): ring on the left of the fist, claw curling out to the right.
@@ -394,6 +406,23 @@ export class Viewmodel {
     this.camera.updateProjectionMatrix();
   }
 
+  // Grenade: wind-up after the pin pull, cooking hold, throw (owner: a small wind-up).
+  private windupT = 99;
+  private throwT = 99;
+  private cooking = false;
+
+  /** Pin pulled: wind up (arm back and up). */
+  onPinPull() {
+    this.windupT = 0;
+    this.cooking = true;
+  }
+
+  /** The grenade leaves the hand: swing forward, then the empty hand drops away. */
+  onThrow() {
+    this.cooking = false;
+    this.throwT = 0;
+  }
+
   /** A knife swing: its own slash / stab motion (not the gun kick). */
   onSwing(stab: boolean) {
     this.swingT = 0;
@@ -444,6 +473,37 @@ export class Viewmodel {
     const c = this.cycleKind === 'bolt' ? FP_CYCLE.bolt : FP_CYCLE.pump;
     const u = (this.cycleT - c.start) / c.time;
     return u <= 0 || u >= 1 ? 0 : Math.sin(u * Math.PI);
+  }
+
+  /**
+   * Grenade: wind-up = arm back, up and out to the right, tilted back (0.22 s), held there while cooking (a slight
+   * tremble as the fuse runs); throw = whip forward and up, release, then the empty hand drops off screen.
+   */
+  private grenadeOffsets() {
+    const o = GRENADE_FP;
+    o.x = o.y = o.z = o.rx = o.ry = o.rz = 0;
+    if (this.visual?.kind !== 'grenade' || !this.model) return o;
+    const T = FP_THROW_TIME;
+    let back = 0;
+    if (this.cooking) back = ease(this.windupT / 0.22);
+    else if (this.throwT < T) back = 1 - ease(this.throwT / (T * 0.3));
+    const fwd = this.throwT < T ? (this.throwT < T * 0.3 ? ease(this.throwT / (T * 0.3)) : 1) : 0;
+    const drop = this.throwT < T && this.throwT > T * 0.35 ? ease((this.throwT - T * 0.35) / (T * 0.65)) : this.throwT < T ? 0 : 0;
+    o.x = 0.07 * back - 0.1 * fwd;
+    o.y = 0.12 * back + 0.05 * fwd - 0.4 * drop;
+    o.z = 0.08 * back - 0.22 * fwd;
+    o.rx = 0.7 * back - 0.5 * fwd - 0.6 * drop;
+    o.ry = -0.2 * back + 0.2 * fwd;
+    o.rz = -0.35 * back + 0.15 * fwd;
+    if (this.cooking && this.windupT > 0.4) {
+      o.x += Math.sin(this.clock * 37) * 0.0015;
+      o.y += Math.sin(this.clock * 29 + 1) * 0.0015;
+    }
+    // Released early in the swing (the real grenade is already flying from the eye); hidden until the next weapon comes up.
+    this.model.visible = !(this.throwT < 99 && this.throwT > T * 0.1);
+    // After the throw the hand stays off screen until the next weapon is drawn.
+    if (this.throwT >= T && this.throwT < 99) o.y -= 0.4;
+    return o;
   }
 
   /** Knife: slash = wind up to the right, sweep across to the left and down, recover; stab = pull back, thrust. */
@@ -552,6 +612,8 @@ export class Viewmodel {
     this.clock += dt;
     this.cycleT += dt;
     this.swingT += dt;
+    this.windupT += dt;
+    this.throwT += dt;
     this.flashTime -= dt;
     this.flash.visible = this.flashTime > 0;
     this.kick = Math.max(0, this.kick - dt * 9);
@@ -601,7 +663,7 @@ export class Viewmodel {
     // Primaries swing across to the left; secondaries and the knife point down in front instead (owner).
     // Pistols: tipped down a moderate amount with a subtle turn to the left (owner); knife: lowered straight down.
     const pistolSprint = kind === 'pistol';
-    const lowSprint = kind === 'knife';
+    const lowSprint = kind === 'knife' || kind === 'grenade';
     base.x -= this.sprint * (lowSprint ? 0.0 : pistolSprint ? 0.02 : 0.04);
     base.y -= this.sprint * (lowSprint ? 0.07 : pistolSprint ? 0.06 : 0.05);
     // Draw: the new weapon swings up from below.
@@ -613,6 +675,13 @@ export class Viewmodel {
     base.x += sw.x;
     base.y += sw.y;
     base.z += sw.z + (this.cycleKind === 'pump' ? cy * 0.025 : 0);
+    const gn = this.grenadeOffsets();
+    base.x += gn.x;
+    base.y += gn.y;
+    base.z += gn.z;
+    sw.rx += gn.rx;
+    sw.ry += gn.ry;
+    sw.rz += gn.rz;
     this.root.rotation.set(
       this.kick * 0.06 + rl * rp.rx - this.sprint * (lowSprint ? 0.9 : pistolSprint ? 0.5 : 0.25) - d * 0.6 + sw.rx + (this.cycleKind === 'bolt' ? cy * 0.08 : 0),
       this.sway.x * 2 + this.sprint * (lowSprint ? 0.1 : pistolSprint ? 0.3 : 0.7) + sw.ry + rl * rp.ry,

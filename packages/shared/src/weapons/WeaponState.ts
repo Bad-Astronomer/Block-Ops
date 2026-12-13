@@ -1,6 +1,7 @@
 import { effectiveGun, type FireMode, type GunDef, type Kick, type MeleeDef, type MoveCond, type WeaponDef } from './defs.ts';
 import { handlingOf, type WeaponMods } from './attachments.ts';
 import { COMBAT } from '../combat.ts';
+import { GRENADES_READY, type GrenadeDef } from './grenades.ts';
 
 /**
  * Deterministic weapon simulation, ticked at 60 Hz from the same inputs on the client
@@ -23,7 +24,7 @@ export interface WeaponInput {
   toggleMode: boolean;
   /** Rail device (laser / flashlight) switched on — T toggles; a laser's hip-fire bonus only counts while it's on. */
   railOn?: boolean;
-  /** Desired loadout slot (0 = primary, 1 = secondary, 2 = melee). */
+  /** Desired loadout slot (0 = primary, 1 = secondary, 2 = melee, 3 / 4 = grenades). */
   slot: number;
 }
 
@@ -41,7 +42,7 @@ export interface WeaponState {
   /** 0..1 sprint accuracy penalty: rises while sprinting, fades after (COMBAT.sprint*). */
   sprintPenalty: number;
   draw: number;
-  /** Rounds in the magazine, per loadout slot (melee slots stay 0). */
+  /** Rounds in the magazine, per loadout slot (melee 0; grenade slots: grenades left, 1 per life). */
   mags: number[];
   reloading: number;
   cooldown: number;
@@ -81,6 +82,10 @@ export interface WeaponState {
   ads: number;
   prevFire: boolean;
   prevAlt: boolean;
+  /** Grenade in hand: seconds since the pin was pulled (−1 = pin in). */
+  cook: number;
+  /** Fire was released during the wind-up: throw as soon as the wind-up ends. */
+  throwQueued: boolean;
 }
 
 export interface GunShot {
@@ -100,6 +105,10 @@ export interface WeaponTickResult {
   dry: boolean;
   switched: boolean;
   modeChanged: boolean;
+  /** Pin pulled this tick (wind-up starts). */
+  pinPulled: boolean;
+  /** A grenade left the hand this tick (`inHand`: overcooked, it goes off right here). `cooked` = fuse already spent. */
+  thrown: { def: GrenadeDef; cooked: number; inHand: boolean } | null;
 }
 
 const initAccuracy = (def: WeaponDef | undefined) => (def?.kind === 'gun' ? def.accuracy.init : 0);
@@ -109,7 +118,7 @@ export function createWeaponState(loadout: WeaponDef[], mods?: WeaponMods): Weap
     slot: 0,
     sprintPenalty: 0,
     draw: 0,
-    mags: loadout.map((d) => (d.kind === 'gun' ? d.magSize : 0)),
+    mags: loadout.map((d) => (d.kind === 'gun' ? d.magSize : d.kind === 'grenade' && GRENADES_READY.includes(d.id) ? 1 : 0)),
     reloading: 0,
     cooldown: 0,
     modes: loadout.map((d) => (d.kind === 'gun' ? d.modes[0]! : 'semi')),
@@ -130,6 +139,8 @@ export function createWeaponState(loadout: WeaponDef[], mods?: WeaponMods): Weap
     ads: 0,
     prevFire: false,
     prevAlt: false,
+    cook: -1,
+    throwQueued: false,
   };
 }
 
@@ -202,7 +213,7 @@ export function tickWeapon(
   rngFor: (k: number) => () => number,
 ): WeaponTickResult {
   st.railOn = inp.railOn ?? true;
-  const out: WeaponTickResult = { shots: [], swing: null, reloadStarted: false, reloaded: false, dry: false, switched: false, modeChanged: false };
+  const out: WeaponTickResult = { shots: [], swing: null, reloadStarted: false, reloaded: false, dry: false, switched: false, modeChanged: false, pinPulled: false, thrown: null };
   const firePressed = inp.fire && !st.prevFire;
   const altPressed = inp.alt && !st.prevAlt;
   st.prevFire = inp.fire;
@@ -214,8 +225,12 @@ export function tickWeapon(
     : Math.max(0, st.sprintPenalty - dt / COMBAT.sprintPenaltyDecay);
 
   // Slot switch (CS Deploy: accuracy and shot count start fresh).
-  const slot = Math.max(0, Math.min(loadout.length - 1, inp.slot | 0));
+  let slot = Math.max(0, Math.min(loadout.length - 1, inp.slot | 0));
+  if (loadout[slot]!.kind === 'grenade' && st.mags[slot]! <= 0) slot = st.slot; // no grenade left in that slot
   if (slot !== st.slot) {
+    // Switching away with the pin out puts it back (no live drop).
+    st.cook = -1;
+    st.throwQueued = false;
     st.slot = slot;
     st.draw = loadout[slot]!.drawTime;
     st.reloading = 0;
@@ -234,6 +249,7 @@ export function tickWeapon(
   st.cooldown = Math.max(0, st.cooldown - dt);
 
   if (def.kind === 'melee') return tickMelee(def, st, inp, altPressed, out);
+  if (def.kind === 'grenade') return tickGrenade(def, st, inp, firePressed, dt, out);
 
   // ---- gun ----
   const s = st.slot;
@@ -412,4 +428,33 @@ export function punchRad(st: WeaponState): { pitch: number; yaw: number } {
 export function gunInHand(loadout: WeaponDef[], st: WeaponState): GunDef | null {
   const d = loadout[st.slot];
   return d?.kind === 'gun' ? effectiveGun(d, !!st.suppressed[st.slot]) : null;
+}
+
+/**
+ * Grenade in hand: press = pull the pin (wind-up of `windup` s), hold = cook (cookable types: the fuse is running),
+ * release = throw (a release during the wind-up throws when it ends). Holding a cookable past its fuse = it goes off in
+ * your hand. One per slot per life.
+ */
+function tickGrenade(def: GrenadeDef, st: WeaponState, inp: WeaponInput, firePressed: boolean, dt: number, out: WeaponTickResult): WeaponTickResult {
+  const s = st.slot;
+  if (st.mags[s]! <= 0) return out;
+  if (st.cook < 0) {
+    if (firePressed && st.draw <= 0 && st.cooldown <= 0) {
+      st.cook = 0;
+      st.throwQueued = false;
+      out.pinPulled = true;
+    }
+    return out;
+  }
+  st.cook += dt;
+  if (!inp.fire) st.throwQueued = true;
+  const overcooked = def.cook && st.cook >= def.fuse;
+  if (overcooked || (st.throwQueued && st.cook >= def.windup)) {
+    out.thrown = { def, cooked: def.cook ? Math.min(st.cook, def.fuse) : 0, inHand: overcooked };
+    st.mags[s]!--;
+    st.cook = -1;
+    st.throwQueued = false;
+    st.cooldown = 0.4;
+  }
+  return out;
 }

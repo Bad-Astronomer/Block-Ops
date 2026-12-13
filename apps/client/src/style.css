@@ -12,6 +12,12 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0d1117; col
 /* ---------- HUD ---------- */
 #hud { position: fixed; inset: 0; pointer-events: none; color: var(--hud); text-shadow: var(--shadow); }
 #crosshair { position: absolute; left: 50%; top: 50%; width: 0; height: 0; --gap: 6px; }
+/* Grenade fuse ring (cooking): right of the crosshair, drains clockwise; red when nearly out. */
+#cookring { position: absolute; left: calc(50% + 26px); top: calc(50% - 11px); width: 22px; height: 22px; border-radius: 50%;
+  background: conic-gradient(#ffd25a calc(var(--p, 1) * 360deg), rgba(255, 255, 255, 0.15) 0);
+  -webkit-mask: radial-gradient(circle, transparent 6px, #000 7px); mask: radial-gradient(circle, transparent 6px, #000 7px);
+  filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.8)); pointer-events: none; }
+#cookring.late { background: conic-gradient(#ff5a4a calc(var(--p, 1) * 360deg), rgba(255, 255, 255, 0.15) 0); }
 #crosshair i { position: absolute; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.55); }
 #crosshair .t, #crosshair .b { width: 2px; height: 8px; left: -1px; }
 #crosshair .l, #crosshair .r { height: 2px; width: 8px; top: -1px; }

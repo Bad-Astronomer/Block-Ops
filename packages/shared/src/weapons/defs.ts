@@ -14,6 +14,7 @@
  * 500 units (range-modifier step) = 12.5 m, 140 u/s = 3.5 m/s, 250 u/s = 6.25 m/s.
  */
 
+import { DEFAULT_GRENADES, FRAG, GRENADES, GRENADE_BY_ID, type GrenadeDef, type GrenadeIds } from './grenades.ts';
 import { GRIP_SLOT, LIGHT_SLOT, PISTOL_OPTICS, PISTOL_RAIL, RAIL_SLOT, RIFLE_OPTICS, SHOTGUN_OPTICS, SUPPRESSOR_SLOT, type AttSlot } from './attachments.ts';
 
 export type FireMode = 'auto' | 'semi' | 'burst';
@@ -141,7 +142,7 @@ export interface MeleeDef {
   maxSpeed: number;
 }
 
-export type WeaponDef = GunDef | MeleeDef;
+export type WeaponDef = GunDef | MeleeDef | GrenadeDef;
 
 // ------------------------------------------------------------------ CS KickBack tables
 const K_AK = { move: [1.5, 0.45, 0.225, 0.05, 6.5, 2.5, 7], air: [2.0, 1.0, 0.5, 0.35, 9.0, 6.0, 5], duck: [0.9, 0.35, 0.15, 0.025, 5.5, 1.5, 9], stand: [1.0, 0.375, 0.175, 0.0375, 5.75, 1.75, 8] } as const;
@@ -383,7 +384,8 @@ export function effectiveGun(def: GunDef, suppressed: boolean): GunDef {
 export const PRIMARIES: GunDef[] = [KV47, R4, BX, LONGBOW, SPARROW, BREACHER, AUTO12, BUZZ5, HORNET];
 export const SECONDARIES: GunDef[] = [SERVICE, WHISPER, G18, HANDCANNON, SIXER];
 export const ALL_WEAPONS: WeaponDef[] = [...PRIMARIES, ...SECONDARIES, KARAMBIT];
-export const WEAPONS: Record<string, WeaponDef> = Object.fromEntries(ALL_WEAPONS.map((w) => [w.id, w]));
+/** Every weapon and grenade by id. */
+export const WEAPONS: Record<string, WeaponDef> = Object.fromEntries([...ALL_WEAPONS, ...GRENADES].map((w) => [w.id, w]));
 
 /** A player's loadout ids: [primary, secondary] (melee is always the Karambit). */
 export type LoadoutIds = [string, string];
@@ -398,14 +400,16 @@ export function isValidLoadout(ids: unknown): ids is LoadoutIds {
   );
 }
 
-/** Slot 0 = primary, 1 = secondary, 2 = melee (keys 1 / 2 / 3). */
-export function makeLoadout(ids: LoadoutIds): WeaponDef[] {
-  return [WEAPONS[ids[0]] ?? KV47, WEAPONS[ids[1]] ?? SERVICE, KARAMBIT];
+/** Slot 0 = primary, 1 = secondary, 2 = melee, 3 / 4 = grenades (keys 1–5). */
+export function makeLoadout(ids: LoadoutIds, nades: GrenadeIds = DEFAULT_GRENADES): WeaponDef[] {
+  return [WEAPONS[ids[0]] ?? KV47, WEAPONS[ids[1]] ?? SERVICE, KARAMBIT, GRENADE_BY_ID[nades[0]] ?? FRAG, GRENADE_BY_ID[nades[1]] ?? FRAG];
 }
 
 /** Default loadout (kept for code that just needs "a" loadout). */
 export const LOADOUT: WeaponDef[] = makeLoadout(DEFAULT_LOADOUT);
-export const SLOT = { primary: 0, secondary: 1, melee: 2 } as const;
+export const SLOT = { primary: 0, secondary: 1, melee: 2, grenadeA: 3, grenadeB: 4 } as const;
+/** Loadout slots (keys 1–5). */
+export const SLOT_COUNT = 5;
 
 /** Movement multiplier for the weapon in hand (CS: speed comes from the weapon; 250 u/s = ×1). Scoped snipers are slower. */
 export const speedMulOf = (def: WeaponDef | undefined, ads = 0) => {

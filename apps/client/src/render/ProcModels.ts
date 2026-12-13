@@ -55,7 +55,37 @@ function karambitParts(): Part[] {
   return p;
 }
 
-const BUILDERS: Record<string, () => Part[]> = { karambit: karambitParts };
+/**
+ * Frag grenade: blocky "pineapple" (olive body with dark grooves in a grid), grey fuse cap with the lever down the
+ * side and the pin ring. Upright (+Y), lever on the +X side.
+ */
+function fragParts(): Part[] {
+  const p: Part[] = [];
+  const OLIVE = 0x71813f, OLIVE_DARK = 0x3e4a26, OLIVE_LIGHT = 0x8a9a55, METAL = 0x9aa3ab, METAL_DARK = 0x5d656d;
+  // Body: a rounded cube (core + slightly smaller cross slabs).
+  p.push({ size: [0.056, 0.064, 0.056], pos: [0, 0.0, 0], color: OLIVE });
+  p.push({ size: [0.064, 0.05, 0.05], pos: [0, 0.0, 0], color: OLIVE });
+  p.push({ size: [0.05, 0.05, 0.064], pos: [0, 0.0, 0], color: OLIVE });
+  // Grooves: dark bands around the body (2 horizontal, 1 vertical each way), lighter raised segments between.
+  for (const y of [-0.012, 0.012]) p.push({ size: [0.066, 0.004, 0.058], pos: [0, y, 0], color: OLIVE_DARK }, { size: [0.058, 0.004, 0.066], pos: [0, y, 0], color: OLIVE_DARK });
+  p.push({ size: [0.004, 0.058, 0.066], pos: [0, 0, 0], color: OLIVE_DARK }, { size: [0.066, 0.058, 0.004], pos: [0, 0, 0], color: OLIVE_DARK });
+  p.push({ size: [0.03, 0.01, 0.03], pos: [0, -0.034, 0], color: OLIVE_LIGHT });
+  // Fuse cap + neck.
+  p.push({ size: [0.026, 0.012, 0.026], pos: [0, 0.038, 0], color: METAL_DARK });
+  p.push({ size: [0.03, 0.014, 0.03], pos: [0, 0.05, 0], color: METAL });
+  // Lever (spoon): over the top and down the +X side.
+  p.push({ size: [0.024, 0.006, 0.014], pos: [0.012, 0.059, 0], color: METAL });
+  p.push({ size: [0.006, 0.05, 0.014], pos: [0.03, 0.036, 0], color: METAL });
+  // Pin ring on the −X side.
+  p.push({ size: [0.004, 0.004, 0.02], pos: [-0.02, 0.05, 0], color: METAL_DARK });
+  p.push({ size: [0.004, 0.022, 0.004], pos: [-0.024, 0.05, 0.011], color: METAL_DARK });
+  p.push({ size: [0.004, 0.022, 0.004], pos: [-0.024, 0.05, -0.011], color: METAL_DARK });
+  p.push({ size: [0.004, 0.004, 0.026], pos: [-0.024, 0.061, 0], color: METAL_DARK });
+  p.push({ size: [0.004, 0.004, 0.026], pos: [-0.024, 0.039, 0], color: METAL_DARK });
+  return p;
+}
+
+const BUILDERS: Record<string, () => Part[]> = { karambit: karambitParts, frag: fragParts };
 
 export function buildProcModel(name: string, length: number): WeaponModel {
   const parts = (BUILDERS[name] ?? karambitParts)();

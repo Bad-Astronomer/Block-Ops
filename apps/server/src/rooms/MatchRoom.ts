@@ -39,6 +39,15 @@ import {
   eyeOf,
   initPhysics,
   isValidInput,
+  GrenadeSim,
+  GRENADES,
+  blastDamage,
+  throwStart,
+  slotFlags,
+  type BoomMsg,
+  type GrenadeDef,
+  type LiveGrenade,
+  type SnapGrenade,
   rayHitPlayer,
   sanitizeName,
   shotRng,
@@ -175,6 +184,9 @@ export class MatchRoom extends Room {
   private hostId = 0;
   /** Player skins (relayed, in memory only). */
   private skins = new SkinRelay(this);
+  /** Grenades in flight (server-owned after the throw; shared physics/Grenades.ts). */
+  private nades!: GrenadeSim;
+  private nadeStart = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 };
   private winner = -1;
   private awards: MatchAwards | null = null;
 
@@ -186,6 +198,7 @@ export class MatchRoom extends Room {
     this.mapId = chosen.id;
     this.time = options?.time === 'night' && timesOf(chosen.def).includes('night') ? 'night' : 'day';
     this.world = createMapWorld(this.map);
+    this.nades = new GrenadeSim(this.world);
 
     const max = Number(options?.maxPlayers);
     this.maxClients = Number.isFinite(max) ? Math.max(2, Math.min(MAX_PLAYERS, Math.round(max))) : 8;
@@ -467,6 +480,7 @@ export class MatchRoom extends Room {
       }
     }
     this.world.step();
+    this.nades.step(TICK_DT, (g) => this.explode(g, false));
 
     // Record poses for lag compensation.
     for (const p of this.players.values()) {
@@ -505,7 +519,8 @@ export class MatchRoom extends Room {
       TICK_DT,
       (k) => shotRng(p.id, cmd.seq, k),
     );
-    if (res.shots.length || res.swing) {
+    if (res.thrown) this.throwGrenade(p, res.thrown.def, res.thrown.cooked, res.thrown.inHand);
+    if (res.shots.length || res.swing || res.thrown) {
       p.protectedUntil = 0; // firing cancels spawn protection
       p.firedSinceSpawn = true;
     }
@@ -520,13 +535,53 @@ export class MatchRoom extends Room {
         const gun = effectiveGun(def, !!p.weapon.suppressed[p.weapon.slot]); // suppressor changes damage/falloff
         this.fireHitscan(p, eye, dir, def.range, cmd.renderTick, (zone, dist) => bulletDamage(gun, dist, zone), def.id, true);
       }
-    } else if (res.swing) {
+    } else if (res.swing && def.kind === 'melee') {
       p.swingTick = this.serverTick;
       p.swingStab = res.swing === 'stab';
       const spec = res.swing === 'stab' ? def.stab : def.slash;
       const dir = aimDir(cmd.move.yaw, cmd.pitch);
       // Reach is to the body surface: the hit volume (pad) gives sideways forgiveness, not extra reach.
       this.fireHitscan(p, eye, dir, spec.range - def.hitPad, cmd.renderTick, (zone) => meleeDamage(spec.damage, zone, def.armorRatio), def.id, false, res.swing === 'stab' ? def.backstabMul : 1, def.hitPad);
+    }
+  }
+
+  /**
+   * A grenade left a player's hand on this input tick (same tick as their client): from the eye along the aim, plus
+   * part of their velocity. Overcooked = it goes off in their hand right now.
+   */
+  private throwGrenade(p: ServerPlayer, def: GrenadeDef, cooked: number, inHand: boolean) {
+    const f = p.body.feet;
+    const m = p.body.move;
+    throwStart(def, eyeOf(f.x, f.y, f.z, m.crouched), p.yaw, p.pitch, m.vel, this.nadeStart);
+    const g = this.nades.spawn(def, p.id, p.team, this.nadeStart, cooked);
+    if (inHand) {
+      g.done = true;
+      this.nades.remove(g.id);
+      this.explode(g, true);
+    }
+  }
+
+  private playerById(id: number): ServerPlayer | undefined {
+    for (const p of this.players.values()) if (p.id === id) return p;
+    return undefined;
+  }
+
+  /**
+   * A grenade went off (server-decided): tell everyone, then apply its effect. Frag: damage falls linearly from the
+   * centre to 0 at its radius, to the best visible point of each body (chest / head / feet, map rays); hurts its thrower
+   * and enemies, never teammates.
+   */
+  private explode(g: LiveGrenade, inHand: boolean) {
+    const boom: BoomMsg = [g.id, g.typeIdx, g.owner, round(g.x), round(g.y), round(g.z), inHand ? 1 : 0];
+    this.broadcast('boom', boom);
+    const owner = this.playerById(g.owner);
+    if (g.type !== 'frag' || !owner || this.phase !== 'playing') return;
+    const def = GRENADES[g.typeIdx]!;
+    for (const o of this.players.values()) {
+      if (!o.alive || (o !== owner && o.team === g.team)) continue;
+      const f = o.body.feet;
+      const dmg = blastDamage(this.world, def, g.x, g.y, g.z, f.x, f.y, f.z, o.body.move.crouched);
+      if (dmg >= 1) this.damage(o, owner, dmg, false, 'frag');
     }
   }
 
@@ -609,11 +664,19 @@ export class MatchRoom extends Room {
     const dmgMsg: DamageMsg = [attacker.id, Math.round(dealt), round(af.x), round(af.z), Math.max(0, Math.round(v.hp))];
     v.client.send('dmg', dmgMsg);
     const hitMsg: HitMsg = [v.id, Math.round(dealt), head ? 1 : 0, killed ? 1 : 0];
-    attacker.client.send('hit', hitMsg);
+    if (attacker !== v) attacker.client.send('hit', hitMsg); // own grenade: no hitmarker on yourself
     if (killed) this.kill(v, attacker, weapon, head);
   }
 
   private kill(v: ServerPlayer, killer: ServerPlayer | null, weapon: string, head: boolean) {
+    // Died with a cooking grenade's pin out: it drops at their feet and goes off when its fuse ends.
+    const held = v.loadout[v.weapon.slot];
+    if (held?.kind === 'grenade' && held.cook && v.weapon.cook >= 0) {
+      const f = v.body.feet;
+      Object.assign(this.nadeStart, { x: f.x, y: f.y + 0.9, z: f.z, vx: 0, vy: 0, vz: 0 });
+      this.nades.spawn(held, v.id, v.team, this.nadeStart, v.weapon.cook);
+      v.weapon.cook = -1;
+    }
     v.alive = false;
     v.hp = 0;
     v.deaths++;
@@ -680,6 +743,7 @@ export class MatchRoom extends Room {
 
   /** New match: reset scores and stats, respawn everyone. */
   private startMatch() {
+    this.nades.clear();
     this.phase = 'playing';
     this.phaseEndsTick = this.serverTick + this.matchSeconds * TICK_RATE;
     this.scores = [0, 0];
@@ -740,7 +804,8 @@ export class MatchRoom extends Room {
         (p.ads ? PF.ADS : 0) |
         (!p.alive ? PF.DEAD : 0) |
         (this.serverTick < p.protectedUntil ? PF.PROTECTED : 0) |
-        ((p.weapon.slot & 3) << PF.SLOT_SHIFT) |
+        slotFlags(p.weapon.slot) |
+        (p.weapon.cook >= 0 ? PF.COOKING : 0) |
         (p.weapon.suppressed[p.weapon.slot] ? PF.SUPPRESSED : 0) |
         (p.railOn && ATTACHMENTS[p.weapon.rail[p.weapon.slot] ?? '']?.kind === 'laser' ? PF.LASER : 0) |
         (p.railOn && ATTACHMENTS[p.weapon.rail[p.weapon.slot] ?? '']?.kind === 'light' ? PF.LIGHT : 0) |
@@ -750,6 +815,11 @@ export class MatchRoom extends Room {
       list.push([p.id, round(f.x), round(f.y), round(f.z), round(p.yaw, 1e4), round(p.pitch, 1e4), flags, round(Math.hypot(m.vel.x, m.vel.z), 100)]);
     }
     const snap: SnapshotMsg = [this.serverTick, list];
+    if (this.nades.list.length) {
+      const ns: SnapGrenade[] = [];
+      for (const g of this.nades.list) ns.push([g.id, g.typeIdx, g.owner, round(g.x), round(g.y), round(g.z)]);
+      snap.push(ns);
+    }
     this.broadcast('snap', snap);
     for (const p of this.players.values()) {
       const ack: AckMsg = [p.lastSeq, p.body.getState(), Math.round(p.hp), p.weapon.mags[p.weapon.slot] ?? 0];

@@ -7,7 +7,14 @@ import {
   COMBAT,
   ATTACHMENTS,
   SLOT,
+  SLOT_COUNT,
   WEAPONS,
+  GRENADES,
+  eyeOf,
+  throwStart,
+  blastDamage,
+  type BoomMsg,
+  type GrenadeDef,
   sanitizeAttachments,
   modsFor,
   modsFrom,
@@ -54,6 +61,7 @@ import { Physics } from './Physics.ts';
 import { Player, type PendingInput } from './Player.ts';
 import { Weapon } from './Weapon.ts';
 import { Targets } from './Targets.ts';
+import { ClientGrenades } from './Grenades.ts';
 import { skinStore } from '../net/Skins.ts';
 import { ATT_VISUALS, visualFor, type WeaponVisual } from './WeaponCatalog.ts';
 
@@ -95,6 +103,8 @@ interface Session {
   /** For "loadout changes apply right away just after spawning" (CS buy time, mirrored on the server). */
   spawnedAt: number;
   firedSinceSpawn: boolean;
+  /** Grenades (practice: local authority; online: the server's + your own throw's instant copy). */
+  nades: ClientGrenades;
 }
 
 /** Kill-feed name for a weapon id. */
@@ -170,6 +180,12 @@ export class Game {
   private stepDist = 0;
   private landDip = 0;
   private camRoll = 0;
+  /** Explosion screen shake (radians of jitter), decays quickly. */
+  private shake = 0;
+  /** After a throw: when to switch back to the previous weapon (performance.now ms; 0 = none). */
+  private switchBackAt = 0;
+  private nadeStart = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 };
+  private boomPos = new THREE.Vector3();
   private punch = 0;
   private fovCurrent = 90;
   private showStats = false;
@@ -368,7 +384,9 @@ export class Game {
     physics.step();
     const weapon = new Weapon(physics);
     weapon.setLoadout(this.settings.loadout, modsFrom(this.loadoutAtt()));
-    this.s = { kind: 'practice', physics, player, weapon, targets, net: null, remotes: null, pending: [], seq: 0, alive: true, hp: COMBAT.maxHp, death: null, lastKiller: 0, kills: [], maxHp: COMBAT.maxHp, spawnedAt: performance.now(), firedSinceSpawn: false };
+    const nades = new ClientGrenades(physics.world, true);
+    this.scene.add(nades.group);
+    this.s = { kind: 'practice', physics, player, weapon, targets, net: null, remotes: null, pending: [], seq: 0, alive: true, hp: COMBAT.maxHp, death: null, lastKiller: 0, kills: [], maxHp: COMBAT.maxHp, spawnedAt: performance.now(), firedSinceSpawn: false, nades };
     this.score = 0;
     this.hud.setMode('practice');
     this.wantSlot = SLOT.primary;
@@ -390,12 +408,21 @@ export class Game {
     const weapon = new Weapon(physics);
     weapon.setLoadout(welcome.spawn.loadout, welcome.spawn.mods);
     const maxHp = welcome.spawn.maxHp;
-    const s: Session = { kind: 'online', physics, player, weapon, targets: null, net, remotes, pending: [], seq: 0, alive: true, hp: maxHp, death: null, lastKiller: 0, kills: [], maxHp, spawnedAt: performance.now(), firedSinceSpawn: false };
+    const nades = new ClientGrenades(physics.world, false);
+    this.scene.add(nades.group);
+    const s: Session = { kind: 'online', physics, player, weapon, targets: null, net, remotes, pending: [], seq: 0, alive: true, hp: maxHp, death: null, lastKiller: 0, kills: [], maxHp, spawnedAt: performance.now(), firedSinceSpawn: false, nades };
     this.s = s;
     this.hud.setHealth(maxHp, maxHp);
     const nameOf = (id: number) => net.roster.get(id)?.name ?? (id === 0 ? 'the void' : `Player ${id}`);
 
-    net.onSnapshot = (snap: SnapshotMsg) => remotes.onSnapshot(snap, net.roster);
+    net.onSnapshot = (snap: SnapshotMsg) => {
+      remotes.onSnapshot(snap, net.roster);
+      nades.onSnapshot(snap[0], snap[2]);
+    };
+    net.onBoom = ([id, typeIdx, owner, x, y, z]: BoomMsg) => {
+      nades.onBoom(id, owner, net.myId);
+      this.boomFx(GRENADES[typeIdx], this.boomPos.set(x, y, z));
+    };
     net.onRoster = () => {
       remotes.myTeam = net.roster.get(net.myId)?.team ?? 0;
       remotes.onRoster(net.roster);
@@ -531,6 +558,10 @@ export class Game {
     this.s = null;
     this.matchPhase = null;
     if (s.targets) this.scene.remove(s.targets.group);
+    s.nades.clear();
+    this.scene.remove(s.nades.group);
+    this.hud.setCook(null);
+    this.switchBackAt = 0;
     if (s.remotes) {
       s.remotes.clear();
       this.scene.remove(s.remotes.group);
@@ -594,14 +625,22 @@ export class Game {
       this.hud.showScoreboard(s.kind === 'online' && this.input.down('Tab'));
       const wheel = this.input.consumeWheel();
       if (!this.frozen(s)) {
-        // Loadout: 1 primary, 2 secondary, 3 melee, Q = last weapon, wheel cycles.
+        // Loadout: 1 primary, 2 secondary, 3 melee, 4 / 5 grenades, Q = last weapon, wheel cycles (skips used grenades).
         let want = -1;
         if (this.input.consumePressed('Digit1')) want = SLOT.primary;
         if (this.input.consumePressed('Digit2')) want = SLOT.secondary;
         if (this.input.consumePressed('Digit3')) want = SLOT.melee;
+        if (this.input.consumePressed('Digit4')) want = SLOT.grenadeA;
+        if (this.input.consumePressed('Digit5')) want = SLOT.grenadeB;
         if (this.input.consumePressed('KeyQ')) want = this.lastSlot;
-        if (wheel !== 0) want = (this.wantSlot + Math.sign(wheel) + 3) % 3;
-        if (want >= 0 && want !== this.wantSlot) this.selectSlot(want);
+        if (wheel !== 0) {
+          want = this.wantSlot;
+          for (let i = 0; i < SLOT_COUNT; i++) {
+            want = (want + Math.sign(wheel) + SLOT_COUNT) % SLOT_COUNT;
+            if (this.slotUsable(s, want)) break;
+          }
+        }
+        if (want >= 0 && want !== this.wantSlot && this.slotUsable(s, want)) this.selectSlot(want);
       }
     }
 
@@ -630,6 +669,7 @@ export class Game {
 
     s?.targets?.render(alpha);
     s?.remotes?.update(frameDt, this.camera, s ? this.losFor(s) : null);
+    if (s) this.updateGrenades(s, frameDt);
     // Audio listener follows the camera (other players' shots are positional).
     this.camera.getWorldDirection(this.tmpFwd);
     this.tmpUp.set(0, 1, 0).applyQuaternion(this.camera.quaternion);
@@ -741,7 +781,10 @@ export class Game {
     this.camRoll += ((sliding ? -0.05 : 0) - this.camRoll) * Math.min(1, frameDt * 10);
     // CS view punch (recoil kick) is part of the weapon state: the camera shows it, bullets follow it.
     const kick = punchRad(s.weapon.st);
-    this.camera.rotation.set(p.pitch + kick.pitch + this.punch, p.yaw + kick.yaw, this.camRoll, 'YXZ');
+    this.shake = Math.max(0, this.shake - frameDt * this.shake * 6 - frameDt * 0.01);
+    const shX = this.shake > 0 ? (Math.random() - 0.5) * this.shake : 0;
+    const shY = this.shake > 0 ? (Math.random() - 0.5) * this.shake : 0;
+    this.camera.rotation.set(p.pitch + kick.pitch + this.punch + shX, p.yaw + kick.yaw + shY, this.camRoll, 'YXZ');
     const sprinting = p.move.sprinting && p.horizontalSpeed > 6;
     // Scoped snipers: overlay + strong zoom once fully aimed; everything else: mild ADS zoom.
     // Sniper scopes: full-screen scope overlay + strong zoom once fully aimed.
@@ -789,7 +832,13 @@ export class Game {
     return 1 - s.weapon.ads * (1 - adsFov);
   }
 
-  /** Switch to a loadout slot (0 primary, 1 secondary, 2 melee): viewmodel + HUD; the sim switches via the input. */
+  /** A slot you can switch to (grenade slots only while you still have that grenade). */
+  private slotUsable(s: Session, slot: number): boolean {
+    const d = s.weapon.loadout[slot];
+    return !!d && (d.kind !== 'grenade' || (s.weapon.st.mags[slot] ?? 0) > 0);
+  }
+
+  /** Switch to a loadout slot (0 primary, 1 secondary, 2 melee, 3 / 4 grenades): viewmodel + HUD; the sim switches via the input. */
   selectSlot(slot: number, silent = false) {
     if (slot !== this.wantSlot) this.lastSlot = this.wantSlot;
     this.wantSlot = slot;
@@ -1025,6 +1074,12 @@ export class Game {
     if (res.reloaded || (s.weapon.st.shellReloading && s.weapon.mag !== lastMag)) this.sfx.shell();
     let shotSoundDone = false;
     if (res.swing) this.viewmodel.onSwing(res.swing === 'stab');
+    if (res.pinPulled) {
+      this.viewmodel.onPinPull();
+      this.sfx.pin();
+    }
+    if (res.thrown) this.onThrown(s, res.thrown.def, res.thrown.cooked, res.thrown.inHand);
+    s.nades.step(dt, (g) => this.boomLocal(s, GRENADES[g.typeIdx]!, this.boomPos.set(g.x, g.y, g.z)));
     for (const shot of res.results) {
       if (!shotSoundDone && !shot.melee) this.viewmodel.onShot();
       if (shot.melee) {
@@ -1184,6 +1239,75 @@ export class Game {
     const p = new THREE.Vector3(ndc.x, ndc.y, 0.5).unproject(this.camera);
     const dir = p.sub(this.camera.position).normalize();
     return this.camera.position.clone().addScaledVector(dir, 1.2);
+  }
+
+  /** A grenade left your hand: fly your copy right away (practice: the real one); overcooked = it goes off here. */
+  private onThrown(s: Session, def: GrenadeDef, cooked: number, inHand: boolean) {
+    this.viewmodel.onThrow();
+    this.sfx.throwNade();
+    s.firedSinceSpawn = true;
+    const p = s.player;
+    const f = p.feet;
+    // Same start as the server: eye after this tick's movement, view angles, part of the velocity.
+    throwStart(def, eyeOf(f.x, f.y, f.z, p.move.crouched), p.yaw, p.pitch, p.move.vel, this.nadeStart);
+    if (inHand) {
+      // Online the server's 'boom' (and damage) arrives by itself.
+      if (s.kind === 'practice') this.boomLocal(s, def, this.boomPos.set(this.nadeStart.x, this.nadeStart.y, this.nadeStart.z));
+    } else {
+      const me = s.net?.myId ?? 1;
+      s.nades.throwLocal(def, me, s.net?.roster.get(me)?.team ?? 0, this.nadeStart, cooked);
+    }
+    this.switchBackAt = performance.now() + 420;
+  }
+
+  /** Practice: a grenade went off (local authority): effects, then frag damage to the dummies. */
+  private boomLocal(s: Session, def: GrenadeDef, at: THREE.Vector3) {
+    this.boomFx(def, at);
+    if (def.id !== 'frag' || !s.targets) return;
+    const targets = s.targets;
+    targets.forEachAlive((id, pos) => {
+      const dmg = blastDamage(s.physics.world, def, at.x, at.y, at.z, pos.x, pos.y, pos.z, false);
+      if (dmg < 1) return;
+      this.hud.hit(false);
+      if (targets.damage(id, dmg)) {
+        this.score++;
+        this.hud.setScore(this.score);
+        this.sfx.kill();
+        this.hud.flashToast('FRAGGED');
+      }
+    });
+  }
+
+  /** Explosion visuals + sound + screen shake (online: from the server's 'boom'). */
+  private boomFx(def: GrenadeDef | undefined, at: THREE.Vector3) {
+    if (def?.id !== 'frag') return;
+    this.effects.explosion(at);
+    const d = this.camera.position.distanceTo(at);
+    this.sfx.explosion(at.x, at.y, at.z, d);
+    if (d < 20) this.shake = Math.max(this.shake, 0.012 + 0.05 * (1 - d / 20));
+  }
+
+  /** Per frame: draw grenades, the aim arc + fuse ring while cooking, and switch back after a throw. */
+  private updateGrenades(s: Session, frameDt: number) {
+    s.nades.render(frameDt, s.remotes?.renderTick ?? 0, s.net?.myId ?? 1);
+    const g = s.weapon.grenade;
+    const st = s.weapon.st;
+    const cooking = !!g && st.cook >= 0 && s.alive && !this.paused;
+    if (cooking) {
+      const p = s.player;
+      const f = p.feet;
+      throwStart(g, eyeOf(f.x, f.y, f.z, p.move.crouched), p.yaw, p.pitch, p.move.vel, this.nadeStart);
+      s.nades.showArc(s.physics.world, this.nadeStart, this.camera.position);
+    } else s.nades.showArc(s.physics.world, null);
+    this.hud.setCook(cooking && g.cook ? Math.max(0, 1 - st.cook / g.fuse) : null);
+    if (this.switchBackAt && performance.now() >= this.switchBackAt) {
+      this.switchBackAt = 0;
+      if (!this.slotUsable(s, this.wantSlot)) {
+        const back = this.slotUsable(s, this.lastSlot) && this.lastSlot !== this.wantSlot ? this.lastSlot : SLOT.primary;
+        this.selectSlot(back, true);
+      }
+    }
+    void frameDt;
   }
 
   private updateStats(frameDt: number, simMs: number) {

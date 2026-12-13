@@ -33,6 +33,8 @@ interface Hold {
   support: number | null;
   /** How much the aim pitch tilts the weapon (knife: less). */
   pitchMul: number;
+  /** Right hand: how far down the model it holds (fraction of the bottom half; default 0.55). */
+  gripDrop?: number;
 }
 // Long guns: stock in the right shoulder pocket beside the head (x clears the 0.225 m half-head), sights at cheek level.
 const LONG = { scale: 1.2, x: 0.25, y: 0.03, rear: 0.06, twist: -0.75, pitchMul: 1 };
@@ -45,6 +47,8 @@ const HOLD: Record<string, Hold> = {
   pistol: { scale: 1.5, x: 0.06, y: -0.06, rear: -0.36, twist: -0.15, grip: 0.3, support: 0.3, pitchMul: 1 },
   // Knife: one hand, low and forward, blade out.
   knife: { scale: 1.5, x: 0.3, y: -0.32, rear: -0.22, twist: -0.2, grip: 0.36, support: null, pitchMul: 0.5 }, // grip: on the karambit handle, ahead of the finger ring
+  // Grenade: one hand, upright in the fist, low in front of the right side of the chest.
+  grenade: { scale: 2.2, x: 0.26, y: -0.26, rear: -0.24, twist: -0.2, grip: 0.5, support: null, pitchMul: 0.4, gripDrop: 1.5 }, // big + on top of the fist, so it reads at range
 };
 /** Per-gun tweaks where a model's layout differs from its class (bullpup: grip and handguard sit further forward). */
 const HOLD_GUN: Record<string, Partial<Hold>> = {
@@ -493,7 +497,7 @@ export class Character {
       tmpM2.copy(body.matrix).invert().multiply(this.aim.matrix);
       const g = this.gun.position, box = this.gunBox, h = this.hold;
       const pistol = h.support !== null && h.support === h.grip;
-      handPoint(box, h.grip, 0.55, target).add(g);
+      handPoint(box, h.grip, h.gripDrop ?? 0.55, target).add(g);
       this.boltHand(target, box);
       this.arm(armR, target.applyMatrix4(tmpM2), poleElbowR);
       if (h.support === null) this.restArm(armL, -1, moving);

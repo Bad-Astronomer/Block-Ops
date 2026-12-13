@@ -163,6 +163,30 @@ export class Sfx {
     this.noise(0.22, 600, 0.5, 0.5 * vol, 'lowpass', 0, dest);
     this.tone(150, 0.12, 0.55 * vol, 'triangle', 45, 0, dest);
   }
+  /** Grenade explosion at a world position: crack + long low rumble, muffled with distance. */
+  explosion(x: number, y: number, z: number, dist: number) {
+    if (!this.ok) return;
+    const dest = this.spatial(x, y, z, Math.min(1, dist / 90));
+    const vol = dist < 4 ? 1.2 : 1;
+    this.noise(0.15, 1500, 0.5, 0.8 * vol, 'bandpass', 0, dest);
+    this.noise(1.1, 260, 0.4, 1.0 * vol, 'lowpass', 0, dest);
+    this.tone(70, 0.7, 0.9 * vol, 'triangle', 25, 0, dest);
+    this.noise(0.5, 3500, 0.6, 0.12 * vol, 'highpass', 0.08, dest); // debris patter
+  }
+
+  /** Grenade pin pulled: a metallic ping + click. */
+  pin() {
+    if (!this.ok) return;
+    this.tone(2400, 0.05, 0.1, 'triangle', 1800);
+    this.noise(0.03, 5000, 2, 0.08, 'bandpass', 0.04);
+  }
+
+  /** Grenade thrown: a short whoosh. */
+  throwNade() {
+    if (!this.ok) return;
+    this.noise(0.18, 900, 0.7, 0.18, 'bandpass');
+  }
+
   hit(head: boolean) {
     if (!this.ok) return;
     this.tone(head ? 1900 : 1250, 0.06, 0.22, 'square');

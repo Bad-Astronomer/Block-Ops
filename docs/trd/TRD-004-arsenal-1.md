@@ -20,14 +20,15 @@ with real models from the chosen asset pack, plus the loadout screen and frag an
 - **Optics:** dot sights on weapons that have them. A scope overlay with 1–2 zoom levels for snipers (ADR-0005).
 - **Loadout screen:** primary / secondary / melee / grenade type, opened during the respawn countdown or from the Esc menu,
   and remembered locally.
-- **Grenades:** 2 per life. Short throw only (`G`), no cooking. Frag: 2.5 s fuse, 100→0 dmg over 6 m, line-of-sight checked,
-  self-damage on, team damage off. Smoke: a cube cloud for ~12 s. Server-simulated (Rapier dynamic ball). Clients
-  predict only the throw.
+- **Grenades (owner, 2026-12-13):** frag, flashbang, smoke and molotov on slots 4 / 5 (two different types, one each per
+  life), cooking with a fuse ring, wind-up, dotted aim arc without bounces. Server-owned after the throw (shared flight
+  code; the thrower sees an instant local copy). Rules in WEAPONS.md → Grenades. Built in steps: G1 frag, G2 smoke +
+  molotov, G3 flashbang, G4 loadout picker + third-person throw animation + HUD counts.
 - **Assets:** import the chosen pack (glTF), normalise scale and orientation, a palette/atlas texture, first-person and
   third-person attachment points. Build missing items to match the style.
 
 ## 3. Non-goals
-Arsenal II weapons (BX Bullpup, Auto-12, Hornet, Sixer, Whisper), attachments, camos, flashbangs, cooking.
+Arsenal II weapons (BX Bullpup, Auto-12, Hornet, Sixer, Whisper), attachments, camos. (Flashbangs and cooking moved into scope, owner 2026-12-13.)
 
 ## 4. Acceptance criteria
 - [ ] Every weapon in the batch matches its WEAPONS.md row (TTK verified on dummies and online)
@@ -54,5 +55,22 @@ Built ahead of finishing M3, at the owner's request ("give me a place to try all
 - Weapon customization (2026-12-12, details in WEAPONS.md → Attachments, ADR-0006): R4 optic / barrel / underbarrel / rail
   slots, Whisper optic / barrel / rail; trade-offs shown as stat bar changes; lens-shader optics with reticle
   customization; lasers + flashlights (T); model fixes baked by `scripts/fix-attachments.mjs`; `Z` aim toggle.
-- Not done: frag / smoke grenades, attachment slots for the rest of the roster, shotgun pump animation.
+- Not done: smoke / molotov / flashbang (G2–G4), grenade picker in the tablet.
+
+### G1 Frag (2026-12-13)
+- Shared: `weapons/grenades.ts` (defs, picks, `GRENADE_PHYS`), `physics/Grenades.ts` (`GrenadeSim`: a 7 cm ball swept
+  against the map only and reflected; `throwStart`; `predictArc` for the aim arc; `blastDamage`). `WeaponDef` gains
+  `GrenadeDef`; loadout slots 3 / 4; `tickWeapon` grenade branch (pin, wind-up, cook, overcook, one per slot per life;
+  empty grenade slots can't be selected). Protocol: third slot bit (`BTN.SLOT_HI`, `PF.SLOT_HI`), `PF.COOKING`,
+  grenades in snapshots (`SnapGrenade`), `'boom'` message.
+- Server: `GrenadeSim` stepped every tick after the world; throws spawn on the input tick; frag damage via
+  `blastDamage` to the thrower and enemies only; overcook goes off in hand; dying while cooking drops it live.
+- Client: `game/Grenades.ts` (`ClientGrenades`: practice = local authority, online = server grenades interpolated on the
+  remote timeline + your own instant copy, hidden server twin; dotted arc with screen-constant dots and a landing ring),
+  procedural frag model, first-person hold / wind-up / cook tremble / throw, auto switch back after the throw, fuse ring,
+  explosion effect (`Effects.explosion`), sound, screen shake; third-person: grenade held on top of the fist.
+- Verified: practice falloff on a dummy (1 m 83, 3 m 50, 5 m 17, 7 m 0; a wall blocks it), overcook goes off once and
+  uses the grenade; online (two tabs, private room): the server's boom reaches both, 11 self-damage from your own frag,
+  the other player sees the grenade in 95 snapshots; your local copy vs the server at the fuse: **1 mm** apart.
+  Not yet: an enemy caught by a frag online (same code path as self-damage; team rule on the server).
 

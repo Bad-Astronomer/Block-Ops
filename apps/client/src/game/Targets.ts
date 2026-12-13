@@ -63,6 +63,13 @@ export class Targets {
     });
   }
 
+  /** Live dummies: id + feet position (grenade blasts in practice). */
+  forEachAlive(cb: (id: number, pos: THREE.Vector3) => void) {
+    this.list.forEach((t, id) => {
+      if (t.dead <= 0) cb(id, t.pos);
+    });
+  }
+
   /** Apply damage. Returns true if this hit killed the target. */
   damage(id: number, amount: number): boolean {
     const t = this.list[id];

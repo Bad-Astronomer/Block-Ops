@@ -60,6 +60,25 @@ export class Hud {
     this.set(this.score, 'score', String(n));
   }
 
+  private cookRing: HTMLDivElement | null = null;
+  private cookShown = -1;
+  /** Grenade fuse ring beside the crosshair while cooking: `left` 1 → 0 (fuse used up), null hides it. */
+  setCook(left: number | null) {
+    const v = left === null ? -1 : Math.round(left * 60) / 60;
+    if (v === this.cookShown) return;
+    this.cookShown = v;
+    if (!this.cookRing) {
+      this.cookRing = document.createElement('div');
+      this.cookRing.id = 'cookring';
+      this.crosshair.parentElement!.append(this.cookRing);
+    }
+    this.cookRing.style.display = v < 0 ? 'none' : '';
+    if (v >= 0) {
+      this.cookRing.style.setProperty('--p', String(v));
+      this.cookRing.classList.toggle('late', v < 0.3);
+    }
+  }
+
   /** Spread (radians) → crosshair gap in px for the current FOV. */
   setSpread(spread: number, fovDeg: number, ads: boolean, optic = false) {
     const px = (Math.tan(spread) / Math.tan((fovDeg * Math.PI) / 360)) * (window.innerHeight / 2);

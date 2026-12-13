@@ -19,7 +19,7 @@ weapon definitions. Names are placeholders. Rename freely.
 | Primary | `1` | rifle / sniper / shotgun / SMG |
 | Secondary | `2` | pistol |
 | Melee | `3` | knife / karambit |
-| Grenade | `4` or `G` to throw | **frag _or_ smoke**, chosen in the loadout. **2 per life** |
+| Grenades | `4` and `5` | **two different types** from frag / flashbang / smoke / molotov, picked in the loadout. **One of each per life** (owner, 2026-12-13) |
 
 - Loadout is picked on the death/spawn screen and remembered between matches. **No team restrictions.**
   If a weapon is unpopular, the group can agree not to use it. A host-side "weapon ban" room setting is a possible later addition.
@@ -104,13 +104,30 @@ Scoped snipers are inaccurate when not scoped (no-scopes are a fun gamble, not r
 | | RMB stab | 70 | slow (1 s), **backstab = instant kill** |
 | | | | Holding the knife: move ×1.1 (fastest) |
 
-### Grenades (2 per life, frag _or_ smoke)
+### Grenades (owner decisions 2026-12-13; replaces the earlier "frag or smoke, G to throw, no cooking" plan)
+
+- **Slots 4 and 5** hold two different types picked in the loadout, **one of each per life**. Once thrown, that slot is
+  empty until you respawn (keys and the wheel skip it).
+- **Throwing:** press = pull the pin and a short **wind-up** (0.25 s); hold = **cook** (frag and flash: the fuse is
+  running, a ring beside the crosshair shows what's left, red near the end); release = throw (a release during the
+  wind-up throws when it ends). While holding, a **faint dotted arc** shows the flight to where it first lands, with a
+  ring there. **The arc doesn't show bounces.** Switching weapon with the pin out puts the pin back.
+- **Overcooking blows up in your hand.** Dying with a cooking grenade drops it live at your feet.
+- **Who it affects:** frags, flashbangs and molotovs hit **enemies and yourself, never teammates**.
+- **Networking (agreed with the owner):** after the throw the **server owns the grenade**: its flight, bounces, fuse and
+  the explosion with its damage. Everyone sees the server's grenade (snapshot positions). The thrower also sees an
+  instant local copy run by the same code from the same start, so it leaves the hand without lag; it matches the
+  server's to about a millimetre.
 
 | Name | Behaviour |
 |---|---|
-| **Frag** | **Short throw only** (no cooking in v1). Bouncy physics, 2.5 s fuse from release. 100 damage at the centre, falloff to 0 at 6 m, blocked by walls (line-of-sight check). **Hurts yourself, not teammates.** Blocky cube explosion and screen shake |
-| **Smoke** | Pops after 1.5 s into a cloud of soft grey cubes for ~12 s that blocks vision (and blocks bullets' tracers visually, not damage) |
-| _Flashbang_ | **Not planned for now**, because teammates would flash each other constantly |
+| **Frag** ✅ | Cooks. 2.5 s fuse from the pin pull. Bounces (restitution 0.42, friction 0.72). 100 damage at the centre falling linearly to 0 at 6 m, to the best visible point of the body (chest / head / feet; walls block it). Blocky fireball of glowing cubes + debris, boom, screen shake |
+| **Flashbang** | Cooks. 1.5 s fuse. Blinds (white screen fade up to ~3 s, ringing) by how directly you look at it and how close it is; walls block it. The server decides who is flashed |
+| **Smoke** | Pops once it stops rolling (2 s at most) into a ~4 m cloud of soft grey cubes for 12 s; hides name tags behind it; bullets still pass. Puts out molotov fire |
+| **Molotov** | Breaks on landing on a floor (bounces off walls; 2 s at most). Spreads a ~2.5 m patch of blocky fire for 7 s, ~25 damage per second |
+
+Throw: 15 m/s along the view tipped up 0.15 rad, plus 60% of your own velocity; grenade gravity 14 m/s². Tunables in
+`packages/shared/src/weapons/grenades.ts`.
 
 ## Movement speed by weapon held
 

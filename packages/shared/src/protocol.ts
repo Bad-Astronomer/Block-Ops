@@ -21,12 +21,13 @@ import type { AttachmentSet, WeaponMods } from './weapons/attachments.ts';
  * Server → client
  *   'welcome' WelcomeMsg                    once after joining
  *   'roster'  RosterEntry[]                 on join/leave/rename
- *   'snap'    SnapshotMsg                   30 Hz, everyone's transforms
+ *   'snap'    SnapshotMsg                   30 Hz, everyone's transforms + grenades in flight
  *   'ack'     AckMsg                        30 Hz, only to the owner: authoritative state for reconciliation
  *   'shot'    [shooterId, ...ShotMsg]       server-computed shot visuals, to everyone but the shooter
  *   'hit'     HitMsg                        to the shooter: confirmed damage
  *   'dmg'     DamageMsg                     to the victim: damage taken + attacker position
  *   'death'   DeathMsg                      broadcast: kill feed / effects
+ *   'boom'    BoomMsg                       broadcast: a grenade went off (server-decided; damage already applied)
  *   'spawn'   SpawnMsg                      to the player: (re)spawned
  *   'match'   MatchMsg                      on join, on every phase/score change, and every 5 s (timer resync)
  *   'notice'  string                        short toast for one player (e.g. team switch refused)
@@ -55,7 +56,7 @@ export const BTN = {
   FIRE: 512,
   RELOAD: 1024,
   MODE: 2048,
-  /** Bits 12–13: loadout slot (0 primary, 1 secondary, 2 melee). */
+  /** Bits 12–13 + SLOT_HI: loadout slot (0 primary, 1 secondary, 2 melee, 3 / 4 grenades). */
   SLOT_SHIFT: 12,
   /** Rail device (laser / flashlight) switched on (T toggles; state sent every input). */
   LIGHT: 16384,
@@ -64,6 +65,8 @@ export const BTN = {
    * (slower walk) and is only sent while holding a gun; using ADS for both meant knife stabs never reached the server.
    */
   ALT: 32768,
+  /** Third slot bit (slots 4 and 5 = grenades). */
+  SLOT_HI: 65536,
 } as const;
 
 /** [seq, buttons, yaw, pitch, renderTick] — renderTick = the server tick the client was seeing (lag compensation). */
@@ -96,6 +99,7 @@ export function encodeInput(seq: number, m: MoveInput, jumpPressed: boolean, pit
   if (x.reload) b |= BTN.RELOAD;
   if (x.toggleMode) b |= BTN.MODE;
   b |= (x.slot & 3) << BTN.SLOT_SHIFT;
+  if (x.slot & 4) b |= BTN.SLOT_HI;
   if (x.light) b |= BTN.LIGHT;
   if (x.alt ?? m.ads) b |= BTN.ALT;
   return [seq, b, m.yaw, pitch, x.renderTick];
@@ -131,7 +135,7 @@ export function decodeInput(cmd: InputCmd): DecodedInput {
       alt: (b & BTN.ALT) !== 0,
       reload: (b & BTN.RELOAD) !== 0,
       toggleMode: (b & BTN.MODE) !== 0,
-      slot: (b >> BTN.SLOT_SHIFT) & 3,
+      slot: ((b >> BTN.SLOT_SHIFT) & 3) | (b & BTN.SLOT_HI ? 4 : 0),
       railOn: (b & BTN.LIGHT) !== 0,
     },
     renderTick,
@@ -160,7 +164,7 @@ export const PF = {
   ADS: 16,
   DEAD: 32,
   PROTECTED: 64,
-  /** Bits 7–8: held loadout slot (remote weapon model, shot sound). */
+  /** Bits 7–8 + SLOT_HI: held loadout slot (remote weapon model, shot sound). */
   SLOT_SHIFT: 7,
   /** Held gun has its suppressor on (remote model, quiet shots, no tracer). */
   SUPPRESSED: 512,
@@ -173,16 +177,26 @@ export const PF = {
   /** A knife swing started within the last SWING_FLAG_TICKS; STAB tells a stab from a slash. */
   SWING: 8192,
   STAB: 16384,
+  /** Third slot bit (grenade slots). */
+  SLOT_HI: 32768,
+  /** Grenade pin pulled (wind-up / cooking pose). */
+  COOKING: 65536,
 } as const;
 /** How long the SWING flag stays up after a swing (ticks): long enough that a 30 Hz snapshot always catches it. */
 export const SWING_FLAG_TICKS = 12;
 
-export const snapSlot = (flags: number) => (flags >> PF.SLOT_SHIFT) & 3;
+export const snapSlot = (flags: number) => ((flags >> PF.SLOT_SHIFT) & 3) | (flags & PF.SLOT_HI ? 4 : 0);
+/** Pack a loadout slot into snapshot flags. */
+export const slotFlags = (slot: number) => ((slot & 3) << PF.SLOT_SHIFT) | (slot & 4 ? PF.SLOT_HI : 0);
 
 /** [id, x, y, z, yaw, pitch, flags, horizontalSpeed] */
 export type SnapPlayer = [number, number, number, number, number, number, number, number];
-/** [serverTick, players] */
-export type SnapshotMsg = [number, SnapPlayer[]];
+/** A grenade in flight: [id, typeIdx (GRENADES), ownerId, x, y, z]. */
+export type SnapGrenade = [number, number, number, number, number, number];
+/** [serverTick, players, grenades in flight (omitted when none)] */
+export type SnapshotMsg = [number, SnapPlayer[], SnapGrenade[]?];
+/** A grenade went off: [id, typeIdx, ownerId, x, y, z, inHand (0/1: overcooked)]. */
+export type BoomMsg = [number, number, number, number, number, number, number];
 
 /** [lastProcessedSeq, state, hp, mag] */
 export type AckMsg = [number, BodyState, number, number];

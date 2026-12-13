@@ -351,7 +351,7 @@ export class LoadoutPanel {
     this.custom.hidden = false;
     const w = this.gunInSlot(slot);
     this.customTitle.textContent = w.name;
-    this.customSub.textContent = w.cs;
+    this.customSub.textContent = 'cs' in w ? w.cs : '';
     this.renderCustom();
   }
 
@@ -552,10 +552,10 @@ export class LoadoutPanel {
     const d = this.detail;
     d.innerHTML = `<div class="tab-plate big"><img alt=""></div><div class="tab-d-name"><b></b><small></small></div>`;
     d.querySelector('b')!.textContent = w.name;
-    d.querySelector('small')!.textContent = w.cs;
+    d.querySelector('small')!.textContent = 'cs' in w ? w.cs : '';
     void weaponIcon(w.id).then((url) => (d.querySelector('img')!.src = url));
     if (w.kind === 'gun') this.gunDetail(d, w);
-    else this.meleeDetail(d, w);
+    else if (w.kind === 'melee') this.meleeDetail(d, w);
   }
 
   private gunDetail(d: HTMLElement, base: GunDef) {

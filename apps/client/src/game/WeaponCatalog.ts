@@ -4,7 +4,7 @@ import type { ReticleShape } from '../render/Reticles.ts';
  * and whether it has a magnified scope (overlay, ADR-0005). Ids match the shared weapon defs
  * (packages/shared/src/weapons/defs.ts); stats live there. Some models here aren't in any loadout.
  */
-export type WeaponKind = 'rifle' | 'sniper' | 'shotgun' | 'smg' | 'pistol' | 'knife';
+export type WeaponKind = 'rifle' | 'sniper' | 'shotgun' | 'smg' | 'pistol' | 'knife' | 'grenade';
 
 export interface WeaponVisual {
   id: string;
@@ -117,6 +117,8 @@ export const CATALOG: WeaponVisual[] = [
   // Melee
   // Karambit built in code (render/ProcModels.ts; owner: make the knife a lot cooler).
   { id: 'knife', name: 'Karambit', file: 'proc:karambit', length: 0.36, kind: 'knife' },
+  // Grenades built in code (render/ProcModels.ts).
+  { id: 'frag', name: 'Frag', file: 'proc:frag', length: 0.12, kind: 'grenade' },
 ];
 
 /** Loadout weapon id → catalog model id (same ids except the knife). */

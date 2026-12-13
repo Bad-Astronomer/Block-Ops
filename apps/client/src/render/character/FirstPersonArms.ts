@@ -46,6 +46,8 @@ export const FP_GUN_HANDS: Record<string, FpHands> = {
   // Snipers: the tall scope lifts the model's centreline, so both hands sat high over the stock (owner: lower).
   longbow: { drop: 0.6, supportDrop: 0.75 },
   sparrow: { drop: 0.6, supportDrop: 0.75 },
+  // Grenade upright in the fist: hand on the lower body, cap and lever showing above it.
+  frag: { drop: 1.0 },
 };
 
 /** Off-screen point (viewmodel-camera space) the left hand drops to when swapping a mag or fetching a shell. */

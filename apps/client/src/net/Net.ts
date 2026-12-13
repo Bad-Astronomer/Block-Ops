@@ -5,6 +5,7 @@ import {
   ROOM_LOBBY,
   ROOM_MATCH,
   type AckMsg,
+  type BoomMsg,
   type CreateRoomOptions,
   type DamageMsg,
   type DeathMsg,
@@ -103,6 +104,8 @@ export class NetSession {
   onHit: (m: HitMsg) => void = () => {};
   onDamage: (m: DamageMsg) => void = () => {};
   onDeath: (m: DeathMsg) => void = () => {};
+  /** A grenade went off (server-decided). */
+  onBoom: (m: BoomMsg) => void = () => {};
   onSpawn: (m: SpawnMsg) => void = () => {};
   onMatch: (m: MatchMsg) => void = () => {};
   onNotice: (text: string) => void = () => {};
@@ -139,6 +142,7 @@ export class NetSession {
       this.onRoster();
     });
     this.on('snap', (s: SnapshotMsg) => this.onSnapshot(s));
+    this.on('boom', (m: BoomMsg) => this.onBoom(m));
     this.on('ack', (a: AckMsg) => this.onAck(a));
     this.on('shot', (m: [number, ...ShotMsg]) => this.onShot(m[0], m.slice(1) as ShotMsg));
     this.on('hit', (m: HitMsg) => this.onHit(m));

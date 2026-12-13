@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { DEFAULT_LOADOUT, PF, TICK_RATE, rayHitPlayer, snapSlot, type AttachmentSet, type HitZone, type LoadoutIds, type RosterEntry, type SnapshotMsg } from '@blockops/shared';
+import { DEFAULT_GRENADES, DEFAULT_LOADOUT, PF, TICK_RATE, rayHitPlayer, snapSlot, type AttachmentSet, type HitZone, type LoadoutIds, type RosterEntry, type SnapshotMsg } from '@blockops/shared';
 import { Character, type CharacterAnim } from '../render/character/Character.ts';
 import { skinStore } from './Skins.ts';
 import { NameTags, TAG_FAR_DIST } from '../ui/NameTags.ts';
@@ -270,6 +270,7 @@ export class RemotePlayers {
   }
 
   private weaponIdOf(r: Remote): string {
+    if (r.slot >= 3) return DEFAULT_GRENADES[r.slot - 3] ?? 'frag'; // grenade picks reach the roster with the tablet (step 4)
     return r.slot === 2 ? 'karambit' : (r.loadout[r.slot] ?? 'kv47');
   }
 

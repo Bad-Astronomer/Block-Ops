@@ -12,6 +12,7 @@ import {
   shotRng,
   tickWeapon,
   type GunDef,
+  type GrenadeDef,
   type HitZone,
   type LoadoutIds,
   type MeleeDef,
@@ -66,8 +67,14 @@ export class Weapon {
 
   constructor(private readonly physics: Physics) {}
 
-  get def(): GunDef | MeleeDef {
+  get def(): WeaponDef {
     return this.loadout[this.st.slot]!;
+  }
+
+  /** Grenade in hand (slots 4 / 5), or null. */
+  get grenade(): GrenadeDef | null {
+    const d = this.def;
+    return d.kind === 'grenade' ? d : null;
   }
 
   /** New weapons (spawn or loadout change): fresh state, same slot — the server does the same. */
@@ -155,8 +162,8 @@ export class Weapon {
       const g = gunInHand(this.loadout, this.st)!; // suppressor changes damage/falloff
       out.results.push(this.trace(ctx, new THREE.Vector3(d.x, d.y, d.z), g.range, 0, (zone, dist) => bulletDamage(g, dist, zone), onTargetHit, remoteHit, false));
     }
-    if (res.swing) {
-      const knife = this.def as MeleeDef;
+    if (res.swing && this.def.kind === 'melee') {
+      const knife: MeleeDef = this.def;
       const spec = res.swing === 'stab' ? knife.stab : knife.slash;
       const d = aimDir(ctx.yaw, ctx.pitch);
       // Same as the server: reach to the body surface, the pad only adds sideways forgiveness.
