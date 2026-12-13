@@ -1,4 +1,4 @@
-import { Room, type Client } from 'colyseus';
+import { Room, matchMaker, type Client } from 'colyseus';
 import {
   ATTACHMENTS,
   SAFFRON,
@@ -48,6 +48,11 @@ import {
   smokeBlocks,
   KILL_MOD,
   type KillcamMsg,
+  type VotesMsg,
+  type MigrateMsg,
+  MAPS,
+  mapVariantId,
+  ROOM_MATCH,
   type ChatMsg,
   CHAT_MAX,
   WEAPONS,
@@ -122,6 +127,11 @@ const HISTORY = 64;
 const DEV_TUNING = process.env.NODE_ENV !== 'production';
 let tuneOverrides: Record<string, number> = {};
 const liveRooms = new Set<MatchRoom>();
+/** Every map × time × weather a vote can pick (same ids as the client's map cards). */
+const VARIANTS = MAPS.flatMap(({ id, def }) =>
+  timesOf(def).flatMap((time) => weathersOf(def).map((weather) => ({ id: mapVariantId(id, time, weather), map: id, time, weather, name: def.name }))),
+);
+const VARIANT_IDS = new Set(VARIANTS.map((v) => v.id));
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no 0/O/1/I confusion
 const activeCodes = new Set<string>();
@@ -227,6 +237,14 @@ const FROZEN_WEAPON = { fire: false, alt: false, reload: false, toggleMode: fals
 export class MatchRoom extends Room {
   private map: MapDef = SAFFRON;
   private mapId = 'saffron';
+  /** How this room was created (a map vote reopens it with the same settings on another map). */
+  private createOpts: Partial<CreateRoomOptions> & { code?: string; moved?: boolean } = {};
+  /** Just reopened by a map vote: rejoining players keep their team / host (until this time, ms). */
+  private movedUntil = 0;
+  /** Map vote (results phase): player session → variant id. */
+  private votes = new Map<string, string>();
+  /** Set when the vote moved the room: reopen on this map once disposed. */
+  private moveTo: MigrateMsg | null = null;
   private time: TimeOfDay = 'day';
   private weather: Weather = 'clear';
   /** Server tick of the next lightning strike (storms only). */
@@ -262,8 +280,14 @@ export class MatchRoom extends Room {
   /** Dev: server tick cost with bots (logged every 30 s). */
   private tickMs = { sum: 0, max: 0, n: 0 };
 
-  async onCreate(options: Partial<CreateRoomOptions>) {
-    this.roomId = makeRoomCode();
+  async onCreate(options: Partial<CreateRoomOptions> & { code?: string; moved?: boolean }) {
+    // A map vote reopens the room on the same code (the old room is gone by now).
+    const code = typeof options?.code === 'string' && /^[A-Z0-9]{5}$/.test(options.code) && !activeCodes.has(options.code) ? options.code : null;
+    if (code) activeCodes.add(code);
+    this.roomId = code ?? makeRoomCode();
+    this.createOpts = { ...(options ?? {}) };
+    this.movedUntil = options?.moved ? Date.now() + 30_000 : 0;
+    if (options?.moved) this.clock.setTimeout(() => { if (!this.humanCount()) void this.disconnect(); }, 30_000);
     await initPhysics();
     const chosen = mapById(options?.map);
     this.map = chosen.def;
@@ -323,6 +347,12 @@ export class MatchRoom extends Room {
       p.chatTimes.push(now);
       const msg: ChatMsg = [p.id, text];
       this.broadcast('chat', msg);
+    });
+
+    this.onMessage('vote', (client, id: unknown) => {
+      if (this.phase !== 'results' || typeof id !== 'string' || !VARIANT_IDS.has(id) || !this.players.has(client.sessionId)) return;
+      this.votes.set(client.sessionId, id);
+      this.sendVotes();
     });
 
     this.onMessage('team', (client) => {
@@ -400,8 +430,10 @@ export class MatchRoom extends Room {
   }
 
   onJoin(client: Client, options?: Partial<JoinRoomOptions & CreateRoomOptions>) {
-    const p = this.addPlayer(client, sanitizeName(options?.playerName, ''), options ?? {});
-    if (!this.hostId) this.hostId = p.id;
+    const moved = Date.now() < this.movedUntil;
+    const keepTeam = moved && (options?.team === 0 || options?.team === 1) ? options.team : undefined;
+    const p = this.addPlayer(client, sanitizeName(options?.playerName, ''), options ?? {}, null, keepTeam);
+    if (!this.hostId || (moved && options?.wasHost)) this.hostId = p.id;
     const spawn = this.respawn(p, false);
     const welcome: WelcomeMsg = { id: p.id, tick: this.serverTick, roomName: this.metadata.roomName, map: this.mapId, time: this.time, weather: this.weather, spawn };
     client.send('welcome', welcome);
@@ -409,6 +441,7 @@ export class MatchRoom extends Room {
     this.broadcastRoster();
     this.sendMatch(client);
     this.skins.sendAll(client);
+    if (this.phase === 'results') this.sendVotes(client);
     if (DEV_TUNING && Object.keys(tuneOverrides).length) client.send('tune', tuneOverrides);
     console.log(`[room ${this.roomId}] ${p.name} joined ${TEAMS[p.team]!.name} (${this.humanCount()}/${this.maxClients})`);
   }
@@ -601,6 +634,11 @@ export class MatchRoom extends Room {
   onDispose() {
     activeCodes.delete(this.roomId);
     liveRooms.delete(this);
+    if (this.moveTo) {
+      // The vote moved us: reopen the same code on the new map with the same settings; clients are rejoining.
+      const opts = { ...this.createOpts, map: this.moveTo.map, time: this.moveTo.time, weather: this.moveTo.weather, code: this.roomId, moved: true };
+      setTimeout(() => void matchMaker.createRoom(ROOM_MATCH, opts).catch((e) => console.error(`[room ${opts.code}] reopen failed`, e)), 200);
+    }
     if (liveRooms.size === 0 && Object.keys(tuneOverrides).length) {
       // Last room closed: tuning resets (owner decision: overrides don't outlive the session).
       tuneOverrides = {};
@@ -705,9 +743,9 @@ export class MatchRoom extends Room {
     this.serverTick++;
     const tick = this.serverTick;
 
-    if (tick >= this.phaseEndsTick) {
+    if (tick >= this.phaseEndsTick && !this.moveTo) {
       if (this.phase === 'playing') this.endMatch();
-      else this.startMatch();
+      else this.finishVote();
     }
     if (tick % (5 * TICK_RATE) === 0) this.sendMatch(); // keep clocks in sync
     if (tick >= this.nextStrikeTick) {
@@ -1067,6 +1105,8 @@ export class MatchRoom extends Room {
   private endMatch() {
     if (this.phase !== 'playing') return;
     this.phase = 'results';
+    this.votes.clear();
+    this.sendVotes();
     this.phaseEndsTick = this.serverTick + MATCH.resultsTime * TICK_RATE;
     const [o, t] = this.scores;
     this.winner = o === t ? -1 : o > t ? 0 : 1;
@@ -1090,6 +1130,41 @@ export class MatchRoom extends Room {
     };
     this.sendMatch();
     console.log(`[room ${this.roomId}] match over: Orange ${o} - ${t} Teal`);
+  }
+
+  /** The vote tally to everyone: variant id → voter ids. */
+  private sendVotes(client?: Client) {
+    const tally: VotesMsg = {};
+    for (const [sid, id] of this.votes) {
+      const p = this.players.get(sid);
+      if (p) (tally[id] ??= []).push(p.id);
+    }
+    if (client) client.send('votes', tally);
+    else this.broadcast('votes', tally);
+  }
+
+  /**
+   * Results over: the most-voted map wins (ties and no votes keep this one). Same map → next match here; another
+   * map → everyone is told to move, this room closes, and onDispose reopens the code on the new map.
+   */
+  private finishVote() {
+    const here = mapVariantId(this.mapId, this.time, this.weather);
+    const count = new Map<string, number>();
+    for (const [sid, id] of this.votes) if (this.players.has(sid)) count.set(id, (count.get(id) ?? 0) + 1);
+    let best = here, bestN = count.get(here) ?? 0;
+    for (const [id, n] of count) if (n > bestN) (best = id), (bestN = n);
+    this.votes.clear();
+    const humans = [...this.players.values()].filter((p) => !p.bot);
+    if (best === here || !humans.length) return this.startMatch();
+    const v = VARIANTS.find((x) => x.id === best)!;
+    this.moveTo = { code: this.roomId, map: v.map, time: v.time, weather: v.weather, name: v.name };
+    this.lock();
+    console.log(`[room ${this.roomId}] vote: moving to ${best}`);
+    for (const p of humans) {
+      // Each player rejoins with their own team and host flag.
+      p.client.send('migrate', { ...this.moveTo, team: p.team, wasHost: p.id === this.hostId });
+    }
+    this.clock.setTimeout(() => void this.disconnect(), 600);
   }
 
   /** New match: reset scores and stats, respawn everyone. */

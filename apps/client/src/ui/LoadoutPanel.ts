@@ -51,7 +51,21 @@ export interface LoadoutHost {
   /** The reticle for an optic (null = the optic has none). */
   reticle(opticId: string): ReticleChoice | null;
   pickReticle(opticId: string, r: Partial<ReticleChoice>): void;
+  /** In a match: the MATCH tab (the Esc screen) — room info + actions. null = not in a match (no MATCH tab). */
+  match(): MatchTabInfo | null;
+  matchAction(a: 'resume' | 'leave' | 'team' | 'restart' | 'invite'): void;
+  /** The settings form (moved into the SETTINGS tab while it's shown). */
+  settingsForm(): HTMLElement;
 }
+
+/** What the MATCH tab shows. */
+export interface MatchTabInfo {
+  online: boolean;
+  roomName: string;
+  code: string;
+  isHost: boolean;
+}
+export type TabletTab = 'match' | 'loadout' | 'settings';
 
 /** One line per grenade type on its tablet tile. */
 const NADE_INFO: Partial<Record<GrenadeType, string>> = {
@@ -166,6 +180,11 @@ export class LoadoutPanel {
   /** Home tile under the mouse (F swaps it). */
   private hoverTile: 0 | 1 | 2 | null = null;
   open = false;
+  // Tabs (owner: Esc, B and settings are one tablet, no second interface).
+  tab: TabletTab = 'loadout';
+  private tabBtns = new Map<TabletTab, HTMLButtonElement>();
+  private matchView!: HTMLElement;
+  private settingsView!: HTMLElement;
 
   constructor(private host: LoadoutHost) {
     this.build();
@@ -182,28 +201,65 @@ export class LoadoutPanel {
           if (slot !== null) this.showPicker(slot);
         } else if (e.code === 'Escape' && this.open) {
           if (this.pickingSlot !== null || this.customSlot !== null) this.showHome();
-          else this.toggle();
+          else this.toggle(); // closing = back to the game
         }
       },
       true,
     );
   }
 
-  toggle() {
+  toggle(tab: TabletTab = 'loadout') {
+    if (!this.open) this.tab = tab;
     this.setOpen(!this.open);
     if (this.open) this.host.unlock();
     else this.host.relock();
+  }
+
+  /** Open on a tab (Esc → MATCH, B → LOADOUT); the mouse is the host's to free. */
+  openTab(tab: TabletTab) {
+    if (this.open) return this.showTab(tab);
+    this.tab = tab;
+    this.setOpen(true);
+    this.host.unlock();
   }
 
   setOpen(v: boolean) {
     this.open = v;
     this.root.hidden = !v;
     if (v) {
-      this.showHome();
+      this.showTab(this.tab === 'match' && !this.host.match() ? 'loadout' : this.tab);
       this.screen.classList.remove('boot');
       void this.screen.offsetWidth;
       this.screen.classList.add('boot'); // little power-on flicker
     }
+  }
+
+  /** Switch tab: MATCH (pause actions), LOADOUT (home / picker / customize), SETTINGS. */
+  showTab(tab: TabletTab) {
+    this.tab = tab;
+    const m = this.host.match();
+    this.tabBtns.get('match')!.hidden = !m;
+    for (const [t, b] of this.tabBtns) b.classList.toggle('on', t === tab);
+    this.matchView.hidden = tab !== 'match';
+    this.settingsView.hidden = tab !== 'settings';
+    if (tab === 'loadout') this.showHome();
+    else {
+      this.home.hidden = this.picker.hidden = this.custom.hidden = true;
+      this.pickingSlot = this.customSlot = null;
+    }
+    if (tab === 'match') this.fillMatch(m);
+    if (tab === 'settings') this.settingsView.replaceChildren(this.host.settingsForm());
+  }
+
+  private fillMatch(m: MatchTabInfo | null) {
+    if (!m) return;
+    const v = this.matchView;
+    v.querySelector<HTMLElement>('.tm-room')!.hidden = !m.online;
+    v.querySelector('.tm-name')!.textContent = m.roomName;
+    v.querySelector('.tm-code')!.textContent = m.code;
+    v.querySelector<HTMLElement>('[data-a="team"]')!.hidden = !m.online;
+    v.querySelector<HTMLElement>('[data-a="restart"]')!.hidden = !m.online || !m.isHost;
+    v.querySelector('[data-a="leave"] b')!.textContent = m.online ? 'LEAVE ROOM' : 'BACK TO MENU';
   }
 
   /** Step grenade tile `i` to the next (dir 1) or previous (−1) type, skipping the other tiles' types. */
@@ -254,12 +310,22 @@ export class LoadoutPanel {
 
     const bar = document.createElement('div');
     bar.className = 'tab-bar';
-    bar.innerHTML = `<b>LOADOUT</b><span class="tab-bar-r">${ICON.signal}${ICON.battery}<button class="tab-x" title="Close">${ICON.close}</button></span>`;
+    bar.innerHTML = `<nav class="tab-tabs"></nav><b class="tab-sp"></b><span class="tab-bar-r">${ICON.signal}${ICON.battery}<button class="tab-x" title="Close">${ICON.close}</button></span>`;
     bar.querySelector('.tab-x')!.addEventListener('click', () => this.toggle());
+    const tabs = bar.querySelector('.tab-tabs')!;
+    for (const [t, label] of [['match', 'MATCH'], ['loadout', 'LOADOUT'], ['settings', 'SETTINGS']] as const) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'tab-tab';
+      b.textContent = label;
+      b.addEventListener('click', () => this.showTab(t));
+      this.tabBtns.set(t, b);
+      tabs.append(b);
+    }
     this.chip = document.createElement('div');
     this.chip.className = 'tab-chip';
     this.chip.hidden = true;
-    bar.querySelector('b')!.after(this.chip);
+    bar.querySelector('.tab-sp')!.after(this.chip);
 
     // Home: three big slots.
     this.home = document.createElement('div');
@@ -376,7 +442,31 @@ export class LoadoutPanel {
     cb.append(left, right);
     this.custom.append(ch, cb);
 
-    this.screen.append(bar, this.home, this.picker, this.custom);
+    // MATCH tab: the Esc screen (resume, room code + invite, switch team, restart for the host, leave).
+    this.matchView = document.createElement('div');
+    this.matchView.className = 'tab-match';
+    this.matchView.hidden = true;
+    this.matchView.innerHTML = `
+      <div class="tm-actions">
+        <button type="button" class="tm-btn main" data-a="resume"><b>RESUME</b><small>Back into the match</small></button>
+        <button type="button" class="tm-btn" data-a="team"><b>SWITCH TEAM</b><small>If it keeps the teams even</small></button>
+        <button type="button" class="tm-btn" data-a="restart"><b>RESTART MATCH</b><small>Host: scores back to zero</small></button>
+        <button type="button" class="tm-btn" data-a="leave"><b>LEAVE ROOM</b><small>Back to the main menu</small></button>
+      </div>
+      <div class="tm-room">
+        <span class="tab-slot-n">ROOM</span><b class="tm-name"></b>
+        <span class="tab-slot-n">CODE</span><b class="tm-code"></b>
+        <button type="button" class="tm-btn small" data-a="invite"><b>COPY INVITE</b></button>
+      </div>`;
+    this.matchView.addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-a]');
+      if (b) this.host.matchAction(b.dataset.a as 'resume' | 'leave' | 'team' | 'restart' | 'invite');
+    });
+    // SETTINGS tab: the same settings form as the main menu (moved in while shown).
+    this.settingsView = document.createElement('div');
+    this.settingsView.className = 'tab-settings';
+    this.settingsView.hidden = true;
+    this.screen.append(bar, this.matchView, this.home, this.picker, this.custom, this.settingsView);
     tablet.append(this.screen);
     this.root.append(tablet);
   }

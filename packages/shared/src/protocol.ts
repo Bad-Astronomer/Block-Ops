@@ -15,6 +15,7 @@ import type { AttachmentSet, WeaponMods } from './weapons/attachments.ts';
  *                                            simulates the weapon itself (shared WeaponState) and does lag-compensated hits
  *   'ping' number (client timestamp)
  *   'chat'    string                        a chat line (≤ CHAT_MAX chars; rate-limited by the server)
+ *   'vote'    string                        results phase: your vote for the next map (a mapVariantId)
  *   'team'    (no payload)                   ask to switch team (allowed if teams stay within ±1)
  *   'restart' (no payload)                   host only: restart the match
  *   'loadout' LoadoutIds                     choose [primary, secondary]; applied now if just spawned (≤10 s, not fired), else on respawn
@@ -31,6 +32,8 @@ import type { AttachmentSet, WeaponMods } from './weapons/attachments.ts';
  *   'dmg'     DamageMsg                     to the victim: damage taken + attacker position
  *   'death'   DeathMsg                      broadcast: kill feed / effects
  *   'chat'    ChatMsg                       broadcast: someone said something
+ *   'votes'   VotesMsg                      results phase: map vote tally (variant id → voter player ids)
+ *   'migrate' MigrateMsg                    the vote picked another map: rejoin the same code (a new room opens on it)
  *   'killcam' KillcamMsg                    to the victim, just before 'death': damage summary + killer's state
  *   'boom'    BoomMsg                       broadcast: a grenade went off (server-decided; damage already applied)
  *   'flash'   FlashMsg                      to a player a flashbang blinded: how long + where it went off
@@ -222,6 +225,22 @@ export type AckMsg = [number, BodyState, number, number];
 export type HitMsg = [number, number, number, number];
 /** To the victim: [attackerId, damage, attackerX, attackerZ, hpAfter] */
 export type DamageMsg = [number, number, number, number, number];
+/**
+ * Map vote between matches (owner 2026-12-13): every map × time × weather is an option, id like `saffron-day`,
+ * `mudline-night-rain`. A different winner moves the room: the server closes it and reopens the same code on the new
+ * map with the same settings; clients rejoin with their team and host flag, so nothing reshuffles.
+ */
+export const mapVariantId = (map: string, time: TimeOfDay, weather: Weather) => `${map}-${time}${weather === 'rain' ? '-rain' : ''}`;
+export type VotesMsg = Record<string, number[]>;
+export interface MigrateMsg {
+  code: string;
+  map: string;
+  time: TimeOfDay;
+  weather: Weather;
+  /** Map name, for the "moving to…" line. */
+  name: string;
+}
+
 /** Chat (docs/design/HUD.md → Event log): [playerId, text]. */
 export type ChatMsg = [number, string];
 /** Longest chat line (characters). */
@@ -341,6 +360,9 @@ export interface JoinRoomOptions {
   att?: [AttachmentSet, AttachmentSet];
   /** Saved grenade picks. */
   nades?: GrenadeIds;
+  /** Rejoining after a map vote moved the room: keep this team / the host role (honoured only right after a move). */
+  team?: number;
+  wasHost?: boolean;
 }
 
 export interface RoomMetadata {

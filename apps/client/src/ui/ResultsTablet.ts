@@ -1,5 +1,6 @@
-import type { RosterEntry } from '@blockops/shared';
+import type { RosterEntry, VotesMsg } from '@blockops/shared';
 import { glyph } from './HudIcons.ts';
+import { mapVariants, pickIcons, type MapVariant } from './MapPicker.ts';
 import { ENEMY_CSS, MATE_CSS } from './teamColors.ts';
 
 /**
@@ -29,6 +30,9 @@ export interface ResultsData {
   awards: { label: string; name: string; value: string }[];
   killedBy: DuelRow[];
   killed: DuelRow[];
+  /** Map vote: the variant being played now, and everyone's head (voter pips). */
+  current: string;
+  heads: Map<number, string>;
 }
 
 const ESC: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -39,6 +43,11 @@ export class ResultsTablet {
   private screen: HTMLDivElement;
   private next: HTMLElement | null = null;
   private shownSecs = -1;
+  /** Map vote: picked a card (the host game sends it to the server). */
+  onVote: (variantId: string) => void = () => {};
+  private variants: MapVariant[] = mapVariants();
+  private data: ResultsData | null = null;
+  private tally: VotesMsg = {};
 
   constructor() {
     this.root = document.createElement('div');
@@ -91,7 +100,9 @@ export class ResultsTablet {
       .join('');
 
     this.screen.innerHTML =
-      `<div class="tab-bar"><b>MATCH RESULTS</b><span class="tab-bar-r"><span class="res-map">${esc(d.map)}</span><span class="tab-chip res-next"></span></span></div>` +
+      `<div class="tab-bar"><nav class="tab-tabs"><button type="button" class="tab-tab on" data-t="results">RESULTS</button><button type="button" class="tab-tab" data-t="vote">MAP VOTE</button></nav><b class="tab-sp"></b><span class="tab-bar-r"><span class="res-map">${esc(d.map)}</span><span class="tab-chip res-next"></span></span></div>` +
+      `<div class="res-page res-vote" hidden><p class="res-vote-hint">Vote for the next map. Same room, same settings; ties keep this map.</p><div class="res-vote-grid"></div></div>` +
+      `<div class="res-page res-main">` +
       `<div class="res-head"><div><h2 class="res-title ${draw ? '' : won ? 'won' : 'lost'}">${title}</h2>` +
       `<div class="res-score"><span class="me">YOU ${mine}</span><i>–</i><span class="foe">${theirs} THEM</span></div></div>` +
       `<div class="res-awards">${awards}</div></div>` +
@@ -100,8 +111,22 @@ export class ResultsTablet {
       group(1 - d.myTeam, 'ENEMIES', ENEMY_CSS, theirs) +
       `</tbody></table></div>` +
       `<div class="res-duels"><h3>KILLED YOU</h3>${duels(d.killedBy, 'Nobody got you. Clean match.', ENEMY_CSS)}` +
-      `<h3>YOU KILLED</h3>${duels(d.killed, 'No kills this match.', MATE_CSS)}</div></div>`;
+      `<h3>YOU KILLED</h3>${duels(d.killed, 'No kills this match.', MATE_CSS)}</div></div></div>`;
     this.next = this.screen.querySelector('.res-next');
+    this.data = d;
+    this.tally = {};
+    this.screen.querySelectorAll<HTMLButtonElement>('.tab-tab').forEach((b) =>
+      b.addEventListener('click', () => {
+        this.screen.querySelectorAll('.tab-tab').forEach((x) => x.classList.toggle('on', x === b));
+        this.screen.querySelector<HTMLElement>('.res-main')!.hidden = b.dataset.t !== 'results';
+        this.screen.querySelector<HTMLElement>('.res-vote')!.hidden = b.dataset.t !== 'vote';
+      }),
+    );
+    this.screen.querySelector('.res-vote-grid')!.addEventListener('click', (e) => {
+      const card = (e.target as HTMLElement).closest<HTMLElement>('.vote-card');
+      if (card) this.onVote(card.dataset.id!);
+    });
+    this.renderVotes();
     this.shownSecs = -1;
     this.root.hidden = false;
     this.screen.classList.remove('boot');
@@ -109,8 +134,45 @@ export class ResultsTablet {
     this.screen.classList.add('boot');
   }
 
+  /** The server's tally: variant id → voter player ids. */
+  setVotes(tally: VotesMsg, myId: number) {
+    this.tally = tally;
+    if (this.data) this.data.myId = myId;
+    this.renderVotes();
+  }
+
+  /** The vote picked another map: we're moving (the tablet stays up while we reconnect). */
+  setMoving(name: string) {
+    if (this.next) this.next.textContent = `MOVING TO ${name.toUpperCase()}…`;
+    this.shownSecs = -2;
+    this.screen.querySelector('.res-vote-hint')?.replaceChildren(`The vote picked ${name}. Moving the room…`);
+  }
+
+  private renderVotes() {
+    const d = this.data;
+    const grid = this.screen.querySelector('.res-vote-grid');
+    if (!d || !grid) return;
+    const mine = Object.entries(this.tally).find(([, ids]) => ids.includes(d.myId))?.[0];
+    const max = Math.max(0, ...Object.values(this.tally).map((ids) => ids.length));
+    grid.innerHTML = this.variants
+      .map((v) => {
+        const ids = this.tally[v.id] ?? [];
+        const lead = ids.length > 0 && ids.length === max;
+        const pips = ids.map((id) => `<img src="${d.heads.get(id) ?? ''}" alt="">`).join('');
+        return (
+          `<button type="button" class="vote-card${v.id === mine ? ' on' : ''}${lead ? ' lead' : ''}" data-id="${v.id}">` +
+          `<span class="vc-img"><img src="${v.thumb}" alt=""></span>` +
+          `<span class="vc-info"><b>${esc(v.name.toUpperCase())}</b><small>${esc(v.blurb)}</small>` +
+          `<span class="vc-votes">${pips}<em>${ids.length ? `${ids.length} vote${ids.length === 1 ? '' : 's'}` : ''}</em></span></span>` +
+          `<span class="vc-time">${pickIcons(v)}</span>${v.id === d.current ? '<span class="vc-cur">CURRENT</span>' : ''}</button>`
+        );
+      })
+      .join('');
+  }
+
   /** Countdown to the next match (seconds). */
   setTimer(seconds: number) {
+    if (this.shownSecs === -2) return; // moving: keep the message
     const s = Math.max(0, Math.ceil(seconds));
     if (s === this.shownSecs || !this.next) return;
     this.shownSecs = s;

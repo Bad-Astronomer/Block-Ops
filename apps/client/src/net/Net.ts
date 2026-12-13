@@ -11,6 +11,8 @@ import {
   type StrikeMsg,
   type KillcamMsg,
   type ChatMsg,
+  type VotesMsg,
+  type MigrateMsg,
   type GrenadeIds,
   type CreateRoomOptions,
   type DamageMsg,
@@ -128,6 +130,12 @@ export class NetSession {
   onKillcam: (m: KillcamMsg) => void = () => {};
   /** Someone said something. */
   onChat: (m: ChatMsg) => void = () => {};
+  /** Map vote tally (results phase). */
+  onVotes: (m: VotesMsg) => void = () => {};
+  /** The vote moved the room to another map: rejoin the same code with this team / host flag. */
+  onMigrate: (m: MigrateMsg & { team: number; wasHost: boolean }) => void = () => {};
+  /** Set once a move is announced: the room closing next is expected, not an error. */
+  migrating = false;
   onSpawn: (m: SpawnMsg) => void = () => {};
   onMatch: (m: MatchMsg) => void = () => {};
   onNotice: (text: string) => void = () => {};
@@ -171,6 +179,11 @@ export class NetSession {
     this.on('strike', (m: StrikeMsg) => this.onStrike(m));
     this.on('killcam', (m: KillcamMsg) => this.onKillcam(m));
     this.on('chat', (m: ChatMsg) => this.onChat(m));
+    this.on('votes', (m: VotesMsg) => this.onVotes(m));
+    this.on('migrate', (m: MigrateMsg & { team: number; wasHost: boolean }) => {
+      this.migrating = true;
+      this.onMigrate(m);
+    });
     this.on('ack', (a: AckMsg) => this.onAck(a));
     this.on('shot', (m: [number, ...ShotMsg]) => this.onShot(m[0], m.slice(1) as ShotMsg));
     this.on('hit', (m: HitMsg) => this.onHit(m));
@@ -259,6 +272,11 @@ export class NetSession {
 
   sendChat(text: string) {
     if (!this.closed) this.send('chat', text);
+  }
+
+  /** Results phase: vote for the next map (a mapVariantId). */
+  sendVote(id: string) {
+    if (!this.closed) this.send('vote', id);
   }
 
   restartMatch() {

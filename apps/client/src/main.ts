@@ -133,8 +133,12 @@ new MutationObserver(() => (menu.hidden ? locker.stage.stop() : locker.stage.sta
 const createModal = $('create-modal');
 const modals = [$('settings-modal'), $('help-modal'), createModal];
 const openModal = (m: HTMLElement) => {
+  // The settings form may be on the tablet's SETTINGS tab: bring it home first.
+  if (m === modals[0] && !m.contains(settingsForm)) m.querySelector('.modal-card')!.append(settingsForm);
   for (const x of modals) x.hidden = x !== m;
 };
+/** The settings form (sliders, graphics, stats): one copy, shown in the Settings window or on the tablet. */
+const settingsForm = document.querySelector<HTMLElement>('#settings-modal .settings')!;
 $('settings-btn').addEventListener('click', () => openModal(modals[0]!));
 $('help-btn').addEventListener('click', () => openModal(modals[1]!));
 $('all-keys').addEventListener('click', () => openModal(modals[1]!));
@@ -252,17 +256,41 @@ const loadoutPanel = new LoadoutPanel({
   reticle: (opticId) => game.reticleFor(opticId),
   pickReticle: (opticId, r) => game.pickReticle(opticId, r),
   enabled: () => true,
+  match: () => {
+    if (!game.inMatch) return null;
+    const net = game.session;
+    return { online: !!net, roomName: net?.roomName ?? '', code: net?.code ?? '', isHost: !!net?.isHost };
+  },
+  matchAction: (a) => {
+    if (a === 'resume') loadoutPanel.toggle();
+    else if (a === 'leave') {
+      loadoutPanel.setOpen(false);
+      leaveBtn.click();
+    } else if (a === 'team') {
+      game.session?.switchTeam();
+      loadoutPanel.toggle();
+    } else if (a === 'restart') {
+      game.session?.restartMatch();
+      loadoutPanel.toggle();
+    } else if (a === 'invite') copyBtn.click();
+  },
+  settingsForm: () => {
+    syncForm(game.settings);
+    return settingsForm;
+  },
   unlock: () => {
     if (game.inMatch) menu.hidden = true;
     if (document.pointerLockElement) document.exitPointerLock();
   },
   relock: () => {
+    saveSettings(game.settings);
     if (!game.inMatch) return syncStageWeapon();
+    if (game.inResults) return; // the results tablet keeps the mouse
     lock();
     window.setTimeout(() => {
-      if (!game.input.locked && !loadoutPanel.open && !devPanel?.open) {
+      if (!game.input.locked && !loadoutPanel.open && !devPanel?.open && game.inMatch && !game.inResults) {
         game.setPaused(true);
-        showMenu();
+        loadoutPanel.openTab('match');
       }
     }, 300);
   },
@@ -283,12 +311,57 @@ game.input.onLockChange = (locked) => {
     if (loadoutPanel.open) loadoutPanel.setOpen(false);
   } else if (devPanel?.open || loadoutPanel.open) {
     // An overlay took the mouse: keep the game running and visible behind it.
+  } else if (game.inMatch && game.inResults) {
+    // Between matches: the mouse is free for the results tablet (map vote); nothing else opens.
+  } else if (game.inMatch) {
+    // Esc in a match: the tablet on its MATCH tab (resume, invite, team, leave) + LOADOUT + SETTINGS.
+    game.setPaused(true);
+    saveSettings(game.settings);
+    loadoutPanel.openTab('match');
   } else {
     game.setPaused(true);
     saveSettings(game.settings);
     syncForm(game.settings);
     showMenu();
   }
+};
+
+// Results between matches: free the mouse for the results tablet; when the next match starts, the Esc tablet offers
+// RESUME (taking the mouse back needs a click).
+game.onResultsPhase = (on) => {
+  if (on) {
+    if (loadoutPanel.open) loadoutPanel.setOpen(false);
+    if (document.pointerLockElement) document.exitPointerLock();
+  } else if (!game.input.locked && game.inMatch) {
+    game.setPaused(true);
+    loadoutPanel.openTab('match');
+  }
+};
+
+// Map vote moved the room: rejoin the same code on the new map, keeping your team and the host role. The results
+// tablet stays up ("MOVING TO …") until we're in, then the Esc tablet offers RESUME (the mouse needs a click).
+game.onMigrate = async (m) => {
+  const opts = { playerName: playerName(), loadout: game.settings.loadout, nades: game.settings.nades, att: game.loadoutAtt(), team: m.team, wasHost: m.wasHost };
+  await game.leave();
+  menu.hidden = true;
+  for (let i = 0; i < 25; i++) {
+    await new Promise((r) => setTimeout(r, i === 0 ? 900 : 600)); // the old room closes, then the new one opens
+    try {
+      const net = await lobby.join(m.code, opts);
+      await game.startOnline(net);
+      net.sendSkin(locker.choice());
+      history.replaceState(null, '', `?room=${net.code}`);
+      game.hud.hideResults();
+      game.setPaused(true);
+      loadoutPanel.openTab('match');
+      return;
+    } catch {
+      /* not open yet: try again */
+    }
+  }
+  game.hud.hideResults();
+  showMenu();
+  showError('Could not move to the next map. Try joining the room again.');
 };
 
 game.onDisconnected = (reason) => {

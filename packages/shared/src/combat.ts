@@ -43,7 +43,7 @@ export const MATCH = {
   defaultTimeLimit: 15,
   defaultKillLimit: 75,
   /** Seconds the results screen stays up before the next match starts. */
-  resultsTime: 10,
+  resultsTime: 20, // owner: time to read the results tablet and vote on the next map
   /** Health per player, chosen by the host at room creation. Ground rules (AWP/Scout/Sixer one-shots) ignore it. */
   hpOptions: [50, 75, 100, 150, 200] as const,
   defaultHp: 100,

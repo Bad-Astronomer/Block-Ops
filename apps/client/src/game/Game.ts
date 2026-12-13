@@ -22,6 +22,8 @@ import {
   type GrenadeArea,
   type FlashMsg,
   type KillcamMsg,
+  type MigrateMsg,
+  mapVariantId,
   type RosterEntry,
   flashBlind,
   FLASH_BLIND,
@@ -210,6 +212,16 @@ export class Game {
   /** This match: who killed you (killer id → times) and whom you killed (victim id → times), for the results tablet. */
   private killedBy = new Map<number, number>();
   private killedWho = new Map<number, number>();
+  /** Id of the map being played online (map vote: which card is the current one). */
+  private mapId = 'saffron';
+  /** Results screen up (between matches)? main.ts frees the mouse for it and keeps the Esc tablet away. */
+  get inResults(): boolean {
+    return this.matchPhase === 'results';
+  }
+  /** Called when the results phase starts (true) / the next match starts (false). */
+  onResultsPhase: (on: boolean) => void = () => {};
+  /** The map vote moved the room: main.ts rejoins the same code on the new map. */
+  onMigrate: (m: MigrateMsg & { team: number; wasHost: boolean }) => void = () => {};
   /** Killcam numbers from the server, waiting for the 'death' that follows. */
   private killcamNums: KillcamMsg | null = null;
   private beams = new Beams();
@@ -517,6 +529,7 @@ export class Game {
   async startOnline(net: NetSession) {
     await this.leave();
     const welcome = await net.welcome;
+    this.mapId = mapById(welcome.map).id;
     this.setMap(mapAt(mapById(welcome.map).def, welcome.time, welcome.weather));
     if (this.storm) this.storm.local = false; // online: the server decides when lightning strikes
     const physics = await Physics.create(this.map);
@@ -542,6 +555,12 @@ export class Game {
     net.onFlash = ([secs]: FlashMsg) => this.flashed(secs);
     net.onStrike = (m) => this.storm?.strike(m);
     net.onKillcam = (k: KillcamMsg) => (this.killcamNums = k);
+    net.onVotes = (tally) => this.hud.results.setVotes(tally, net.myId);
+    net.onMigrate = (m) => {
+      this.hud.results.setMoving(m.name);
+      this.onMigrate(m);
+    };
+    this.hud.results.onVote = (id) => net.sendVote(id);
     net.onChat = ([id, text]) => {
       this.announcer.chat(id, text, net.roster, net.myId);
       this.sfx.chat();
@@ -630,7 +649,7 @@ export class Game {
     net.onClosed = (code: number) => {
       if (this.s === s) {
         void this.leave();
-        this.onDisconnected(code === 1000 ? '' : `Disconnected from server (code ${code}).`);
+        if (!net.migrating) this.onDisconnected(code === 1000 ? '' : `Disconnected from server (code ${code}).`);
       }
     };
     this.hud.setMode('online');
@@ -755,13 +774,17 @@ export class Game {
         awards,
         killedBy: duel(this.killedBy),
         killed: duel(this.killedWho),
+        current: mapVariantId(this.mapId, this.map.time ?? 'day', this.map.weather ?? 'clear'),
+        heads: new Map([...net.roster.values()].map((r) => [r.id, head(r.id, r.team)])),
       });
       if (m.winner === myTeam) this.sfx.kill();
+      this.onResultsPhase(true);
       // Victory or defeat music while everyone waits for the next match (a draw is a defeat)
       this.playResultsMusic(m.winner === myTeam ? 'victory' : 'defeat');
     } else if (m.phase === 'playing' && prev === 'results') {
       this.playResultsMusic(null);
       this.hud.hideResults();
+      this.onResultsPhase(false);
       this.killedBy.clear();
       this.killedWho.clear();
       s.kills = [];
