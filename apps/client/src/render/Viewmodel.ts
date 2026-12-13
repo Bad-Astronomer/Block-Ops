@@ -76,9 +76,6 @@ export class Viewmodel {
    */
   readonly magReloadPose = { x: -0.08, y: 0.0, z: 0.05, rx: 0.55, ry: 0.9, rz: -0.8 };
   private magB = 0;
-  /** Reload tap: reload fraction last frame (to catch the hit) and when it hit (clock s). */
-  private tapPrevU = 0;
-  private tapAt = -99;
   private tmpA = new THREE.Vector3();
   private tmpB = new THREE.Vector3();
   /** Your arms (skin set by the game from your locker choice / team outfit). */
@@ -476,23 +473,13 @@ export class Viewmodel {
     rp.rz += k * roll * (0.1 * tug - 0.05 * slap + 0.22 * rack);
     rp.z += k * 0.025 * rack;
     rp.ry += k * -roll * 0.08 * rack;
-    // Long guns: the left hand comes in from the side and taps the rifle home ("kthunk", owner) — a sharp knock away
-    // from the hand that springs back (see animateHands, same timing).
+    // Long guns: one thunk where the left hand smacks the side of the rifle (owner: a single beat like the tug, not a
+    // shake), pushed away from the hand (see animateHands, same timing).
     if (k === 1) {
-      // Owner: violent — a hard knock, then the gun rattles for ~0.35 s (seconds, not reload fractions, so it's as
-      // sharp on slow reloads). Each axis shakes at its own rate so it reads as a shake, not a sway.
-      if (this.tapPrevU < TAP.hit && u >= TAP.hit) this.tapAt = this.clock;
-      this.tapPrevU = u;
-      const t = this.clock - this.tapAt;
-      if (t >= 0 && t < 0.4) {
-        const env = Math.exp(-t * 11);
-        const knock = Math.min(1, t * 60) * env; // snaps in within ~1 frame
-        rp.x += 0.035 * knock + 0.012 * env * Math.sin(t * 95);
-        rp.y += 0.01 * env * Math.sin(t * 120 + 1.3);
-        rp.rz += -roll * (0.2 * knock * Math.cos(t * 55)) + 0.05 * env * Math.sin(t * 140);
-        rp.ry += 0.12 * knock * Math.cos(t * 48);
-        rp.rx += 0.06 * env * Math.sin(t * 105 + 0.6);
-      }
+      const smack = bell(TAP.hit, TAP.hit + 0.1);
+      rp.x += 0.03 * smack;
+      rp.rz += -roll * 0.12 * smack;
+      rp.ry += 0.06 * smack;
     }
   }
 
