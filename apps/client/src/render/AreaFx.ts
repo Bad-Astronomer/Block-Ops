@@ -23,8 +23,8 @@ const SETTLE_SPREAD = 0.14;
 const CLEAR_RADIUS = 1.25;
 const CLEAR_RATE = 5;
 const REFILL_RATE = 1.6;
-const SMOKE_TOP = new THREE.Color(0xe6e8ea);
-const SMOKE_BOTTOM = new THREE.Color(0xa9adb1);
+const SMOKE_TOP = new THREE.Color(0xffffff);
+const SMOKE_BOTTOM = new THREE.Color(0xd9dee2);
 const FLAME_HOT = new THREE.Color(0xfff0a0);
 const FLAME_MID = new THREE.Color(0xff9a1f);
 const FLAME_END = new THREE.Color(0xc8321a);
@@ -82,10 +82,10 @@ export class AreaFx {
   ) {
     const box = new THREE.BoxGeometry(1, 1, 1);
     // Mostly self-lit (emissive) so it reads as soft smoke rather than lit rocks; a little sun shading stays.
-    this.core = new THREE.InstancedMesh(box, new THREE.MeshLambertMaterial({ color: 0x8a8d90, emissive: 0x8f9396 }), SMOKE_CUBES * MAX_SMOKES);
+    this.core = new THREE.InstancedMesh(box, new THREE.MeshLambertMaterial({ color: 0x7d8185, emissive: 0xc4c9cd }), SMOKE_CUBES * MAX_SMOKES);
     this.rim = new THREE.InstancedMesh(
       box,
-      new THREE.MeshLambertMaterial({ color: 0x8a8d90, emissive: 0x8f9396, transparent: true, opacity: 0.5, depthWrite: false }),
+      new THREE.MeshLambertMaterial({ color: 0x7d8185, emissive: 0xc4c9cd, transparent: true, opacity: 0.5, depthWrite: false }),
       SMOKE_CUBES * MAX_SMOKES,
     );
     this.rim.renderOrder = 2;
