@@ -43,6 +43,11 @@ import type { AttachmentSet, WeaponMods } from './weapons/attachments.ts';
 export const ROOM_MATCH = 'match';
 export const ROOM_LOBBY = 'lobby';
 export const DEFAULT_PORT = 2567;
+/** Game server port for `npm run dev`, so it runs beside the playtest build (`npm run playtest` on DEFAULT_PORT). */
+export const DEV_PORT = 2568;
+/** Client page ports: playtest build (tunneled for friends) and the dev server. */
+export const PLAYTEST_CLIENT_PORT = 5173;
+export const DEV_CLIENT_PORT = 5174;
 export const SNAPSHOT_EVERY_TICKS = 2; // 60 Hz sim → 30 Hz snapshots
 export const MAX_PLAYERS = 16;
 

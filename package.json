@@ -15,6 +15,8 @@
     "dev:server": "npm run dev -w @blockops/server",
     "build": "npm run build -w @blockops/client",
     "preview": "npm run preview -w @blockops/client",
+    "playtest": "npm run build && concurrently -k -n server,client -c magenta,cyan \"npm run start -w @blockops/server\" \"npm run preview -w @blockops/client\"",
+    "tunnel": "cloudflared tunnel --url http://localhost:5173",
     "start:server": "npm run start -w @blockops/server",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "assets:weapons": "node scripts/chunkify-weapons.mjs",

@@ -1,6 +1,6 @@
 /**
  * Dev tool: shows every weapon model in BlockOps lighting with labels, to choose
- * which model becomes which weapon. Open http://localhost:5173/armory.html
+ * which model becomes which weapon. Open http://localhost:5174/armory.html
  */
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';

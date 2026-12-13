@@ -8,3 +8,4 @@ dist/
 !.env.example
 # Blender autosaves
 *.blend1
+.tunnel.log

@@ -2,10 +2,20 @@
 // See docs/ARCHITECTURE.md and docs/trd/TRD-002-multiplayer-rooms.md.
 import { networkInterfaces } from 'node:os';
 import { defineRoom, defineServer, LobbyRoom, WebSocketTransport } from 'colyseus';
-import { DEFAULT_PORT, ROOM_LOBBY, ROOM_MATCH } from '@blockops/shared';
+import {
+  DEFAULT_PORT,
+  DEV_CLIENT_PORT,
+  DEV_PORT,
+  PLAYTEST_CLIENT_PORT,
+  ROOM_LOBBY,
+  ROOM_MATCH,
+} from '@blockops/shared';
 import { MatchRoom } from './rooms/MatchRoom.ts';
 
-const PORT = Number(process.env.PORT ?? DEFAULT_PORT);
+// `--dev` (npm run dev) runs on DEV_PORT so it can sit beside the playtest server on DEFAULT_PORT.
+const DEV = process.argv.includes('--dev');
+const PORT = Number(process.env.PORT ?? (DEV ? DEV_PORT : DEFAULT_PORT));
+const CLIENT_PORT = DEV ? DEV_CLIENT_PORT : PLAYTEST_CLIENT_PORT;
 
 const server = defineServer({
   greet: false,
@@ -24,4 +34,4 @@ const lan = Object.values(networkInterfaces())
   .flat()
   .filter((i) => i && i.family === 'IPv4' && !i.internal)
   .map((i) => i!.address);
-for (const ip of lan) console.log(`[blockops] LAN: play at http://${ip}:5173  (game server ${ip}:${PORT})`);
+for (const ip of lan) console.log(`[blockops] LAN: play at http://${ip}:${CLIENT_PORT}  (game server ${ip}:${PORT})`);

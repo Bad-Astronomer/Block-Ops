@@ -1,6 +1,6 @@
 /**
  * Dev tool: every default skin as a character, plus a slot for any skin file you drop in. Pose / weapon / pitch
- * controls and the shared hitboxes drawn over the models. Open http://localhost:5173/characters.html
+ * controls and the shared hitboxes drawn over the models. Open http://localhost:5174/characters.html
  * `window.charview` exposes the scene for scripted checks (render(t) draws one frame).
  */
 import * as THREE from 'three';

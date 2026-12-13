@@ -2,6 +2,7 @@ import { Client, type Room, type RoomAvailable } from '@colyseus/sdk';
 import { skinStore } from './Skins.ts';
 import {
   DEFAULT_PORT,
+  DEV_PORT,
   ROOM_LOBBY,
   ROOM_MATCH,
   type AckMsg,
@@ -27,11 +28,19 @@ import {
   type WeaponMods,
 } from '@blockops/shared';
 
-/** Game server URL: VITE_SERVER_URL, else same host as the page on the default port. */
+/**
+ * Game server URL: VITE_SERVER_URL, else —
+ *  - page on a default port (80/443, i.e. opened through a public tunnel): same origin under `/gs`,
+ *    which the Vite dev/preview server proxies to the game server (vite.config.ts). One URL, one tunnel.
+ *  - otherwise (localhost / LAN): same host as the page on the game server's port —
+ *    DEV_PORT under `npm run dev` (page :5174), DEFAULT_PORT for the playtest build (page :5173).
+ */
 export function serverUrl(): string {
   const env = import.meta.env.VITE_SERVER_URL as string | undefined;
   if (env) return env;
-  return `${location.protocol}//${location.hostname}:${DEFAULT_PORT}`;
+  if (location.port === '') return `${location.origin}/gs`;
+  const port = import.meta.env.DEV ? DEV_PORT : DEFAULT_PORT;
+  return `${location.protocol}//${location.hostname}:${port}`;
 }
 
 export type RoomInfo = RoomAvailable<RoomMetadata>;
