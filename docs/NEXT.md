@@ -7,7 +7,9 @@ _Last updated 2026-12-12 (M3 closed out; most of M4 done: CS-based arsenal, load
 
 - **Zombies (M7, 2026-12-13):** design signed off in [docs/design/ZOMBIES.md](design/ZOMBIES.md); build plan in
   [TRD-006](trd/TRD-006-zombies.md) (phases Z0–Z4) + ADR-0009. Z0 models + the shared horde engine are built; the **Zombies test mode** is playable on the dev server (Room settings →
-  Mode, dev builds only) and the Zombie Lab is at `/zombies.html`. Next: Z1 proper (points, gates, barricades, down / revive).
+  Mode, dev builds only) and the Zombie Lab is at `/zombies.html`. **Z1 gameplay is in (2026-12-14):** points, wall-buys
+  with limited ammo, 3 comm-trench gates, down / revive / bleed-out / solo self-revive, THE LINE FELL + new game (TRD-006
+  §9). Left: the `Mode` split refactor, then Z2 (wire, gas + masks, the fallen, breaches). Test: `npx tsx scripts/zombie-z1-test.ts`.
 - **Bots (2026-12-13, B1 built):** Room settings → Bots (Off / Easy / Normal / Hard, off by default) fills empty slots
   with server-side bots that humans replace. CS 1.6 bot ideas + numbers, automatic nav grid per map, ~0.6 ms/tick for
   15 bots. Code: `apps/server/src/bots/`. Read [docs/design/BOTS.md](design/BOTS.md) (defaults approved by the owner,

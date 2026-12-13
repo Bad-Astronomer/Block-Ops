@@ -251,4 +251,15 @@ the owner wants to see the zombies first.
   horde doesn't funnel through the trench ends. Lightmap + sound map re-baked.
 - Skins darkened per owner ("more scary, darker, less cartoony, brutal"): a grime pass (darken, desaturate, grit; blood
   kept saturated) and wounds on every zombie (torn cheek, neck bite, body slash, forearm to the bone).
+- **Z1 gameplay (2026-12-14):** the layout lives in `packages/shared/src/zombies/layout.ts` (3 comm-trench gates at 750,
+  5 wall-buys, start kit Karambit + Service, spare mags). Points (start 500; hit 10, kill 60, head 100, knife 130, wave
+  50, revive 50), E = `BTN.USE`. Wall-buys: the gun, or half price for ammo (refused when full). Limited ammo is
+  `WeaponState.reserve` (-1 = unlimited, so TDM is untouched). Down at 0 HP: crawl at 35 %, pistol only (`applyDowned`
+  runs on client and server), bleed out in 30 s, a teammate holds E for 3 s, solo players get one self-revive. The dead
+  come back at the next wave. Everyone down: THE LINE FELL, a new game after 12 s. Closed gates are solid (Rapier, on
+  both sides) and blocked in the horde: the flow-field seeds now flood outward from the player over the grid, so the far
+  side of a gate never counts as next to you (comm-trench distance 3.4 m, now 44.6 m around through the next trench),
+  and no swipe lands without a clear line. That seeding also fixed a horde-bench case (trench to top 3/6 to 6/6).
+  `scripts/zombie-z1-test.ts` plays it over the network (wall-buy, gate, down, self-revive, game over, new game).
+  Left in Z1: the `Mode` split (Zombies rules are still guarded hooks in MatchRoom) and per-client zsnap filtering.
 

@@ -129,7 +129,7 @@ Owner decisions 2026-12-13: win at wave 10 + Endless, limited ammo, generator / 
 flares on the grenade slots, shared points; perks (rations) cut; bot squadmates later. Round 2: wire + exposure + gas hold the
 play area, loot (the fallen) only in trenches, surges + loners, cap 75–100, 30 s breaks, big zombies must die.
 - [ ] Z0 Zombie models 🚧: skins + glow eyes, twitchy animator, Sprinter / Lunger / Crawler / Gasser / Brute / Sapper, **the Major as his own model**, Zombie Lab `/zombies.html`, **horde engine** (shared flow field + grid-walking sim; 250 alive at 60 fps on the M4 Air) — owner look review left
-- [ ] Z1 Survive: mode setting + Mode split, `modes` map tag, Home Trench + comm trenches, **horde director (surges + loners)**, wave rules (cap 75–100, 30 s break + ready-up, big ones must die), points, wall-buys, gates, down / revive, lose screen
+- [ ] Z1 Survive (gameplay done 2026-12-14, Mode split left): mode setting + Mode split, `modes` map tag, Home Trench + comm trenches, **horde director (surges + loners)**, wave rules (cap 75–100, 30 s break + ready-up, big ones must die), points, wall-buys, gates, down / revive, lose screen
 - [ ] Z2 The whole line: every area + gate, **wire over the top**, breaches + planks, limited ammo, **the fallen (searchable bodies)**, **no-man's-land exposure + gas + gas masks**, Crawler + Gasser, drops, Share 500, immersive HUD, flares
 - [ ] Z3 Power and the win: generator + lamp bake, Quartermaster's crate, Armourer's bench, Sapper + Brute, The Major, field telephone ending, Endless
 - [ ] Z4 Extras: bot squadmates, special waves, more skins
