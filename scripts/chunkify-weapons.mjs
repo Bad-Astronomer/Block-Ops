@@ -2,9 +2,6 @@
 /**
  * Bakes a chunkier, toy-like look into weapon GLBs (no runtime cost):
  *   1. widen:  scale the gun's thickness axis (side-to-side) by a factor
- *   3. rearGlass (optional, after 1–2): reshape a scope's rear glass into a bigger window on the eyepiece face (owner:
- *      the models' window is tiny; the lens shader shows the zoomed view through it while aiming in). Gun space at the
- *      in-game `length` (barrel −Z, up +Y, centred — WeaponCatalog's space): centre x/y, half width/height, z.
  *   2. fatten: push every vertex outward along its smoothed normal by `fatten × gun length`
  *              (like Blender's Shrink/Fatten), so thin parts — barrel, sights, stock —
  *              get proportionally much thicker while big parts barely change.
@@ -39,12 +36,10 @@ const less = (preset, k) => ({ widen: 1 + (preset.widen - 1) * k, fatten: preset
 const CONFIG = {
   'assault-rifle-a': DEFAULT, 'assault-rifle-b': DEFAULT, 'assault-rifle-c': less(DEFAULT, 0.9), bullpup: DEFAULT,
   'sniper-a': DEFAULT, 'sniper-b': DEFAULT,
-  // Longbow + Sparrow: rear scope glass on the eyepiece face, 85% of its size (owner 2026-12-13, see rearGlass); the
-  // lens shader only draws the oval inside this rectangle, which stays within the eyepiece.
-  'sniper-c': { ...DEFAULT, length: 1.0, rearGlass: { cx: -0.0155, cy: 0.0625, hw: 0.0242, hh: 0.02, z: 0.2295 } },
+  'sniper-c': DEFAULT,
   // Sparrow (Scout, owner 2026-12-13): light grey stock like the real Scout, so nobody mistakes it for the green Longbow
   // (AWP) one-shot rifle. Linear RGBA; the other parts keep their dark metal.
-  'sniper-d': { ...DEFAULT, recolor: { Green: [0.16, 0.165, 0.17, 1] }, length: 0.95, rearGlass: { cx: -0.013, cy: 0.0755, hw: 0.023, hh: 0.0187, z: 0.2355 } },
+  'sniper-d': { ...DEFAULT, recolor: { Green: [0.16, 0.165, 0.17, 1] } },
   'shotgun-a': DEFAULT, 'shotgun-b': DEFAULT, 'shotgun-short-stock': DEFAULT, 'shotgun-sawed-off': DEFAULT,
   'smg-a': less(DEFAULT, 0.6), 'smg-b': less(DEFAULT, 0.6),
   'pistol-a': PISTOL, 'pistol-b': PISTOL, 'pistol-c': PISTOL, 'pistol-d': PISTOL,
@@ -96,44 +91,7 @@ function vec3View(json, bin, accessorIndex) {
   };
 }
 
-/**
- * Turn the rear half of the Glass material (the eyepiece pane) into a rectangle of the given size on the given plane,
- * in gun space (WeaponModels.bake: mesh node rotated −90° about X → world (x, z, −y)·s; barrel = world +X → gun −Z;
- * centred; scaled so the length is `length` m). Each vertex keeps its corner (sign around the centre).
- */
-function reshapeRearGlass(json, prims, P, length, g) {
-  const node = json.nodes.find((n) => n.mesh !== undefined);
-  const s = node.scale?.[0] ?? 1;
-  const raw = (x, y, z) => [-y * s, z * s, -x * s];
-  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
-  for (const v of P) for (let i = 0; i < v.count; i++) raw(v.get(i, 0), v.get(i, 1), v.get(i, 2)).forEach((q, c) => { lo[c] = Math.min(lo[c], q); hi[c] = Math.max(hi[c], q); });
-  const k = length / (hi[2] - lo[2]);
-  const mid = lo.map((l, c) => (l + hi[c]) / 2);
-  const toGun = (v, i) => raw(v.get(i, 0), v.get(i, 1), v.get(i, 2)).map((q, c) => (q - mid[c]) * k);
-  const toLocal = (gx, gy, gz) => { const r = [gx / k + mid[0], gy / k + mid[1], gz / k + mid[2]]; return [-r[2] / s, -r[0] / s, r[1] / s]; };
-  let moved = 0;
-  prims.forEach((p, pi) => {
-    if (!/glass/i.test(json.materials[p.material]?.name ?? '')) return;
-    const v = P[pi];
-    const zs = [];
-    for (let i = 0; i < v.count; i++) zs.push(toGun(v, i)[2]);
-    const zmid = (Math.min(...zs) + Math.max(...zs)) / 2;
-    for (let i = 0; i < v.count; i++) {
-      const [gx, gy, gz] = toGun(v, i);
-      if (gz <= zmid) continue; // front (objective) glass stays
-      const l = toLocal(g.cx + Math.sign(gx - g.cx) * g.hw, g.cy + Math.sign(gy - g.cy) * g.hh, g.z);
-      for (let c = 0; c < 3; c++) v.set(i, c, l[c]);
-      moved++;
-    }
-    const nmin = [Infinity, Infinity, Infinity], nmax = [-Infinity, -Infinity, -Infinity];
-    for (let i = 0; i < v.count; i++) for (let c = 0; c < 3; c++) { nmin[c] = Math.min(nmin[c], v.get(i, c)); nmax[c] = Math.max(nmax[c], v.get(i, c)); }
-    v.acc.min = nmin;
-    v.acc.max = nmax;
-  });
-  console.log(`  rear glass: ${moved} vertices → ${(g.hw * 200).toFixed(1)} × ${(g.hh * 200).toFixed(1)} cm window`);
-}
-
-function chunkify(name, { widen, fatten, recolor, length, rearGlass }) {
+function chunkify(name, { widen, fatten, recolor }) {
   const { json, bin } = readGlb(readFileSync(join(SRC, name + '.glb')));
   const prims = json.meshes.flatMap((m) => m.primitives);
   const P = prims.map((p) => vec3View(json, bin, p.attributes.POSITION));
@@ -202,8 +160,6 @@ function chunkify(name, { widen, fatten, recolor, length, rearGlass }) {
     v.acc.min = nmin;
     v.acc.max = nmax;
   }
-
-  if (rearGlass) reshapeRearGlass(json, prims, P, length, rearGlass);
 
   // Per-model recolours (exact material names).
   for (const m of json.materials ?? []) {

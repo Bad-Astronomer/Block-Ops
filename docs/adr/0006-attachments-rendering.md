@@ -21,7 +21,7 @@ pack (CC0). Three technical questions came up while tuning them with the owner:
    screen centre: a HUD SVG for 1× sights, drawn in the lens shader for 2×. The 4× / 6× scopes were dropped (owner:
    1–2× only); snipers keep the ADR-0005 overlay. Sniper scopes (2026-12-13) use the same lens on their eyepiece at
    the scope's own magnification (4× Longbow, 2.5× Sparrow) only during the aim-in transition; the overlay still takes
-   over at full aim. Their rear glass is baked into a bigger window by `scripts/chunkify-weapons.mjs` (`rearGlass`).
+   over at full aim. They keep the models' own small rear glass (a bigger baked window looked wrong to the owner).
 2. **Model fixes are baked into the files.** `scripts/fix-attachments.mjs` reads the untouched originals in
    `assets-src/weapons/pichuliru/` and writes the served GLBs: removes built-in reticles, moves misplaced glass, narrows
    or thickens models, recolours (the R4's gun colours, muted accents) and drops unused models. Code only handles
