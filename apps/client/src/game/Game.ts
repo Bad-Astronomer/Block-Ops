@@ -61,6 +61,7 @@ import { WEAPON_MATERIAL } from '../render/WeaponModels.ts';
 import { Sfx, type ShotKind } from '../audio/Sfx.ts';
 import { ATT_BIT, Hud } from '../ui/Hud.ts';
 import { headUrl } from '../ui/HudIcons.ts';
+import { Announcer } from '../ui/Announcer.ts';
 import type { Settings } from '../ui/settings.ts';
 import type { NetSession } from '../net/Net.ts';
 import { RemotePlayers } from '../net/RemotePlayers.ts';
@@ -164,6 +165,8 @@ export class Game {
   private railOn = true;
   /** Skin texture whose head is on the health bar (redrawn when it changes). */
   private hudHeadTex: THREE.Texture | null = null;
+  /** Kill feed / event log / streak banners. */
+  private announcer!: Announcer;
   private beams = new Beams();
   private railRay = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: -1 });
   private railFrom = new THREE.Vector3();
@@ -447,7 +450,10 @@ export class Game {
       nades.onBoom(id, owner, net.myId);
       this.boomFx(GRENADES[typeIdx], this.boomPos.set(x, y, z));
     };
+    this.announcer ??= new Announcer(this.hud, this.sfx);
+    this.announcer.reset();
     net.onRoster = () => {
+      this.announcer.onRoster(net.roster, net.myId);
       remotes.myTeam = net.roster.get(net.myId)?.team ?? 0;
       remotes.onRoster(net.roster);
       this.hud.setRoster([...net.roster.values()], net.myId);
@@ -1218,7 +1224,7 @@ export class Game {
     const me = net.myId;
     const weapon = weaponName(m.weapon);
     const victimTeam = net.roster.get(m.victim)?.team ?? 0;
-    this.hud.killFeed(m.killer ? nameOf(m.killer) : '', nameOf(m.victim), m.killer ? weapon : 'fell', m.head, m.killer === me || m.victim === me);
+    this.announcer.onDeath(m, net.roster, me);
     this.effects.cubeBurst(new THREE.Vector3(m.x, m.y, m.z), skinStore.palette(m.victim, victimTeam));
 
     if (m.victim === me) {
@@ -1238,8 +1244,6 @@ export class Game {
       s.kills = s.kills.filter((k) => now - k.t < 4000);
       s.kills.push({ t: now });
       const tags: string[] = [];
-      if (s.kills.length === 2) tags.push('DOUBLE KILL');
-      else if (s.kills.length >= 3) tags.push(s.kills.length === 3 ? 'TRIPLE KILL' : 'RAMPAGE');
       if (m.weapon === 'karambit') tags.push('KNIFED');
       else if (m.head) tags.push('HEADSHOT');
       if (s.lastKiller === m.victim) {

@@ -17,6 +17,8 @@ export const COMBAT = {
   /** Default health (practice). Online rooms use the host's setting (MATCH.hpOptions). */
   maxHp: 100,
   regenDelay: 3,
+  /** Multi-kills (double, triple…): each kill within this many seconds of the last (docs/design/HUD.md). */
+  multiKillWindow: 4,
   regenRate: 25,
   respawnTime: 3,
   spawnProtection: 2,

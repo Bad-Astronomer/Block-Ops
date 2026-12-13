@@ -42,6 +42,9 @@ import {
   GrenadeSim,
   AreaSim,
   flashBlind,
+  smokeBlocks,
+  KILL_MOD,
+  WEAPONS,
   type FlashMsg,
   DEFAULT_GRENADES,
   isValidGrenades,
@@ -151,6 +154,12 @@ interface ServerPlayer {
   yaw: number;
   pitch: number;
   ads: boolean;
+  /** Kills in a row without dying; quick-kill chain and when its last kill was (HUD streaks). */
+  streak: number;
+  multi: number;
+  lastKillTick: number;
+  /** A flashbang blinded them until this tick (kill feed: killed while blind). */
+  blindUntil: number;
   // combat
   hp: number;
   alive: boolean;
@@ -190,6 +199,8 @@ export class MatchRoom extends Room {
   private scores: [number, number] = [0, 0];
   private timeLimit = MATCH.defaultTimeLimit;
   private killLimit = MATCH.defaultKillLimit;
+  /** Has this match had its first kill yet (first blood)? */
+  private firstBlood = false;
   /** Health per player (host setting). AWP / Scout / Sixer one-shot rules ignore it. */
   private maxHp = MATCH.defaultHp;
   private matchSeconds = MATCH.defaultTimeLimit * 60;
@@ -348,6 +359,10 @@ export class MatchRoom extends Room {
       yaw: 0,
       pitch: 0,
       ads: false,
+      streak: 0,
+      multi: 0,
+      lastKillTick: -9999,
+      blindUntil: 0,
       hp: this.maxHp,
       alive: true,
       respawnTick: 0,
@@ -631,6 +646,7 @@ export class MatchRoom extends Room {
         const eye = eyeOf(f.x, f.y, f.z, o.body.move.crouched);
         const secs = flashBlind(this.world, this.areas.list, g.x, g.y + 0.1, g.z, eye.x, eye.y, eye.z, o.yaw, o.pitch);
         if (secs > 0) {
+          o.blindUntil = Math.max(o.blindUntil, this.serverTick + Math.round(secs * TICK_RATE));
           const msg: FlashMsg = [Math.round(secs * 100) / 100, round(g.x), round(g.y), round(g.z)];
           o.client.send('flash', msg);
         }
@@ -712,10 +728,15 @@ export class MatchRoom extends Room {
       const ax = -Math.sin(shooter.yaw), az = -Math.cos(shooter.yaw);
       if (vx * ax + vz * az > 0.8) dmg *= backstabMul;
     }
-    this.damage(v, shooter, dmg, best.head, weapon);
+    // How it happened (kill feed): through smoke, no-scope (a sniper fired without aiming).
+    let mods = 0;
+    if (smokeBlocks(this.areas.list, eye.x, eye.y, eye.z, eye.x + dir.x * best.t, eye.y + dir.y * best.t, eye.z + dir.z * best.t)) mods |= KILL_MOD.smoke;
+    const wdef = WEAPONS[weapon];
+    if (wdef?.kind === 'gun' && wdef.class === 'sniper' && !shooter.ads) mods |= KILL_MOD.noscope;
+    this.damage(v, shooter, dmg, best.head, weapon, mods);
   }
 
-  private damage(v: ServerPlayer, attacker: ServerPlayer, amount: number, head: boolean, weapon: string) {
+  private damage(v: ServerPlayer, attacker: ServerPlayer, amount: number, head: boolean, weapon: string, mods = 0) {
     if (!v.alive || this.serverTick < v.protectedUntil || this.phase !== 'playing') return;
     const dealt = Math.min(v.hp, amount);
     v.hp -= amount;
@@ -728,10 +749,10 @@ export class MatchRoom extends Room {
     v.client.send('dmg', dmgMsg);
     const hitMsg: HitMsg = [v.id, Math.round(dealt), head ? 1 : 0, killed ? 1 : 0];
     if (attacker !== v) attacker.client.send('hit', hitMsg); // own grenade: no hitmarker on yourself
-    if (killed) this.kill(v, attacker, weapon, head);
+    if (killed) this.kill(v, attacker, weapon, head, mods);
   }
 
-  private kill(v: ServerPlayer, killer: ServerPlayer | null, weapon: string, head: boolean) {
+  private kill(v: ServerPlayer, killer: ServerPlayer | null, weapon: string, head: boolean, mods = 0) {
     // Died with a cooking grenade's pin out: it drops at their feet and goes off when its fuse ends.
     const held = v.loadout[v.weapon.slot];
     if (held?.kind === 'grenade' && held.cook && v.weapon.cook >= 0) {
@@ -744,11 +765,22 @@ export class MatchRoom extends Room {
     v.hp = 0;
     v.deaths++;
     v.respawnTick = this.serverTick + Math.round(COMBAT.respawnTime * TICK_RATE);
+    // Streaks (docs/design/HUD.md): the victim's ends; the killer's grows, and quick kills chain into multi-kills.
+    const ended = v.streak;
+    v.streak = v.multi = 0;
+    let first = false;
     if (killer && killer !== v) {
       killer.kills++;
       if (head) killer.headshots++;
       this.scores[killer.team as 0 | 1]++;
+      killer.streak++;
+      killer.multi = this.serverTick - killer.lastKillTick <= COMBAT.multiKillWindow * TICK_RATE ? killer.multi + 1 : 1;
+      killer.lastKillTick = this.serverTick;
+      if (killer.blindUntil > this.serverTick) mods |= KILL_MOD.blind;
+      first = !this.firstBlood;
+      this.firstBlood = true;
     }
+    const credited = !!killer && killer !== v;
     // Assist: someone else who dealt ≥ assistDamage within the window.
     let assist = 0;
     for (const [id, e] of v.damageLog) {
@@ -764,7 +796,21 @@ export class MatchRoom extends Room {
     }
     v.damageLog.clear();
     const f = v.body.feet;
-    const msg: DeathMsg = { killer: killer?.id ?? 0, victim: v.id, weapon, head, assist, x: round(f.x), y: round(f.y), z: round(f.z) };
+    const msg: DeathMsg = {
+      killer: killer?.id ?? 0,
+      victim: v.id,
+      weapon,
+      head,
+      assist,
+      mods,
+      streak: credited ? killer.streak : 0,
+      multi: credited ? killer.multi : 0,
+      ended,
+      first,
+      x: round(f.x),
+      y: round(f.y),
+      z: round(f.z),
+    };
     this.broadcast('death', msg);
     this.broadcastRoster();
     if (killer && killer !== v) {
@@ -811,10 +857,13 @@ export class MatchRoom extends Room {
     this.phase = 'playing';
     this.phaseEndsTick = this.serverTick + this.matchSeconds * TICK_RATE;
     this.scores = [0, 0];
+    this.firstBlood = false;
     this.winner = -1;
     this.awards = null;
     for (const p of this.players.values()) {
       p.kills = p.deaths = p.assists = p.headshots = 0;
+      p.streak = p.multi = 0;
+      p.blindUntil = 0;
       this.respawn(p);
     }
     this.broadcastRoster();

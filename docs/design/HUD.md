@@ -82,27 +82,23 @@ switch.
 
 ## 4. Weapon HUD (bottom-right), vertical
 
-Owner: **vertical, like most FPS games**, not a sideways bar, and minimal. No background plate: white silhouettes
-and numbers with a drop shadow, right-aligned to the screen edge, stacked bottom-up.
+Owner (2026-12-13, after trying the first version): **a consistent, fixed column**. Every slot is always shown with
+its icon; nothing changes size when you switch, pick up or run out; a switch only fades the names in.
 
 ```
-                    ×1 ●        ← grenade pips (tiny, dim; counts), one per slot 4 / 5 / 6
-                    ×2 ▮
-                    ×1 ▮
-              ═══╦══▶          ← current weapon silhouette
-   ⦿ ▭ ⟞  KV-47  AUTO          ← attachments (tiny glyphs) · name · fire mode
-              24 / 30          ← magazine big, size small; red at ≤ 25 %
+        KV-47   ═══╦══▶  1          ← names fade in for 2 s on a switch (left of the column), then fade out
+      SERVICE      ╦▸   2
+     KARAMBIT      ⟋    3
+         FRAG      ●    4  ×1      ← grenade counts; a used-up slot dims
+    FLASHBANG      ▮    5  ×2      ← current slot: bright icon, amber key, tint + left accent bar
+        SMOKE      ▮    6  ×1
+               ⦿ ▭ ⟞   AUTO       ← attachments (laser / light glyph glows when on) · fire mode
+                 24 / 30           ← fixed-height ammo line; reload = thin bar under it; knife keeps the space
 ```
 
-- **Resting state (most of the time):** just the block above.
-- **On switch (keys 1–6 / wheel), for ~2 s:** the full slot list opens above it, one row per slot, 1 at the top:
-  `key · NAME · silhouette · count`. The selected row has the amber outline. Then it folds back to the pips. This is
-  CS's weapon-selection moment, but vertical.
-- **Reloading:** the magazine number becomes a thin progress bar under the name. Shotguns count shells; snipers show a
-  bolt glyph when the next shot needs a cycle.
-- **Grenade in hand:** the silhouette is the grenade, the number is how many are left (`2 left`), the mode reads
-  `COOK`. The cook ring stays at the crosshair (where your eyes are while aiming the arc).
-- **Practice:** grenade counts show `∞`.
+- Rows are a fixed height (22 px) with the icon in a fixed box (scaled to fit), so long and short guns line up.
+- Grenade in hand: the ammo line reads `2 left` (`∞` in practice) and the mode `COOK`. The cook ring stays at the
+  crosshair.
 
 ## 5. Minimap (top-right)
 

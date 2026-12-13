@@ -213,12 +213,25 @@ export type AckMsg = [number, BodyState, number, number];
 export type HitMsg = [number, number, number, number];
 /** To the victim: [attackerId, damage, attackerX, attackerZ, hpAfter] */
 export type DamageMsg = [number, number, number, number, number];
+/** How a kill happened, for the kill feed / killcam (DeathMsg.mods bits). Wallbang: reserved (no penetration yet). */
+export const KILL_MOD = { smoke: 1, blind: 2, noscope: 4, wallbang: 8 } as const;
+
 export interface DeathMsg {
   killer: number;
   victim: number;
   weapon: string;
   head: boolean;
   assist: number;
+  /** KILL_MOD bits. */
+  mods: number;
+  /** Killer's kills in a row without dying, this one included (0: no killer / self-kill). */
+  streak: number;
+  /** Killer's quick kills in a row (each within COMBAT.multiKillWindow s of the last): 2 = double, … */
+  multi: number;
+  /** The victim's streak this death ended. */
+  ended: number;
+  /** The first kill of the match. */
+  first: boolean;
   /** Victim's position (cube burst) */
   x: number;
   y: number;

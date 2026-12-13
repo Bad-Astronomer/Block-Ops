@@ -15,8 +15,8 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getEleme
 
 /** Weapon HUD attachment bits (setAttachments). */
 export const ATT_BIT = { optic: 1, suppressor: 2, grip: 4, laser: 8, light: 16, railOn: 32 } as const;
-/** How long the slot list stays open after a switch (s). */
-const LIST_OPEN = 2;
+/** How long the slot names stay up after a switch (s). */
+const NAMES_SHOWN = 2;
 /** Health: the white "damage chip" holds this long, then drains at CHIP_DRAIN of max HP per second. */
 const CHIP_HOLD = 0.4;
 const CHIP_DRAIN = 0.6;
@@ -63,10 +63,9 @@ export class Hud {
   private shownFill = -1;
   private shownChip = -1;
   private shownColor = -1;
-  // Weapon HUD (bottom-right, vertical).
+  // Weapon HUD (bottom-right): a fixed column of all slots, always shown; names fade in on a switch.
+  private wpBox!: HTMLElement;
   private wpList!: HTMLElement;
-  private wpPips!: HTMLElement;
-  private wpSil!: HTMLImageElement;
   private wpAtt!: HTMLElement;
   private reloadBar!: HTMLElement;
   private reloadFill!: HTMLElement;
@@ -74,10 +73,9 @@ export class Hud {
   private loadout: readonly WeaponDef[] | null = null;
   private rows: HTMLElement[] = [];
   private rowCounts: (HTMLElement | null)[] = [];
-  private pipEls: (HTMLElement | null)[] = [];
   private nadeCounts: number[] = [];
   private slot = -1;
-  private listOpen = 0;
+  private namesFor = 0;
   private attMask = -1;
   private shownReload = -2;
 
@@ -92,10 +90,9 @@ export class Hud {
     this.hpMaxEl = $('hp-max');
     this.speed = $('speed');
     const br = $('bottom-right');
-    br.innerHTML = `<div id="wp-list"></div><div id="wp-pips"></div><img id="wp-sil" alt=""><div id="wp-name"><span id="wp-att"></span><b id="weapon-name"></b><span id="fire-mode"></span></div><div id="ammo"><span id="ammo-mag">30</span><small id="ammo-unit">/ 30</small></div><div id="reload-bar" hidden><i></i></div><div id="reload-hint">[R] RELOAD</div>`;
+    br.innerHTML = `<div id="wp"><div id="wp-list"></div><div id="wp-info"><span id="wp-att"></span><span id="fire-mode"></span></div><div id="ammo"><span id="ammo-mag">30</span><small id="ammo-unit">/ 30</small><div id="reload-bar" hidden><i></i></div></div><div id="reload-hint">[R] RELOAD</div></div>`;
+    this.wpBox = $('wp');
     this.wpList = $('wp-list');
-    this.wpPips = $('wp-pips');
-    this.wpSil = $<HTMLImageElement>('wp-sil');
     this.wpAtt = $('wp-att');
     this.reloadBar = $('reload-bar');
     this.reloadFill = this.reloadBar.firstElementChild as HTMLElement;
@@ -139,9 +136,9 @@ export class Hud {
     this.toggle(this.hpBox, 'hit', this.hitFlash > 0);
     this.toggle(this.hpBox, 'low', this.hp > 0 && this.hp < this.maxHp * 0.2);
     this.toggle(this.hpBox, 'dim', this.hp >= this.maxHp && this.sinceHit > HP_DIM_AFTER);
-    if (this.listOpen > 0) {
-      this.listOpen -= dt;
-      if (this.listOpen <= 0) this.toggle(this.wpList, 'open', false);
+    if (this.namesFor > 0) {
+      this.namesFor -= dt;
+      if (this.namesFor <= 0) this.toggle(this.wpBox, 'names', false);
     }
   }
 
@@ -180,78 +177,55 @@ export class Hud {
     }
   }
 
-  /** The weapon slots (keys 1–6): rebuilds the slot list and grenade pips when the loadout changes. */
+  /**
+   * The weapon slots (keys 1–6), rebuilt when the loadout changes: one fixed-size row per slot (name · icon · key ·
+   * count), always shown, so the column never changes size.
+   */
   setLoadout(defs: readonly WeaponDef[]) {
     if (defs === this.loadout) return;
     this.loadout = defs;
     this.rows = [];
     this.rowCounts = [];
-    this.pipEls = [];
     this.nadeCounts = [];
-    const list: HTMLElement[] = [], pips: HTMLElement[] = [];
+    const list: HTMLElement[] = [];
     defs.forEach((d, i) => {
       const row = document.createElement('div');
       row.className = 'wp-row';
-      row.innerHTML = `<span class="k">${i + 1}</span><span class="n">${d.name.toUpperCase()}</span><img alt=""><span class="c"></span>`;
+      row.innerHTML = `<span class="n">${d.name.toUpperCase()}</span><span class="ic"><img alt=""></span><span class="k">${i + 1}</span><span class="c"></span>`;
       const img = row.querySelector('img')!;
       void weaponSilhouette(d.id).then((u) => (img.src = u));
       this.rows.push(row);
       this.rowCounts.push(d.kind === 'grenade' ? (row.querySelector('.c') as HTMLElement) : null);
       list.push(row);
-      if (d.kind === 'grenade') {
-        const pip = document.createElement('div');
-        pip.className = 'wp-pip';
-        pip.innerHTML = `<span></span><img alt="">`;
-        const pimg = pip.querySelector('img')!;
-        void weaponSilhouette(d.id).then((u) => (pimg.src = u));
-        pips.push(pip);
-        this.pipEls.push(pip);
-      } else this.pipEls.push(null);
       this.nadeCounts.push(-2);
     });
     this.wpList.replaceChildren(...list);
-    this.wpPips.replaceChildren(...pips);
     const cur = this.slot;
     this.slot = -1;
     if (cur >= 0) this.setSlot(cur, false);
   }
 
-  /** Grenades left in a slot (−1 = unlimited, practice); used-up slots go dim. */
+  /** Grenades left in a slot (−1 = unlimited, practice); a used-up slot goes dim. */
   setNadeCount(slot: number, n: number) {
     if (this.nadeCounts[slot] === n) return;
     this.nadeCounts[slot] = n;
-    const text = n < 0 ? '∞' : `×${n}`;
     const c = this.rowCounts[slot];
-    if (c) c.textContent = text;
-    const pip = this.pipEls[slot];
-    if (pip) {
-      pip.firstElementChild!.textContent = text;
-      this.toggle(pip, 'out', n === 0);
-    }
+    if (c) c.textContent = n < 0 ? '∞' : `×${n}`;
     const row = this.rows[slot];
     if (row) this.toggle(row, 'out', n === 0);
   }
 
-  /** The weapon in hand: silhouette, name; `announce` opens the slot list for a moment (a switch). */
+  /** The weapon in hand: its row lights up; `announce` (a switch) fades the slot names in for a moment. */
   setSlot(slot: number, announce: boolean) {
     if (announce) {
-      this.listOpen = LIST_OPEN;
-      this.toggle(this.wpList, 'open', true);
+      this.namesFor = NAMES_SHOWN;
+      this.toggle(this.wpBox, 'names', true);
     }
     if (slot === this.slot) return;
     const prev = this.rows[this.slot];
     if (prev) prev.classList.remove('on');
     this.slot = slot;
     this.rows[slot]?.classList.add('on');
-    const d = this.loadout?.[slot];
-    if (!d) return;
-    this.set($('weapon-name'), 'weapon', d.name.toUpperCase());
-    this.wpSil.style.visibility = 'hidden';
-    void weaponSilhouette(d.id).then((u) => {
-      if (this.slot !== slot || this.loadout?.[slot] !== d) return;
-      this.wpSil.src = u;
-      this.wpSil.style.visibility = '';
-    });
   }
 
   /** Tiny glyphs for what's fitted to the gun in hand (ATT_BIT mask); a switched-on laser / light glows. */
@@ -475,24 +449,50 @@ export class Hud {
     this.glowTimer = window.setTimeout(() => el.classList.remove('show'), 60);
   }
 
-  killFeed(killer: string, victim: string, weapon: string, head: boolean, mine: boolean) {
+  /** Kill feed row (top-right; newest on top, 5 max, 6 s). `html` is built by Announcer (names escaped). */
+  feed(html: string, cls = ''): HTMLElement {
     const feed = $('killfeed');
     const row = document.createElement('div');
-    row.className = 'kf' + (mine ? ' me' : '');
-    row.append(document.createTextNode(killer));
-    const w = document.createElement('span');
-    w.className = 'w';
-    w.textContent = `[${weapon}]`;
-    row.append(w, document.createTextNode(victim));
-    if (head) {
-      const hs = document.createElement('span');
-      hs.className = 'hs';
-      hs.textContent = '◆';
-      row.append(hs);
-    }
+    row.className = 'kf' + (cls ? ' ' + cls : '');
+    row.innerHTML = html;
     feed.prepend(row);
     while (feed.children.length > 5) feed.lastElementChild!.remove();
     window.setTimeout(() => row.remove(), 6000);
+    return row;
+  }
+
+  /** Event log row (bottom-left above health: joined / left / team switches; 4 max, 8 s). */
+  event(html: string) {
+    let log = document.getElementById('events');
+    if (!log) {
+      log = document.createElement('div');
+      log.id = 'events';
+      $('bottom-left').prepend(log);
+    }
+    const row = document.createElement('div');
+    row.className = 'ev';
+    row.innerHTML = html;
+    log.append(row);
+    while (log.children.length > 4) log.firstElementChild!.remove();
+    window.setTimeout(() => row.remove(), 8000);
+  }
+
+  private bannerTimer = 0;
+  /** Centre banner (multi-kills, streaks): big for your own, small for someone else's; held 1.5 s. */
+  banner(title: string, sub: string, big: boolean) {
+    let el = document.getElementById('banner');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'banner';
+      this.root.append(el);
+    }
+    el.className = big ? 'big' : 'small';
+    el.innerHTML = `<b>${big ? glyph('bolt') : ''}${title}</b>${sub ? `<small>${sub}</small>` : ''}`;
+    el.classList.remove('show');
+    void el.offsetWidth; // restart the punch-in
+    el.classList.add('show');
+    clearTimeout(this.bannerTimer);
+    this.bannerTimer = window.setTimeout(() => el.classList.remove('show'), 1500);
   }
 
   showDeathCard(killer: string, weapon: string) {

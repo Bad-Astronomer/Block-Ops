@@ -252,6 +252,15 @@ export class Sfx {
     this.tone(head ? 1900 : 1250, 0.06, 0.22, 'square');
     if (head) this.tone(2600, 0.08, 0.12, 'sine', undefined, 0.03);
   }
+  /** Multi-kill / streak stinger: a rising arpeggio, longer and higher for bigger ones (level 2 = double …). */
+  streak(level: number) {
+    if (!this.ok) return;
+    const notes = [523, 659, 784, 1047, 1319, 1568];
+    const n = Math.min(notes.length, Math.max(2, level + 1));
+    for (let i = 0; i < n; i++) this.tone(notes[i]!, 0.14, 0.12, 'triangle', undefined, 0.09 + i * 0.07);
+    this.tone(notes[n - 1]! * 2, 0.3, 0.06, 'sine', undefined, 0.09 + n * 0.07);
+  }
+
   kill() {
     if (!this.ok) return;
     this.tone(880, 0.12, 0.18, 'triangle');

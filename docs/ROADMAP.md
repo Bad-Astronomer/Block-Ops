@@ -97,7 +97,7 @@ top-right, icon kill feed under it, event log above health, kill streaks, killca
 immersive in Zombies.
 - [x] H1 Visual parts: skin heads, weapon silhouettes, glyph set, tokens
 - [x] H2 Health bar + vertical weapon HUD (head, colour bands, damage chip, regen sweep, dims when full; slot list on switch, grenade pips, attachment glyphs, reload bar)
-- [ ] H3 Kill feed + event log + streaks / multi-kills / first blood / shutdown (server)
+- [x] H3 Kill feed (heads, silhouettes, headshot / smoke / blind / no-scope glyphs) + event log + streaks / multi-kills / first blood / shutdown (server-decided, announced to everyone)
 - [ ] H4 Killcam card + damage summary
 - [ ] H5 Minimap
 - [ ] H6 (optional) Replay killcam
