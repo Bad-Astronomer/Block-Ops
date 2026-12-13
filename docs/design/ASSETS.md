@@ -40,7 +40,7 @@ All guns still fire the KV-47 profile, and remote players still see the AK.
 | _(spare / skin)_ | `assault-rifle-b` | AK with folding stock |
 | BX Bullpup | `bullpup` | black bullpup with rail |
 | Longbow (AWP) | `sniper-c` | **green AWP, thumbhole stock**: a near-perfect match |
-| Sparrow (Scout) | `sniper-a` (owner, 2026-12-12; was `sniper-d`) | slim scoped bolt-action |
+| Sparrow (Scout) | `sniper-d` = SniperRifle_1, light grey stock baked in (owner, 2026-12-13; was `sniper-a` for a day) | slim scoped bolt-action |
 | _(spare)_ | `sniper-b` | tactical sniper with bipod |
 | Breacher (pump) | `shotgun-b` | wooden pump-action |
 | Auto-12 (semi) | `shotgun-short-stock` | pistol-grip tactical shotgun |

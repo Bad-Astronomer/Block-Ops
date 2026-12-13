@@ -98,7 +98,7 @@ export const CATALOG: WeaponVisual[] = [
   { id: 'bx', name: 'BX Bullpup', file: 'bullpup', length: 0.68, kind: 'rifle', mounts: { optic: [0, 0.1, 0.0], rail: { at: [0.027, 0.066, -0.17], side: 'right', laserInset: 0.014, lightInset: 0.004 } }, suppressor: { file: 'attachments/ugp/silencer-3', length: 0.23 } },
   // Snipers
   { id: 'longbow', name: 'Longbow', file: 'sniper-c', length: 1.0, kind: 'sniper', scope: { zoom: 0.25 }, pose: SNIPER_POSE, attTheme: 'grey', mounts: { rail: { at: [0.004, 0.006, -0.13], side: 'right', laserInset: 0.01, lightInset: 0.004 } } },
-  { id: 'sparrow', name: 'Sparrow', file: 'sniper-a', length: 0.95, kind: 'sniper', scope: { zoom: 0.4 }, pose: SNIPER_POSE, attTheme: 'grey', mounts: { rail: { at: [0.007, 0.012, -0.12], side: 'right', laserInset: 0.01, lightInset: 0.004 } } },
+  { id: 'sparrow', name: 'Sparrow', file: 'sniper-d', length: 0.95, kind: 'sniper', scope: { zoom: 0.4 }, pose: SNIPER_POSE, attTheme: 'grey', mounts: { rail: { at: [0.005, 0.02, -0.13], side: 'right', laserInset: 0.01, lightInset: 0.004 } } }, // owner 2026-12-13: back on SniperRifle_1, light grey stock (chunkify-weapons)
   // Shotguns
   { id: 'breacher', name: 'Breacher', file: 'shotgun-b', length: 0.9, kind: 'shotgun', attTheme: 'grey', mounts: { optic: [0, 0.068, 0.07], rail: { at: [0.025, 0.035, -0.3], side: 'right', lightInset: 0.004 } } },
   { id: 'auto12', name: 'Auto-12', file: 'shotgun-short-stock', length: 0.8, kind: 'shotgun', attTheme: 'grey', mounts: { optic: [0, 0.082, 0.09], rail: { at: [0.034, 0.02, -0.25], side: 'right', lightInset: 0.004 } } },

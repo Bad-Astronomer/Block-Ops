@@ -35,7 +35,10 @@ const less = (preset, k) => ({ widen: 1 + (preset.widen - 1) * k, fatten: preset
 // Owner tuning 2026-12-12: R4 −10%, SMGs −40%, pistols: no widening (never thinner than the original).
 const CONFIG = {
   'assault-rifle-a': DEFAULT, 'assault-rifle-b': DEFAULT, 'assault-rifle-c': less(DEFAULT, 0.9), bullpup: DEFAULT,
-  'sniper-a': DEFAULT, 'sniper-b': DEFAULT, 'sniper-c': DEFAULT, 'sniper-d': DEFAULT,
+  'sniper-a': DEFAULT, 'sniper-b': DEFAULT, 'sniper-c': DEFAULT,
+  // Sparrow (Scout, owner 2026-12-13): light grey stock like the real Scout, so nobody mistakes it for the green Longbow
+  // (AWP) one-shot rifle. Linear RGBA; the other parts keep their dark metal.
+  'sniper-d': { ...DEFAULT, recolor: { Green: [0.16, 0.165, 0.17, 1] } },
   'shotgun-a': DEFAULT, 'shotgun-b': DEFAULT, 'shotgun-short-stock': DEFAULT, 'shotgun-sawed-off': DEFAULT,
   'smg-a': less(DEFAULT, 0.6), 'smg-b': less(DEFAULT, 0.6),
   'pistol-a': PISTOL, 'pistol-b': PISTOL, 'pistol-c': PISTOL, 'pistol-d': PISTOL,
@@ -87,7 +90,7 @@ function vec3View(json, bin, accessorIndex) {
   };
 }
 
-function chunkify(name, { widen, fatten }) {
+function chunkify(name, { widen, fatten, recolor }) {
   const { json, bin } = readGlb(readFileSync(join(SRC, name + '.glb')));
   const prims = json.meshes.flatMap((m) => m.primitives);
   const P = prims.map((p) => vec3View(json, bin, p.attributes.POSITION));
@@ -155,6 +158,12 @@ function chunkify(name, { widen, fatten }) {
     }
     v.acc.min = nmin;
     v.acc.max = nmax;
+  }
+
+  // Per-model recolours (exact material names).
+  for (const m of json.materials ?? []) {
+    const c = recolor?.[m.name];
+    if (c) m.pbrMetallicRoughness = { ...(m.pbrMetallicRoughness ?? {}), baseColorFactor: [...c] };
   }
 
   // Recolour scope glass so scopes read as scopes.
