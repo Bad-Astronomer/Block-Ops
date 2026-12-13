@@ -180,7 +180,8 @@ live look-at and wraps it in the same visual language:
 
   The server sends this to the victim with the death (it already applies every hit, so it just keeps a small
   per-life log).
-- **Camera:** a slight zoom toward the killer (FOV −15 %) and a red outline on the killer so they're easy to find.
+- **Camera:** a slight zoom toward the killer (FOV −20 %). The killer gets a red outline (stays ~2 px at any
+  distance) and a translucent red silhouette where walls hide them (owner: no tint on the skin).
 - **Footer:** a respawn ring with the seconds, and the key hints `B` loadout and `Tab` scores.
 - **Killed by a grenade / fire / fall:** the card shows the glyph instead of a gun. A self-kill gets a skull and "You
   blew yourself up" / "You burned".

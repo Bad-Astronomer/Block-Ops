@@ -38,7 +38,7 @@ export class Renderer {
       canvas,
       antialias: true,
       powerPreference: 'high-performance',
-      stencil: false,
+      stencil: true, // killcam: the killer's see-through silhouette skips pixels where their body is visible
     });
     this.gl.outputColorSpace = THREE.SRGBColorSpace;
     this.gl.toneMapping = THREE.NoToneMapping;

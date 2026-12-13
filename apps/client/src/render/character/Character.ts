@@ -216,6 +216,9 @@ export class Character {
   /** Change skin (texture) and arm width. */
   setSkin(texture: THREE.Texture, slim: boolean) {
     this.material.map = texture;
+    const lit = !!this.outline?.visible;
+    this.dropHighlight(); // rebuilt on the new texture / skeleton
+    if (lit) queueMicrotask(() => this.setHighlight(true));
     if (slim !== this.layout.slim) {
       // Rebuild the skeleton for the other arm width (rare: only when a player changes skin).
       const aim = this.aim;
@@ -250,16 +253,40 @@ export class Character {
     this.cookB = 0; // the swing starts from the full wind-up itself
   }
 
-  private highlighted = false;
-  /** Killcam: tint your killer red so they're easy to find. */
+  /**
+   * Killcam highlight (owner: an outline, not a tint): a red outline where you can see them, and a see-through red
+   * silhouette where walls hide them. Two extra skinned meshes on the same skeleton, made on first use.
+   */
+  private outline: THREE.SkinnedMesh | null = null;
+  private xray: THREE.SkinnedMesh | null = null;
   setHighlight(on: boolean) {
-    if (on === this.highlighted) return;
-    this.highlighted = on;
-    if (this.flashT <= 0) this.applyHighlight();
+    if (on && !this.outline) {
+      const geo = this.mesh.geometry;
+      ensureOutlineNormals(geo);
+      const make = (mat: THREE.Material, order: number) => {
+        const m = new THREE.SkinnedMesh(geo, mat);
+        m.bind(this.mesh.skeleton, this.mesh.bindMatrix);
+        m.frustumCulled = false;
+        m.renderOrder = order;
+        this.mesh.add(m); // same transform as the body, so the skinning lines up exactly
+        return m;
+      };
+      this.outline = make(outlineMaterial(this.material.map), 1);
+      this.outline.onBeforeRender = scaleOutline;
+      this.xray = make(xrayMaterial(this.material.map), 2);
+    }
+    if (this.outline) this.outline.visible = on;
+    if (this.xray) this.xray.visible = on;
+    // The visible body marks the stencil so the silhouette only shows where walls hide them (not over their own arms).
+    markStencil(this.material, on);
   }
-  private applyHighlight() {
-    if (this.highlighted) this.material.emissive.setRGB(0.55, 0.06, 0.03);
-    else this.material.emissive.setScalar(0);
+  private dropHighlight() {
+    for (const m of [this.outline, this.xray]) {
+      if (!m) continue;
+      this.mesh.remove(m);
+      (m.material as THREE.Material).dispose();
+    }
+    this.outline = this.xray = null;
   }
 
   /** Brief white flash (practice dummies when hit). */
@@ -466,8 +493,7 @@ export class Character {
 
     if (this.flashT > 0) {
       this.flashT -= dt;
-      if (this.flashT > 0) this.material.emissive.setScalar(0.6);
-      else this.applyHighlight();
+      this.material.emissive.setScalar(this.flashT > 0 ? 0.6 : 0);
     }
 
     const b = this.bones;
@@ -668,7 +694,95 @@ export class Character {
 
   dispose() {
     this.material.dispose();
+    this.dropHighlight();
   }
+}
+
+/** Killcam highlight colour. */
+const HIGHLIGHT = 0xff3b2f;
+/** Outline thickness: about this many metres per metre of distance (so it stays ~2 px wide), never under the minimum. */
+const OUTLINE_PER_M = 0.0035;
+const OUTLINE_MIN = 0.03;
+const outlineCamPos = new THREE.Vector3();
+const outlineMeshPos = new THREE.Vector3();
+
+/**
+ * Smoothed per-corner normals for the outline hull: the blocky parts have one normal per face, so pushing faces out
+ * along them would leave gaps at every edge. Average the normals of vertices that share a position on the same bone.
+ */
+function ensureOutlineNormals(geo: THREE.BufferGeometry) {
+  if (geo.getAttribute('outlineNormal')) return;
+  const pos = geo.getAttribute('position'), nrm = geo.getAttribute('normal'), si = geo.getAttribute('skinIndex');
+  const sums = new Map<string, [number, number, number]>();
+  const key = (i: number) => `${si.getX(i)}|${pos.getX(i).toFixed(4)}|${pos.getY(i).toFixed(4)}|${pos.getZ(i).toFixed(4)}`;
+  for (let i = 0; i < pos.count; i++) {
+    const k = key(i);
+    const v = sums.get(k) ?? [0, 0, 0];
+    v[0] += nrm.getX(i);
+    v[1] += nrm.getY(i);
+    v[2] += nrm.getZ(i);
+    sums.set(k, v);
+  }
+  const out = new Float32Array(pos.count * 3);
+  for (let i = 0; i < pos.count; i++) {
+    const v = sums.get(key(i))!;
+    const l = Math.hypot(v[0], v[1], v[2]) || 1;
+    out[i * 3] = v[0] / l;
+    out[i * 3 + 1] = v[1] / l;
+    out[i * 3 + 2] = v[2] / l;
+  }
+  geo.setAttribute('outlineNormal', new THREE.BufferAttribute(out, 3));
+}
+
+/** Write stencil 1 wherever this material's pixels end up visible. */
+function markStencil(m: THREE.Material, on: boolean) {
+  m.stencilWrite = on;
+  m.stencilRef = 1;
+  m.stencilFunc = THREE.AlwaysStencilFunc;
+  m.stencilZPass = THREE.ReplaceStencilOp;
+}
+
+/** Solid colour that keeps the skin's cut-outs (hat / jacket layer holes) via the texture's alpha. */
+function solidFromAlpha(shader: { fragmentShader: string }) {
+  shader.fragmentShader = shader.fragmentShader.replace(
+    '#include <map_fragment>',
+    '#ifdef USE_MAP\n  diffuseColor.a *= texture2D( map, vMapUv ).a;\n#endif',
+  );
+}
+
+/** Red hull behind the body, pushed out along the smoothed normals: reads as an outline. */
+function outlineMaterial(map: THREE.Texture | null): THREE.MeshBasicMaterial {
+  const m = new THREE.MeshBasicMaterial({ color: HIGHLIGHT, map, alphaTest: 0.5, side: THREE.BackSide, fog: false });
+  markStencil(m, true);
+  const width = { value: OUTLINE_MIN };
+  m.userData.outlineWidth = width;
+  m.onBeforeCompile = (shader) => {
+    shader.uniforms.outlineW = width;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec3 outlineNormal;\nuniform float outlineW;')
+      .replace('#include <begin_vertex>', 'vec3 transformed = vec3( position ) + outlineNormal * outlineW;');
+    solidFromAlpha(shader);
+  };
+  return m;
+}
+
+/** Keep the outline about the same thickness on screen at any distance. */
+function scaleOutline(this: THREE.Object3D, _r: THREE.WebGLRenderer, _s: THREE.Scene, camera: THREE.Camera) {
+  const w = ((this as THREE.Mesh).material as THREE.Material).userData.outlineWidth as { value: number };
+  const d = outlineCamPos.setFromMatrixPosition(camera.matrixWorld).distanceTo(outlineMeshPos.setFromMatrixPosition(this.matrixWorld));
+  w.value = Math.max(OUTLINE_MIN, d * OUTLINE_PER_M);
+}
+
+/** Translucent red body drawn only where something is in front of it (behind walls). */
+function xrayMaterial(map: THREE.Texture | null): THREE.Material {
+  const m = new THREE.MeshBasicMaterial({ color: HIGHLIGHT, map, alphaTest: 0.2, transparent: true, opacity: 0.45, depthWrite: false, depthFunc: THREE.GreaterDepth, fog: false });
+  // Only where nothing of them was drawn (stencil ≠ 1): behind walls, not behind their own arms.
+  m.stencilWrite = true;
+  m.stencilRef = 1;
+  m.stencilFunc = THREE.NotEqualStencilFunc;
+  m.stencilFail = m.stencilZFail = m.stencilZPass = THREE.KeepStencilOp;
+  m.onBeforeCompile = solidFromAlpha;
+  return m;
 }
 
 /** Standing height check used by tests: the bind pose is exactly the 1.8 m capsule. */
