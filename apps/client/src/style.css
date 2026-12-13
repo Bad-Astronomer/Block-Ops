@@ -361,16 +361,16 @@ output { font-variant-numeric: tabular-nums; opacity: 0.8; }
 #scoreboard li .kda { margin-left: auto; font-variant-numeric: tabular-nums; opacity: 0.85; font-weight: 600; }
 
 /* ---------- Match flow (M3 TDM) ---------- */
-#match-bar { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); display: flex; align-items: stretch; gap: 4px; text-shadow: none; }
-#match-bar .mb-team { display: flex; align-items: center; gap: 8px; padding: 4px 12px; border-radius: 5px; background: rgba(14, 17, 23, 0.6); min-width: 96px; }
-#match-bar .mb-team b { font-size: 24px; font-weight: 900; font-variant-numeric: tabular-nums; line-height: 1; }
-#match-bar .mb-team small { font-size: 11px; font-weight: 800; letter-spacing: 0.14em; }
-#mb-team-0 { justify-content: flex-end; color: #f08a3c; }
+/* Score + timer (top-centre, docs/design/HUD.md mockup): three small chips, team scores in team colour. */
+#match-bar { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); display: flex; align-items: stretch; gap: 2px; text-shadow: none; }
+#match-bar .mb-team, #match-bar .mb-clock { display: flex; align-items: center; justify-content: center; padding: 6px 14px; border-radius: 4px; background: var(--hud-panel); }
+#match-bar .mb-team { min-width: 52px; }
+#match-bar .mb-team b, #match-bar .mb-clock b { font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1; }
+#match-bar small { display: none; }
+#mb-team-0 { color: #f08a3c; }
 #mb-team-1 { color: #2ec4c4; }
-#match-bar .mb-team.mine { box-shadow: inset 0 -3px 0 currentColor; }
-#match-bar .mb-clock { display: grid; justify-items: center; align-content: center; padding: 3px 12px; border-radius: 5px; background: rgba(14, 17, 23, 0.75); min-width: 84px; }
-#match-bar .mb-clock b { font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.1; }
-#match-bar .mb-clock small { font-size: 9px; letter-spacing: 0.14em; opacity: 0.65; font-weight: 700; }
+#match-bar .mb-team.mine { background: linear-gradient(currentColor, currentColor) bottom / 100% 2px no-repeat, var(--hud-panel); }
+#match-bar .mb-clock { min-width: 64px; }
 #match-bar .mb-clock.low b { color: #ff6b5a; }
 #results { position: absolute; left: 50%; top: 16%; transform: translateX(-50%); min-width: 360px; display: grid; justify-items: center; gap: 6px; padding: 20px 30px 18px;
   background: rgba(14, 17, 23, 0.88); border: 2px solid #2b3240; border-radius: 10px; text-shadow: none; animation: resin 0.25s ease-out; }
