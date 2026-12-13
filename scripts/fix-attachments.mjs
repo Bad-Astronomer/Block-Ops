@@ -30,8 +30,9 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SRC = join(ROOT, 'assets-src/weapons/pichuliru');
 const OUT = join(ROOT, 'apps/client/public/models/weapons/attachments');
 
-// Not shipped (owner: removed from the game). Tube Red Dot: mesh too complex.
-const DROP = ['reddot-a'];
+// Not shipped (owner: removed from the game). Tube Red Dot: mesh too complex. Suppressors: replaced by Quaternius'
+// expanded-pack silencers (scripts/convert-ugp.mjs, owner 2026-12-13).
+const DROP = ['reddot-a', 'suppressor-a', 'suppressor-b'];
 
 // Theme colours from the R4 (our M4) model.
 const THEME_GUN = join(ROOT, 'apps/client/public/models/weapons/quaternius/assault-rifle-c.glb');
@@ -74,9 +75,6 @@ const FIXES = {
   // Magnified optics also carry a black reticle post inside the lens.
   'magnified-a': { stripInWindow: [...RETICLE, 'Black'], recolor: ACCENTS },
   'magnified-b': { stripInWindow: [...RETICLE, 'Black'], recolor: ACCENTS },
-  // Suppressor girth (owner: R4 slightly thicker, Whisper thin and long).
-  'suppressor-a': { girth: 1.2 },
-  'suppressor-b': { girth: 0.85 },
 };
 
 // ------------------------------------------------------------------ GLB helpers

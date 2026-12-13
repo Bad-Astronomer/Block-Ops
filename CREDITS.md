@@ -5,7 +5,9 @@
 |---|---|---|---|---|
 | Ultimate Guns Pack (25 models) | Quaternius | CC0 1.0 (public domain) | https://quaternius.com/packs/ultimategun.html · https://poly.pizza/bundle/Ultimate-Guns-Pack-cpgUfI4t2F | Weapon models. Originals in `assets-src/weapons/quaternius/`, modified ("chunkified", scope glass recoloured) copies in `apps/client/public/models/weapons/quaternius/` |
 
-| Gun Attachments (18 models: suppressors, reflex / red-dot / holographic / magnified sights, scopes, lasers, flashlights, foregrips) | Pichuliru | CC0 1.0 (public domain) | https://poly.pizza/l/IdFEbWDKa8 (author: https://poly.pizza/u/Pichuliru) | Weapon attachments. Originals in `assets-src/weapons/pichuliru/`, served unmodified from `apps/client/public/models/weapons/attachments/` (suppressors are thickened at runtime to match our chunky guns) |
+| Ultimate Gun Pack, expanded (July 2019: 40 guns + accessories) | Quaternius | CC0 1.0 (public domain) | https://quaternius.com/packs/ultimategun.html (Patreon / Google Drive release) | Suppressors (Silencer 2 on pistols, Silencer 3 on everything else). Original OBJ/MTL in `assets-src/weapons/quaternius-ugp/`, converted to GLB and made 25% thicker by `scripts/convert-ugp.mjs` into `apps/client/public/models/weapons/attachments/ugp/` |
+
+| Gun Attachments (18 models: suppressors, reflex / red-dot / holographic / magnified sights, scopes, lasers, flashlights, foregrips) | Pichuliru | CC0 1.0 (public domain) | https://poly.pizza/l/IdFEbWDKa8 (author: https://poly.pizza/u/Pichuliru) | Weapon attachments. Originals in `assets-src/weapons/pichuliru/`, fixed copies (`scripts/fix-attachments.mjs`) in `apps/client/public/models/weapons/attachments/`; its suppressors are no longer used |
 
 CC0 does not require attribution, but we credit Quaternius and Pichuliru anyway. Thank you!
 

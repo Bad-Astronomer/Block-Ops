@@ -155,8 +155,8 @@ green/red changes on the gun's stat bars (Damage, Fire rate, Accuracy, Control, 
 | Optic | Breacher, Auto-12 | The four 1× sights | — |
 | Optic | Whisper, Service, G-18, Hand Cannon, Sixer | Micro Dot (1×; 60% bigger on the Hand Cannon and Sixer) | — |
 | Optic | Longbow, Sparrow | — (built-in scopes, ADR-0005 overlay) | — |
-| Barrel | R4, Whisper | Suppressor | Damage −6%, accuracy +20%, quiet, slightly fainter tracer, no flash |
-| Barrel | KV-47, BX, Buzz-5, Hornet, Service, G-18 | Suppressor (R4 model; the Whisper's on pistols) | About −12% damage: 36 → 31 (KV-47), 32 → 28 (BX), 26 → 23 (Buzz-5), 21 → 18 (Hornet), 32 → 28 (Service), 25 → 22 (G-18), **no accuracy change** (keeps them distinct from the R4), quiet, slightly fainter tracer, no flash |
+| Barrel | R4, Whisper | Suppressor (R4: Silencer 3, Whisper: Silencer 2, see below) | Damage −6%, accuracy +20%, quiet, slightly fainter tracer, no flash |
+| Barrel | KV-47, BX, Buzz-5, Hornet, Service, G-18 | Suppressor (Quaternius Silencer 3; Silencer 2 on pistols — owner 2026-12-13, 25% chubbier, true scale per gun) | About −12% damage: 36 → 31 (KV-47), 32 → 28 (BX), 26 → 23 (Buzz-5), 21 → 18 (Hornet), 32 → 28 (Service), 25 → 22 (G-18), **no accuracy change** (keeps them distinct from the R4), quiet, slightly fainter tracer, no flash |
 | Underbarrel | R4, KV-47, Buzz-5 | Vertical Grip / Angled Grip | Vertical: recoil −20%, aim-in 15% slower. Angled: aim-in 20% faster, recoil +10%. (BX and Hornet: none, they have built-in foregrips) |
 | Rail | R4, KV-47, BX, Buzz-5, Hornet, Longbow, Sparrow (side) | Red / Blue Laser, Flashlight / Compact Light | Laser: hip-fire spread −20%, beam visible to everyone. Light: no stats |
 | Rail | Pistols (under the barrel) | Red / Blue Laser, Compact Light only (owner: no full-size Flashlight on secondaries) | As above |
