@@ -807,7 +807,8 @@ export class Game {
     }
   }
 
-  async leave() {
+  /** Leave the session. `keepResults`: a map-vote move keeps the results tablet up while it reconnects. */
+  async leave(keepResults = false) {
     const s = this.s;
     if (!s) return;
     this.s = null;
@@ -837,6 +838,11 @@ export class Game {
     applyTuning({});
     this.onTuning({});
     this.hud.setMode('menu');
+    // Leaving from anywhere (incl. the results tablet, where the game isn't paused): no gameplay HUD behind the menu,
+    // and no leftover results tabs on the tablet.
+    this.paused = true;
+    this.hud.show(false);
+    if (!keepResults) this.hud.hideResults();
     this.setMap(MENU_MAP); // back to the stormy Mudline backdrop
   }
 

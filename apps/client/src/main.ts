@@ -345,7 +345,7 @@ loadoutPanel.attachResults(game.hud.results);
 
 game.onMigrate = async (m) => {
   const opts = { playerName: playerName(), loadout: game.settings.loadout, nades: game.settings.nades, att: game.loadoutAtt(), team: m.team, wasHost: m.wasHost };
-  await game.leave();
+  await game.leave(true); // keep the results tablet ("MOVING TO …") up while we reconnect
   menu.hidden = true;
   for (let i = 0; i < 25; i++) {
     await new Promise((r) => setTimeout(r, i === 0 ? 900 : 600)); // the old room closes, then the new one opens
