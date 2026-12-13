@@ -73,7 +73,7 @@ export class Hud {
       this.crosshair.parentElement!.append(this.flashEl);
     }
     this.flashEl.style.opacity = String(v);
-    this.flashEl.style.display = v > 0 ? '' : 'none';
+    this.flashEl.style.display = v > 0 ? 'block' : 'none'; // (the stylesheet hides it by default)
   }
 
   private cookRing: HTMLDivElement | null = null;
