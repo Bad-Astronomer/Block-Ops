@@ -55,10 +55,10 @@ export interface LoadoutHost {
 
 /** One line per grenade type on its tablet tile. */
 const NADE_INFO: Partial<Record<GrenadeType, string>> = {
-  frag: 'Cook · kills within 2 m',
-  flash: 'Cook · blinds up to 3 s',
-  smoke: 'Blocks vision · 12 s',
-  molotov: 'Burns the floor · 7 s',
+  frag: 'Kills within 2 m',
+  flash: 'Blinds up to 3 s',
+  smoke: 'Blocks vision 12 s',
+  molotov: 'Burns the area 7 s',
 };
 
 const SLOT_LABEL: Record<AttSlot, string> = { optic: 'Optic', barrel: 'Barrel', underbarrel: 'Underbarrel', rail: 'Rail' };
@@ -68,6 +68,7 @@ const NONE_LABEL: Record<AttSlot, string> = { optic: 'Iron sights', barrel: 'Non
 const svg = (body: string) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">${body}</svg>`;
 const ICON = {
   back: svg('<path d="M15 5l-7 7 7 7"/>'),
+  fwd: svg('<path d="M9 5l7 7-7 7"/>'),
   close: svg('<path d="M6 6l12 12M18 6L6 18"/>'),
   damage: svg('<path d="M12 3l2.5 6.5L21 10l-5 4.5 1.5 6.5L12 17.5 6.5 21 8 14.5 3 10l6.5-.5z"/>'),
   rate: svg('<path d="M13 2L5 14h6l-1 8 8-12h-6z"/>'),
@@ -205,11 +206,11 @@ export class LoadoutPanel {
     }
   }
 
-  /** Next grenade type for tile `i` (skips the other tiles' types and types that aren't built yet). */
-  private cycleNade(i: number) {
+  /** Step grenade tile `i` to the next (dir 1) or previous (−1) type, skipping the other tiles' types. */
+  private cycleNade(i: number, dir = 1) {
     const ids = copyNades(this.host.nades());
     const order = GRENADES.map((g) => g.id).filter((id) => GRENADES_READY.includes(id) && (id === ids[i] || !ids.includes(id)));
-    ids[i] = order[(order.indexOf(ids[i]!) + 1) % order.length]!;
+    ids[i] = order[(order.indexOf(ids[i]!) + dir + order.length) % order.length]!;
     this.host.onPickNades(ids);
     this.refresh();
   }
@@ -222,8 +223,11 @@ export class LoadoutPanel {
       t.dataset.id = id;
       const def = WEAPONS[id];
       const carry = def?.kind === 'grenade' ? def.carry : 1;
-      t.querySelector('b')!.textContent = (def?.name ?? id) + (carry > 1 ? ` ×${carry}` : '');
+      t.querySelector('b')!.textContent = def?.name ?? id;
       t.querySelector('small')!.textContent = NADE_INFO[id] ?? '';
+      const count = t.querySelector<HTMLElement>('.tab-nade-count')!;
+      count.textContent = `×${carry}`;
+      count.classList.toggle('two', carry > 1);
       void weaponIcon(id).then((url) => {
         if (t.dataset.id === id) t.querySelector('img')!.src = url;
       });
@@ -294,23 +298,29 @@ export class LoadoutPanel {
       </div>`;
     this.kitHp = kit.querySelector('.kit-hp')!;
     this.kitSpeed = kit.querySelector('.kit-speed')!;
-    // Grenades (keys 4 / 5 / 6): click a tile to cycle its type (never one of the others' types).
-    const nadeHead = document.createElement('span');
-    nadeHead.className = 'tab-kit-n';
-    nadeHead.textContent = 'GRENADES';
+    // Grenades (keys 4 / 5 / 6), owner: their own row under the weapons, above the stats. Arrows step through the
+    // types (never one the other tiles hold); clicking the tile steps forward.
+    const nades = document.createElement('div');
+    nades.className = 'tab-nades';
+    nades.innerHTML = `<span class="tab-kit-n">GRENADES</span>`;
     const nadeRow = document.createElement('div');
-    nadeRow.className = 'tab-kit-row tab-nade-row';
+    nadeRow.className = 'tab-nade-row';
     for (let i = 0; i < NADE_SLOTS; i++) {
       const t = document.createElement('button');
       t.type = 'button';
-      t.className = 'tab-kit-i tab-nade';
-      t.innerHTML = `<span class="tab-slot-k">${i + 4}</span><img alt=""><div><b></b><small></small></div>${ICON.swap}`;
-      t.addEventListener('click', () => this.cycleNade(i));
+      t.className = 'tab-nade';
+      t.innerHTML = `<span class="tab-nade-k">${i + 4}</span>
+        <span class="tab-nade-arrow prev" role="button" title="Previous">${ICON.back}</span>
+        <span class="tab-nade-ic"><img alt=""></span>
+        <span class="tab-nade-meta"><b></b><small></small></span>
+        <span class="tab-nade-count"></span>
+        <span class="tab-nade-arrow next" role="button" title="Next">${ICON.fwd}</span>`;
+      t.addEventListener('click', (e) => this.cycleNade(i, (e.target as HTMLElement).closest('.prev') ? -1 : 1));
       this.nadeTiles.push(t);
       nadeRow.append(t);
     }
-    kit.append(nadeHead, nadeRow);
-    this.home.append(slots, kit);
+    nades.append(nadeRow);
+    this.home.append(slots, nades, kit);
 
     // Picker: grid + detail.
     this.picker = document.createElement('div');
