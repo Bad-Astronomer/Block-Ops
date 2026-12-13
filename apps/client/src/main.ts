@@ -1,4 +1,5 @@
 import './style.css';
+import './render/DarkDesat.ts'; // darkness desaturation: patches the shared shader chunk before anything compiles
 import { MATCH, MAX_PLAYERS, WEAPONS, mapById, sanitizeName } from '@blockops/shared';
 import { MapPicker, TIME_ICON } from './ui/MapPicker.ts';
 import { Game } from './game/Game.ts';
