@@ -143,6 +143,14 @@ export class Announcer {
     );
   }
 
+  /** A chat line: `[head] Name: text` in the event log (10 s). `id` 0 = you in practice. */
+  chat(id: number, text: string, roster: ReadonlyMap<number, RosterEntry>, myId: number, practiceHead = '') {
+    const who = id
+      ? this.who(id, roster, myId)
+      : `<span class="fp" style="color:var(--accent)">${practiceHead ? `<img class="fh" src="${practiceHead}" alt="">` : ''}You</span>`;
+    this.hud.event(`${who}<span class="ev-chat">${esc(text)}</span>`, 10000);
+  }
+
   /** Roster update: joined / left / switched team lines (the first roster after joining is taken silently). */
   onRoster(roster: ReadonlyMap<number, RosterEntry>, myId: number) {
     const prev = this.known;

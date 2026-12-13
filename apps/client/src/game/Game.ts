@@ -451,6 +451,10 @@ export class Game {
     };
     net.onFlash = ([secs]: FlashMsg) => this.flashed(secs);
     net.onKillcam = (k: KillcamMsg) => (this.killcamNums = k);
+    net.onChat = ([id, text]) => {
+      this.announcer.chat(id, text, net.roster, net.myId);
+      this.sfx.chat();
+    };
     net.onBoom = ([id, typeIdx, owner, x, y, z]: BoomMsg) => {
       nades.onBoom(id, owner, net.myId);
       this.boomFx(GRENADES[typeIdx], this.boomPos.set(x, y, z));
@@ -668,6 +672,7 @@ export class Game {
         this.hud.showDebug(this.showStats);
       }
       this.hud.showScoreboard(s.kind === 'online' && this.input.down('Tab'));
+      if (this.input.consumePressed('Slash')) this.openChat(s);
       const wheel = this.input.consumeWheel();
       if (!this.frozen(s)) {
         // Loadout: 1 primary, 2 secondary, 3 melee, 4 / 5 grenades, Q = last weapon, wheel cycles (skips used grenades).
@@ -900,6 +905,19 @@ export class Game {
     if (s) this.hud.setLoadout(s.weapon.loadout);
     this.hud.setSlot(slot, !silent);
     if (!silent) this.sfx.dry();
+  }
+
+  /** `/` → chat box; online it goes to everyone in the room, in practice it just shows. */
+  private openChat(s: Session) {
+    this.announcer ??= new Announcer(this.hud, this.sfx);
+    this.input.setTyping(true);
+    this.hud.openChat(
+      (text) => {
+        if (s.net) s.net.sendChat(text);
+        else this.announcer.chat(0, text, new Map(), 0, this.hudHeadTex ? headUrl(this.hudHeadTex) : '');
+      },
+      () => this.input.setTyping(false),
+    );
   }
 
   /**

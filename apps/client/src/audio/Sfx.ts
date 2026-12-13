@@ -261,6 +261,13 @@ export class Sfx {
     this.tone(notes[n - 1]! * 2, 0.3, 0.06, 'sine', undefined, 0.09 + n * 0.07);
   }
 
+  /** A chat line came in: a soft blip. */
+  chat() {
+    if (!this.ok) return;
+    this.tone(1046, 0.05, 0.06, 'sine');
+    this.tone(1568, 0.07, 0.05, 'sine', undefined, 0.05);
+  }
+
   kill() {
     if (!this.ok) return;
     this.tone(880, 0.12, 0.18, 'triangle');

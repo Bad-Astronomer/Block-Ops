@@ -45,6 +45,8 @@ import {
   smokeBlocks,
   KILL_MOD,
   type KillcamMsg,
+  type ChatMsg,
+  CHAT_MAX,
   WEAPONS,
   type FlashMsg,
   DEFAULT_GRENADES,
@@ -175,6 +177,8 @@ interface ServerPlayer {
   lastKillTick: number;
   /** A flashbang blinded them until this tick (kill feed: killed while blind). */
   blindUntil: number;
+  /** Recent chat lines (ms timestamps) for the rate limit. */
+  chatTimes: number[];
   /** This life: damage taken from / given to each other player (killcam damage summary). */
   life: Map<number, LifeLog>;
   // combat
@@ -273,6 +277,20 @@ export class MatchRoom extends Room {
     this.onMessage('skin', (client, m: unknown) => {
       const p = this.players.get(client.sessionId);
       if (p) this.skins.set(p.id, m);
+    });
+
+    this.onMessage('chat', (client, raw: unknown) => {
+      const p = this.players.get(client.sessionId);
+      if (!p || typeof raw !== 'string') return;
+      // One line, printable, capped; at most 3 lines per 3 s per player.
+      const text = raw.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, CHAT_MAX);
+      if (!text) return;
+      const now = Date.now();
+      p.chatTimes = p.chatTimes.filter((t) => now - t < 3000);
+      if (p.chatTimes.length >= 3) return;
+      p.chatTimes.push(now);
+      const msg: ChatMsg = [p.id, text];
+      this.broadcast('chat', msg);
     });
 
     this.onMessage('team', (client) => {
@@ -382,6 +400,7 @@ export class MatchRoom extends Room {
       lastKillTick: -9999,
       blindUntil: 0,
       life: new Map(),
+      chatTimes: [],
       hp: this.maxHp,
       alive: true,
       respawnTick: 0,

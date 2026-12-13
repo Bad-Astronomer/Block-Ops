@@ -1,5 +1,5 @@
 import { reticleSvg, type ReticleChoice } from '../render/Reticles.ts';
-import { TEAMS, type WeaponDef } from '@blockops/shared';
+import { CHAT_MAX, TEAMS, type WeaponDef } from '@blockops/shared';
 import { glyph, hpColor } from './HudIcons.ts';
 import { weaponSilhouette } from './WeaponIcons.ts';
 import { Minimap } from './Minimap.ts';
@@ -478,8 +478,8 @@ export class Hud {
     return row;
   }
 
-  /** Event log row (bottom-left above health: joined / left / team switches; 4 max, 8 s). */
-  event(html: string) {
+  /** Event log row (bottom-left above health: chat, joined / left / team switches; 6 max, `ms` on screen). */
+  event(html: string, ms = 8000) {
     let log = document.getElementById('events');
     if (!log) {
       log = document.createElement('div');
@@ -490,8 +490,49 @@ export class Hud {
     row.className = 'ev';
     row.innerHTML = html;
     log.append(row);
-    while (log.children.length > 4) log.firstElementChild!.remove();
-    window.setTimeout(() => row.remove(), 8000);
+    while (log.children.length > 6) log.firstElementChild!.remove();
+    window.setTimeout(() => row.remove(), ms);
+  }
+
+  private chatBox: HTMLInputElement | null = null;
+  /**
+   * Chat box (opened with /): sits under the event log, above health. Enter sends (empty = cancel), Esc cancels.
+   * `onClose` runs however it closes.
+   */
+  openChat(onSend: (text: string) => void, onClose: () => void) {
+    if (!this.chatBox) {
+      const el = document.createElement('input');
+      el.id = 'chat';
+      el.maxLength = CHAT_MAX;
+      el.autocomplete = 'off';
+      el.spellcheck = false;
+      el.placeholder = 'Say something · Enter to send';
+      $('bottom-left').insertBefore(el, $('hp'));
+      this.chatBox = el;
+    }
+    const el = this.chatBox;
+    el.value = '';
+    el.hidden = false;
+    let done = false;
+    const close = () => {
+      if (done) return;
+      done = true;
+      el.hidden = true;
+      el.onkeydown = null;
+      el.onblur = null;
+      el.blur();
+      onClose();
+    };
+    el.onkeydown = (e) => {
+      e.stopPropagation();
+      if (e.key === 'Enter') {
+        const text = el.value.trim();
+        if (text) onSend(text);
+        close();
+      } else if (e.key === 'Escape') close();
+    };
+    el.onblur = close;
+    el.focus();
   }
 
   private bannerTimer = 0;

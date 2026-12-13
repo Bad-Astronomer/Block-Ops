@@ -18,7 +18,7 @@ export class Input {
 
   constructor(private readonly canvas: HTMLCanvasElement) {
     window.addEventListener('keydown', (e) => {
-      if (!this.locked) return;
+      if (!this.locked || this.typing) return;
       if (['Space', 'Tab', 'KeyR', 'F3'].includes(e.code) || e.ctrlKey) e.preventDefault();
       if (!this.keys.has(e.code)) this.pressed.add(e.code);
       this.keys.add(e.code);
@@ -57,6 +57,15 @@ export class Input {
       if (!this.locked && this.fsSwitching) return;
       this.onLockChange(this.locked);
     });
+  }
+
+  /** Chat box open: game keys are ignored (and let go) until it closes. */
+  typing = false;
+  setTyping(v: boolean) {
+    this.typing = v;
+    this.keys.clear();
+    this.pressed.clear();
+    this.fire = false;
   }
 
   /** True while a fullscreen switch we started is in flight. */

@@ -409,6 +409,12 @@ output { font-variant-numeric: tabular-nums; opacity: 0.8; }
 .ev-g.join { color: #5ad15a; }
 .ev-g.leave { color: #ff5a4a; }
 @keyframes evin { from { transform: translateX(-12px); opacity: 0; } }
+#events .ev-chat { font-weight: 600; opacity: 0.95; max-width: 420px; overflow-wrap: anywhere; }
+/* Chat box (/): under the event log, above health. */
+#chat { display: block; width: 320px; margin-bottom: 6px; padding: 6px 10px; border: 0; border-radius: 4px; outline: 2px solid rgba(240, 194, 75, 0.7);
+  background: rgba(14, 17, 23, 0.8); color: #fff; font: 600 13px/1.2 inherit; font-family: inherit; pointer-events: auto; }
+#chat::placeholder { color: rgba(255, 255, 255, 0.4); }
+#chat[hidden] { display: none; }
 /* Streak / multi-kill banner (centre, upper third). */
 #banner { position: absolute; left: 50%; top: 21%; transform: translateX(-50%); display: grid; justify-items: center; gap: 2px; opacity: 0; pointer-events: none; text-align: center; }
 #banner b { display: flex; align-items: center; gap: 10px; font-weight: 900; letter-spacing: 0.08em; color: var(--accent); }

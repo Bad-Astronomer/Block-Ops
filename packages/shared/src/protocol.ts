@@ -14,6 +14,7 @@ import type { AttachmentSet, WeaponMods } from './weapons/attachments.ts';
  *   'in'   InputCmd                         every tick (60 Hz); includes fire/reload/slot bits — the server
  *                                            simulates the weapon itself (shared WeaponState) and does lag-compensated hits
  *   'ping' number (client timestamp)
+ *   'chat'    string                        a chat line (≤ CHAT_MAX chars; rate-limited by the server)
  *   'team'    (no payload)                   ask to switch team (allowed if teams stay within ±1)
  *   'restart' (no payload)                   host only: restart the match
  *   'loadout' LoadoutIds                     choose [primary, secondary]; applied now if just spawned (≤10 s, not fired), else on respawn
@@ -29,6 +30,7 @@ import type { AttachmentSet, WeaponMods } from './weapons/attachments.ts';
  *   'hit'     HitMsg                        to the shooter: confirmed damage
  *   'dmg'     DamageMsg                     to the victim: damage taken + attacker position
  *   'death'   DeathMsg                      broadcast: kill feed / effects
+ *   'chat'    ChatMsg                       broadcast: someone said something
  *   'killcam' KillcamMsg                    to the victim, just before 'death': damage summary + killer's state
  *   'boom'    BoomMsg                       broadcast: a grenade went off (server-decided; damage already applied)
  *   'flash'   FlashMsg                      to a player a flashbang blinded: how long + where it went off
@@ -219,6 +221,11 @@ export type AckMsg = [number, BodyState, number, number];
 export type HitMsg = [number, number, number, number];
 /** To the victim: [attackerId, damage, attackerX, attackerZ, hpAfter] */
 export type DamageMsg = [number, number, number, number, number];
+/** Chat (docs/design/HUD.md → Event log): [playerId, text]. */
+export type ChatMsg = [number, string];
+/** Longest chat line (characters). */
+export const CHAT_MAX = 120;
+
 /**
  * Killcam card (docs/design/HUD.md → Killcam), to the victim: [killerId, taken, takenHits, takenHeads, given,
  * givenHits, killerHp, distance m]. Taken / given = between you and your killer during your life.

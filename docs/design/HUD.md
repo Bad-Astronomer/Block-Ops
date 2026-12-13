@@ -136,7 +136,11 @@ One row per kill, newest on top, 5 rows max, each row fades out after 6 s:
 
 **Event log (bottom-left, above health):** `[head] Name joined`, `left`, `switched to Blue`, `is now host`,
 `restarted the match`. Icon + head + text. 4 rows, fades after 8 s. Built from roster changes the client already
-receives (no protocol change). Later it becomes the chat.
+receives (no protocol change).
+
+**Chat (owner 2026-12-13):** `/` opens a box under the log, above health; Enter sends (empty = cancel), Esc cancels.
+Lines show as `[head] Name  text` in the same rows (10 s, 6 rows max), with a soft blip. The server relays to the
+whole room: one line, ≤ 120 characters, at most 3 lines per 3 s per player. Practice: shows locally.
 
 ## 7. Kill streaks and multi-kills
 
