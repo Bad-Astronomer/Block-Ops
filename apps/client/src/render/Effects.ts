@@ -23,7 +23,7 @@ const TRACER_FAINT_COLOR = new THREE.Color(0xffc93c).multiplyScalar(0.85);
 const FAINT_THICK = 0.85;
 interface Puff { pos: THREE.Vector3; vel: THREE.Vector3; life: number; size: number }
 interface Gib { pos: THREE.Vector3; vel: THREE.Vector3; rot: THREE.Euler; spin: THREE.Vector3; life: number; size: number; floor: number }
-const MAX_GIBS = 200;
+const MAX_GIBS = 480; // a whole team bursting at the end of a match (finale) without recycling live cubes
 const GIB_LIFE = 1.8;
 /** Grenade blast: glowing cubes (white-yellow → orange → smoke grey), pooled like everything else. */
 interface Blast { x: number; y: number; z: number; vx: number; vy: number; vz: number; age: number; life: number; size: number; rx: number; ry: number; pal: number }
@@ -133,19 +133,21 @@ export class Effects {
    * A player bursts into cubes: one colour (plus a few skin/dark cubes), or a skin palette
    * ([head, body, armR, armL, legR, legL] averages, see skinPalette) weighted by how much of the body each part is.
    */
-  cubeBurst(at: THREE.Vector3, color: number | readonly number[]) {
+  /** Death burst in the player's skin colours. `power` > 1 = more cubes, flung harder (end-of-match finale). */
+  cubeBurst(at: THREE.Vector3, color: number | readonly number[], power = 1) {
     const c = new THREE.Color();
-    for (let i = 0; i < 46; i++) {
+    const n = Math.round(46 * power), v = 0.6 + 0.4 * power;
+    for (let i = 0; i < n; i++) {
       const slot = this.gibCursor;
       this.gibCursor = (this.gibCursor + 1) % MAX_GIBS;
       const h = Math.random() * 1.7;
       const gib: Gib = {
         pos: new THREE.Vector3(at.x + (Math.random() - 0.5) * 0.5, at.y + h, at.z + (Math.random() - 0.5) * 0.5),
-        vel: new THREE.Vector3((Math.random() - 0.5) * 6, 2 + Math.random() * 5, (Math.random() - 0.5) * 6),
+        vel: new THREE.Vector3((Math.random() - 0.5) * 6 * v, (2 + Math.random() * 5) * v, (Math.random() - 0.5) * 6 * v),
         rot: new THREE.Euler(Math.random() * 3, Math.random() * 3, 0),
-        spin: new THREE.Vector3((Math.random() - 0.5) * 12, (Math.random() - 0.5) * 12, 0),
-        life: GIB_LIFE * (0.75 + Math.random() * 0.35),
-        size: 0.09 + Math.random() * 0.12,
+        spin: new THREE.Vector3((Math.random() - 0.5) * 12 * v, (Math.random() - 0.5) * 12 * v, 0),
+        life: GIB_LIFE * (0.75 + Math.random() * 0.35) * (power > 1 ? 1.4 : 1),
+        size: (0.09 + Math.random() * 0.12) * (power > 1 ? 1.15 : 1),
         floor: at.y,
       };
       this.gibData[slot] = gib;

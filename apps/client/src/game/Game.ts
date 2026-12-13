@@ -131,6 +131,8 @@ interface Session {
 const MENU_MAP = mapAt(MUDLINE, 'night', 'rain');
 /** World speed during the end-of-match finale. */
 const FINALE_SLOWMO = 0.25;
+/** How much harder the finale bursts are than a normal death (cube count, speed). */
+const FINALE_BURST = 1.9;
 const MAX_BODIES = 4;
 
 /** Shot sound family of a weapon id. */
@@ -875,7 +877,8 @@ export class Game {
     const [dx, dy] = this.input.consumeMouse();
     if (s && !this.paused) {
       const adsK = this.fovMul(s);
-      const k = this.settings.sensitivity * MOUSE_RAD * adsK;
+      // In the end-of-match slow motion, looking around is slowed too.
+      const k = this.settings.sensitivity * MOUSE_RAD * adsK * this.timeScale;
       s.player.yaw -= dx * k;
       s.player.pitch = THREE.MathUtils.clamp(s.player.pitch - dy * k, -MAX_PITCH, MAX_PITCH);
       if (this.input.consumePressed('F3')) {
@@ -1215,7 +1218,7 @@ export class Game {
     }
   }
 
-  /** One player goes: grenade blast + their skin-coloured cubes; they stay hidden until the next match. */
+  /** One player goes: their skin-coloured cubes, burst harder than a normal death; hidden until the next match. */
   private blowUp(f: NonNullable<typeof this.finale>, id: number) {
     const s = f.s;
     const net = s.net!;
@@ -1233,10 +1236,10 @@ export class Game {
       at.copy(p);
       s.remotes!.blown.add(id);
     }
-    this.effects.cubeBurst(this.finaleAt.set(at.x, at.y + 1, at.z), skinStore.palette(id, team));
-    this.effects.explosion(this.finaleAt.set(at.x, at.y + 0.6, at.z));
+    // Their own death burst (skin-coloured cubes), just harder: more cubes, flung further (owner: no grenade blast).
+    this.effects.cubeBurst(this.finaleAt.set(at.x, at.y + 0.2, at.z), skinStore.palette(id, team), FINALE_BURST);
     const d = this.camera.position.distanceTo(at);
-    this.sfx.explosion(at.x, at.y, at.z, d);
+    this.sfx.land(Math.max(3, 14 - d * 0.35)); // a heavy thud, quieter the further away
     if (d < 25) this.shake = Math.max(this.shake, 0.02 + 0.05 * (1 - d / 25));
   }
 
