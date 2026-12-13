@@ -833,5 +833,8 @@ output { font-variant-numeric: tabular-nums; opacity: 0.8; }
 #menu .picker-hero { border: 2px solid var(--tline); border-radius: 6px; }
 #menu .room-settings-btn { background: rgba(255, 255, 255, 0.04); border: 2px solid var(--tline); border-radius: 6px; color: var(--ink); }
 #menu .room-settings-btn:hover { border-color: var(--red-500); }
+/* The picker's start button: always bottom-right, exactly as wide as the map cards above it (owner). */
+#menu .create-foot #create-go { flex: 0 0 298px; width: 298px; height: 81px; min-width: 0; margin: 0 2px 0 auto; align-content: center; } /* = a map card (the list keeps a 2 px scrollbar gutter) */
+@media (max-width: 760px) { #menu .create-foot #create-go { flex: none; width: 100%; margin-left: 0; } }
 #menu .room-settings { background: var(--screen); border: 0; border-radius: 6px; box-shadow: var(--bezel); }
 #menu .settings label input[type='range'] { accent-color: var(--red-500); }
