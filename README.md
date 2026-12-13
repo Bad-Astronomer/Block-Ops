@@ -162,6 +162,7 @@ by itself. Esc menu: **Switch team**, and **Restart match** for the host (whoeve
 | `npm run start:server` | Run the game server without watch |
 | `npm run typecheck` | Typecheck all workspaces |
 | `npm run assets:weapons` | Re-bake the chunky weapon GLBs from `assets-src/` |
+| `npm run bake:sound` | Re-bake map acoustics (reverb, tunnel loudness): run after changing a map's geometry |
 | `npm run bake:maps` | Re-bake map lighting (run after changing a baked map such as Saffron) |
 
 </details>

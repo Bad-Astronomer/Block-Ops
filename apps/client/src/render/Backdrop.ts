@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { MapDef } from '@blockops/shared';
+import { patchStormOpen } from './Storm.ts';
 
 /**
  * Map scenery that is drawn but not baked or collided:
@@ -15,6 +16,11 @@ export function buildBackdrop(map: MapDef): THREE.Group | null {
   group.name = 'map:backdrop';
   if (map.wires?.length) group.add(wireMesh(map));
   if (map.forest) group.add(forestMesh(map));
+  if (map.weather === 'rain')
+    group.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (m.isMesh) patchStormOpen(m.material as THREE.MeshBasicMaterial);
+    });
   return group;
 }
 
@@ -46,7 +52,12 @@ class Beams {
       const other = axis === this.u ? this.v : this.u;
       const nx = axis.x * s, ny = axis.y * s, nz = axis.z * s;
       const ox = nx * h, oy = ny * h, oz = nz * h;
-      const px = other.x * h, py = other.y * h, pz = other.z * h;
+      // Wind every side to face outward (d × p must point along the side's normal), or the GPU culls it as a
+      // back face. Two of the four sides were wound inward, so trunks vanished from some directions (owner: "the
+      // forest north / north-west is just diagonal lines": only the branches were left).
+      const cx = d.y * other.z - d.z * other.y, cy = d.z * other.x - d.x * other.z, cz = d.x * other.y - d.y * other.x;
+      const w = cx * nx + cy * ny + cz * nz < 0 ? -h : h;
+      const px = other.x * w, py = other.y * w, pz = other.z * w;
       const quad = [
         [ax + ox - px, ay + oy - py, az + oz - pz],
         [bx + ox - px, by + oy - py, bz + oz - pz],

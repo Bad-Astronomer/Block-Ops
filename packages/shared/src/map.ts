@@ -54,6 +54,24 @@ export interface TargetDef {
 }
 
 export type TimeOfDay = 'day' | 'night';
+export type Weather = 'clear' | 'rain';
+
+/**
+ * A thunderstorm a map can be played in (its own card in the map picker). Rain around the player, kept off
+ * anything under a roof; lightning that lights the open sky side of everything for a moment (docs/design/WEATHER.md).
+ */
+export interface StormDef {
+  /** Seconds between lightning strikes (random in this range). */
+  every: [number, number];
+  /** How bright a flash makes fully open ground (same scale as the baked light). */
+  flash: number;
+  /** Colour of the flash. */
+  color: number;
+  /** Rain streaks drawn around the player. */
+  drops: number;
+  /** Fog while it rains. */
+  fog: { near: number; far: number };
+}
 
 /** A lamp: a fixed light that is baked into the lightmap. Only lit in times of day that say so. */
 export interface LightDef {
@@ -127,6 +145,10 @@ export interface MapDef {
   lampsOn?: boolean;
   /** Multiplies every prop's colours (Kenney's palette is bright; a muddy map darkens and greys it). */
   propTint?: number;
+  /** The map can also be played in a thunderstorm (resolve with `mapAt(def, time, 'rain')`). */
+  storm?: StormDef;
+  /** Set by `mapAt()`: the weather of this resolved definition. */
+  weather?: Weather;
   /** Night sky without moon or stars. */
   overcast?: boolean;
   wires?: WireDef[];

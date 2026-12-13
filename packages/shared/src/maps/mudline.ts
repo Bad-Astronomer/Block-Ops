@@ -598,6 +598,8 @@ export const MUDLINE: MapDef = {
   lampsOn: true,
   overcast: true,
   propTint: 0x8c8278,
+  // Thunderstorm version (its own card): a strike every 10–15 s (owner), rain, fog closing in
+  storm: { every: [10, 15], flash: 0.9, color: 0xc9d6ff, drops: 5000, fog: { near: 3, far: 34 } },
   lights,
   wires,
   forest: { margin: 2, depth: 40, spacing: 3.4, height: [8, 16], color: 0x050506, ground: 0x09090a },

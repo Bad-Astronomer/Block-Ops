@@ -15,7 +15,7 @@ Cards come from `MAPS × timesOf()` (`ui/MapPicker.ts`); thumbnails are `public/
 |---|---|---|
 | Room name | text | "<name>'s room" |
 | Mode | Team Deathmatch _(later: Free-for-all, Zombies)_ | TDM |
-| Map | card picker: Saffron ☀ · Saffron ☾ · Mudline ☾ ([MAP_MUDLINE](MAP_MUDLINE.md)) | Saffron ☀ |
+| Map | card picker: Saffron ☀ · Saffron ☾ · Mudline ☾ ([MAP_MUDLINE](MAP_MUDLINE.md)) · Mudline ☾🌧 ([WEATHER](WEATHER.md)) | Saffron ☀ |
 | Max players | 4 / 6 / 8 / 12 / 16 | 8 |
 | Time limit | 5 / 10 / **15** / 20 / 30 min | **15 min** |
 | Kill limit (team kills) | 25 / 50 / **75** / 100 / 150 | **75** |

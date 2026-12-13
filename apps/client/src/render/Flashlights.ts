@@ -9,12 +9,24 @@ import * as THREE from 'three';
  */
 export const MAX_LIGHTS = 4;
 const RANGE = 24;
+/**
+ * Point lights in the same shader term: muzzle flashes and molotov fires (owner: "firefights should look like
+ * firefights"). No shadows, short range, the brightest MAX_POINTS of the moment (see PointLights).
+ */
+export const MAX_POINTS = 6;
 
 const uniforms = {
   uFlPos: { value: Array.from({ length: MAX_LIGHTS }, () => new THREE.Vector3()) },
   uFlDir: { value: Array.from({ length: MAX_LIGHTS }, () => new THREE.Vector3(0, 0, -1)) },
   uFlPower: { value: new Array<number>(MAX_LIGHTS).fill(0) },
+  /** xyz = position, w = radius (0 = off). */
+  uPtPos: { value: Array.from({ length: MAX_POINTS }, () => new THREE.Vector4()) },
+  /** Linear colour × intensity. */
+  uPtCol: { value: Array.from({ length: MAX_POINTS }, () => new THREE.Vector3()) },
 };
+
+/** The shared flashlight uniforms (read-only use: other shaders, e.g. the rain, can light up in the beams). */
+export const flashlightUniforms = uniforms;
 
 /** Set flashlight `i` (0 = yours). power 0 = off. */
 export function setFlashlight(i: number, pos: THREE.Vector3 | null, dir?: THREE.Vector3, power = 1) {
@@ -49,6 +61,8 @@ varying vec3 vFlNrm;
 uniform vec3 uFlPos[${MAX_LIGHTS}];
 uniform vec3 uFlDir[${MAX_LIGHTS}];
 uniform float uFlPower[${MAX_LIGHTS}];
+uniform vec4 uPtPos[${MAX_POINTS}];
+uniform vec3 uPtCol[${MAX_POINTS}];
 vec3 flashlights(vec3 albedo) {
   vec3 n = normalize(vFlNrm);
   vec3 sum = vec3(0.0);
@@ -62,7 +76,19 @@ vec3 flashlights(vec3 albedo) {
     float fall = 1.0 / (1.0 + 0.09 * d * d) * (1.0 - smoothstep(${(RANGE * 0.6).toFixed(1)}, ${RANGE.toFixed(1)}, d));
     sum += cone * facing * fall * uFlPower[i];
   }
-  return albedo * sum * vec3(1.6, 1.5, 1.32);
+  // Point lights (muzzle flashes, fires): soft wrap-around facing, inverse-square-ish falloff to 0 at the radius
+  vec3 pts = vec3(0.0);
+  for (int i = 0; i < ${MAX_POINTS}; i++) {
+    float r = uPtPos[i].w;
+    if (r <= 0.0) continue;
+    vec3 L = uPtPos[i].xyz - vFlPos;
+    float d = length(L);
+    if (d >= r) continue;
+    float facing = max(dot(n, L / max(d, 1e-3)), 0.0) * 0.7 + 0.3;
+    float fall = (1.0 - smoothstep(r * 0.45, r, d)) / (1.0 + 0.35 * d * d);
+    pts += uPtCol[i] * facing * fall;
+  }
+  return albedo * (sum * vec3(1.6, 1.5, 1.32) + pts);
 }
 `;
 
@@ -135,3 +161,80 @@ export function enableFlashlights<T extends THREE.Object3D>(root: T, opts: { dee
   watch(root);
   return root;
 }
+
+/**
+ * Short-lived and steady point lights (muzzle flashes, fires). Any number can be asked for; each frame the brightest
+ * MAX_POINTS go to the shader. `lightAt` gives the light at a point on the CPU (smoke clouds, your own gun).
+ */
+class PointLights {
+  private flashes: { x: number; y: number; z: number; r: number; g: number; b: number; i: number; radius: number; life: number; age: number }[] = [];
+  private steadies = new Map<string, { x: number; y: number; z: number; r: number; g: number; b: number; i: number; radius: number; seen: boolean }>();
+  private pick: { x: number; y: number; z: number; r: number; g: number; b: number; i: number; radius: number }[] = [];
+
+  /** A light that fades out over `life` seconds (a muzzle flash). */
+  flash(x: number, y: number, z: number, color: number, intensity: number, radius: number, life: number) {
+    if (this.flashes.length > 32) this.flashes.shift();
+    const c = tmpColor.setHex(color);
+    this.flashes.push({ x, y, z, r: c.r, g: c.g, b: c.b, i: intensity, radius, life, age: 0 });
+  }
+
+  /** A light that stays while it's set every frame (a fire). */
+  steady(key: string, x: number, y: number, z: number, color: number, intensity: number, radius: number) {
+    const c = tmpColor.setHex(color);
+    const s = this.steadies.get(key);
+    if (s) Object.assign(s, { x, y, z, r: c.r, g: c.g, b: c.b, i: intensity, radius, seen: true });
+    else this.steadies.set(key, { x, y, z, r: c.r, g: c.g, b: c.b, i: intensity, radius, seen: true });
+  }
+
+  /** Once per frame, after everything has asked for its lights. */
+  update(dt: number) {
+    this.pick.length = 0;
+    this.flashes = this.flashes.filter((f) => (f.age += dt) < f.life);
+    for (const f of this.flashes) {
+      const k = 1 - f.age / f.life;
+      this.pick.push({ ...f, i: f.i * k * k });
+    }
+    for (const [key, s] of this.steadies) {
+      if (!s.seen) {
+        this.steadies.delete(key);
+        continue;
+      }
+      s.seen = false;
+      this.pick.push(s);
+    }
+    this.pick.sort((a, b) => b.i - a.i);
+    for (let n = 0; n < MAX_POINTS; n++) {
+      const l = this.pick[n];
+      const pos = uniforms.uPtPos.value[n]!;
+      if (!l || l.i <= 0.01) {
+        pos.w = 0;
+        continue;
+      }
+      pos.set(l.x, l.y, l.z, l.radius);
+      uniforms.uPtCol.value[n]!.set(l.r * l.i, l.g * l.i, l.b * l.i);
+    }
+  }
+
+  /** Light from these at a point (same falloff as the shader, no facing), into `out`. */
+  lightAt(x: number, y: number, z: number, out: THREE.Color): THREE.Color {
+    out.setRGB(0, 0, 0);
+    for (const l of this.pick) {
+      const d = Math.hypot(l.x - x, l.y - y, l.z - z);
+      if (d >= l.radius) continue;
+      const t = Math.max(0, Math.min(1, (d - l.radius * 0.45) / (l.radius * 0.55)));
+      const fall = (1 - t * t * (3 - 2 * t)) / (1 + 0.35 * d * d);
+      out.r += l.r * l.i * fall;
+      out.g += l.g * l.i * fall;
+      out.b += l.b * l.i * fall;
+    }
+    return out;
+  }
+
+  clear() {
+    this.flashes.length = 0;
+    this.steadies.clear();
+    this.update(0);
+  }
+}
+const tmpColor = new THREE.Color();
+export const pointLights = new PointLights();

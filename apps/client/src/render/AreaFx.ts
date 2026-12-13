@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { patchFlashlights } from './Flashlights.ts';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { FIRE_SPREAD, FIRE_START, PLAYER_MOVE_FILTER, SMOKE_GROW, type GrenadeArea } from '@blockops/shared';
 
@@ -94,6 +95,26 @@ function rng(seed: number) {
   };
 }
 
+/**
+ * How lit smoke is where it hangs (owner): set by Game. Bright grey on a bright day map; dark on a night map; lit up
+ * near lamps, muzzle flashes, fires and lightning. Called once per cloud per frame (cheap: a handful of clouds).
+ */
+export const smokeLighting = {
+  at: (_x: number, _y: number, _z: number, out: THREE.Color): THREE.Color => out.setRGB(1, 1, 1),
+};
+
+/** Smoke materials: the self-lit glow is scaled per instance by its cloud's light (`aSmokeLit`). */
+function litSmoke(mat: THREE.MeshLambertMaterial): THREE.MeshLambertMaterial {
+  mat.onBeforeCompile = (shader) => {
+    shader.vertexShader = 'attribute vec3 aSmokeLit;\nvarying vec3 vSmokeLit;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vSmokeLit = aSmokeLit;');
+    shader.fragmentShader = 'varying vec3 vSmokeLit;\n' + shader.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance *= vSmokeLit;');
+  };
+  mat.customProgramCacheKey = () => 'lit-smoke' + (mat.transparent ? '-rim' : '');
+  // Flashlight beams and muzzle flashes light the smoke too (same shader term as the map)
+  patchFlashlights(mat);
+  return mat;
+}
+
 export class AreaFx {
   readonly group = new THREE.Group();
   /** Smoke: solid core + see-through shell (each cube lives in one of them; its slot in the other stays empty). */
@@ -115,6 +136,7 @@ export class AreaFx {
   private zero = new THREE.Matrix4().makeScale(0, 0, 0);
   private clock = 0;
   private ray = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: -1, z: 0 });
+  private lit = new THREE.Color();
 
   constructor(
     private world: RAPIER.World,
@@ -122,16 +144,22 @@ export class AreaFx {
     private onFireOut: (x: number, y: number, z: number) => void,
   ) {
     const box = new THREE.BoxGeometry(1, 1, 1);
+    // Each smoke mesh gets its own geometry: it carries a per-instance light attribute (aSmokeLit)
+    const smokeBox = (count: number) => {
+      const g = box.clone();
+      g.setAttribute('aSmokeLit', new THREE.InstancedBufferAttribute(new Float32Array(count * 3).fill(1), 3).setUsage(THREE.DynamicDrawUsage));
+      return g;
+    };
     // Mostly self-lit (emissive) so it reads as soft smoke rather than lit rocks; a little sun shading stays.
-    this.core = new THREE.InstancedMesh(box, new THREE.MeshLambertMaterial({ color: 0x7d8185, emissive: 0xc4c9cd }), SMOKE_CUBES * MAX_SMOKES);
+    this.core = new THREE.InstancedMesh(smokeBox(SMOKE_CUBES * MAX_SMOKES), litSmoke(new THREE.MeshLambertMaterial({ color: 0x7d8185, emissive: 0xc4c9cd })), SMOKE_CUBES * MAX_SMOKES);
     this.rim = new THREE.InstancedMesh(
-      box,
-      new THREE.MeshLambertMaterial({ color: 0x7d8185, emissive: 0xc4c9cd, transparent: true, opacity: 0.5, depthWrite: false }),
+      smokeBox(SMOKE_CUBES * MAX_SMOKES),
+      litSmoke(new THREE.MeshLambertMaterial({ color: 0x7d8185, emissive: 0xc4c9cd, transparent: true, opacity: 0.5, depthWrite: false })),
       SMOKE_CUBES * MAX_SMOKES,
     );
     this.rim.renderOrder = 2;
-    this.childCore = new THREE.InstancedMesh(box, this.core.material, CHILDREN * MAX_SMOKES);
-    this.childRim = new THREE.InstancedMesh(box, this.rim.material, CHILDREN * MAX_SMOKES);
+    this.childCore = new THREE.InstancedMesh(smokeBox(CHILDREN * MAX_SMOKES), this.core.material, CHILDREN * MAX_SMOKES);
+    this.childRim = new THREE.InstancedMesh(smokeBox(CHILDREN * MAX_SMOKES), this.rim.material, CHILDREN * MAX_SMOKES);
     this.childRim.renderOrder = 2;
     this.fire = new THREE.InstancedMesh(box, new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false }), FLAMES * MAX_FIRES);
     for (const im of [this.core, this.rim, this.childCore, this.childRim, this.fire]) {
@@ -226,6 +254,8 @@ export class AreaFx {
       else this.drawFire(a, v);
     }
     // Areas that ended: free their slots (a fire that ended early was put out by smoke: steam).
+    // Each cloud's light (one sample at its middle), into its cubes' aSmokeLit
+    for (const v of this.vis.values()) if (v.kind === 'smoke') this.lightCloud(v);
     for (const [id, v] of this.vis) {
       if (v.seen) continue;
       if (v.kind === 'fire' && v.lastAge < v.duration - 0.4) this.onFireOut(v.x, v.y + 0.3, v.z);
@@ -319,6 +349,25 @@ export class AreaFx {
         }
       }
     }
+  }
+
+  private lightCloud(v: Vis) {
+    const c = smokeLighting.at(v.x, v.y + 1.2, v.z, this.lit);
+    const write = (mesh: THREE.InstancedMesh, from: number, n: number) => {
+      const attr = mesh.geometry.getAttribute('aSmokeLit') as THREE.InstancedBufferAttribute;
+      const a = attr.array as Float32Array;
+      if (Math.abs(a[from * 3]! - c.r) < 0.01 && Math.abs(a[from * 3 + 1]! - c.g) < 0.01 && Math.abs(a[from * 3 + 2]! - c.b) < 0.01) return;
+      for (let i = from; i < from + n; i++) {
+        a[i * 3] = c.r;
+        a[i * 3 + 1] = c.g;
+        a[i * 3 + 2] = c.b;
+      }
+      attr.needsUpdate = true;
+    };
+    write(this.core, v.slot * SMOKE_CUBES, SMOKE_CUBES);
+    write(this.rim, v.slot * SMOKE_CUBES, SMOKE_CUBES);
+    write(this.childCore, v.slot * CHILDREN, CHILDREN);
+    write(this.childRim, v.slot * CHILDREN, CHILDREN);
   }
 
   private hide(v: Vis) {

@@ -4,7 +4,10 @@ import {
   SAFFRON,
   mapById,
   timesOf,
+  weathersOf,
   type TimeOfDay,
+  type Weather,
+  type StrikeMsg,
   COMBAT,
   DEFAULT_LOADOUT,
   isValidLoadout,
@@ -94,6 +97,16 @@ import {
   type WelcomeMsg,
 } from '@blockops/shared';
 import { SkinRelay } from './skins.ts';
+import { BotBrain, type BotHost } from '../bots/BotBrain.ts';
+import { navFor } from '../bots/NavGrid.ts';
+import { BOT_NAMES, BOT_PROFILES, BOT_SKILL_IDS, pickBotLoadout, type BotSkillId } from '../bots/profiles.ts';
+
+/** A* searches allowed per room per server tick (all bots together): path planning never spikes a tick. */
+const PATHS_PER_TICK = 1;
+/** Gunfire hearing range for bots (m; CS: 2000 u normal, 1000 u suppressed; snipers carry further). */
+const HEAR_SHOT = 50;
+const HEAR_SUPPRESSED = 25;
+const HEAR_SNIPER = 120;
 
 /** Max queued input commands processed per player per server tick (anti speed-hack + catch-up). */
 const MAX_INPUTS_PER_TICK = 4;
@@ -196,6 +209,10 @@ interface ServerPlayer {
   /** Tick of the last knife swing (SWING snapshot flag) and whether it was a stab. */
   swingTick: number;
   swingStab: boolean;
+  /** Tick of their last gunshot (bots notice / hear shooters). */
+  lastShotTick: number;
+  /** Set for bots (docs/design/BOTS.md): their AI. `client` is then a stand-in that drops messages. */
+  bot: BotBrain | null;
 }
 
 /** Neutral weapon input used while the results screen is up (players frozen, gravity still applies). */
@@ -211,6 +228,9 @@ export class MatchRoom extends Room {
   private map: MapDef = SAFFRON;
   private mapId = 'saffron';
   private time: TimeOfDay = 'day';
+  private weather: Weather = 'clear';
+  /** Server tick of the next lightning strike (storms only). */
+  private nextStrikeTick = Infinity;
   private world!: RAPIER.World;
   private players = new Map<string, ServerPlayer>();
   private serverTick = 0;
@@ -235,6 +255,12 @@ export class MatchRoom extends Room {
   private nadeStart = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 };
   private winner = -1;
   private awards: MatchAwards | null = null;
+  /** Bots fill empty slots up to max players at this skill (null = off, the default). */
+  private botSkill: BotSkillId | null = null;
+  private botHost: BotHost | null = null;
+  private pathBudget = 0;
+  /** Dev: server tick cost with bots (logged every 30 s). */
+  private tickMs = { sum: 0, max: 0, n: 0 };
 
   async onCreate(options: Partial<CreateRoomOptions>) {
     this.roomId = makeRoomCode();
@@ -244,6 +270,8 @@ export class MatchRoom extends Room {
     this.mapId = chosen.id;
     const times = timesOf(chosen.def);
     this.time = times.find((t) => t === options?.time) ?? times[0]!;
+    this.weather = weathersOf(chosen.def).find((w) => w === options?.weather) ?? 'clear';
+    if (this.weather === 'rain') this.scheduleStrike(0);
     this.world = createMapWorld(this.map);
     this.nades = new GrenadeSim(this.world);
     this.areas = new AreaSim(this.world);
@@ -253,15 +281,19 @@ export class MatchRoom extends Room {
     this.timeLimit = pick(MATCH.timeLimits, options?.timeLimit, MATCH.defaultTimeLimit);
     this.killLimit = pick(MATCH.killLimits, options?.killLimit, MATCH.defaultKillLimit);
     this.maxHp = pick(MATCH.hpOptions, options?.maxHp, MATCH.defaultHp);
+    this.botSkill = BOT_SKILL_IDS.includes(options?.bots as BotSkillId) ? (options!.bots as BotSkillId) : null;
+    if (this.botSkill) this.setupBots();
     const meta: RoomMetadata = {
       roomName: sanitizeName(options?.roomName, 'BlockOps room'),
       map: this.map.name,
       time: this.time,
+      weather: this.weather,
       mode: 'TDM',
       timeLimit: this.timeLimit,
       killLimit: this.killLimit,
       maxHp: this.maxHp,
     };
+    if (this.botSkill) meta.bots = this.botSkill;
     await this.setMetadata(meta);
     const secs = Number(options?.matchSeconds);
     this.matchSeconds = Number.isFinite(secs) && secs >= 10 && secs <= 3600 ? Math.round(secs) : this.timeLimit * 60;
@@ -364,29 +396,43 @@ export class MatchRoom extends Room {
 
     liveRooms.add(this);
     this.setSimulationInterval(() => this.update(), 1000 / TICK_RATE);
-    console.log(`[room ${this.roomId}] created "${this.metadata.roomName}" (max ${this.maxClients}, TDM ${this.timeLimit} min / ${this.killLimit} kills)`);
+    console.log(`[room ${this.roomId}] created "${this.metadata.roomName}" (max ${this.maxClients}, TDM ${this.timeLimit} min / ${this.killLimit} kills${this.botSkill ? `, ${this.botSkill} bots` : ''})`);
   }
 
   onJoin(client: Client, options?: Partial<JoinRoomOptions & CreateRoomOptions>) {
+    const p = this.addPlayer(client, sanitizeName(options?.playerName, ''), options ?? {});
+    if (!this.hostId) this.hostId = p.id;
+    const spawn = this.respawn(p, false);
+    const welcome: WelcomeMsg = { id: p.id, tick: this.serverTick, roomName: this.metadata.roomName, map: this.mapId, time: this.time, weather: this.weather, spawn };
+    client.send('welcome', welcome);
+    this.syncBots();
+    this.broadcastRoster();
+    this.sendMatch(client);
+    this.skins.sendAll(client);
+    if (DEV_TUNING && Object.keys(tuneOverrides).length) client.send('tune', tuneOverrides);
+    console.log(`[room ${this.roomId}] ${p.name} joined ${TEAMS[p.team]!.name} (${this.humanCount()}/${this.maxClients})`);
+  }
+
+  /** A new player (human, or a bot when `bot` is set) on the smaller team unless `team` is given. Not spawned yet. */
+  private addPlayer(client: Client, name: string, options: Partial<JoinRoomOptions>, bot: BotSkillId | null = null, team?: number): ServerPlayer {
     const id = this.freeId();
     const used = new Set([...this.players.values()].map((p) => p.color));
     const color = PLAYER_COLORS.find((c) => !used.has(c)) ?? PLAYER_COLORS[id % PLAYER_COLORS.length]!;
-    const teamCounts = [0, 0];
-    for (const o of this.players.values()) teamCounts[o.team]!++;
+    const teamCounts = this.teamCounts();
     const p: ServerPlayer = {
       id,
       client,
-      name: sanitizeName(options?.playerName, `Player ${id}`),
+      name: name || `Player ${id}`,
       color,
-      team: teamCounts[0]! <= teamCounts[1]! ? 0 : 1,
+      team: team ?? (teamCounts[0] <= teamCounts[1] ? 0 : 1),
       body: new PlayerBody(this.world),
       weapon: createWeaponState(makeLoadout(DEFAULT_LOADOUT)),
       loadout: makeLoadout(DEFAULT_LOADOUT),
       loadoutIds: [...DEFAULT_LOADOUT],
-      pendingLoadout: isValidLoadout(options?.loadout) ? [options.loadout[0], options.loadout[1]] : null,
+      pendingLoadout: isValidLoadout(options.loadout) ? [options.loadout[0], options.loadout[1]] : null,
       nadeIds: [...DEFAULT_GRENADES],
-      pendingNades: isValidGrenades(options?.nades) ? copyNades(options.nades) : null,
-      att: Array.isArray(options?.att) ? [{ ...(options.att[0] ?? {}) }, { ...(options.att[1] ?? {}) }] : [{}, {}],
+      pendingNades: isValidGrenades(options.nades) ? copyNades(options.nades) : null,
+      att: Array.isArray(options.att) ? [{ ...(options.att[0] ?? {}) }, { ...(options.att[1] ?? {}) }] : [{}, {}],
       spawnTick: 0,
       railOn: true,
       firedSinceSpawn: false,
@@ -414,17 +460,24 @@ export class MatchRoom extends Room {
       swingTick: -9999,
       swingStab: false,
       history: [],
+      lastShotTick: -9999,
+      bot: null,
     };
-    if (!this.hostId) this.hostId = id;
+    if (bot) p.bot = new BotBrain(p, BOT_PROFILES[bot], id);
     this.players.set(client.sessionId, p);
-    const spawn = this.respawn(p, false);
-    const welcome: WelcomeMsg = { id, tick: this.serverTick, roomName: this.metadata.roomName, map: this.mapId, time: this.time, spawn };
-    client.send('welcome', welcome);
-    this.broadcastRoster();
-    this.sendMatch(client);
-    this.skins.sendAll(client);
-    if (DEV_TUNING && Object.keys(tuneOverrides).length) client.send('tune', tuneOverrides);
-    console.log(`[room ${this.roomId}] ${p.name} joined ${TEAMS[p.team]!.name} (${this.players.size}/${this.maxClients})`);
+    return p;
+  }
+
+  private teamCounts(): [number, number] {
+    const c: [number, number] = [0, 0];
+    for (const o of this.players.values()) c[o.team as 0 | 1]++;
+    return c;
+  }
+
+  private humanCount(): number {
+    let n = 0;
+    for (const p of this.players.values()) if (!p.bot) n++;
+    return n;
   }
 
   onLeave(client: Client) {
@@ -434,12 +487,115 @@ export class MatchRoom extends Room {
     this.players.delete(client.sessionId);
     this.skins.drop(p.id);
     if (p.id === this.hostId) {
-      // Host leaves: the longest-staying player takes over (Map keeps join order).
-      this.hostId = this.players.values().next().value?.id ?? 0;
+      // Host leaves: the longest-staying human takes over (Map keeps join order). Bots never host.
+      this.hostId = [...this.players.values()].find((o) => !o.bot)?.id ?? 0;
       this.sendMatch();
     }
+    this.syncBots();
     this.broadcastRoster();
-    console.log(`[room ${this.roomId}] ${p.name} left (${this.players.size}/${this.maxClients})`);
+    console.log(`[room ${this.roomId}] ${p.name} left (${this.humanCount()}/${this.maxClients})`);
+  }
+
+  // ------------------------------------------------------------------ bots (docs/design/BOTS.md)
+
+  /** Room created with bots: the map's nav grid (built once per map, shared by rooms) and the bots' view of the room. */
+  private setupBots() {
+    const nav = navFor(this.map, this.world);
+    const predict = new GrenadeSim(this.world);
+    const room = this;
+    this.botHost = {
+      get tick() { return room.serverTick; },
+      get world() { return room.world; },
+      get maxHp() { return room.maxHp; },
+      nav,
+      predict,
+      players: () => room.players.values(),
+      areas: () => room.areas.list,
+      nades: () => room.nades.list,
+      spawns: () => room.map.spawns,
+      dark: this.time === 'night' || this.map.time === 'night',
+      pathBudget: () => room.pathBudget-- > 0,
+    };
+  }
+
+  /**
+   * Player-replacement bots (like CS bot_quota "fill"): bots take the empty slots up to max players, a human joining
+   * takes a bot's place, a human leaving gets one back. Teams stay within one player. No humans → no bots.
+   */
+  private syncBots() {
+    if (!this.botSkill) return;
+    const humans = this.humanCount();
+    const want = humans > 0 ? Math.max(0, this.maxClients - humans) : 0;
+    let bots = [...this.players.values()].filter((p) => p.bot);
+    while (bots.length > want) {
+      const c = this.teamCounts();
+      const big = c[0] >= c[1] ? 0 : 1;
+      const victim = bots.find((b) => b.team === big) ?? bots[0]!;
+      this.removeBot(victim);
+      bots = bots.filter((b) => b !== victim);
+    }
+    while (bots.length < want) {
+      const c = this.teamCounts();
+      bots.push(this.addBot(c[0] <= c[1] ? 0 : 1));
+    }
+    this.rebalanceBots();
+  }
+
+  private addBot(team: number): ServerPlayer {
+    const taken = new Set([...this.players.values()].map((p) => p.name));
+    const free = BOT_NAMES.filter((n) => !taken.has(`BOT ${n}`));
+    const name = `BOT ${free.length ? free[Math.floor(Math.random() * free.length)] : this.freeId()}`;
+    const kit = pickBotLoadout();
+    const key = `bot-${this.freeId()}-${this.serverTick}`;
+    // Stand-in client: bots get no messages.
+    const stub = { sessionId: key, id: key, send() {}, leave() {}, error() {} } as unknown as Client;
+    const p = this.addPlayer(stub, name, { loadout: kit.loadout, nades: kit.nades }, this.botSkill, team);
+    this.respawn(p, false);
+    console.log(`[room ${this.roomId}] ${p.name} (${this.botSkill}) joined ${TEAMS[p.team]!.name}`);
+    return p;
+  }
+
+  private removeBot(p: ServerPlayer) {
+    p.body.dispose();
+    this.players.delete(p.client.sessionId);
+    this.skins.drop(p.id);
+  }
+
+  /** Move bots off the bigger team until teams are within one player. */
+  private rebalanceBots() {
+    for (let guard = 0; guard < MAX_PLAYERS; guard++) {
+      const c = this.teamCounts();
+      if (Math.abs(c[0] - c[1]) <= 1) break;
+      const big = c[0] > c[1] ? 0 : 1;
+      const bot = [...this.players.values()].find((p) => p.bot && p.team === big);
+      if (!bot) break;
+      bot.team = 1 - big;
+      if (this.phase === 'playing') this.respawn(bot, false);
+    }
+  }
+
+  private logTickCost(ms: number) {
+    const t = this.tickMs;
+    t.sum += ms;
+    t.max = Math.max(t.max, ms);
+    if (++t.n < 30 * TICK_RATE) return;
+    let bots = 0;
+    for (const p of this.players.values()) if (p.bot) bots++;
+    console.log(`[room ${this.roomId}] tick avg ${(t.sum / t.n).toFixed(2)} ms, max ${t.max.toFixed(2)} ms (${bots} bots, ${this.players.size} players)`);
+    t.sum = t.max = t.n = 0;
+  }
+
+  /** Bots on the other team within earshot of a gunshot. */
+  private botsHear(shooter: ServerPlayer, eye: Vec3, def: WeaponDef | undefined) {
+    if (!this.botSkill) return;
+    const suppressed = !!shooter.weapon.suppressed[shooter.weapon.slot];
+    const range = suppressed ? HEAR_SUPPRESSED : def?.kind === 'gun' && def.class === 'sniper' ? HEAR_SNIPER : HEAR_SHOT;
+    for (const o of this.players.values()) {
+      if (!o.bot || !o.alive || o.team === shooter.team) continue;
+      const f = o.body.feet;
+      const d = Math.hypot(f.x - eye.x, f.y - eye.y, f.z - eye.z);
+      if (d < range) o.bot.onNoise(eye.x, eye.y - 1.6, eye.z, d, this.serverTick);
+    }
   }
 
   onDispose() {
@@ -539,7 +695,13 @@ export class MatchRoom extends Room {
 
   // ------------------------------------------------------------------ simulation
 
+  private scheduleStrike(fromTick: number) {
+    const [lo, hi] = this.map.storm?.every ?? [20, 40];
+    this.nextStrikeTick = fromTick + Math.round((lo + Math.random() * (hi - lo)) * TICK_RATE);
+  }
+
   private update() {
+    const t0 = this.botSkill && DEV_TUNING ? performance.now() : 0;
     this.serverTick++;
     const tick = this.serverTick;
 
@@ -548,8 +710,16 @@ export class MatchRoom extends Room {
       else this.startMatch();
     }
     if (tick % (5 * TICK_RATE) === 0) this.sendMatch(); // keep clocks in sync
+    if (tick >= this.nextStrikeTick) {
+      // Lightning: decided here so every player sees the same flash at the same moment
+      const strike: StrikeMsg = [Math.round(Math.random() * 360), Math.round(Math.random() * 100) / 100, Math.floor(Math.random() * 1e6)];
+      this.broadcast('strike', strike);
+      this.scheduleStrike(tick);
+    }
 
+    this.pathBudget = PATHS_PER_TICK;
     for (const p of this.players.values()) {
+      if (p.bot) this.processInput(p, p.bot.update(this.botHost!));
       const n = Math.min(MAX_INPUTS_PER_TICK, p.queue.length);
       for (let i = 0; i < n; i++) this.processInput(p, decodeInput(p.queue.shift()!));
 
@@ -560,6 +730,12 @@ export class MatchRoom extends Room {
         }
         if (p.body.feet.y < -25) this.kill(p, null, 'fall', false);
       } else if (tick >= p.respawnTick && this.phase === 'playing') {
+        if (p.bot && Math.random() < 0.25) {
+          // Bots sometimes try a different kit, like a player would.
+          const kit = pickBotLoadout();
+          p.pendingLoadout = kit.loadout;
+          p.pendingNades = kit.nades;
+        }
         this.respawn(p);
       }
     }
@@ -575,6 +751,7 @@ export class MatchRoom extends Room {
     }
 
     if (tick % SNAPSHOT_EVERY_TICKS === 0) this.sendSnapshots();
+    if (t0) this.logTickCost(performance.now() - t0);
   }
 
   private processInput(p: ServerPlayer, cmd: DecodedInput) {
@@ -750,6 +927,8 @@ export class MatchRoom extends Room {
 
     const endT = best ? best.t : mapT;
     if (visual) {
+      shooter.lastShotTick = this.serverTick;
+      this.botsHear(shooter, eye, WEAPONS[weapon]);
       const n = !best && mapHit ? mapHit.normal : { x: 0, y: 0, z: 0 };
       this.broadcast(
         'shot',
@@ -780,6 +959,7 @@ export class MatchRoom extends Room {
     const dealt = Math.min(v.hp, amount);
     v.hp -= amount;
     v.lastDamageTick = this.serverTick;
+    v.bot?.onDamaged(attacker, this.serverTick);
     const log = v.damageLog.get(attacker.id);
     v.damageLog.set(attacker.id, { amount: (log && this.serverTick - log.tick < COMBAT.assistWindow * TICK_RATE ? log.amount : 0) + dealt, tick: this.serverTick });
     const killed = v.hp <= 0;
@@ -935,14 +1115,16 @@ export class MatchRoom extends Room {
   /** Switch to the other team if that keeps the teams within one player of each other; respawn there. */
   private switchTeam(p: ServerPlayer) {
     const counts = [0, 0];
-    for (const o of this.players.values()) counts[o.team]!++;
+    for (const o of this.players.values()) if (!o.bot) counts[o.team]!++;
     const to = 1 - p.team;
-    if (counts[to]! + 1 - (counts[p.team]! - 1) > 1) {
+    // With bots, humans can always switch: a bot changes sides to even it out.
+    if (!this.botSkill && counts[to]! + 1 - (counts[p.team]! - 1) > 1) {
       p.client.send('notice', 'Teams would be unbalanced');
       return;
     }
     p.team = to;
     if (this.phase === 'playing') this.respawn(p);
+    this.rebalanceBots();
     this.broadcastRoster();
     console.log(`[room ${this.roomId}] ${p.name} switched to ${TEAMS[to]!.name}`);
   }
@@ -1003,6 +1185,7 @@ export class MatchRoom extends Room {
     }
     this.broadcast('snap', snap);
     for (const p of this.players.values()) {
+      if (p.bot) continue;
       const ack: AckMsg = [p.lastSeq, p.body.getState(), Math.round(p.hp), p.weapon.mags[p.weapon.slot] ?? 0];
       p.client.send('ack', ack);
     }
@@ -1020,6 +1203,7 @@ export class MatchRoom extends Room {
       loadout: [p.loadoutIds[0], p.loadoutIds[1]],
       att: [this.attFor(p, 0), this.attFor(p, 1)],
       nades: copyNades(p.nadeIds),
+      ...(p.bot ? { bot: true } : {}),
     }));
     this.broadcast('roster', roster);
   }

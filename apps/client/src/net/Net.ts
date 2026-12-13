@@ -8,6 +8,7 @@ import {
   type AckMsg,
   type BoomMsg,
   type FlashMsg,
+  type StrikeMsg,
   type KillcamMsg,
   type ChatMsg,
   type GrenadeIds,
@@ -121,6 +122,8 @@ export class NetSession {
   onBoom: (m: BoomMsg) => void = () => {};
   /** A flashbang blinded you (server-decided). */
   onFlash: (m: FlashMsg) => void = () => {};
+  /** Lightning in a storm (everyone at once). */
+  onStrike: (m: StrikeMsg) => void = () => {};
   /** Killcam numbers for your death (arrives just before the 'death'). */
   onKillcam: (m: KillcamMsg) => void = () => {};
   /** Someone said something. */
@@ -165,6 +168,7 @@ export class NetSession {
     this.on('snap', (s: SnapshotMsg) => this.onSnapshot(s));
     this.on('boom', (m: BoomMsg) => this.onBoom(m));
     this.on('flash', (m: FlashMsg) => this.onFlash(m));
+    this.on('strike', (m: StrikeMsg) => this.onStrike(m));
     this.on('killcam', (m: KillcamMsg) => this.onKillcam(m));
     this.on('chat', (m: ChatMsg) => this.onChat(m));
     this.on('ack', (a: AckMsg) => this.onAck(a));

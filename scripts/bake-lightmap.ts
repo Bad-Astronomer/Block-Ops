@@ -87,11 +87,12 @@ const HEMI: V3[] = Array.from({ length: SKY_SAMPLES }, (_, i) => {
   return [r * Math.cos(a), r * Math.sin(a), Math.sqrt(1 - r * r)] as V3;
 });
 
-function png(width: number, height: number, rgb: Uint8Array): Buffer {
-  const raw = Buffer.alloc((width * 3 + 1) * height);
+function png(width: number, height: number, rgb: Uint8Array, channels: 1 | 3 = 3): Buffer {
+  const row = width * channels;
+  const raw = Buffer.alloc((row + 1) * height);
   for (let y = 0; y < height; y++) {
-    raw[y * (width * 3 + 1)] = 0;
-    raw.set(rgb.subarray(y * width * 3, (y + 1) * width * 3), y * (width * 3 + 1) + 1);
+    raw[y * (row + 1)] = 0;
+    raw.set(rgb.subarray(y * row, (y + 1) * row), y * (row + 1) + 1);
   }
   const chunk = (type: string, data: Buffer) => {
     const body = Buffer.concat([Buffer.from(type, 'ascii'), data]);
@@ -104,7 +105,7 @@ function png(width: number, height: number, rgb: Uint8Array): Buffer {
   const head = Buffer.alloc(13);
   head.writeUInt32BE(width, 0);
   head.writeUInt32BE(height, 4);
-  head.set([8, 2, 0, 0, 0], 8);
+  head.set([8, channels === 1 ? 0 : 2, 0, 0, 0], 8);
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), chunk('IDAT', deflateSync(raw, { level: 9 })), chunk('IEND', Buffer.alloc(0))]);
 }
 
@@ -183,8 +184,11 @@ function bake(id: string, map: MapDef) {
     return out;
   };
 
-  /** Light arriving at a point with normal n. Returns null if the point is inside a block. */
-  const lightAt = (o: V3, n: V3): V3 | null => {
+  /**
+   * Light arriving at a point with normal n, plus how much open sky it sees (4th value: what a lightning flash lights).
+   * Returns null if the point is inside a block.
+   */
+  const lightAt = (o: V3, n: V3): [number, number, number, number] | null => {
     if (trace(o, n, 0.001) === 0) return null;
     let vis = 0;
     const ndl = n[0] * sunDir[0] + n[1] * sunDir[1] + n[2] * sunDir[2];
@@ -207,11 +211,14 @@ function bake(id: string, map: MapDef) {
       sun[0] * s + (ground[0] + (sky[0] - ground[0]) * k) * amb + lamp[0],
       sun[1] * s + (ground[1] + (sky[1] - ground[1]) * k) * amb + lamp[1],
       sun[2] * s + (ground[2] + (sky[2] - ground[2]) * k) * amb + lamp[2],
+      // Lightning lights the sky side of things: open sky seen, weighted towards upward-facing surfaces
+      (open / SKY_SAMPLES) * (0.35 + 0.65 * k),
     ];
   };
 
   const light = new Float32Array(W * H * 3);
   const lit = new Uint8Array(W * H); // texels that are out in the open (not buried in another block)
+  const skyv = new Float32Array(W * H); // open sky per texel (see lightAt)
   let texels = 0;
   layout.drawn.forEach((blk: Block, bi) => {
     const q = blockQuat(blk);
@@ -235,7 +242,8 @@ function bake(id: string, map: MapDef) {
           if (!l) continue;
           valid[j * r.w + i] = 1;
           lit[(r.y + j) * W + r.x + i] = 1;
-          light.set(l, at(i, j));
+          light.set([l[0], l[1], l[2]], at(i, j));
+          skyv[(r.y + j) * W + r.x + i] = l[3];
         }
       // Texels buried in another block (under a wall, behind a decal) take their lit neighbours' value,
       // so darkness never bleeds out from under things.
@@ -246,16 +254,18 @@ function bake(id: string, map: MapDef) {
           for (let i = 0; i < r.w; i++) {
             if (valid[j * r.w + i]) continue;
             let cnt = 0;
-            const acc = [0, 0, 0];
+            const acc = [0, 0, 0, 0];
             for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
               const ii = i + di, jj = j + dj;
               if (ii < 0 || jj < 0 || ii >= r.w || jj >= r.h || !valid[jj * r.w + ii]) continue;
               const k = at(ii, jj);
               acc[0] += light[k]!; acc[1] += light[k + 1]!; acc[2] += light[k + 2]!;
+              acc[3] += skyv[(r.y + jj) * W + r.x + ii]!;
               cnt++;
             }
             if (!cnt) continue;
             light.set([acc[0]! / cnt, acc[1]! / cnt, acc[2]! / cnt], at(i, j));
+            skyv[(r.y + j) * W + r.x + i] = acc[3]! / cnt;
             next[j * r.w + i] = 1;
             changed = true;
           }
@@ -398,8 +408,10 @@ function bake(id: string, map: MapDef) {
     for (let j = -1; j <= r.h; j++)
       for (let i = -1; i <= r.w; i++) {
         if (i >= 0 && i < r.w && j >= 0 && j < r.h) continue;
-        const src = at(Math.min(r.w - 1, Math.max(0, i)), Math.min(r.h - 1, Math.max(0, j)));
+        const si = Math.min(r.w - 1, Math.max(0, i)), sj = Math.min(r.h - 1, Math.max(0, j));
+        const src = at(si, sj);
         light.copyWithin(at(i, j), src, src + 3);
+        skyv[(r.y + j) * W + r.x + i] = skyv[(r.y + sj) * W + r.x + si]!;
       }
   }
 
@@ -436,6 +448,10 @@ function bake(id: string, map: MapDef) {
   const image = png(W, H, rgb);
   writeFileSync(resolve(OUT_DIR, `${lm.file}.light.png`), image);
   writeFileSync(resolve(OUT_DIR, `${lm.file}.light.json`), JSON.stringify(meta));
+  // Open sky per texel (grey, linear): what lightning lights in a storm. Same layout as the lightmap.
+  const sky8 = new Uint8Array(W * H);
+  for (let i = 0; i < skyv.length; i++) sky8[i] = Math.round(255 * Math.min(1, skyv[i]!));
+  writeFileSync(resolve(OUT_DIR, `${lm.file}.sky.png`), png(W, H, sky8, 1));
   console.log(`${id} (${lm.file}): ${W}×${H} atlas, ${texels} texels, ${lamps.length} lamps, range ${RANGE.toFixed(2)}, ${(image.length / 1024).toFixed(0)} KB, ${((Date.now() - t0) / 1000).toFixed(1)} s`);
 }
 

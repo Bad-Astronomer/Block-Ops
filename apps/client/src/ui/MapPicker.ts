@@ -1,9 +1,13 @@
-import { MAPS, timesOf, type TimeOfDay } from '@blockops/shared';
+import { MAPS, timesOf, weathersOf, type TimeOfDay, type Weather } from '@blockops/shared';
 
-/** A map at a time of day. Each one is its own card in the picker (Saffron by day and Saffron at night are two maps). */
+/**
+ * A map at a time of day and weather. Each one is its own card in the picker (Saffron by day and Saffron at night are
+ * two maps; so are Mudline and Mudline in a storm).
+ */
 export interface MapPick {
   map: string;
   time: TimeOfDay;
+  weather: Weather;
 }
 
 /** Sun / moon marks for a time of day (inline SVG, inherits `currentColor`). */
@@ -12,10 +16,17 @@ export const TIME_ICON: Record<TimeOfDay, string> = {
   night: '<svg class="time-icon" viewBox="0 0 24 24" aria-label="Night"><path d="M20 14.5A8.2 8.2 0 0 1 9.5 4a8.2 8.2 0 1 0 10.5 10.5z"/></svg>',
 };
 
+/** Third mark on a card: a storm (cloud with rain). */
+export const RAIN_ICON =
+  '<svg class="time-icon rain-icon" viewBox="0 0 24 24" aria-label="Storm"><path d="M7 15.5h9.5a4 4 0 0 0 .4-8 5.5 5.5 0 0 0-10.6 1.3A3.4 3.4 0 0 0 7 15.5z"/><path d="M8.5 18.5l-1 2.5M12.5 18.5l-1 2.5M16.5 18.5l-1 2.5"/></svg>';
+
+/** The icons for a pick: sun or moon, plus rain in a storm. */
+export const pickIcons = (p: { time: TimeOfDay; weather?: Weather }) => TIME_ICON[p.time] + (p.weather === 'rain' ? RAIN_ICON : '');
+
 /** One line under each map's name. */
-const BLURB: Record<string, Partial<Record<TimeOfDay, string>>> = {
+const BLURB: Record<string, Partial<Record<string, string>>> = {
   saffron: { day: 'Market town · three lanes', night: 'Market town by lamplight' },
-  mudline: { night: 'Trenches in the dark · bring a flashlight' },
+  mudline: { night: 'Trenches in the dark · bring a flashlight', 'night-rain': 'Thunderstorm · lightning lights the field' },
 };
 
 export interface MapVariant extends MapPick {
@@ -28,18 +39,24 @@ export interface MapVariant extends MapPick {
   size: [number, number];
 }
 
-/** Every map × every time of day it has, in MAPS order. */
+/** Every map × every time of day × every weather it has, in MAPS order. */
 export function mapVariants(): MapVariant[] {
   return MAPS.flatMap(({ id, def }) =>
-    timesOf(def).map((time) => ({
-      id: `${id}-${time}`,
-      map: id,
-      time,
-      name: def.name,
-      blurb: BLURB[id]?.[time] ?? '',
-      thumb: `/maps/thumbs/${id}-${time}.jpg`,
-      size: def.size,
-    })),
+    timesOf(def).flatMap((time) =>
+      weathersOf(def).map((weather) => {
+        const key = weather === 'rain' ? `${time}-rain` : time;
+        return {
+          id: `${id}-${key}`,
+          map: id,
+          time,
+          weather,
+          name: def.name,
+          blurb: BLURB[id]?.[key] ?? '',
+          thumb: `/maps/thumbs/${id}-${key}.jpg`,
+          size: def.size,
+        };
+      }),
+    ),
   );
 }
 
@@ -69,9 +86,9 @@ export class MapPicker {
     for (const v of this.variants) {
       const card = document.createElement('button');
       card.type = 'button';
-      card.className = `map-card t-${v.time}`;
+      card.className = `map-card t-${v.time}${v.weather === 'rain' ? ' w-rain' : ''}`;
       card.setAttribute('role', 'option');
-      card.innerHTML = `<span class="mc-img"><img alt="" /></span><span class="mc-info"><b></b><small></small></span><span class="mc-time" title="${v.time === 'day' ? 'Day' : 'Night'}">${TIME_ICON[v.time]}</span>`;
+      card.innerHTML = `<span class="mc-img"><img alt="" /></span><span class="mc-info"><b></b><small></small></span><span class="mc-time" title="${v.time === 'day' ? 'Day' : 'Night'}${v.weather === 'rain' ? ', storm' : ''}">${pickIcons(v)}</span>`;
       const img = card.querySelector('img')!;
       img.src = v.thumb;
       img.addEventListener('error', () => card.classList.add('no-img'), { once: true });

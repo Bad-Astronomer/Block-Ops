@@ -114,6 +114,28 @@ geometry (`render/Backdrop.ts`).
 Other CC0 packs checked for later (not downloaded): Kenney City Kit (Industrial), Retro Urban Kit, Space Station Kit;
 KayKit Halloween / Furniture Bits; Nailfighter Low-Poly Bunker Modular (itch.io, listed CC0).
 
+## Footstep sounds: Kenney Impact Sounds (CC0)
+
+Owner, 2026-12-13: synthesised footsteps were shrill and didn't sound like steps. Now recorded:
+[Kenney Impact Sounds](https://kenney.nl/assets/impact-sounds) (CC0, 130 sounds). The zip is in
+`assets-src/audio/kenney/`. The clips we use are converted to mono MP3 (Safari can't play Ogg reliably) in
+`apps/client/public/audio/steps/` (35 files, ~200 KB, with License.txt).
+
+| Surface | Recording |
+|---|---|
+| stone, concrete, tile, plaster | concrete footsteps |
+| wood | wood footsteps |
+| mud, grass | grass footsteps (pitched down), plus a soft impact layer in rain |
+| sand | grass footsteps, slightly brighter. **Never the snow footsteps:** they crackle like a blown speaker (owner, 2026-12-13); removed from `public/` |
+| sandbags | carpet footsteps |
+| metal | concrete footsteps plus a light metal clink |
+
+The playback approach follows Minecraft's *Presence Footsteps* mod (ideas only; none of its files):
+- several takes per surface, never the same take twice in a row;
+- per-step pitch and level jitter, with left and right feet slightly different;
+- heavier steps when running and on landing;
+- extra layers on some surfaces.
+
 ## Free option: Quaternius Ultimate Guns Pack (CC0)
 
 [poly.pizza bundle](https://poly.pizza/bundle/Ultimate-Guns-Pack-cpgUfI4t2F): **CC0, FBX + GLB, untextured

@@ -1,4 +1,4 @@
-import type { MapDef, TimeOfDay } from '../map.ts';
+import type { MapDef, TimeOfDay, Weather } from '../map.ts';
 import { MUDLINE } from './mudline.ts';
 import { SAFFRON } from './saffron.ts';
 
@@ -20,19 +20,37 @@ export function timesOf(map: MapDef): TimeOfDay[] {
   return [map.time ?? 'day']; // night-only maps (Mudline) say so on themselves
 }
 
-const resolved = new Map<MapDef, MapDef>();
+/** Weathers a map can be played in. */
+export function weathersOf(map: MapDef): Weather[] {
+  return map.storm ? ['clear', 'rain'] : ['clear'];
+}
+
+const resolved = new Map<MapDef, Map<string, MapDef>>();
 /**
- * The map as it is at a time of day: same geometry, different sky / light / lightmap, lamps lit at night.
- * Unknown times, or a map without that time, give the day map. Results are cached, so identity is stable.
+ * The map as it is at a time of day and weather: same geometry, different sky / light / lightmap, lamps lit at
+ * night, rain and lightning in a storm. Unknown values, or ones the map doesn't have, fall back to the plain map.
+ * Results are cached, so identity is stable.
  */
-export function mapAt(map: MapDef, time: unknown): MapDef {
-  if (time !== 'night' || !map.night) return map;
-  let hit = resolved.get(map);
+export function mapAt(map: MapDef, time: unknown, weather?: unknown): MapDef {
+  const night = time === 'night' && !!map.night;
+  const rain = weather === 'rain' && !!map.storm;
+  if (!night && !rain) return map;
+  const key = `${night}|${rain}`;
+  let byKey = resolved.get(map);
+  if (!byKey) resolved.set(map, (byKey = new Map()));
+  let hit = byKey.get(key);
   if (!hit) {
-    const { lightmapFile, ...mood } = map.night;
-    hit = { ...map, ...mood, time: 'night', lampsOn: true };
-    if (map.lightmap) hit.lightmap = { file: lightmapFile, density: map.lightmap.density };
-    resolved.set(map, hit);
+    hit = { ...map };
+    if (night) {
+      const { lightmapFile, ...mood } = map.night!;
+      Object.assign(hit, mood, { time: 'night', lampsOn: true });
+      if (map.lightmap) hit.lightmap = { file: lightmapFile, density: map.lightmap.density };
+    }
+    if (rain) {
+      hit.weather = 'rain';
+      hit.fog = { ...hit.fog, ...map.storm!.fog };
+    }
+    byKey.set(key, hit);
   }
   return hit;
 }

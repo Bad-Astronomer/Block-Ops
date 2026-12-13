@@ -1,4 +1,4 @@
-import type { TimeOfDay } from './map.ts';
+import type { Weather, TimeOfDay } from './map.ts';
 import type { MoveInput } from './movement.ts';
 import type { BodyState } from './physics/PlayerBody.ts';
 import type { WeaponInput } from './weapons/WeaponState.ts';
@@ -34,6 +34,7 @@ import type { AttachmentSet, WeaponMods } from './weapons/attachments.ts';
  *   'killcam' KillcamMsg                    to the victim, just before 'death': damage summary + killer's state
  *   'boom'    BoomMsg                       broadcast: a grenade went off (server-decided; damage already applied)
  *   'flash'   FlashMsg                      to a player a flashbang blinded: how long + where it went off
+ *   'strike'  StrikeMsg                     broadcast in a storm: lightning (everyone flashes at the same moment)
  *   'spawn'   SpawnMsg                      to the player: (re)spawned
  *   'match'   MatchMsg                      on join, on every phase/score change, and every 5 s (timer resync)
  *   'notice'  string                        short toast for one player (e.g. team switch refused)
@@ -280,8 +281,13 @@ export interface WelcomeMsg {
   map: string;
   /** Time of day the room plays at (see mapAt). */
   time: TimeOfDay;
+  /** Weather (see mapAt); missing = clear. */
+  weather?: Weather;
   spawn: SpawnMsg;
 }
+
+/** Lightning: [bearing in degrees the strike is in (0 = −Z), distance 0 (overhead) … 1 (far off), random seed]. */
+export type StrikeMsg = [number, number, number];
 
 export interface RosterEntry {
   id: number;
@@ -297,6 +303,8 @@ export interface RosterEntry {
   att: [AttachmentSet, AttachmentSet];
   /** Grenade picks (keys 4 / 5: their models in other players' hands). */
   nades: GrenadeIds;
+  /** A server-run bot (docs/design/BOTS.md). */
+  bot?: boolean;
 }
 
 /** [ox, oy, oz, ex, ey, ez, nx, ny, nz] — normal is 0,0,0 when the shot hit nothing. */
@@ -309,12 +317,16 @@ export interface CreateRoomOptions extends JoinRoomOptions {
   map?: string;
   /** 'day' (default) or 'night'. Maps without a night version play by day. */
   time?: TimeOfDay;
+  /** 'clear' (default) or 'rain' (a thunderstorm). Maps without a storm play clear. */
+  weather?: Weather;
   /** Minutes (one of MATCH.timeLimits). */
   timeLimit: number;
   /** Team kills to win (one of MATCH.killLimits). */
   killLimit: number;
   /** Health per player (one of MATCH.hpOptions). */
   maxHp: number;
+  /** Bot fill (docs/design/BOTS.md): bots take empty slots up to maxPlayers at this skill. Omitted = no bots (default). */
+  bots?: 'easy' | 'normal' | 'hard';
   /** Testing only (`?matchsecs=N` URL): match clock in seconds instead of timeLimit minutes. */
   matchSeconds?: number;
 }
@@ -333,10 +345,13 @@ export interface RoomMetadata {
   roomName: string;
   map: string;
   time?: TimeOfDay;
+  weather?: Weather;
   mode: 'TDM';
   timeLimit: number;
   killLimit: number;
   maxHp: number;
+  /** Bot skill when the room fills empty slots with bots. */
+  bots?: 'easy' | 'normal' | 'hard';
 }
 
 export type MatchPhase = 'playing' | 'results';

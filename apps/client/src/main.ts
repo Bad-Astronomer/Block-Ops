@@ -1,7 +1,7 @@
 import './style.css';
 import './render/DarkDesat.ts'; // darkness desaturation: patches the shared shader chunk before anything compiles
 import { MATCH, MAX_PLAYERS, WEAPONS, mapById, sanitizeName } from '@blockops/shared';
-import { MapPicker, TIME_ICON } from './ui/MapPicker.ts';
+import { MapPicker, pickIcons } from './ui/MapPicker.ts';
 import { Game } from './game/Game.ts';
 import { Lobby, type NetSession } from './net/Net.ts';
 import { LoadoutPanel } from './ui/LoadoutPanel.ts';
@@ -29,6 +29,7 @@ const newRoomMax = $<HTMLSelectElement>('new-room-max');
 const newRoomTime = $<HTMLSelectElement>('new-room-time');
 const newRoomKills = $<HTMLSelectElement>('new-room-kills');
 const newRoomHp = $<HTMLSelectElement>('new-room-hp');
+const newRoomBots = $<HTMLSelectElement>('new-room-bots');
 const matchActions = $('match-actions');
 const switchTeamBtn = $<HTMLButtonElement>('switch-team');
 const restartBtn = $<HTMLButtonElement>('restart-match');
@@ -288,9 +289,9 @@ function renderRooms() {
       const meta = el.querySelector('.meta')!;
       const mapName = m?.map ? mapById(m.map).def.name : '';
       meta.textContent = m?.timeLimit
-        ? `TDM · ${mapName} · ${m.timeLimit} min · ${m.killLimit} kills${m.maxHp && m.maxHp !== 100 ? ` · ${m.maxHp} HP` : ''} · ${r.roomId}`
+        ? `TDM · ${mapName} · ${m.timeLimit} min · ${m.killLimit} kills${m.maxHp && m.maxHp !== 100 ? ` · ${m.maxHp} HP` : ''}${m.bots ? ` · ${m.bots} bots` : ''} · ${r.roomId}`
         : `${mapName} · ${r.roomId}`;
-      if (m?.time) meta.insertAdjacentHTML('afterbegin', TIME_ICON[m.time === 'night' ? 'night' : 'day']);
+      if (m?.time) meta.insertAdjacentHTML('afterbegin', pickIcons({ time: m.time === 'night' ? 'night' : 'day', weather: m.weather }));
       el.querySelector('.count')!.textContent = `${r.clients}/${r.maxClients}`;
       if (!full) el.addEventListener('click', () => void enterOnline(() => lobby.join(r.roomId, { playerName: playerName(), loadout: game.settings.loadout, nades: game.settings.nades, att: game.loadoutAtt() })));
       return el;
@@ -348,7 +349,8 @@ createBtn.addEventListener('click', () => {
   const killLimit = Number(newRoomKills.value) || MATCH.defaultKillLimit;
   const matchSeconds = Number(new URLSearchParams(location.search).get('matchsecs')) || undefined; // testing
   const maxHp = Number(newRoomHp.value) || MATCH.defaultHp;
-  void enterOnline(() => lobby.create({ roomName, maxPlayers, map: picker.pick.map, time: picker.pick.time, playerName: name, timeLimit, killLimit, maxHp, matchSeconds, loadout: game.settings.loadout, nades: game.settings.nades, att: game.loadoutAtt() }));
+  const bots = (['easy', 'normal', 'hard'] as const).find((b) => b === newRoomBots.value); // '' = off (default)
+  void enterOnline(() => lobby.create({ roomName, maxPlayers, map: picker.pick.map, time: picker.pick.time, weather: picker.pick.weather, playerName: name, timeLimit, killLimit, maxHp, bots, matchSeconds, loadout: game.settings.loadout, nades: game.settings.nades, att: game.loadoutAtt() }));
 });
 /** Quick play: the busiest room that has space, or a new room with the default settings. */
 quickBtn.addEventListener('click', () => {
@@ -377,7 +379,7 @@ async function startPractice() {
   setBusy(true);
   showError('');
   createModal.hidden = true;
-  await game.startPractice(picker.pick.map, picker.pick.time);
+  await game.startPractice(picker.pick.map, picker.pick.time, picker.pick.weather);
   history.replaceState(null, '', location.pathname);
   setBusy(false);
   showMenu();
@@ -399,13 +401,13 @@ const heroMeta = $('hero-meta');
 const picker = new MapPicker(
   $('map-grid'),
   (v) => {
-    createGoMap.innerHTML = TIME_ICON[v.time];
+    createGoMap.innerHTML = pickIcons(v);
     createGoMap.append(` ${v.name}`);
     // The big preview on the left
     heroImg.src = v.thumb;
     heroTime.className = `hero-time t-${v.time}`;
-    heroTime.innerHTML = TIME_ICON[v.time];
-    heroTime.append(v.time === 'day' ? 'Day' : 'Night');
+    heroTime.innerHTML = pickIcons(v);
+    heroTime.append(`${v.time === 'day' ? 'Day' : 'Night'}${v.weather === 'rain' ? ' · Storm' : ''}`);
     heroName.textContent = v.name;
     heroBlurb.textContent = v.blurb;
     heroMeta.textContent = `Team deathmatch · ${v.size[0]} × ${v.size[1]} m`;
@@ -414,9 +416,9 @@ const picker = new MapPicker(
 );
 const syncRoomSettings = () => {
   const opt = (s: HTMLSelectElement) => s.selectedOptions[0]?.textContent ?? '';
-  roomSettingsSum.textContent = `${opt(newRoomTime)} · first to ${opt(newRoomKills)} · ${opt(newRoomHp)} · ${opt(newRoomMax)}`;
+  roomSettingsSum.textContent = `${opt(newRoomTime)} · first to ${opt(newRoomKills)} · ${opt(newRoomHp)} · ${opt(newRoomMax)}${newRoomBots.value ? ` · ${opt(newRoomBots).toLowerCase()} bots` : ''}`;
 };
-for (const s of [newRoomTime, newRoomKills, newRoomHp, newRoomMax]) s.addEventListener('change', syncRoomSettings);
+for (const s of [newRoomTime, newRoomKills, newRoomHp, newRoomMax, newRoomBots]) s.addEventListener('change', syncRoomSettings);
 syncRoomSettings();
 function openPicker(mode: 'create' | 'practice') {
   pickerMode = mode;

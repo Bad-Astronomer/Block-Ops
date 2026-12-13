@@ -102,6 +102,13 @@ immersive in Zombies.
 - [x] H5 Minimap (zoomed 40 m, rotating, drawn from the map blocks; teammates, enemies 2 s after unsuppressed shots, smoke / fire)
 - [ ] H6 (optional) Replay killcam
 
+## B — Bots 🚧 → [BOTS](design/BOTS.md), [ADR-0008](adr/0008-server-bots.md)
+
+Owner request 2026-12-13: player-replacement bots in PvP modes, off by default, fair (no aimbots), based on the CS 1.6 bot, cheap.
+- [x] B1 TDM fill bots: room setting (Off / Easy / Normal / Hard), auto nav grid per map, CS-style perception / aim / weapon rules / grenades, soak + bench scripts
+- [ ] B2 Owner playtest + tuning (difficulty, loadout mix, grenade frequency)
+- [ ] B3 FFA bots; nav + perception reused for Zombies AI (M7)
+
 ## M5 — Deploy & play with the office 💤
 
 - Docker Compose: Caddy (HTTPS) + game server on a VPS (or an office machine on the LAN)

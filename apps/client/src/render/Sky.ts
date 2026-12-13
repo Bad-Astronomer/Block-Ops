@@ -13,6 +13,9 @@ export function createSky(map: MapDef): THREE.Mesh {
       moonSide: { value: new THREE.Vector3().crossVectors(sunDir, new THREE.Vector3(0, 1, 0)).normalize() },
       // 0 = day (sun disc), 1 = clear night (moon + stars), 2 = overcast night (nothing but the gradient)
       night: { value: map.time === 'night' ? (map.overcast ? 2 : 1) : 0 },
+      // Lightning (StormFx): 0 … ~1.4
+      flash: { value: 0 },
+      flashColor: { value: new THREE.Color(map.storm?.color ?? 0xffffff) },
     },
     vertexShader: /* glsl */ `
       varying vec3 vDir;
@@ -22,7 +25,7 @@ export function createSky(map: MapDef): THREE.Mesh {
         gl_Position = p.xyww; // push to far plane
       }`,
     fragmentShader: /* glsl */ `
-      uniform vec3 top; uniform vec3 horizon; uniform vec3 bottom; uniform vec3 sunDir; uniform vec3 moonSide; uniform float night;
+      uniform vec3 top; uniform vec3 horizon; uniform vec3 bottom; uniform vec3 sunDir; uniform vec3 moonSide; uniform float night; uniform float flash; uniform vec3 flashColor;
       varying vec3 vDir;
       void main() {
         float h = vDir.y;
@@ -44,6 +47,8 @@ export function createSky(map: MapDef): THREE.Mesh {
         } else {
           col += vec3(1.0, 0.95, 0.8) * (pow(s, 900.0) * 2.0 + pow(s, 12.0) * 0.18);
         }
+        // Lightning lights the cloud cover, brightest towards the horizon
+        col += flashColor * flash * (0.35 + 0.25 * (1.0 - abs(dir.y)));
         gl_FragColor = vec4(col, 1.0);
         #include <colorspace_fragment>
       }`,

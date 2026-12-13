@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { lightmapLayout, type Block, type LightmapMeta, type LmRect, type MapDef, type PropDef, type Surface } from '@blockops/shared';
 import { buildBackdrop } from './Backdrop.ts';
+import { PROP_FLASH, patchStormLightmap, stormUniforms } from './Storm.ts';
 import { MINIMAL_SCALE, SURFACE_SCALE, minimalTexture, surfaceTexture } from './textures.ts';
 
 /**
@@ -138,7 +139,9 @@ function loadProp(model: string) {
 function bakedPropMaterial(map: THREE.Texture | null): THREE.MeshBasicMaterial {
   const mat = new THREE.MeshBasicMaterial({ map });
   mat.onBeforeCompile = (shader) => {
-    shader.vertexShader = 'attribute vec3 aLight;\nvarying vec3 vBakedLight;\n' + shader.vertexShader.replace('#include <fog_vertex>', '#include <fog_vertex>\n  vBakedLight = aLight;');
+    // Lightning (storms) adds to the baked light by how open to the sky the prop is; 0 the rest of the time.
+    Object.assign(shader.uniforms, stormUniforms);
+    shader.vertexShader = 'attribute vec3 aLight;\nvarying vec3 vBakedLight;\n' + PROP_FLASH.vertDecl + shader.vertexShader.replace('#include <fog_vertex>', `#include <fog_vertex>\n  vBakedLight = aLight${PROP_FLASH.vertTerm};`);
     shader.fragmentShader = 'varying vec3 vBakedLight;\n' + shader.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight *= vBakedLight;\n#include <opaque_fragment>');
   };
   mat.customProgramCacheKey = () => 'baked-prop';
@@ -176,6 +179,7 @@ async function addProps(group: THREE.Group, props: PropDef[], bakedMeta?: Promis
         for (let c = 0; c < 3; c++) col[v * 3 + c] = baked.sun[c]! * s + (baked.ground[c]! + (baked.sky[c]! - baked.ground[c]!) * h) * amb + lamp[c]!;
       }
       g.setAttribute('aLight', new THREE.BufferAttribute(col, 3));
+      g.setAttribute('aSky', new THREE.BufferAttribute(new Float32Array(nrm.count).fill(open), 1));
     }
     k.parts.push(g);
   });
@@ -261,6 +265,22 @@ export function buildMapMeshes(
         })
       : null,
   );
+  // Storms: open-sky map for the lightning (written by the bake next to the lightmap)
+  const skyTex = map.weather === 'rain' && lightTex
+    ? lightTex.then((l) =>
+        l
+          ? new THREE.TextureLoader()
+              .loadAsync(`/maps/${map.lightmap!.file}.sky.png`)
+              .then((t) => {
+                t.colorSpace = THREE.NoColorSpace;
+                t.generateMipmaps = false;
+                t.minFilter = t.magFilter = THREE.LinearFilter;
+                return t;
+              })
+              .catch(() => null)
+          : null,
+      )
+    : null;
   if (map.lampsOn && map.lights?.length && opts.props !== false) group.add(lampGlows(map));
   const backdrop = opts.props !== false ? buildBackdrop(map) : null;
   if (backdrop) group.add(backdrop);
@@ -302,6 +322,7 @@ export function buildMapMeshes(
         const lit = new THREE.MeshBasicMaterial({ map: minimalTexture(surface, anisotropy), lightMap: l.tex, lightMapIntensity: l.range * Math.PI, vertexColors: true });
         mesh.material.dispose();
         mesh.material = lit;
+        void skyTex?.then((sky) => sky && patchStormLightmap(lit, sky));
         mesh.castShadow = false;
         mesh.receiveShadow = false;
       });

@@ -21,7 +21,8 @@
     "typecheck": "npm run typecheck --workspaces --if-present",
     "assets:weapons": "node scripts/chunkify-weapons.mjs",
     "assets:attachments": "node scripts/fix-attachments.mjs",
-    "bake:maps": "tsx scripts/bake-lightmap.ts"
+    "bake:maps": "tsx scripts/bake-lightmap.ts",
+    "bake:sound": "tsx scripts/bake-acoustics.ts"
   },
   "engines": {
     "node": ">=22"

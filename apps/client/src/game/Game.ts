@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import {
   SAFFRON,
+  MAPS,
   mapAt,
   mapById,
   COMBAT,
@@ -53,14 +54,17 @@ import { Input } from '../input/Input.ts';
 import { Renderer } from '../render/Renderer.ts';
 import { buildMapMeshes } from '../render/MapBuilder.ts';
 import { createSky } from '../render/Sky.ts';
+import { StormFx } from '../render/Storm.ts';
+import { Acoustics } from '../audio/Acoustics.ts';
 import { Viewmodel } from '../render/Viewmodel.ts';
 import { OPTIC_BODY_LAYER, captureScene, lensActive } from '../render/Optics.ts';
 import { Effects } from '../render/Effects.ts';
 import { Beams } from '../render/Beams.ts';
 import type { ReticleChoice } from '../render/Reticles.ts';
-import { MAX_LIGHTS, clearFlashlights, enableFlashlights, setFlashlight } from '../render/Flashlights.ts';
+import { MAX_LIGHTS, clearFlashlights, enableFlashlights, pointLights, setFlashlight } from '../render/Flashlights.ts';
+import { smokeLighting } from '../render/AreaFx.ts';
 import { WEAPON_MATERIAL } from '../render/WeaponModels.ts';
-import { Sfx, type ShotKind } from '../audio/Sfx.ts';
+import { Sfx, stepKindOf } from '../audio/Sfx.ts';
 import { ATT_BIT, Hud } from '../ui/Hud.ts';
 import { headUrl } from '../ui/HudIcons.ts';
 import { Announcer } from '../ui/Announcer.ts';
@@ -121,12 +125,23 @@ interface Session {
 const MAX_BODIES = 4;
 
 /** Shot sound family of a weapon id. */
-const shotKindOf = (id: string): ShotKind => {
-  const d = WEAPONS[id];
-  return d?.kind === 'gun' ? d.class : 'rifle';
-};
 /** Loadout changes apply immediately within this window after spawning, if you haven't fired (server: LOADOUT_GRACE_TICKS). */
 const LOADOUT_GRACE_MS = 10_000;
+/** Muzzle flash and molotov light colours. */
+const MUZZLE_COLOR = 0xffb867;
+const FIRE_COLOR = 0xff7a26;
+/**
+ * Smoke's brightness on a map with no light near it: from the map's sky light (ambient + sun/moon), relative to a
+ * bright day map (Saffron by day = 1, so day smoke keeps its bright grey). Night maps come out dark.
+ */
+function smokeBaseOf(map: MapDef): number {
+  const lum = (hex: number) => {
+    const c = new THREE.Color(hex);
+    return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+  };
+  const light = (m: { ambient: MapDef['ambient']; sun: MapDef['sun'] }) => m.ambient.intensity * lum(m.ambient.sky) + m.sun.intensity * lum(m.sun.color) * 0.45;
+  return Math.max(0.09, Math.min(1, light(map) / light(SAFFRON)));
+}
 
 /**
  * Game shell: renderer, scene, input, HUD, audio live for the whole page;
@@ -137,6 +152,9 @@ export class Game {
   readonly input: Input;
   readonly renderer: Renderer;
   readonly sfx = new Sfx();
+  /** The current map's baked sound map (reverb, loudness of tight spaces): docs/design/ACOUSTICS.md. */
+  private acoustics = new Acoustics();
+  private occRay = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 });
   readonly hud = new Hud();
   private scene = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera(90, 1, 0.05, 400);
@@ -167,7 +185,6 @@ export class Game {
   private hudHeadTex: THREE.Texture | null = null;
   /** Kill feed / event log / streak banners / killcam card. */
   private announcer!: Announcer;
-  /** Killcam numbers from the server, waiting for the 'death' that follows. */
   /** When each player respawns (performance.now ms), from 'death' messages: team heads' countdowns. */
   private respawnAt = new Map<number, number>();
   private teamHeadsKey = '';
@@ -183,6 +200,7 @@ export class Game {
     const at = this.respawnAt.get(r.id) ?? 0;
     this.hud.setHeadState(r.id, dead, mate ? (at - this.headPass.now) / 1000 : -1);
   };
+  /** Killcam numbers from the server, waiting for the 'death' that follows. */
   private killcamNums: KillcamMsg | null = null;
   private beams = new Beams();
   private railRay = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: -1 });
@@ -204,6 +222,14 @@ export class Game {
   private killcamPitch = 0;
   /** Saffron by day until a match picks a map: it is also the scene behind the main menu on boot. */
   private map: MapDef = SAFFRON;
+  private storm: StormFx | null = null;
+  /** Storm audio plays only in a match that isn't paused (owner: no rain in the menu). */
+  private stormAudible = false;
+  private rainExposure = 1;
+  /** How bright smoke is on this map with no light nearby: 1 on a bright day map, far less at night. */
+  private smokeBase = 1;
+  private readonly tmpLight = new THREE.Color();
+  private hemi: THREE.HemisphereLight | null = null;
   private s: Session | null = null;
 
   private acc = 0;
@@ -275,6 +301,11 @@ export class Game {
     };
 
     this.scene.add(enableFlashlights(buildMapMeshes(map, this.renderer.maxAnisotropy)));
+    this.loadAcoustics(map);
+    this.smokeBase = smokeBaseOf(map);
+    smokeLighting.at = (x, y, z, out) => this.smokeLightAt(x, y, z, out);
+    this.sfx.envAt = (x, y, z, out) => this.acoustics.sample(x, y, z, out);
+    this.sfx.occludedAt = (x, y, z) => this.soundOccluded(x, y, z);
     this.scene.add(this.effects.group);
     this.scene.add(this.beams.group);
     this.viewmodel = new Viewmodel(sunDir);
@@ -365,8 +396,31 @@ export class Game {
         }
       });
     }
-    this.scene.add(enableFlashlights(buildMapMeshes(map, this.renderer.maxAnisotropy)));
+    const mapRoot = enableFlashlights(buildMapMeshes(map, this.renderer.maxAnisotropy));
+    this.scene.add(mapRoot);
     this.setupLamps(map);
+    this.loadAcoustics(map);
+    this.smokeBase = smokeBaseOf(map);
+    pointLights.clear();
+    // Thunderstorm (rain card): rain + lightning. Practice schedules its own strikes; online ones come from the server.
+    if (this.storm) {
+      this.scene.remove(this.storm.object);
+      this.storm.dispose();
+      this.storm = null;
+    }
+    if (map.weather === 'rain' && map.storm) {
+      this.storm = new StormFx(this.renderer.gl, map, mapRoot, this.scene.fog as THREE.Fog, this.sky.material as THREE.ShaderMaterial, {
+        thunder: (dist, delay) => {
+          if (this.stormAudible) this.sfx.thunder(dist, delay);
+        },
+        rain: (on, exposure) => {
+          this.rainExposure = exposure;
+          if (!on) this.sfx.rain(false);
+          else if (this.stormAudible) this.sfx.rain(true, exposure);
+        },
+      }, true);
+      this.scene.add(this.storm.object);
+    }
   }
 
   /**
@@ -397,7 +451,13 @@ export class Game {
 
   /** Night: warm the gun up as you walk under a lamp. A handful of distance checks, no allocations. */
   private lightViewmodel() {
-    if (!this.lamps.length) return;
+    // Lightning: avatars (hemisphere light) and your gun light up with the map
+    const flash = this.storm?.flash ?? 0;
+    this.hemi ??= this.scene.children.find((c): c is THREE.HemisphereLight => c instanceof THREE.HemisphereLight) ?? null;
+    if (this.hemi) this.hemi.intensity = this.map.ambient.intensity + flash * 1.6;
+    const pl = pointLights.lightAt(this.camera.position.x, this.camera.position.y, this.camera.position.z, this.tmpLight);
+    const pk = Math.min(0.9, Math.max(pl.r, pl.g, pl.b) * 0.5);
+    if (!this.lamps.length && !flash && pk < 0.01) return;
     const p = this.camera.position;
     let r = 0, g = 0, b = 0;
     for (const l of this.lamps) {
@@ -412,15 +472,17 @@ export class Game {
       const cap = 0.9 / peak;
       r *= cap; g *= cap; b *= cap;
     }
-    this.vmSky.setRGB(this.vmSkyBase.r + r, this.vmSkyBase.g + g, this.vmSkyBase.b + b);
+    const fl = flash * 0.7;
+    const ps = pk > 0 ? pk / Math.max(pl.r, pl.g, pl.b) : 0;
+    this.vmSky.setRGB(this.vmSkyBase.r + r + fl + pl.r * ps, this.vmSkyBase.g + g + fl + pl.g * ps, this.vmSkyBase.b + b + fl * 1.1 + pl.b * ps);
     this.viewmodel.setLight(this.vmSky, this.vmGround, this.vmKey);
   }
 
   // ---------------------------------------------------------------- sessions
 
-  async startPractice(mapId?: string, time?: string) {
+  async startPractice(mapId?: string, time?: string, weather?: string) {
     await this.leave();
-    this.setMap(mapAt(mapById(mapId).def, time));
+    this.setMap(mapAt(mapById(mapId).def, time, weather));
     const physics = await Physics.create(this.map);
     const player = new Player(physics);
     const sp = this.map.spawns[0]!;
@@ -444,7 +506,8 @@ export class Game {
   async startOnline(net: NetSession) {
     await this.leave();
     const welcome = await net.welcome;
-    this.setMap(mapAt(mapById(welcome.map).def, welcome.time));
+    this.setMap(mapAt(mapById(welcome.map).def, welcome.time, welcome.weather));
+    if (this.storm) this.storm.local = false; // online: the server decides when lightning strikes
     const physics = await Physics.create(this.map);
     const player = new Player(physics);
     const remotes = new RemotePlayers();
@@ -466,6 +529,7 @@ export class Game {
       nades.onSnapshot(snap[0], snap[2], snap[3]);
     };
     net.onFlash = ([secs]: FlashMsg) => this.flashed(secs);
+    net.onStrike = (m) => this.storm?.strike(m);
     net.onKillcam = (k: KillcamMsg) => (this.killcamNums = k);
     net.onChat = ([id, text]) => {
       this.announcer.chat(id, text, net.roster, net.myId);
@@ -482,6 +546,7 @@ export class Game {
       remotes.myTeam = net.roster.get(net.myId)?.team ?? 0;
       remotes.onRoster(net.roster);
       this.hud.setRoster([...net.roster.values()], net.myId);
+      this.teamHeadsKey = ''; // line-up changed: rebuild the heads beside the score
     };
     net.onAck = ([seq, state, hp]: AckMsg) => {
       while (s.pending.length && s.pending[0]!.seq <= seq) s.pending.shift();
@@ -506,7 +571,6 @@ export class Game {
       const attackerYaw = Math.atan2(-(ax - f.x), -(az - f.z));
       let rel = attackerYaw - player.yaw;
       rel = Math.atan2(Math.sin(rel), Math.cos(rel));
-      this.teamHeadsKey = ''; // line-up changed: rebuild the heads beside the score
       this.hud.damageFrom(-rel); // + = to the right on screen
       this.sfx.land(5);
     };
@@ -572,6 +636,49 @@ export class Game {
   private losFn: ((from: THREE.Vector3, to: THREE.Vector3) => boolean) | null = null;
 
   /** Map line-of-sight test for enemy name tags (Rapier ray vs map, ignoring my own capsule). */
+  /**
+   * Light on a smoke cloud: the map's general brightness, plus lamps (same falloff as the gun's lamp light), muzzle
+   * flashes and fires (point lights), and lightning. A day map is ~1 = the smoke's normal bright grey.
+   */
+  private smokeLightAt(x: number, y: number, z: number, out: THREE.Color): THREE.Color {
+    let r = this.smokeBase, g = this.smokeBase, b = this.smokeBase;
+    for (const l of this.lamps) {
+      const d2 = (l.x - x) ** 2 + (l.y - y) ** 2 + (l.z - z) ** 2;
+      const reach = l.range * 1.2; // a cloud is big: lit from a little further
+      if (d2 >= reach * reach) continue;
+      const win = 1 - d2 / (reach * reach);
+      const k = (win * win * 1.6) / (1 + 0.12 * d2);
+      r += l.r * k; g += l.g * k; b += l.b * k;
+    }
+    const p = pointLights.lightAt(x, y, z, this.tmpLight);
+    const f = (this.storm?.flash ?? 0) * 0.7;
+    out.setRGB(Math.min(1.3, r + p.r * 0.8 + f), Math.min(1.3, g + p.g * 0.8 + f), Math.min(1.3, b + p.b * 0.8 + f * 1.05));
+    return out;
+  }
+
+  /** The sound map for this map (one per map: the same at every time of day and weather). */
+  private loadAcoustics(map: MapDef) {
+    const entry = MAPS.find((m) => m.def.name === map.name);
+    if (entry) this.acoustics.load(entry.id, entry.def);
+  }
+
+  /**
+   * Sound occlusion: is there map geometry between the camera and (x, y, z)? One ray per sound (shots,
+   * explosions); a sound right next to a wall it's on the far side of counts as blocked, one you can see doesn't.
+   */
+  private soundOccluded(x: number, y: number, z: number): boolean {
+    const s = this.s;
+    if (!s) return false;
+    const c = this.camera.position;
+    const dx = x - c.x, dy = y - c.y, dz = z - c.z;
+    const len = Math.hypot(dx, dy, dz);
+    if (len < 0.5) return false;
+    const r = this.occRay;
+    r.origin.x = c.x; r.origin.y = c.y; r.origin.z = c.z;
+    r.dir.x = dx / len; r.dir.y = dy / len; r.dir.z = dz / len;
+    return s.physics.world.castRay(r, len - 0.3, true, undefined, undefined, s.player.colliderHandle) !== null;
+  }
+
   private losFor(s: Session) {
     if (this.losSession !== s || !this.losFn) {
       this.losSession = s;
@@ -732,6 +839,24 @@ export class Game {
     if (s) this.updateCamera(s, alpha, frameDt);
     else this.updateMenuCamera(frameDt);
     this.sky.position.copy(this.camera.position);
+    this.storm?.update(frameDt, this.camera.position);
+    // Rain and thunder only while playing: the menu (and the pause screen) are quiet
+    const audible = !!this.storm && this.inMatch && !this.paused;
+    if (audible !== this.stormAudible) {
+      this.stormAudible = audible;
+      this.sfx.rain(audible, this.rainExposure);
+    }
+    // Molotov fires light their surroundings (flickering); then the brightest point lights go to the shaders
+    if (s) {
+      const tt = now / 1000;
+      for (const a of s.nades.areas) {
+        if (a.kind !== 'fire' || a.out) continue;
+        const fade = Math.min(1, (a.duration - a.age) / 0.6, a.age / 0.3);
+        const flick = 0.82 + 0.1 * Math.sin(tt * 23 + a.id) + 0.08 * Math.sin(tt * 37.3 + a.id * 2.1);
+        pointLights.steady(`fire${a.id}`, a.x, a.y + 0.7, a.z, FIRE_COLOR, 5 * flick * Math.max(0, fade), 10);
+      }
+    }
+    pointLights.update(frameDt);
     this.followShadow();
     this.lightViewmodel();
 
@@ -789,6 +914,12 @@ export class Game {
         const left = (s.death.respawnAt - performance.now()) / 1000;
         this.hud.setDeathTimer(left, left / COMBAT.respawnTime);
       }
+      if (s.net) this.updateTeamHeads(s);
+      // Alive: no killcam card or killer highlight, whatever path got us here (spawn message, match restart, rejoin).
+      if (s.alive) {
+        this.hud.hideDeathCard();
+        s.remotes?.setHighlight(0);
+      }
       // Minimap: from the camera (follows the killcam too); teammates + enemies who just fired; smoke / fire.
       const cam = this.camera.position;
       const myTeam = s.net?.roster.get(s.net.myId)?.team ?? 0;
@@ -814,7 +945,6 @@ export class Game {
       }
     }
     this.updateStats(frameDt, simMs);
-      if (s.net) this.updateTeamHeads(s);
     this.renderer.adapt(frameDt * 1000);
   }
 
@@ -841,12 +971,6 @@ export class Game {
       if (this.scoped) {
         this.scoped = false;
         this.hud.setScoped(false);
-      }
-      if (s.net) this.updateTeamHeads(s);
-      // Alive: no killcam card or killer highlight, whatever path got us here (spawn message, match restart, rejoin).
-      if (s.alive) {
-        this.hud.hideDeathCard();
-        s.remotes?.setHighlight(0);
       }
       return;
     }
@@ -930,31 +1054,6 @@ export class Game {
     if (!silent) this.sfx.dry();
   }
 
-  /** `/` → chat box; online it goes to everyone in the room, in practice it just shows. */
-  private openChat(s: Session) {
-    this.announcer ??= new Announcer(this.hud, this.sfx);
-    this.input.setTyping(true);
-    this.hud.openChat(
-      (text) => {
-        if (s.net) s.net.sendChat(text);
-        else this.announcer.chat(0, text, new Map(), 0, this.hudHeadTex ? headUrl(this.hudHeadTex) : '');
-      },
-      () => this.input.setTyping(false),
-    );
-  }
-
-  /**
-   * Bottom HUD each frame (docs/design/HUD.md → Health, Weapon HUD): your head, the slot list / grenade counts, the
-   * weapon in hand with its attachments, ammo / reload. Hud only touches the DOM when something changed.
-   */
-  private updateWeaponHud(s: Session) {
-    const w = s.weapon, st = w.st, slot = st.slot;
-    const look = this.armsLook();
-    if (look && look.tex !== this.hudHeadTex) {
-      this.hudHeadTex = look.tex;
-      this.hud.setHead(headUrl(look.tex));
-    }
-    this.hud.setLoadout(w.loadout);
   /**
    * Heads beside the score (Valorant-style): your team on the left, enemies on the right; dead ones greyed, your
    * teammates with their respawn countdown. Rebuilt when the line-up or a skin changes, states updated each frame.
@@ -980,6 +1079,31 @@ export class Game {
     net.roster.forEach(this.updateHead);
   }
 
+  /** `/` → chat box; online it goes to everyone in the room, in practice it just shows. */
+  private openChat(s: Session) {
+    this.announcer ??= new Announcer(this.hud, this.sfx);
+    this.input.setTyping(true);
+    this.hud.openChat(
+      (text) => {
+        if (s.net) s.net.sendChat(text);
+        else this.announcer.chat(0, text, new Map(), 0, this.hudHeadTex ? headUrl(this.hudHeadTex) : '');
+      },
+      () => this.input.setTyping(false),
+    );
+  }
+
+  /**
+   * Bottom HUD each frame (docs/design/HUD.md → Health, Weapon HUD): your head, the slot list / grenade counts, the
+   * weapon in hand with its attachments, ammo / reload. Hud only touches the DOM when something changed.
+   */
+  private updateWeaponHud(s: Session) {
+    const w = s.weapon, st = w.st, slot = st.slot;
+    const look = this.armsLook();
+    if (look && look.tex !== this.hudHeadTex) {
+      this.hudHeadTex = look.tex;
+      this.hud.setHead(headUrl(look.tex));
+    }
+    this.hud.setLoadout(w.loadout);
     const practice = s.kind === 'practice';
     for (let i = 0; i < w.loadout.length; i++) {
       if (w.loadout[i]!.kind === 'grenade') this.hud.setNadeCount(i, practice ? -1 : (st.mags[i] ?? 0));
@@ -1206,7 +1330,7 @@ export class Game {
     if (p.move.jumped) this.sfx.jump();
     if (p.move.slid) this.sfx.slide();
     if (p.landed > 0) {
-      this.sfx.land(p.landed);
+      this.sfx.land(p.landed, stepKindOf(s.physics.surfaceBelow(p.feet.x, p.feet.y, p.feet.z, s.player.colliderHandle)));
       this.landDip = Math.min(0.12, p.landed * 0.008);
       this.viewmodel.onLand(p.landed);
     }
@@ -1214,7 +1338,7 @@ export class Game {
       this.stepDist += p.horizontalSpeed * dt;
       if (this.stepDist > 2.3) {
         this.stepDist = 0;
-        this.sfx.step();
+        this.sfx.step(stepKindOf(s.physics.surfaceBelow(p.feet.x, p.feet.y, p.feet.z, s.player.colliderHandle)), p.horizontalSpeed > 5.5);
       }
     }
     // Practice: respawn locally if we fall out. Online: the server does it.
@@ -1265,10 +1389,13 @@ export class Game {
       if (shot.melee) {
         this.sfx.slide();
       } else {
-        if (!shotSoundDone) this.sfx.shot(s.weapon.suppressed ? 'suppressed' : shotKindOf(s.weapon.def.id)); // one sound per trigger pull (pellets!)
+        if (!shotSoundDone) this.sfx.shot(s.weapon.def.id, s.weapon.suppressed); // one sound per trigger pull (pellets!)
         shotSoundDone = true;
         this.punch = Math.min(0.02, this.punch + 0.006);
         const muzzle = this.muzzleWorld();
+        // Muzzle flash lights up the surroundings for a moment (suppressed: barely)
+        if (!shot.melee && res.results.indexOf(shot) === 0)
+          pointLights.flash(muzzle.x, muzzle.y, muzzle.z, MUZZLE_COLOR, s.weapon.suppressed ? 0.5 : 3.2, s.weapon.suppressed ? 4 : 9, 0.07);
         this.effects.tracer(muzzle, shot.end, s.weapon.suppressed); // suppressed: slightly fainter (owner)
         s.nades.carve(muzzle, shot.end); // bullets carve the smoke (visual only)
       }
@@ -1302,6 +1429,7 @@ export class Game {
     const net = s.net!;
     const me = net.myId;
     const victimTeam = net.roster.get(m.victim)?.team ?? 0;
+    this.respawnAt.set(m.victim, performance.now() + COMBAT.respawnTime * 1000);
     this.announcer.onDeath(m, net.roster, me);
     this.effects.cubeBurst(new THREE.Vector3(m.x, m.y, m.z), skinStore.palette(m.victim, victimTeam));
 
@@ -1327,7 +1455,6 @@ export class Game {
       const tags: string[] = [];
       if (m.weapon === 'karambit') tags.push('KNIFED');
       else if (m.head) tags.push('HEADSHOT');
-    this.respawnAt.set(m.victim, performance.now() + COMBAT.respawnTime * 1000);
       if (s.lastKiller === m.victim) {
         tags.push('REVENGE');
         s.lastKiller = 0;
@@ -1362,7 +1489,8 @@ export class Game {
     const now = performance.now();
     if (this.lastRemoteShot.get(shooterId) !== undefined && now - this.lastRemoteShot.get(shooterId)! < 30) return;
     this.lastRemoteShot.set(shooterId, now);
-    this.sfx.shotAt(at.x, at.y + 1.4, at.z, this.camera.position.distanceTo(at), quiet ? 'suppressed' : shotKindOf(s.remotes.weaponOf(shooterId)));
+    pointLights.flash(start.x, start.y, start.z, MUZZLE_COLOR, quiet ? 0.5 : 3.2, quiet ? 4 : 9, 0.07);
+    this.sfx.shotAt(at.x, at.y + 1.4, at.z, this.camera.position.distanceTo(at), s.remotes.weaponOf(shooterId), quiet);
   }
 
   /**
@@ -1522,10 +1650,14 @@ export class Game {
     if (def.id === 'flash') {
       this.effects.burst(at, 'flash');
       this.sfx.flashBang(at.x, at.y, at.z, d);
+      // A near-white pop, brighter than a frag but over faster
+      pointLights.flash(at.x, at.y + 0.5, at.z, 0xf4f6ff, 14, 18, 0.18);
       return;
     }
     if (def.id !== 'frag') return;
     this.effects.explosion(at);
+    // Explosions light far more than a gunshot (owner): ~3× brighter, nearly twice the reach, a slower fade
+    pointLights.flash(at.x, at.y + 0.6, at.z, 0xffb45a, 10, 16, 0.35);
     this.s?.nades.blastSmoke(at); // blows nearby smoke away for a moment (visual only)
     this.sfx.explosion(at.x, at.y, at.z, d);
     if (d < 20) this.shake = Math.max(this.shake, 0.012 + 0.05 * (1 - d / 20));

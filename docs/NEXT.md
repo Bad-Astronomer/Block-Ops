@@ -5,6 +5,10 @@ _Last updated 2026-12-12 (M3 closed out; most of M4 done: CS-based arsenal, load
 
 ## TL;DR
 
+- **Bots (2026-12-13, B1 built):** Room settings → Bots (Off / Easy / Normal / Hard, off by default) fills empty slots
+  with server-side bots that humans replace. CS 1.6 bot ideas + numbers, automatic nav grid per map, ~0.6 ms/tick for
+  15 bots. Code: `apps/server/src/bots/`. Read [docs/design/BOTS.md](design/BOTS.md) (difficulty + loadout defaults wait on
+  the owner) and ADR-0008. Test with `npx tsx scripts/bot-soak.ts` (private room) / `scripts/bot-bench.ts`.
 - **Where we are:** M1 ✅, M2 ✅, Arsenal prep ✅. **M3 Combat core 🚧**: players can kill each other through the server
   (lag-compensated hitscan, health/regen, deaths, killcam, respawn, kill feed, Orange vs Teal teams, KV-47 + Karambit).
 - **Done since the handoff:** **(A) TDM match flow** (room settings, match clock + kill limit, results screen with awards,
@@ -484,6 +488,74 @@ Full design, layout table, screenshots and what's open: **[docs/design/MAP_MUDLI
   under no-man's-land links both saps through the mid tunnel; floating trees/rock in the east MG nest moved.
 - Proposed, waiting on the owner: flares, muzzle-flash light, body-cam filter, bullets passing through wire, per-surface
   footsteps.
+
+## Weather: thunderstorms (2026-12-13)
+
+Design and how it works: **[docs/design/WEATHER.md](design/WEATHER.md)**. A storm is its own map card (Mudline ☾🌧).
+- `MapDef.storm` + `mapAt(def, time, weather)` + `weathersOf()`; `weather` in room options, metadata and welcome; the
+  server broadcasts `'strike'` on the storm's schedule (practice schedules locally).
+- `render/Storm.ts`: flash uniform patched into lightmapped surfaces (via the bake's new `<map>.sky.png`), props
+  (`aSky`), forest/wire and sky; rain is one GPU-driven `LineSegments`, culled under roofs with a once-per-load roof map.
+- `audio/Sfx.ts`: rain loop that ducks under cover, thunder, footsteps ×0.5 in rain. No global muffling (owner).
+- Verified in practice: flash lights open ground, tunnels stay dark, no rain under cover, rain lit by the flashlight,
+  no shader errors. Not yet: online two-player storm, frame time on the M4 Air.
+
+## Acoustics: baked sound maps (2026-12-13)
+
+Design, measurements and knobs: **[docs/design/ACOUSTICS.md](design/ACOUSTICS.md)**.
+- `npm run bake:sound` (`scripts/bake-acoustics.ts`): rays from a 3D grid through each map →
+  `public/maps/<id>.sound.json/.bin` (reverb send, decay, loudness boost, hardness). **Rerun it after changing a map's
+  geometry** (the client detects a stale bake by signature and falls back to open air).
+- `audio/Acoustics.ts` loads the map's sound map; `Sfx` has three generated convolution reverbs, a "near" bus for your own
+  sounds (follows the listener's spot), per-sound reverb/boost for positional sounds (source + listener blend), and
+  occlusion (one ray per sound via `Game.soundOccluded`). Interface sounds stay dry.
+- Verified in practice: listener values follow the map (open field 0.05 → tunnel 0.45 → bunker 0.84), occlusion works
+  (tunnel ↔ surface blocked), no audio errors. Not yet: owner listening test, CPU check on the M4 Air.
+
+## Night lighting: muzzle flashes, fires, smoke (2026-12-13)
+
+Owner: "light up the area by your gunshots so firefights look like firefights; molotovs emit light; smoke grey follows
+the lighting".
+- **Point lights in the flashlight shader term** (`render/Flashlights.ts`: `MAX_POINTS` = 6, `pointLights`). They
+  light everything the flashlights do (map, props, players, dummies, smoke) with no shadows. Each frame the brightest 6
+  go to the GPU; `lightAt()` gives the same light on the CPU.
+- **Muzzle flashes.** Every shot, yours or anyone's, is a 0.07 s warm flash (radius 9 m). A suppressed shot barely
+  glows. Your own gun picks it up through `lightViewmodel`.
+- **Molotovs.** A flickering orange steady light while the fire burns, fading in and out.
+- **Explosions** (owner: brighter than gunshots). A frag is a warm flash: intensity 10, radius 16 m, fading over
+  0.35 s; a muzzle flash is 3.2, 9 m, 0.07 s. A flashbang is a near-white pop: 14, 18 m, 0.18 s.
+- **Smoke.** Its self-lit glow is scaled per cloud (`aSmokeLit`, set in `AreaFx.lightCloud` from `Game.smokeLightAt`):
+  - the map's sky light relative to Saffron by day: 1 by day, 0.09 on Mudline;
+  - plus lamps, point lights and lightning.
+
+  Flashlight beams light it too.
+- **Dev-server note.** After rapid edits Vite can load two copies of `Flashlights.ts` (plain and `?t=`), and lights
+  set in one never reach shaders compiled from the other. Touching the module and its importers, then reloading,
+  fixes it. Production builds aren't affected.
+- Verified in practice: a muzzle flash lights the trench and the gun, a fire lights the smoke next to it, day smoke is
+  unchanged, and there are no shader errors.
+
+## Footsteps (2026-12-13)
+
+Footsteps are recorded clips from Kenney Impact Sounds (CC0; ASSETS.md), chosen by the surface under you
+(`Physics.surfaceBelow`: one ray down against map colliders; thin floor overlays such as Saffron's paving win). They're
+played Presence-Footsteps style: varied takes, jitter, heavier when running and landing, a wet layer on mud in rain.
+They're louder than before, and they get the room's reverb (ACOUSTICS.md). The rain no longer loops audibly
+(WEATHER.md).
+
+## Gun sounds (2026-12-13)
+
+Owner: shots got lost under the rain, and every gun should sound different. `audio/Sfx.ts`:
+- **A voice per gun** (`GUN_VOICES`, keyed by weapon id). Each is built from layers: a crack (band noise), a body
+  (low noise), a thump (falling tone), an optional tail (the shot ringing off the surroundings) and an optional
+  metallic ring. Families stay recognisable: the KV-47 is deep, the R4 tighter, the BX rings, the Longbow rolls on,
+  the Sparrow snaps, the Breacher is heavier than the Auto-12, the Buzz-5 is papery, the Hornet thin, the G-18 high,
+  and the Hand Cannon and Sixer boom (the Sixer rings). Suppressed shots are pitched from the gun's own crack.
+  New guns fall back to their class's voice (`CLASS_VOICE`).
+- **Gunfire runs ×1.7 louder** through its own bus, with a limiter on the master output so heavy fire doesn't clip.
+  The rain is ~30 % quieter.
+- `sfx.shot(weaponId, suppressed)` / `sfx.shotAt(x, y, z, dist, weaponId, suppressed)` replace the class-based
+  ShotKind calls.
 
 ## Trackpad aim toggle (2026-12-12)
 - **Z toggles aim** (owner: Mac players on trackpads can't hold right-click). `Game.aimToggle`: guns only, cleared on
