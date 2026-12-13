@@ -17,7 +17,6 @@ import {
   type GrenadeDef,
   type GrenadeIds,
   type GrenadeArea,
-  inFire,
   sanitizeAttachments,
   modsFor,
   modsFrom,
@@ -1335,7 +1334,7 @@ export class Game {
     const targets = s.targets;
     if (!targets) return;
     targets.forEachAlive((id, pos) => {
-      if (!inFire(a, pos.x, pos.y, pos.z)) return;
+      if (!s.nades.burns(a, pos.x, pos.y, pos.z)) return;
       this.hud.hit(false);
       if (targets.damage(id, dmg)) {
         this.score++;

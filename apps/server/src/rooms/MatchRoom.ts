@@ -41,7 +41,6 @@ import {
   isValidInput,
   GrenadeSim,
   AreaSim,
-  inFire,
   DEFAULT_GRENADES,
   isValidGrenades,
   type GrenadeIds,
@@ -597,7 +596,7 @@ export class MatchRoom extends Room {
     for (const o of this.players.values()) {
       if (!o.alive || (o !== owner && o.team === a.team)) continue;
       const f = o.body.feet;
-      if (inFire(a, f.x, f.y, f.z)) this.damage(o, owner, dmg, false, 'molotov');
+      if (this.areas.burns(a, f.x, f.y, f.z)) this.damage(o, owner, dmg, false, 'molotov');
     }
   }
 

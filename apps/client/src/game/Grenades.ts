@@ -154,6 +154,11 @@ export class ClientGrenades {
     this.fx.carve(a.x, a.y, a.z, b.x, b.y, b.z);
   }
 
+  /** Practice: does this fire burn a body standing here (spread, floor height, no wall in between)? */
+  burns(a: GrenadeArea, x: number, y: number, z: number): boolean {
+    return this.areaSim.burns(a, x, y, z);
+  }
+
   /** Does smoke block the view between two points (name tags, practice)? */
   smokeBlocks(a: THREE.Vector3, b: THREE.Vector3): boolean {
     return smokeBlocks(this.areas, a.x, a.y, a.z, b.x, b.y, b.z);

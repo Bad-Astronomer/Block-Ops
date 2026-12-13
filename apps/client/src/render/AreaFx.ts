@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
-import { PLAYER_MOVE_FILTER, SMOKE_GROW, type GrenadeArea } from '@blockops/shared';
+import { FIRE_SPREAD, FIRE_START, PLAYER_MOVE_FILTER, SMOKE_GROW, type GrenadeArea } from '@blockops/shared';
 
 /**
  * Smoke clouds and molotov fires (grenade areas), instanced meshes shared by all of them:
@@ -14,7 +14,7 @@ import { PLAYER_MOVE_FILTER, SMOKE_GROW, type GrenadeArea } from '@blockops/shar
  */
 const SMOKE_CUBES = 100;
 const MAX_SMOKES = 6;
-const FLAMES = 52;
+const FLAMES = 140;
 const MAX_FIRES = 5;
 /** Settling over the cloud's life: the top sinks by this share of the height, the sides spread by this share. */
 const SETTLE_SINK = 0.3;
@@ -59,7 +59,7 @@ const FLAME_MID = new THREE.Color(0xff9a1f);
 const FLAME_END = new THREE.Color(0xc8321a);
 
 interface SmokeCube { ox: number; oy: number; oz: number; size: number; yaw: number; phase: number; fadeAt: number; rim: boolean; color: THREE.Color }
-interface Flame { x: number; y: number; z: number; size: number; life: number; phase: number }
+interface Flame { x: number; y: number; z: number; size: number; life: number; phase: number; /** distance from the middle as a share of the radius (spread order) */ at: number; ok: boolean }
 interface Vis {
   kind: 'smoke' | 'fire';
   slot: number;
@@ -187,12 +187,20 @@ export class AreaFx {
       const rr = a.radius * Math.sqrt(r()) * 0.95;
       const ang = r() * Math.PI * 2;
       const x = a.x + Math.cos(ang) * rr, z = a.z + Math.sin(ang) * rr;
-      // Each flame sits on the floor under it (falls back to the patch height if there's none close).
+      // Walls stop the fire: no flame where the line from the middle (just above the floor) hits the map.
       const ray = this.ray;
+      let ok = true;
+      if (rr > 0.2) {
+        ray.origin.x = a.x; ray.origin.y = a.y + 0.4; ray.origin.z = a.z;
+        ray.dir.x = (x - a.x) / rr; ray.dir.y = 0; ray.dir.z = (z - a.z) / rr;
+        ok = this.world.castRay(ray, rr, true, undefined, PLAYER_MOVE_FILTER) === null;
+      }
+      // Each flame sits on the floor under it (falls back to the patch height if there's none close).
       ray.origin.x = x; ray.origin.y = a.y + 0.8; ray.origin.z = z;
+      ray.dir.x = 0; ray.dir.y = -1; ray.dir.z = 0;
       const hit = this.world.castRay(ray, 2, true, undefined, PLAYER_MOVE_FILTER);
       const y = hit ? a.y + 0.8 - hit.timeOfImpact : a.y;
-      flames.push({ x, y, z, size: 0.24 + r() * 0.3 + (rr < a.radius * 0.5 ? 0.14 : 0), life: 0.45 + r() * 0.45, phase: r() });
+      flames.push({ x, y, z, size: 0.24 + r() * 0.3 + (rr < a.radius * 0.5 ? 0.14 : 0), life: 0.45 + r() * 0.45, phase: r(), at: rr / a.radius, ok });
     }
     return { kind: 'fire', flames, ...base };
   }
@@ -421,10 +429,13 @@ export class AreaFx {
     // Flares up fast, dies down over the last second.
     const life = Math.min(1, a.age / 0.25) * Math.min(1, (a.duration - a.age) / 1);
     const flames = v.flames!;
+    // Spreads out from the middle over FIRE_SPREAD s (same spread the damage uses).
+    const spread = Math.min(1, FIRE_START + (1 - FIRE_START) * (a.age / FIRE_SPREAD));
     for (let i = 0; i < flames.length; i++) {
       const f = flames[i]!;
       const u = ((t / f.life + f.phase) % 1 + 1) % 1; // 0 → 1 over one lick
-      const sz = f.size * (1 - u * 0.75) * life;
+      const catchUp = f.ok ? Math.min(1, Math.max(0, (spread - f.at) * 8)) : 0; // flames catch as the spread reaches them
+      const sz = f.size * (1 - u * 0.75) * life * catchUp;
       const idx = v.slot * FLAMES + i;
       if (sz <= 0.01) {
         this.fire.setMatrixAt(idx, this.zero);

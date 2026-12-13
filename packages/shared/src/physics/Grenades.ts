@@ -253,6 +253,14 @@ export interface GrenadeArea {
 
 export const SMOKE_GROW = 1.2;
 export const FIRE_TICK = 0.25;
+/** Fire spreads out from where the molotov broke: from FIRE_START of its radius to all of it over FIRE_SPREAD s. */
+export const FIRE_SPREAD = 0.5;
+export const FIRE_START = 0.3;
+
+/** How far a fire has spread right now (m). */
+export function fireRadius(a: GrenadeArea): number {
+  return a.radius * Math.min(1, FIRE_START + (1 - FIRE_START) * (a.age / FIRE_SPREAD));
+}
 
 export class AreaSim {
   readonly list: GrenadeArea[] = [];
@@ -279,6 +287,26 @@ export class AreaSim {
     };
     this.list.push(area);
     return area;
+  }
+
+  /**
+   * Does this fire burn a body standing here? Inside its current spread, at floor height, and nothing solid between the
+   * fire's middle and them (fire doesn't burn through walls).
+   */
+  burns(a: GrenadeArea, fx: number, fy: number, fz: number): boolean {
+    if (!inFire(a, fx, fy, fz)) return false;
+    return !this.wallBetween(a.x, a.y + 0.4, a.z, fx, fy + 0.4, fz);
+  }
+
+  /** Map geometry on the line between two points (map only)? */
+  wallBetween(ax: number, ay: number, az: number, bx: number, by: number, bz: number): boolean {
+    const dx = bx - ax, dy = by - ay, dz = bz - az;
+    const len = Math.hypot(dx, dy, dz);
+    if (len < 0.05) return false;
+    const r = (this.ray ??= new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: -1, z: 0 }));
+    r.origin.x = ax; r.origin.y = ay; r.origin.z = az;
+    r.dir.x = dx / len; r.dir.y = dy / len; r.dir.z = dz / len;
+    return this.world.castRay(r, len - 0.05, true, undefined, PLAYER_MOVE_FILTER) !== null;
   }
 
   /** Smoke cloud covering this point (with `pad` m of overlap)? */
@@ -318,9 +346,9 @@ export class AreaSim {
   }
 }
 
-/** Is a body (feet position) standing in this fire? */
+/** Is a body (feet position) inside this fire's current spread, at floor height? (Walls: see AreaSim.burns.) */
 export function inFire(a: GrenadeArea, fx: number, fy: number, fz: number): boolean {
-  return a.kind === 'fire' && Math.hypot(fx - a.x, fz - a.z) < a.radius && fy > a.y - 0.6 && fy < a.y + a.height;
+  return a.kind === 'fire' && Math.hypot(fx - a.x, fz - a.z) < fireRadius(a) && fy > a.y - 0.6 && fy < a.y + a.height;
 }
 
 /**
