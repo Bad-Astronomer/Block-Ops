@@ -32,10 +32,12 @@ const REFILL_RATE = 1.6;
 const CARVE_HOLD = 0.9;
 const SPLIT_POOL = 24;
 /**
- * Owner: splitting alone is hard to see through, removing whole cubes too clear. A bullet through the middle part of a
- * whole cube removes it entirely with this chance; otherwise (and always for grazes) the cube splits.
+ * Owner: splitting alone is hard to see through, removing whole cubes too clear. The closer the bullet passes to a whole
+ * cube's centre, the likelier it removes the cube entirely: certain within WHOLE_SURE x its size, falling to never at
+ * WHOLE_NEVER x its size (there it splits; grazes always split).
  */
-const CARVE_WHOLE_CHANCE = 0.5;
+const WHOLE_SURE = 0.2;
+const WHOLE_NEVER = 0.7;
 /**
  * A frag blows the smoke away (owner, CS2-style, visual only): cubes within BLAST_RADIUS m of the explosion vanish and
  * stay gone longer the closer they were, so the hole refills from its edges inward (BLAST_HOLD_EDGE .. BLAST_HOLD_CENTRE s).
@@ -269,7 +271,8 @@ export class AreaFx {
         const d2 = segDist2(ax, ay, az, dx, dy, dz, len2, px, py, pz);
         if (d2 > reach * reach) continue;
         let k = split[i]!;
-        if (k < 0 && d2 < size * size * 0.36 && Math.random() < CARVE_WHOLE_CHANCE) {
+        const wholeChance = 1 - (Math.sqrt(d2) / size - WHOLE_SURE) / (WHOLE_NEVER - WHOLE_SURE);
+        if (k < 0 && Math.random() < wholeChance) {
           clear[i] = Math.min(clear[i]!, -CARVE_HOLD * REFILL_RATE);
           v.rate![i] = REFILL_RATE;
           continue;
