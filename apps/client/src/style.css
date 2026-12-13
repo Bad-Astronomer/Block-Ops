@@ -729,3 +729,104 @@ output { font-variant-numeric: tabular-nums; opacity: 0.8; }
 .tab-ret-colors { display: flex; gap: 6px; margin-left: auto; }
 .tab-ret-color { width: 22px; height: 22px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.25); background: var(--c); cursor: pointer; padding: 0; }
 .tab-ret-color.on { border-color: #fff; box-shadow: 0 0 0 2px #d8423a; }
+
+/* ==========================================================================================================
+   Main menu in the tablet's style (owner 2026-12-13: "make the main menu resemble our tablet").
+   Every panel / pop-up is a tablet screen in a chunky bezel (drawn with stacked box-shadows, no extra markup);
+   tiles, plates, key chips and the title bar follow the loadout tablet. Scoped to #menu so the HUD is untouched.
+   ========================================================================================================== */
+#menu {
+  --scr: #131417; --scr2: #1b1c20; --tline: rgba(255, 255, 255, 0.09);
+  /* bezel: screen edge, flat bezel face, a lighter top bevel / darker bottom bevel peeking out, outer rim, drop */
+  --bezel: 0 0 0 3px #0b0b0c, 0 0 0 13px #2c3138, 0 -2px 0 13px #454c55, 0 3px 0 13px #1b1f24, 0 0 0 15px #121417, 0 30px 70px rgba(0, 0, 0, 0.55);
+  --screen: repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.022) 0 1px, transparent 1px 3px), linear-gradient(180deg, var(--scr2), var(--scr));
+}
+#menu .mm { gap: 18px 40px; padding: 22px 40px 16px; }
+
+/* Top strip = the tablet's title bar */
+#menu .mm-top { padding-bottom: 12px; border-bottom: 2px solid var(--tline); }
+#menu .logo { font-size: 34px; letter-spacing: 0.08em; text-shadow: none; }
+#menu .logo span { color: var(--red-500); }
+#menu .icon-btn { background: rgba(255, 255, 255, 0.06); border: 0; border-radius: 4px; color: var(--ink); padding: 8px 12px; transition: background 0.1s; }
+#menu .icon-btn:hover { background: rgba(255, 255, 255, 0.14); color: var(--ink); }
+#menu .pause-room { background: rgba(255, 255, 255, 0.04); border: 2px solid var(--tline); border-radius: 6px; }
+
+/* Panels and pop-ups = tablet screens */
+#menu .card, #menu .modal-card {
+  position: relative; background: var(--screen); border: 0; border-radius: 6px; box-shadow: var(--bezel); backdrop-filter: none; color: var(--ink);
+}
+#menu .modal-card { padding: 16px 18px; }
+#menu .modal { background: rgba(7, 7, 9, 0.72); }
+#menu .card h2, #menu .modal-card h2 {
+  color: var(--ink); font-size: 14px; letter-spacing: 0.22em; padding-bottom: 10px; margin-bottom: 14px; border-bottom: 2px solid var(--tline);
+}
+#menu .modal-card header h2 { border-bottom: 0; padding-bottom: 0; }
+#menu .modal-card header { padding-bottom: 10px; margin-bottom: 12px; border-bottom: 2px solid var(--tline); }
+#menu .mm-right h2 { margin-bottom: 0; }
+#menu .mm-label { color: var(--dim); opacity: 1; font-size: 11px; font-weight: 800; letter-spacing: 0.2em; text-transform: uppercase; }
+
+/* Big actions = tablet tiles: thin line border, lift + red edge on hover; the main one is red-tinted */
+#menu .btn.big {
+  background: rgba(255, 255, 255, 0.04); color: var(--ink); border: 2px solid var(--tline); border-radius: 6px; box-shadow: none;
+  padding: 12px 14px; transition: transform 0.08s, border-color 0.08s, background 0.08s;
+}
+#menu .btn.big:hover { filter: none; transform: translateY(-3px); border-color: var(--red-500); background: rgba(216, 66, 58, 0.07); }
+#menu .btn.big:active { transform: translateY(-1px); }
+#menu .btn.big b { font-size: 19px; letter-spacing: 0.1em; }
+#menu .btn.big small { color: var(--dim); opacity: 1; }
+#menu .btn.big:not(.secondary) { background: linear-gradient(180deg, rgba(216, 66, 58, 0.3), rgba(216, 66, 58, 0.14)); border-color: var(--red-500); }
+#menu .btn.big:not(.secondary) small { color: var(--red-100); }
+#menu .btn.big:not(.secondary):hover { background: linear-gradient(180deg, rgba(216, 66, 58, 0.4), rgba(216, 66, 58, 0.2)); }
+/* Small buttons: flat chips */
+#menu .btn:not(.big) { border-radius: 4px; box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.25); }
+#menu .btn:not(.big):active { transform: translateY(1px); box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.25); }
+#menu .btn.secondary:not(.big) { background: rgba(255, 255, 255, 0.07); border: 0; }
+#menu .btn.secondary:not(.big):hover { transform: none; background: rgba(255, 255, 255, 0.13); box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.25), inset 0 0 0 2px var(--red-500); }
+
+/* Inputs and boxes = the tablet's kit boxes */
+#menu input[type='text'], #menu input:not([type]), #menu .row input, #menu select {
+  background: rgba(0, 0, 0, 0.28); border: 2px solid var(--tline); border-radius: 4px; color: var(--ink);
+}
+#menu input:focus, #menu select:focus { outline: 0; border-color: var(--red-500); }
+#menu .fold { border: 2px solid var(--tline); border-radius: 6px; background: rgba(0, 0, 0, 0.18); }
+#menu .room-list, #menu .room { border-color: var(--tline); }
+#menu .room:hover { background: rgba(216, 66, 58, 0.07); }
+#menu .status.ok { color: var(--ink); }
+#menu .status.ok::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: #6fc48a; vertical-align: 1px; }
+
+/* Locker: skins stand on the tablet's light grid plates, like the guns do */
+#menu .skin-tile { background: rgba(255, 255, 255, 0.04); border: 2px solid var(--tline); border-radius: 6px; color: var(--ink); transition: transform 0.08s, border-color 0.08s; }
+#menu .skin-tile:hover { transform: translateY(-3px); border-color: var(--red-500); }
+#menu .skin-tile.on { border-color: var(--red-500); background: rgba(216, 66, 58, 0.1); box-shadow: none; }
+#menu .skin-pic {
+  width: 100%; height: 72px; border-radius: 4px;
+  background-image: linear-gradient(rgba(0, 0, 0, 0.05) 1px, transparent 1px), linear-gradient(90deg, rgba(0, 0, 0, 0.05) 1px, transparent 1px), linear-gradient(180deg, #c9c8c4, #9b9b97);
+  background-size: 12px 12px, 12px 12px, auto; box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.12);
+}
+#menu .skin-tile.add .skin-pic { background: rgba(0, 0, 0, 0.2); box-shadow: none; }
+#menu .skin-tile.add { border-style: dashed; }
+#menu .seg { background: rgba(0, 0, 0, 0.28); border: 2px solid var(--tline); border-radius: 5px; }
+#menu .seg button { color: var(--dim); border-radius: 3px; }
+#menu .seg button.on { color: #fff; }
+#menu .locker-tip { color: var(--dim); opacity: 1; }
+
+/* Centre: name plate + loadout chip in tablet colours */
+#menu .nameplate input { background: rgba(19, 20, 23, 0.85); border: 2px solid var(--tline); border-radius: 6px; color: var(--ink); }
+#menu .nameplate input:placeholder-shown { border-color: var(--red-500); }
+#menu .loadout-chip { background: rgba(19, 20, 23, 0.85); border: 2px solid var(--tline); border-radius: 6px; color: var(--ink); }
+#menu .loadout-chip em { border-radius: 3px; background: rgba(216, 66, 58, 0.15); color: var(--red-500); }
+#menu .loadout-chip:hover { border-color: var(--red-500); }
+
+/* Keys strip: the tablet's monospace key chips */
+#menu .mm-keys { opacity: 1; color: var(--dim); padding-top: 10px; border-top: 2px solid var(--tline); }
+#menu kbd { background: rgba(255, 255, 255, 0.07); border: 0; border-radius: 3px; color: var(--ink); font: 700 11px ui-monospace, Menlo, monospace; padding: 2px 6px; }
+
+/* Map picker: map cards are tiles; the preview is a plate-framed screen */
+#menu .map-card { background: rgba(255, 255, 255, 0.04); border: 2px solid var(--tline); border-radius: 6px; transition: transform 0.08s, border-color 0.08s; }
+#menu .map-card:hover { transform: translateY(-2px); border-color: rgba(216, 66, 58, 0.6); background: rgba(216, 66, 58, 0.05); }
+#menu .map-card.on { border-color: var(--red-500); background: rgba(216, 66, 58, 0.1); }
+#menu .picker-hero { border: 2px solid var(--tline); border-radius: 6px; }
+#menu .room-settings-btn { background: rgba(255, 255, 255, 0.04); border: 2px solid var(--tline); border-radius: 6px; color: var(--ink); }
+#menu .room-settings-btn:hover { border-color: var(--red-500); }
+#menu .room-settings { background: var(--screen); border: 0; border-radius: 6px; box-shadow: var(--bezel); }
+#menu .settings label input[type='range'] { accent-color: var(--red-500); }
