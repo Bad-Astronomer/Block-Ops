@@ -38,7 +38,7 @@ Host tuning via the F4 panel applies silently. **No "custom rules" badge** (owne
 
 Same flow with no teams. Kill limit per player (default 20).
 
-## Zombies (planned, separate milestone)
+## Zombies (planned, separate milestone) → design draft: [ZOMBIES](ZOMBIES.md)
 
 Co-op PvE for the whole room:
 - Waves of blocky zombies (server-side AI: simple chase plus melee; stronger and faster types in later waves).

@@ -5,9 +5,12 @@ _Last updated 2026-12-12 (M3 closed out; most of M4 done: CS-based arsenal, load
 
 ## TL;DR
 
+- **Zombies (M7, 2026-12-13):** design signed off in [docs/design/ZOMBIES.md](design/ZOMBIES.md); build plan in
+  [TRD-006](trd/TRD-006-zombies.md) (phases Z0–Z4) + ADR-0009. Z0 models + the shared horde engine are built; the **Zombies test mode** is playable on the dev server (Room settings →
+  Mode, dev builds only) and the Zombie Lab is at `/zombies.html`. Next: Z1 proper (points, gates, barricades, down / revive).
 - **Bots (2026-12-13, B1 built):** Room settings → Bots (Off / Easy / Normal / Hard, off by default) fills empty slots
   with server-side bots that humans replace. CS 1.6 bot ideas + numbers, automatic nav grid per map, ~0.6 ms/tick for
-  15 bots. Code: `apps/server/src/bots/`. Read [docs/design/BOTS.md](design/BOTS.md) (difficulty + loadout defaults wait on
+  15 bots. Code: `apps/server/src/bots/`. Read [docs/design/BOTS.md](design/BOTS.md) (defaults approved by the owner,
   the owner) and ADR-0008. Test with `npx tsx scripts/bot-soak.ts` (private room) / `scripts/bot-bench.ts`.
 - **Where we are:** M1 ✅, M2 ✅, Arsenal prep ✅. **M3 Combat core 🚧**: players can kill each other through the server
   (lag-compensated hitscan, health/regen, deaths, killcam, respawn, kill feed, Orange vs Teal teams, KV-47 + Karambit).

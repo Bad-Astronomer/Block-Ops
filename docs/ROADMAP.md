@@ -50,7 +50,7 @@ Design: [COMBAT_FEEL](design/COMBAT_FEEL.md) · [GAME_MODES](design/GAME_MODES.m
 - [x] **F4 / ` live tuning panel** (dev server only) so the owner can tune the feel; Copy JSON to bake values in
 - [x] Latency test at 150 ms (prediction exact; lag-compensated hits 21/21 after raising the rewind cap to 30 ticks)
 
-## M4 — Arsenal I 🚧 → [TRD-004](trd/TRD-004-arsenal-1.md)
+## M4 — Arsenal I ✅ → [TRD-004](trd/TRD-004-arsenal-1.md)
 
 Design: [WEAPONS](design/WEAPONS.md) · [CS16_REFERENCE](design/CS16_REFERENCE.md) · Assets: [ASSETS](design/ASSETS.md)
 - [x] Data-driven weapon framework on the CS 1.6 model: fire modes incl. burst, pellets + pellet falloff, shell-by-shell
@@ -61,7 +61,7 @@ Design: [WEAPONS](design/WEAPONS.md) · [CS16_REFERENCE](design/CS16_REFERENCE.m
 - [x] **Loadout screen** (B / death screen / Esc menu): primary + secondary, remembered; applies right away within 10 s of
       spawning if you haven't fired, otherwise on respawn. Replaces the dev showcase hotbar.
 - [x] Room setting: health per player (50–200); AWP / Scout / Sixer one-shot rules ignore it
-- [ ] Grenades on slots 4 / 5 (owner 2026-12-13: frag, flashbang, smoke, molotov; two types, one each per life; cooking, aim arc, server-owned): **G1 frag ✅**, **G2 smoke + molotov + tablet picker ✅**, **G3 flashbang ✅**, **G4 third-person wind-up + throw ✅** (HUD counts / kill feed: owner has bigger plans)
+- [x] Grenades on slots 4 / 5 (owner 2026-12-13: frag, flashbang, smoke, molotov; two types, one each per life; cooking, aim arc, server-owned): **G1 frag ✅**, **G2 smoke + molotov + tablet picker ✅**, **G3 flashbang ✅**, **G4 third-person wind-up + throw ✅** (HUD counts / kill feed: owner has bigger plans)
 - [x] Suppressors on the R4 and Whisper (barrel attachment on the tablet; was an F toggle): quieter, less damage, better accuracy, no tracer/flash, visible on the gun
 - [x] Weapon customization (Bodycam-style): click a gun on the tablet to customize it, MODIFY / SWAP buttons under each gun (F swaps); fixed
       attachment slots per gun ([WEAPONS → Attachments](design/WEAPONS.md#attachments-owner-decisions-2026-12-12))
@@ -100,13 +100,13 @@ immersive in Zombies.
 - [x] H3 Kill feed (heads, silhouettes, headshot / smoke / blind / no-scope glyphs) + event log + streaks / multi-kills / first blood / shutdown (server-decided, announced to everyone)
 - [x] H4 Killcam card (killer head, name, streak, gun + how, their HP + distance) + damage taken / given (server per-life log), respawn ring, killer tinted red
 - [x] H5 Minimap (zoomed 40 m, rotating, drawn from the map blocks; teammates, enemies 2 s after unsuppressed shots, smoke / fire)
-- [ ] H6 (optional) Replay killcam
+- ~~H6 (optional) Replay killcam~~ skipped (owner 2026-12-13)
 
-## B — Bots 🚧 → [BOTS](design/BOTS.md), [ADR-0008](adr/0008-server-bots.md)
+## B — Bots ✅ → [BOTS](design/BOTS.md), [ADR-0008](adr/0008-server-bots.md)
 
 Owner request 2026-12-13: player-replacement bots in PvP modes, off by default, fair (no aimbots), based on the CS 1.6 bot, cheap.
 - [x] B1 TDM fill bots: room setting (Off / Easy / Normal / Hard), auto nav grid per map, CS-style perception / aim / weapon rules / grenades, soak + bench scripts
-- [ ] B2 Owner playtest + tuning (difficulty, loadout mix, grenade frequency)
+- [x] B2 Owner playtest: plays nicely; all defaults approved, bots fill to max players (owner 2026-12-13)
 - [ ] B3 FFA bots; nav + perception reused for Zombies AI (M7)
 
 ## M5 — Deploy & play with the office 💤
@@ -123,10 +123,16 @@ Owner request 2026-12-13: player-replacement bots in PvP modes, off by default, 
 - ~~Character customization: colours, outfits, headwear~~ → replaced by skins (CH)
 - Optional host setting: weapon ban list
 
-## M7 — Zombies mode 💤 → [GAME_MODES](design/GAME_MODES.md#zombies-planned-separate-milestone)
+## M7 — Zombies mode ("The Line Holds", Mudline) 🚧 → [ZOMBIES](design/ZOMBIES.md), [TRD-006](trd/TRD-006-zombies.md), [ADR-0009](adr/0009-zombies-architecture.md)
 
-- Co-op wave survival: server-side zombie AI, points, wall-buys, doors, revives
-- Free-for-all mode alongside it
+Owner decisions 2026-12-13: win at wave 10 + Endless, limited ammo, generator / trench lamps, all zombie types, crate + bench,
+flares on the grenade slots, shared points; perks (rations) cut; bot squadmates later.
+- [ ] Z0 Zombie models 🚧: skins + glow eyes, twitchy animator, Sprinter / Lunger / Crawler / Gasser / Brute / Sapper, **the Major as his own model**, Zombie Lab `/zombies.html`, **horde engine** (shared flow field + grid-walking sim; 250 alive at 60 fps on the M4 Air) — owner look review left
+- [ ] Z1 Survive: mode setting + Mode split, `modes` map tag, Home Trench + comm trenches, flow-field Shamblers, waves, points, wall-buys, gates, down / revive, lose screen
+- [ ] Z2 The whole line: every area + gate, breaches + planks, limited ammo, Crawler + Gasser, drops, Share 500, immersive HUD, flares
+- [ ] Z3 Power and the win: generator + lamp bake, Quartermaster's crate, Armourer's bench, Sapper + Brute, The Major, field telephone ending, Endless
+- [ ] Z4 Extras: bot squadmates, special waves, more skins
+- Free-for-all mode (separate, later)
 
 ## M8 — Content & polish 💤
 

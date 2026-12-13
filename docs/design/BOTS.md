@@ -1,7 +1,7 @@
 # Bots
 
-_Status: B1 built 2026-12-13 (player-replacement bots in TDM). Owner to playtest and tune; items marked **(owner?)**
-are my defaults, waiting for a call._
+_Status: B1 built and B2 signed off 2026-12-13. Owner: plays nicely; difficulty, loadouts, range caps and grenade use
+approved as below; bots fill to max players._
 
 ## What the owner asked for
 
@@ -54,7 +54,7 @@ not its code. CS units × 0.025 = metres.
 **Never shoot past the gun's useful range (ours, owner request):** rifles 60 m, SMGs and pistols 35 m, shotguns 20 m,
 snipers anything. Out of range, the bot closes in along its path instead of shooting.
 
-### Difficulty (owner?)
+### Difficulty
 
 | | ≈ CS template | Skill | Aggression | Reaction | First-shot delay |
 |---|---|---|---|---|---|
@@ -64,7 +64,7 @@ snipers anything. Out of range, the bot closes in along its path instead of shoo
 
 We stop short of CS Expert / Elite on purpose: those aim for the head and react in 0.2 s.
 
-### Loadouts (owner?)
+### Loadouts
 
 Mostly rifles, like a public CS server: KV-47 / R4 18 % each, BX 10 %, Buzz-5 10 %, Hornet 8 %, Breacher / Auto-12 6 %
 each, Sparrow 8 %, **Longbow 3 %** (rare: a bot one-shotting people across the map isn't fun). Pistols are weighted
@@ -108,7 +108,6 @@ Measured on the dev PC (`scripts/bot-soak.ts`, 70 s matches):
 
 ## Later
 
-- **B2:** owner playtest and tuning (difficulty numbers, loadout mix, grenade frequency). Maybe a host "bot count"
-  instead of "fill to max".
+- **B2 ✅** owner playtest 2026-12-13: all defaults kept; bots fill to max players (no separate bot count).
 - **B3:** reuse for FFA, and as the base for Zombies AI (M7): nav grid, perception and steering carry over.
 - Not done: footstep hearing, teamwork (callouts, following), bots using attachments or the knife on purpose.
