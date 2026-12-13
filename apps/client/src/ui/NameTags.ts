@@ -1,6 +1,4 @@
-import { TEAMS } from '@blockops/shared';
-
-const hex = (c: number) => '#' + c.toString(16).padStart(6, '0');
+import { teamCss } from './teamColors.ts';
 
 /** Beyond this distance a tag collapses to its team-coloured arrow (aim at the player to see the name). */
 export const TAG_FAR_DIST = 35;
@@ -26,6 +24,8 @@ interface Tag {
  * Per frame: one transform + (rarely) a class/opacity write per visible tag; no layout reads.
  */
 export class NameTags {
+  /** Your team (set by RemotePlayers before identities): tag colours are relative to it. */
+  myTeam = 0;
   private root = document.getElementById('nametags')!;
   private tags = new Map<number, Tag>();
 
@@ -54,9 +54,10 @@ export class NameTags {
       t.name = name;
       t.nm.textContent = name;
     }
-    if (t.team !== team) {
-      t.team = team;
-      t.el.style.setProperty('--tc', hex(TEAMS[team]?.color ?? 0xcccccc));
+    const key = team * 2 + this.myTeam;
+    if (t.team !== key) {
+      t.team = key;
+      t.el.style.setProperty('--tc', teamCss(team, this.myTeam)); // relative: mates off-white, enemies red
     }
   }
 

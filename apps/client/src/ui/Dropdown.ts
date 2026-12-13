@@ -39,11 +39,16 @@ class Dropdown {
     sel.classList.add('dd-native');
     sel.tabIndex = -1;
     sel.after(this.root);
+    // A <label> around the select would "click" the hidden native select (and pop the system list) whenever the label
+    // is clicked. Move the select out of the label, so the label's control becomes our button instead.
+    const label = sel.closest('label');
+    if (label) label.after(sel);
     if (sel.title) this.btn.title = sel.title;
 
     this.btn.addEventListener('click', () => (this.list.hidden ? this.open() : this.close()));
     this.btn.addEventListener('keydown', (e) => this.onKey(e));
     this.list.addEventListener('click', (e) => {
+      e.preventDefault(); // inside a label: don't let it re-click the button and reopen the list
       const o = (e.target as HTMLElement).closest<HTMLElement>('.dd-opt');
       if (o) this.pick(Number(o.dataset.i));
     });
@@ -85,9 +90,20 @@ class Dropdown {
     this.list.hidden = false;
     this.root.classList.add('open');
     this.btn.setAttribute('aria-expanded', 'true');
-    // Open upwards when there isn't room below.
+    // Open upwards when there isn't room below — within the window and within any scrolling / clipping box it sits in
+    // (e.g. the Settings window).
     const r = this.btn.getBoundingClientRect();
-    this.root.classList.toggle('up', window.innerHeight - r.bottom < Math.min(this.list.scrollHeight, 260) + 12 && r.top > window.innerHeight - r.bottom);
+    let bottom = window.innerHeight, top = 0;
+    for (let el = this.root.parentElement; el; el = el.parentElement) {
+      const o = getComputedStyle(el).overflowY;
+      if (o !== 'visible') {
+        const b = el.getBoundingClientRect();
+        bottom = Math.min(bottom, b.bottom);
+        top = Math.max(top, b.top);
+      }
+    }
+    const need = Math.min(this.list.scrollHeight, 260) + 10;
+    this.root.classList.toggle('up', bottom - r.bottom < need && r.top - top > bottom - r.bottom);
     this.list.querySelector('.dd-opt.on')?.scrollIntoView({ block: 'nearest' });
   }
 

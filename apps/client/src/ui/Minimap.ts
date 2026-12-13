@@ -54,7 +54,7 @@ export class Minimap {
       g.save();
       g.translate(sx, sy);
       g.rotate(this.yaw - yaw);
-      this.arrow(5 * this.dpr, TEAM_CSS[team] ?? '#fff');
+      this.arrow(5 * this.dpr, '#b9b8b4'); // teammates: off-white, a touch dimmer than you
       g.restore();
     } else {
       g.beginPath();
@@ -207,4 +207,3 @@ export class Minimap {
   }
 }
 
-const TEAM_CSS = ['#f08a3c', '#2ec4c4'];

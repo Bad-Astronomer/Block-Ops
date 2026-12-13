@@ -3,6 +3,7 @@ import { CHAT_MAX, TEAMS, type WeaponDef } from '@blockops/shared';
 import { glyph, hpColor } from './HudIcons.ts';
 import { weaponSilhouette } from './WeaponIcons.ts';
 import { Minimap } from './Minimap.ts';
+import { teamCss } from './teamColors.ts';
 
 const hex = (c: number) => '#' + c.toString(16).padStart(6, '0');
 /** 754 → "12:34" */
@@ -398,14 +399,14 @@ export class Hud {
       title.textContent = 'DRAW';
       title.style.color = '';
     } else {
-      const team = TEAMS[winner]!;
-      title.textContent = winner === myTeam ? 'VICTORY' : `${team.name.toUpperCase()} WINS`;
-      title.style.color = hex(team.color);
+      title.textContent = winner === myTeam ? 'VICTORY' : 'DEFEAT';
+      title.style.color = teamCss(winner, myTeam);
     }
+    // Your team first (off-white), then the enemy (red).
     const score = $('res-score');
-    score.innerHTML = '<span class="o"></span> – <span class="t"></span>';
-    score.querySelector('.o')!.textContent = `ORANGE ${scores[0]}`;
-    score.querySelector('.t')!.textContent = `${scores[1]} TEAL`;
+    score.innerHTML = '<span class="me"></span> – <span class="foe"></span>';
+    score.querySelector('.me')!.textContent = `YOU ${scores[myTeam as 0 | 1]}`;
+    score.querySelector('.foe')!.textContent = `${scores[(1 - myTeam) as 0 | 1]} THEM`;
     $('res-awards').replaceChildren(
       ...awards.map((a) => {
         const li = document.createElement('li');
@@ -442,13 +443,15 @@ export class Hud {
 
   setRoster(list: { id: number; name: string; color: number; team: number; kills: number; deaths: number; assists: number }[], myId: number) {
     const nodes: HTMLElement[] = [];
-    for (const team of TEAMS) {
+    const myTeam = list.find((p) => p.id === myId)?.team ?? 0;
+    // Your team first, then the enemy; colours relative (off-white / red).
+    for (const team of [...TEAMS].sort((a, b) => (a.id === myTeam ? -1 : b.id === myTeam ? 1 : 0))) {
       const members = list.filter((p) => p.team === team.id).sort((a, b) => b.kills - a.kills || a.deaths - b.deaths);
       const kills = members.reduce((n, p) => n + p.kills, 0);
       const head = document.createElement('div');
       head.className = 'team';
-      head.style.color = hex(team.color);
-      head.textContent = `${team.name.toUpperCase()} · ${kills}`;
+      head.style.color = teamCss(team.id, myTeam);
+      head.textContent = `${team.id === myTeam ? 'YOUR TEAM' : 'ENEMIES'} · ${kills}`;
       nodes.push(head);
       for (const p of members) {
         const li = document.createElement('li');

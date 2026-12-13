@@ -50,8 +50,9 @@ export const MATCH = {
 };
 
 export const TEAMS = [
-  { id: 0, name: 'Orange', color: 0xf08a3c },
-  { id: 1, name: 'Teal', color: 0x2ec4c4 },
+  // Names only: on screen, colours are relative (your team off-white, enemies red; client ui/teamColors.ts).
+  { id: 0, name: 'Alpha', color: 0xf08a3c },
+  { id: 1, name: 'Bravo', color: 0x2ec4c4 },
 ] as const;
 
 /** Eye position for a player's feet + crouch state (matches eyeHeight()). */

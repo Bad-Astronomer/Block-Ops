@@ -106,6 +106,7 @@ export class RemotePlayers {
 
   /** Roster changed (names/colours). */
   onRoster(roster: Map<number, RosterEntry>) {
+    this.tags.myTeam = this.myTeam; // name tag colours are relative to your team
     for (const [id, r] of this.remotes) {
       const info = roster.get(id);
       if (!info) this.remove(id, r);

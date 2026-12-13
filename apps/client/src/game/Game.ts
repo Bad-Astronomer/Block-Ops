@@ -1466,7 +1466,7 @@ export class Game {
       this.killcamYaw = s.player.yaw;
       this.killcamPitch = 0;
       this.hud.setHealth(0, s.maxHp);
-      this.announcer.deathCard(m, net.roster);
+      this.announcer.deathCard(m, net.roster, me);
       if (this.killcamNums && this.killcamNums[0] === m.killer) this.announcer.killcamStats(this.killcamNums, s.maxHp);
       this.killcamNums = null;
       s.remotes?.setHighlight(m.killer !== me ? m.killer : 0);

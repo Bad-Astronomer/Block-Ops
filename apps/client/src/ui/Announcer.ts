@@ -3,6 +3,7 @@ import { skinStore } from '../net/Skins.ts';
 import type { Sfx } from '../audio/Sfx.ts';
 import type { Hud } from './Hud.ts';
 import { glyph, headUrl, hpColor } from './HudIcons.ts';
+import { teamCss } from './teamColors.ts';
 import { weaponSilhouette } from './WeaponIcons.ts';
 
 /**
@@ -19,7 +20,8 @@ const SHUTDOWN_AT = 5;
 
 const ESC: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ESC[c]!);
-const teamCss = (team: number) => '#' + (TEAMS[team as 0 | 1]?.color ?? 0xffffff).toString(16).padStart(6, '0');
+/** Relative team colour for a player (your team off-white, enemies red). */
+const colorOf = (team: number, roster: ReadonlyMap<number, RosterEntry>, myId: number) => teamCss(team, roster.get(myId)?.team ?? 0);
 
 export class Announcer {
   /** Roster as of the last update (event log diffs against it); null until the first one. */
@@ -41,8 +43,8 @@ export class Announcer {
     const team = r?.team ?? 0;
     const name = esc(r?.name ?? `Player ${id}`);
     const head = headUrl(skinStore.look(id, team).tex);
-    const color = id === myId ? 'var(--accent)' : teamCss(team);
-    return `<span class="fp${small ? ' sm' : ''}" style="color:${color}"><img class="fh" src="${head}" style="box-shadow:0 0 0 1px ${teamCss(team)}" alt="">${name}</span>`;
+    const color = colorOf(team, roster, myId);
+    return `<span class="fp${small ? ' sm' : ''}" style="color:${color}"><img class="fh" src="${head}" style="box-shadow:0 0 0 1px ${color}" alt="">${name}</span>`;
   }
 
   /** A death: kill feed row (+ streak lines for everyone), banners for the killer, skill pop-ups stay in Game. */
@@ -96,7 +98,7 @@ export class Announcer {
    * Your death: the killcam card (killer's head, name, streak, gun + how, their HP + distance once the server's numbers
    * are in). Falls and self-kills get a glyph and a line instead.
    */
-  deathCard(m: DeathMsg, roster: ReadonlyMap<number, RosterEntry>) {
+  deathCard(m: DeathMsg, roster: ReadonlyMap<number, RosterEntry>, myId: number) {
     if (!m.killer || m.killer === m.victim) {
       const [g, text] = !m.killer ? (['fall', 'YOU FELL'] as const) : m.weapon === 'molotov' ? (['fire', 'YOU BURNED'] as const) : (['skull', 'YOU BLEW YOURSELF UP'] as const);
       this.hud.showDeathCard(`<div class="dc-solo">${glyph(g, 'glyph dc-big')}<b>${text}</b></div>`);
@@ -116,8 +118,8 @@ export class Announcer {
     const gun = m.weapon === 'molotov' ? glyph('fire', 'glyph dc-big fire') : `<img class="dc-sil" alt="">`;
     const body = this.hud.showDeathCard(
       `<small class="dc-by">KILLED BY</small>` +
-        `<div class="dc-row"><img class="dc-head" src="${head}" style="box-shadow:0 0 0 2px ${teamCss(team)}" alt="">` +
-        `<div class="dc-who"><b style="color:${teamCss(team)}">${name}</b>${streak ? `<small class="dc-streak">${streak}</small>` : ''}` +
+        `<div class="dc-row"><img class="dc-head" src="${head}" style="box-shadow:0 0 0 2px ${colorOf(team, roster, myId)}" alt="">` +
+        `<div class="dc-who"><b style="color:${colorOf(team, roster, myId)}">${name}</b>${streak ? `<small class="dc-streak">${streak}</small>` : ''}` +
         `<div class="dc-hp"><span class="dc-bar"><i></i></span><span class="dc-hpn"></span></div></div>` +
         `<div class="dc-gun">${gun}<div class="dc-how">${how}</div></div></div>`,
     );
@@ -162,12 +164,12 @@ export class Announcer {
       const was = prev.get(r.id);
       if (!was) this.hud.event(`${glyph('join', 'glyph ev-g join')}${this.who(r.id, roster, myId)}<span class="ev-t">joined</span>`);
       else if (was.team !== r.team) {
-        this.hud.event(`${glyph('swap', 'glyph ev-g')}${this.who(r.id, roster, myId)}<span class="ev-t">switched to</span><b style="color:${teamCss(r.team)}">${TEAMS[r.team as 0 | 1]?.name ?? ''}</b>`);
+        this.hud.event(`${glyph('swap', 'glyph ev-g')}${this.who(r.id, roster, myId)}<span class="ev-t">switched to</span><b style="color:${colorOf(r.team, roster, myId)}">${TEAMS[r.team as 0 | 1]?.name ?? ''}</b>`);
       }
     }
     for (const [id, was] of prev) {
       if (!roster.has(id) && !was.bot) {
-        this.hud.event(`${glyph('leave', 'glyph ev-g leave')}<span class="fp" style="color:${teamCss(was.team)}">${esc(was.name)}</span><span class="ev-t">left</span>`);
+        this.hud.event(`${glyph('leave', 'glyph ev-g leave')}<span class="fp" style="color:${colorOf(was.team, roster, myId)}">${esc(was.name)}</span><span class="ev-t">left</span>`);
       }
     }
   }

@@ -484,14 +484,12 @@ output { font-variant-numeric: tabular-nums; opacity: 0.8; }
 #match-bar .mb-team { min-width: 52px; }
 #match-bar .mb-team b, #match-bar .mb-clock b { font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1; }
 #match-bar small { display: none; }
-#mb-team-0 { color: #f08a3c; }
-#mb-team-1 { color: #2ec4c4; }
+/* Relative colours: the enemy's score is red, yours is the filled off-white chip. */
+#match-bar .mb-team { color: #e2574c; }
 /* Your team (CS2 / Valorant style): always on the left, filled in its colour; the enemy's chip stays dark. */
 #match-bar.mine-1 #mb-team-1 { order: -1; }
 #match-bar.mine-1 #mb-team-0 { order: 1; }
-#mb-team-0.mine { background: #f08a3c; color: #fff; }
-#mb-team-1.mine { background: #2ec4c4; color: #fff; }
-#match-bar .mb-team.mine b { text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45); }
+#match-bar .mb-team.mine { background: #e8e6e1; color: #141518; }
 /* Team heads beside the score (Valorant-style): your team left, enemies right; dead = greyed (+ countdown for mates). */
 #match-bar .tb-side { display: flex; align-items: center; gap: 3px; padding: 0 6px; }
 #tb-left { order: -2; }
@@ -509,7 +507,7 @@ output { font-variant-numeric: tabular-nums; opacity: 0.8; }
 #results > small { font-size: 11px; letter-spacing: 0.25em; opacity: 0.65; font-weight: 700; }
 #results h2 { margin: 0; font-size: 40px; font-weight: 900; letter-spacing: 0.05em; }
 #res-score { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; }
-#res-score .o { color: #f08a3c; } #res-score .t { color: #2ec4c4; }
+#res-score .me { color: #ecebe8; } #res-score .foe { color: #e2574c; }
 #res-awards { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 5px; width: 100%; }
 #res-awards li { display: flex; justify-content: space-between; gap: 18px; padding: 6px 10px; border-radius: 5px; background: rgba(255, 255, 255, 0.05); font-size: 14px; }
 #res-awards li small { font-size: 11px; letter-spacing: 0.12em; opacity: 0.65; font-weight: 700; align-self: center; }
@@ -894,3 +892,22 @@ output { font-variant-numeric: tabular-nums; opacity: 0.8; }
   #menu .room-settings { grid-row: 2; }
 }
 #menu .settings label input[type='range'] { accent-color: var(--red-500); }
+
+/* Map list: room for the hover lift so the top card's border isn't clipped by the scroll box. */
+#menu .map-grid { padding: 4px 4px 4px 0; }
+/* Settings rows: no row opacity (it made each row its own layer, so the next row painted over an open dropdown). */
+#menu .settings label { opacity: 1; color: var(--ink); }
+#menu .dd.open { z-index: 30; }
+/* Custom toggle switch for checkboxes in the menu (e.g. performance stats). */
+#menu input[type='checkbox'] {
+  appearance: none; -webkit-appearance: none; position: relative; flex: none; width: 38px; height: 22px; margin: 0; cursor: pointer;
+  background: rgba(0, 0, 0, 0.35); border: 2px solid var(--tline); border-radius: 999px; transition: background 0.15s, border-color 0.15s;
+}
+#menu input[type='checkbox']::before {
+  content: ''; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--dim);
+  transition: transform 0.15s, background 0.15s;
+}
+#menu input[type='checkbox']:checked { background: rgba(216, 66, 58, 0.3); border-color: var(--red-500); }
+#menu input[type='checkbox']:checked::before { transform: translateX(16px); background: #fff; }
+#menu input[type='checkbox']:focus-visible { outline: 0; border-color: var(--red-300); }
+#menu .settings label.row-check { gap: 12px; cursor: pointer; }
