@@ -1,3 +1,4 @@
+import type { ResultsTablet } from './ResultsTablet.ts';
 import {
   ATTACHMENTS,
   KARAMBIT,
@@ -65,7 +66,7 @@ export interface MatchTabInfo {
   code: string;
   isHost: boolean;
 }
-export type TabletTab = 'match' | 'loadout' | 'settings';
+export type TabletTab = 'results' | 'vote' | 'match' | 'loadout' | 'settings';
 
 /** One line per grenade type on its tablet tile. */
 const NADE_INFO: Partial<Record<GrenadeType, string>> = {
@@ -185,6 +186,9 @@ export class LoadoutPanel {
   private tabBtns = new Map<TabletTab, HTMLButtonElement>();
   private matchView!: HTMLElement;
   private settingsView!: HTMLElement;
+  private tablet!: HTMLElement;
+  /** End-of-match RESULTS / MAP VOTE pages (attached by main.ts). */
+  private res: ResultsTablet | null = null;
 
   constructor(private host: LoadoutHost) {
     this.build();
@@ -209,6 +213,8 @@ export class LoadoutPanel {
   }
 
   toggle(tab: TabletTab = 'loadout') {
+    // Results are up: nothing to go back to yet, so "close" returns to RESULTS.
+    if (this.open && this.res?.active) return this.showTab('results');
     if (!this.open) this.tab = tab;
     this.setOpen(!this.open);
     if (this.open) this.host.unlock();
@@ -234,11 +240,33 @@ export class LoadoutPanel {
     }
   }
 
-  /** Switch tab: MATCH (pause actions), LOADOUT (home / picker / customize), SETTINGS. */
+  /** The end-of-match pages: shown as the RESULTS / MAP VOTE tabs while results are up. */
+  attachResults(r: ResultsTablet) {
+    this.res = r;
+    this.screen.append(r.main, r.vote);
+    this.screen.querySelector('.tab-bar-r')!.prepend(r.info);
+    r.onChange = () => {
+      if (!this.open) return;
+      if (r.active) this.showTab('results');
+      else if (this.tab === 'results' || this.tab === 'vote') this.showTab(this.host.match() ? 'match' : 'loadout');
+    };
+  }
+
+  /** Switch tab: RESULTS / MAP VOTE (between matches), MATCH (pause actions), LOADOUT, SETTINGS. */
   showTab(tab: TabletTab) {
+    const resUp = !!this.res?.active;
+    if ((tab === 'results' || tab === 'vote') && !resUp) tab = this.host.match() ? 'match' : 'loadout';
     this.tab = tab;
     const m = this.host.match();
     this.tabBtns.get('match')!.hidden = !m;
+    this.tabBtns.get('results')!.hidden = !resUp;
+    this.tabBtns.get('vote')!.hidden = !resUp;
+    this.root.classList.toggle('results-up', resUp);
+    this.tablet.classList.toggle('res-tab', resUp);
+    if (this.res) {
+      this.res.main.hidden = tab !== 'results';
+      this.res.vote.hidden = tab !== 'vote';
+    }
     for (const [t, b] of this.tabBtns) b.classList.toggle('on', t === tab);
     this.matchView.hidden = tab !== 'match';
     this.settingsView.hidden = tab !== 'settings';
@@ -303,6 +331,7 @@ export class LoadoutPanel {
   // ------------------------------------------------------------------ build
   private build() {
     const tablet = document.createElement('div');
+    this.tablet = tablet;
     tablet.className = 'tab';
     tablet.innerHTML = `<i class="tab-cam"></i><i class="tab-screw s1"></i><i class="tab-screw s2"></i><i class="tab-screw s3"></i><i class="tab-screw s4"></i>`;
     this.screen = document.createElement('div');
@@ -313,10 +342,11 @@ export class LoadoutPanel {
     bar.innerHTML = `<nav class="tab-tabs"></nav><b class="tab-sp"></b><span class="tab-bar-r">${ICON.signal}${ICON.battery}<button class="tab-x" title="Close">${ICON.close}</button></span>`;
     bar.querySelector('.tab-x')!.addEventListener('click', () => this.toggle());
     const tabs = bar.querySelector('.tab-tabs')!;
-    for (const [t, label] of [['match', 'MATCH'], ['loadout', 'LOADOUT'], ['settings', 'SETTINGS']] as const) {
+    for (const [t, label] of [['results', 'RESULTS'], ['vote', 'MAP VOTE'], ['match', 'MATCH'], ['loadout', 'LOADOUT'], ['settings', 'SETTINGS']] as const) {
       const b = document.createElement('button');
       b.type = 'button';
-      b.className = 'tab-tab';
+      b.className = 'tab-tab' + (t === 'results' || t === 'vote' ? ' prime' : '');
+      b.hidden = t === 'results' || t === 'vote';
       b.textContent = label;
       b.addEventListener('click', () => this.showTab(t));
       this.tabBtns.set(t, b);

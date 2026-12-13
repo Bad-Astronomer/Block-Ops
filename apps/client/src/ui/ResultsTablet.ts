@@ -38,9 +38,18 @@ export interface ResultsData {
 const ESC: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ESC[c]!);
 
+/**
+ * The RESULTS and MAP VOTE pages of the one tablet (owner: results live on the same tablet as MATCH / LOADOUT /
+ * SETTINGS). LoadoutPanel hosts `main`, `vote` and `info` (map + countdown in the title bar).
+ */
 export class ResultsTablet {
-  private root: HTMLDivElement;
-  private screen: HTMLDivElement;
+  readonly main: HTMLDivElement;
+  readonly vote: HTMLDivElement;
+  readonly info: HTMLSpanElement;
+  /** Results are up (between matches): the tablet shows the RESULTS / MAP VOTE tabs. */
+  active = false;
+  /** LoadoutPanel: results appeared / went away. */
+  onChange: () => void = () => {};
   private next: HTMLElement | null = null;
   private shownSecs = -1;
   /** Map vote: picked a card (the host game sends it to the server). */
@@ -50,17 +59,20 @@ export class ResultsTablet {
   private tally: VotesMsg = {};
 
   constructor() {
-    this.root = document.createElement('div');
-    this.root.id = 'results-tab';
-    this.root.hidden = true;
-    const tab = document.createElement('div');
-    tab.className = 'tab res-tab';
-    tab.innerHTML = `<i class="tab-cam"></i><i class="tab-screw s1"></i><i class="tab-screw s2"></i><i class="tab-screw s3"></i><i class="tab-screw s4"></i>`;
-    this.screen = document.createElement('div');
-    this.screen.className = 'tab-screen';
-    tab.append(this.screen);
-    this.root.append(tab);
-    document.body.append(this.root);
+    this.main = document.createElement('div');
+    this.main.className = 'res-page res-main';
+    this.main.hidden = true;
+    this.vote = document.createElement('div');
+    this.vote.className = 'res-page res-vote';
+    this.vote.hidden = true;
+    this.vote.innerHTML = `<p class="res-vote-hint"></p><div class="res-vote-grid"></div>`;
+    this.vote.querySelector('.res-vote-grid')!.addEventListener('click', (e) => {
+      const card = (e.target as HTMLElement).closest<HTMLElement>('.vote-card');
+      if (card) this.onVote(card.dataset.id!);
+    });
+    this.info = document.createElement('span');
+    this.info.className = 'res-info';
+    this.info.hidden = true;
   }
 
   show(d: ResultsData) {
@@ -99,10 +111,9 @@ export class ResultsTablet {
       .map((a) => `<div class="res-award">${glyph('crown')}<div><small>${esc(a.label)}</small><b>${esc(a.name)}</b><span>${esc(a.value)}</span></div></div>`)
       .join('');
 
-    this.screen.innerHTML =
-      `<div class="tab-bar"><nav class="tab-tabs"><button type="button" class="tab-tab on" data-t="results">RESULTS</button><button type="button" class="tab-tab" data-t="vote">MAP VOTE</button></nav><b class="tab-sp"></b><span class="tab-bar-r"><span class="res-map">${esc(d.map)}</span><span class="tab-chip res-next"></span></span></div>` +
-      `<div class="res-page res-vote" hidden><p class="res-vote-hint">Vote for the next map. Same room, same settings; ties keep this map.</p><div class="res-vote-grid"></div></div>` +
-      `<div class="res-page res-main">` +
+    this.info.innerHTML = `<span class="res-map">${esc(d.map)}</span><span class="tab-chip res-next"></span>`;
+    this.vote.querySelector('.res-vote-hint')!.textContent = 'Vote for the next map. Same room, same settings; ties keep this map.';
+    this.main.innerHTML =
       `<div class="res-head"><div><h2 class="res-title ${draw ? '' : won ? 'won' : 'lost'}">${title}</h2>` +
       `<div class="res-score"><span class="me">YOU ${mine}</span><i>–</i><span class="foe">${theirs} THEM</span></div></div>` +
       `<div class="res-awards">${awards}</div></div>` +
@@ -111,27 +122,15 @@ export class ResultsTablet {
       group(1 - d.myTeam, 'ENEMIES', ENEMY_CSS, theirs) +
       `</tbody></table></div>` +
       `<div class="res-duels"><h3>KILLED YOU</h3>${duels(d.killedBy, 'Nobody got you. Clean match.', ENEMY_CSS)}` +
-      `<h3>YOU KILLED</h3>${duels(d.killed, 'No kills this match.', MATE_CSS)}</div></div></div>`;
-    this.next = this.screen.querySelector('.res-next');
+      `<h3>YOU KILLED</h3>${duels(d.killed, 'No kills this match.', MATE_CSS)}</div></div>`;
+    this.next = this.info.querySelector('.res-next');
     this.data = d;
     this.tally = {};
-    this.screen.querySelectorAll<HTMLButtonElement>('.tab-tab').forEach((b) =>
-      b.addEventListener('click', () => {
-        this.screen.querySelectorAll('.tab-tab').forEach((x) => x.classList.toggle('on', x === b));
-        this.screen.querySelector<HTMLElement>('.res-main')!.hidden = b.dataset.t !== 'results';
-        this.screen.querySelector<HTMLElement>('.res-vote')!.hidden = b.dataset.t !== 'vote';
-      }),
-    );
-    this.screen.querySelector('.res-vote-grid')!.addEventListener('click', (e) => {
-      const card = (e.target as HTMLElement).closest<HTMLElement>('.vote-card');
-      if (card) this.onVote(card.dataset.id!);
-    });
     this.renderVotes();
     this.shownSecs = -1;
-    this.root.hidden = false;
-    this.screen.classList.remove('boot');
-    void this.screen.offsetWidth;
-    this.screen.classList.add('boot');
+    this.info.hidden = false;
+    this.active = true;
+    this.onChange();
   }
 
   /** The server's tally: variant id → voter player ids. */
@@ -145,12 +144,12 @@ export class ResultsTablet {
   setMoving(name: string) {
     if (this.next) this.next.textContent = `MOVING TO ${name.toUpperCase()}…`;
     this.shownSecs = -2;
-    this.screen.querySelector('.res-vote-hint')?.replaceChildren(`The vote picked ${name}. Moving the room…`);
+    this.vote.querySelector('.res-vote-hint')?.replaceChildren(`The vote picked ${name}. Moving the room…`);
   }
 
   private renderVotes() {
     const d = this.data;
-    const grid = this.screen.querySelector('.res-vote-grid');
+    const grid = this.vote.querySelector('.res-vote-grid');
     if (!d || !grid) return;
     const mine = Object.entries(this.tally).find(([, ids]) => ids.includes(d.myId))?.[0];
     const max = Math.max(0, ...Object.values(this.tally).map((ids) => ids.length));
@@ -180,6 +179,9 @@ export class ResultsTablet {
   }
 
   hide() {
-    this.root.hidden = true;
+    if (!this.active) return;
+    this.active = false;
+    this.info.hidden = true;
+    this.onChange();
   }
 }

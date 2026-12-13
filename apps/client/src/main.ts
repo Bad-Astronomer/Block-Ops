@@ -330,7 +330,8 @@ game.input.onLockChange = (locked) => {
 // RESUME (taking the mouse back needs a click).
 game.onResultsPhase = (on) => {
   if (on) {
-    if (loadoutPanel.open) loadoutPanel.setOpen(false);
+    // The one tablet opens on RESULTS (MAP VOTE next to it; MATCH / LOADOUT / SETTINGS still there).
+    loadoutPanel.openTab('results');
     if (document.pointerLockElement) document.exitPointerLock();
   } else if (!game.input.locked && game.inMatch) {
     game.setPaused(true);
@@ -340,6 +341,8 @@ game.onResultsPhase = (on) => {
 
 // Map vote moved the room: rejoin the same code on the new map, keeping your team and the host role. The results
 // tablet stays up ("MOVING TO …") until we're in, then the Esc tablet offers RESUME (the mouse needs a click).
+loadoutPanel.attachResults(game.hud.results);
+
 game.onMigrate = async (m) => {
   const opts = { playerName: playerName(), loadout: game.settings.loadout, nades: game.settings.nades, att: game.loadoutAtt(), team: m.team, wasHost: m.wasHost };
   await game.leave();

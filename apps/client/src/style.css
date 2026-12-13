@@ -913,9 +913,8 @@ select.dd-native { position: absolute; width: 1px; height: 1px; opacity: 0; poin
 #menu .settings label.row-check { gap: 12px; cursor: pointer; }
 
 /* ---------- Results tablet (end of match): over the whole HUD ---------- */
-#results-tab { position: fixed; inset: 0; z-index: 38; display: grid; place-items: center; perspective: 1400px;
-  background: radial-gradient(ellipse at center, rgba(9, 9, 11, 0.55), rgba(9, 9, 11, 0.88)); }
-#results-tab[hidden] { display: none; }
+/* Results are pages of the one tablet (LoadoutPanel): darker backdrop over the HUD while they're up. */
+#loadout.results-up { background: radial-gradient(ellipse at center, rgba(9, 9, 11, 0.55), rgba(9, 9, 11, 0.88)); }
 .res-tab { width: min(1040px, calc(100vw - 32px)); }
 .res-tab .tab-screen { height: min(620px, calc(100vh - 70px)); gap: 12px; }
 .res-map { font-size: 11px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; }
@@ -1018,3 +1017,14 @@ select.dd-native { position: absolute; width: 1px; height: 1px; opacity: 0; poin
 .vc-time .time-icon { width: 16px; height: 16px; }
 .vc-cur { position: absolute; left: 14px; top: 14px; padding: 2px 6px; border-radius: 3px; background: rgba(12, 12, 14, 0.85); font-size: 9px; font-weight: 700; letter-spacing: 0.16em; color: var(--ink); }
 @media (max-width: 820px) { .res-vote-grid { grid-template-columns: 1fr; } }
+
+/* RESULTS / MAP VOTE: the important tabs between matches, set apart from MATCH / LOADOUT / SETTINGS. */
+.tab-tab.prime { color: #ecebe8; }
+#loadout.results-up .tab-tab.prime + .tab-tab:not(.prime) { margin-left: 18px; }
+#loadout.results-up .tab-tab.prime + .tab-tab:not(.prime)::before { content: ''; position: absolute; left: -12px; top: 8px; bottom: 12px; width: 2px; background: var(--line); }
+.tab-tab.prime.on { background: linear-gradient(180deg, transparent, rgba(216, 66, 58, 0.22)); }
+.res-info { display: flex; align-items: center; gap: 10px; }
+.res-info[hidden] { display: none; }
+.tab-tab, .res-info, .res-info .tab-chip { white-space: nowrap; }
+#loadout.results-up .tab-tab { padding-left: 13px; padding-right: 13px; letter-spacing: 0.16em; }
+#loadout.results-up .tab-bar-r { gap: 8px; }
