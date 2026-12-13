@@ -19,7 +19,7 @@ export class Input {
   constructor(private readonly canvas: HTMLCanvasElement) {
     window.addEventListener('keydown', (e) => {
       if (!this.locked) return;
-      if (['Space', 'Tab', 'KeyR', 'F3', 'F6'].includes(e.code) || e.ctrlKey) e.preventDefault();
+      if (['Space', 'Tab', 'KeyR', 'F3'].includes(e.code) || e.ctrlKey) e.preventDefault();
       if (!this.keys.has(e.code)) this.pressed.add(e.code);
       this.keys.add(e.code);
     });

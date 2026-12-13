@@ -137,7 +137,7 @@ Phases CH3 and CH4 are independent after CH1 and can swap order.
 ## 9. Results
 
 ### CH6 (2026-12-13): perf + close-out ✅
-- **Stress test** (`game/Crowd.ts`, practice: **F6** or `?crowd=N`, default 16): fake players with default skins (team
+- **Stress test** (temporary `game/Crowd.ts`, practice **F6**, removed after the check; commit `f0ae05c` has it): fake players with default skins (team
   looks), a random primary + pistol + karambit, name tags with the same line-of-sight rays as real players, and the full
   animation set: walk / run / sprint / crouch, strafe, aim, firing with tracers and positional sound (near-misses, no
   damage), reload, bolt / pump, weapon switch, knife slash / stab. They wander near you using map-only ground and wall rays.
