@@ -142,6 +142,27 @@ choice: [ADR-0009](../adr/0009-zombies-architecture.md).
 - `hud: 'full' | 'immersive'` profile switch per mode (HUD.md §2b): wave / points chips, buy prompt, teammate markers
   through walls, downed markers + revive ring, end screen (stats + MVS), red vignette + heartbeat at low HP.
 
+### 4.9 Horde director, wave rules, exposure, gas, loot (owner round 2, ZOMBIES.md)
+- **Director** (server, `ZombiesMode`): a wave is a queue of **surges** (5–10, one spawn cluster, 25–40 m out, 15–25 s
+  apart, rotating direction) and **loners** (≈ 30 %, any direction, 15–30 m). Spawn clusters come from the zombies layout
+  (`zombieSpawns` grouped by `cluster`) or, until authored, from roam nodes grouped by distance. A surge picks its target:
+  exposed player → lone player → quietest player. Members spawn within 3 m of each other with staggered rise times, so
+  they climb out together and arrive as a mass (the flow field keeps them together).
+- **Alive cap** `min(100, 75 + 8 × (players − 1))`; the horde sim's capacity goes to 128. Rendering: the 250-alive M4 Air
+  test covers it; the zsnap only carries zombies within 60 m of each client.
+- **Wave end** = all spawned && no living Brute / Major && small fry ≤ max(2, min(5, 15 % of the wave)). **Break 30 s**;
+  'ready' input (hold F) per player, all standing players ready → start.
+- **Exposed** = feet above ground level (y > −0.6) and not inside a dugout / tunnel volume (zombies layout `areas` tagged
+  `trench`). Exposed players get surge priority, closer spawns (12–25 m) and ×2 sprinter share.
+- **Gas attack:** a server event (start / end) on a schedule (from wave 3, ~every 2nd wave; long on Gas waves). Damage
+  8 HP/s to exposed players without a mask; the client draws a green ground fog over no-man's-land (AreaSim-style volume,
+  or a fog tint + particles) and plays the bell / whistles.
+- **The fallen:** ~30 authored body spots in the trenches (layout `bodies`), ~12 active per wave (server picks; sent in
+  `zstate`), drawn as player-rig characters in dead-soldier skins lying in poses. Search = `BTN.USE` hold 1.5 s; the
+  server rolls the loot table and marks the body searched. Gas mask = a player flag (+ a head prop).
+- **Wire:** zombies-only collider blocks at each over-the-top exit (`modes: ['zombies']`) removed when cut; the nav grid
+  is built with them open and their nodes are blocked in the flow field until cut (like gates).
+
 ### 4.8 Bot squadmates (Z4)
 - `BotBrain` gets a target list of zombies (the closest threat in its cone), revive and repair goals, and a simple buy
   rule (spend on the best wall-buy it passes). Its perception / aim limits stay as they are.
@@ -151,8 +172,8 @@ choice: [ADR-0009](../adr/0009-zombies-architecture.md).
 | Phase | Scope | Done when |
 |---|---|---|
 | **Z0 Zombie models** | Zombie skins (6 Shambler variants, Gasser, Brute, Sapper, The Major), `ZombieAnimator` with the full pose set, Crawler / Brute / Gasser / Major body variants, head-off + death, a **zombie lab** tab in `/characters.html` (spawn N walking zombies, scrub each animation), 32-character stress test in Mudline | Owner OKs the look and the walk; 32 animated characters hold 60 fps on the M4 Air |
-| **Z1 Survive** | Mode setting + `Mode` split (TDM unchanged), `modes` tag, zombies layout for Home Trench + 3 comm trenches (3 gates), `ZombieSim` with flow field + Shamblers only, waves, points, 3 wall-buys, `BTN.USE`, down / revive / bleed-out / self-revive, lose screen, `zsnap` + client zombies, basic immersive HUD | A group can play waves 1–10 in the first area; owner says the core loop is fun |
-| **Z2 The whole line** | All areas + gates (front line, saps, tunnel, bunker door, cross tunnel, north), breaches + planks + repair, limited ammo + ammo crates, Crawler + Gasser, drops, Share 500, full immersive HUD, **flares** (also in TDM), special Gas wave | All of Mudline is played in a full game; flares light no-man's-land |
+| **Z1 Survive** | Mode setting + `Mode` split (TDM unchanged), `modes` tag, zombies layout for Home Trench + 3 comm trenches (3 gates), the **horde director** (surges + loners + pressure, §4.9) and **wave rules** (alive cap 75–100, sizes, 30 s break + ready-up, big ones must die), points, 3 wall-buys, `BTN.USE`, down / revive / bleed-out / self-revive, lose screen, basic immersive HUD | A group can play waves 1–10 in the first area; owner says the core loop is fun |
+| **Z2 The whole line** | All areas + gates (front line, saps, tunnel, bunker door, cross tunnel, north), **wire over the top** (cut a lane), breaches + planks + repair, limited ammo + supply crates, **the fallen** (searchable bodies, loot table), **no-man's-land exposure + gas attacks + gas masks**, Crawler + Gasser, drops, Share 500, full immersive HUD, **flares** (also in TDM), special Gas wave | All of Mudline is played in a full game; trenches pay, no-man's-land punishes |
 | **Z3 Power and the win** | Generator + stalls + trench-lamp bake variant, Quartermaster's crate, Armourer's bench, Sapper + Brute, **The Major**, field telephone + relief hold + win screen, Goal / Endless settings, Keep going | A full game can be won at wave 10; owner signs off the ending |
 | **Z4 Extras** | Bot squadmates, endless polish, more special waves and skins, easter-egg quest (optional) | Owner's call |
 

@@ -1,8 +1,8 @@
 # Zombies on Mudline (game design)
 
-_Owner decisions 2026-12-13. Technical spec and phases: [TRD-006](../trd/TRD-006-zombies.md). Everything here is original
-to BlockOps: it uses the genre's familiar loop (waves, points, buying, reviving) but not another game's names, items or
-maps. "The Line Holds" and "The Major" are working names._
+_Owner decisions 2026-12-13 (two rounds; see the list at the end). Technical spec and phases: [TRD-006](../trd/TRD-006-zombies.md).
+Everything here is original to BlockOps: it uses the genre's familiar loop (waves, points, buying, reviving) but not
+another game's names, items or maps. "The Line Holds" and "The Major" are working names._
 
 ## The pitch
 
@@ -15,17 +15,23 @@ Co-op, 1–8 players (the room's max players), everyone against waves of blocky 
 tense, but still a **casual break-time game**: rounds that start slow, a clear win at the end, and nobody stuck watching
 for long.
 
+**The core tension (owner):** the **trenches are where you want to be** — that's where the loot, the guns and the way
+forward are — and **no-man's-land is where you die**: open, gassed, and where the horde hunts hardest. The open map is a
+choice with a price, never an easy escape.
+
 ## How a game goes (the loop)
 
 1. **Start** in the south spawn trench (the *Home Trench*) with a pistol, the knife, one frag, one flare and 500 points.
-   Only the Home Trench is open. Gates block the three communication trenches.
-2. **A wave starts** with a trench whistle. Zombies climb out of the craters and the forest and head for you. They get in
-   by **breaking through barricades** on the parapet and the dugout roofs, or by walking in through any area you've
-   opened.
-3. **Earn points** by shooting them, killing them and repairing barricades.
-4. **Between waves** (~12 s of quiet) you buy guns off the trench walls, open gates into new parts of the map, refill
-   ammo and repair barricades.
-5. Each wave has more zombies, and they are tougher. New types join as the waves go on.
+   Only the Home Trench is open. Gates block the three communication trenches; the trench walls are too deep to climb.
+2. **A wave starts** with a trench whistle. The dead come in **surges** — clumps climbing out of the mud together —
+   with loners in between from every side. They get in by **breaking through barricades** on the parapet and the
+   dugout roofs, or by walking in through any area you've opened.
+3. **Earn points** by shooting them, killing them and repairing barricades; **search the fallen** in the trenches for
+   loot.
+4. **Between waves: a 30 s break** with a countdown (owner). Buy guns off the trench walls, open gates, refill ammo,
+   repair barricades, search bodies. When every standing player holds **F** (ready), the break ends early.
+5. Each wave has more zombies, faster ones, and new types. **A wave only ends when its big ones are dead** (Brutes, the
+   Major) and nothing but a handful of small fry is left.
 6. **Going down:** at 0 HP you drop to the ground with your pistol. A teammate holds **E** for 3 s to pick you up. If
    nobody does within 30 s you bleed out and come back at the start of the next wave with a pistol (you keep half your
    points).
@@ -35,9 +41,19 @@ for long.
    and there's an **Endless** room setting (score = wave reached).
    **Lose:** everyone is down at once.
 
-## The map: unlocking Mudline from south to north
+## The map: what holds you in, and how it opens
 
-One map serves both modes. In Zombies, gates, barricades, wall-buys and the machines appear; in TDM they don't.
+One map serves both modes. In Zombies, gates, wire, barricades, wall-buys, bodies and the machines appear; in TDM they
+don't.
+
+**Three layers keep the play area in shape on an open map (owner ✅):**
+
+1. **Physical locks.** The trench walls are deeper than a jump (already true). The communication trenches have
+   **timber gates**, the tunnel and bunker have **doors**, and every way **over the top** — the front-line exits, the MG
+   nests' exits — is **choked with barbed-wire coils**. You pay to cut a lane ("Hold E: cut the wire — 1000"). Wire stops
+   zombies too: until a lane is cut, they come in only over the breaches.
+2. **No-man's-land kills** (see below): out in the open the horde hunts you hardest, and **gas** rolls across it.
+3. **Loot only in the trenches** (see "The fallen"): everything worth having is down in the mud.
 
 ```
               NORTH (the dead side)
@@ -45,10 +61,10 @@ One map serves both modes. In Zombies, gates, barricades, wall-buys and the mach
    │  North trench ── command dugout:      │  ⑦ Field telephone (win)
    │  FIELD TELEPHONE                      │
    │     │        │         │              │
-   │  north front line (mirror)            │  ⑥ 1500
+   │  north front line (mirror)            │  ⑥ 1500 (or over the top, through cut wire)
    │                                       │
-   │  craters · farmhouse · BUNKER · grove │  ⑤ No-man's-land: open, no gate,
-   │       (generator in the bunker)       │     the most dangerous place to be
+   │  craters · farmhouse · BUNKER · grove │  ⑤ No-man's-land: through a cut wire lane;
+   │       (generator in the bunker)       │     exposure + gas — the most dangerous place
    │  ═════════ cross tunnel ═════════     │  ④ 1000 each end
    │  saps / MG nests   tunnel   saps      │  ③ 1000  ·  bunker door 1250
    │  south front line (10 bays)           │  ② gate in each comm trench 750
@@ -58,20 +74,53 @@ One map serves both modes. In Zombies, gates, barricades, wall-buys and the mach
               SOUTH (players start here)
 ```
 
+**Unlock order (owner ✅):** Home Trench → comm trenches (gates) → front line → saps and tunnel → bunker + generator (door) →
+the north side by the cross tunnel (door) **or** over the top through cut wire.
+
 | # | Area | How to open | What's there |
 |---|---|---|---|
-| ① | **Home Trench** + dugouts | open at start | 2 wall-buys (Service ammo, Buzz-5), ammo crate; 4 breaches (parapet + dugout roofs) |
+| ① | **Home Trench** + dugouts | open at start | 2 wall-buys (Service ammo, Buzz-5), a supply crate; 4 breaches (parapet + dugout roofs); bodies |
 | ② | **Communication trenches** (west / mid / east) | timber gate in each, **750** | Narrow and roofed: the first good place to make a stand. A wall-buy in each (KV-47, Breacher, Sparrow) |
-| ③ | **South front line** | opens with any comm gate | Fire steps and parapet: zombies climb over at 6 breaches. R4, Auto-12 and an ammo crate on the walls. **Quartermaster's crate** (random gun) starts here |
-| ③ | **Saps + MG nests** | sandbag wall, **1000** | Good spots to make a stand, with a flank exit |
+| ③ | **South front line** | opens with any comm gate | Fire steps and parapet: zombies climb over at 6 breaches. R4, Auto-12 and a supply crate on the walls. **Quartermaster's crate** starts here. Its 4 exits are wired shut |
+| ③ | **Saps + MG nests** | sandbag wall, **1000** | Good spots to make a stand; the nest exits are wired shut |
 | ④ | **Tunnel → Bunker** | bunker door **1250** | **Generator** (see "Power"), the **Armourer's bench**, Hornet wall-buy |
-| ④ | **Cross tunnel** | barricaded each end, **1000** | A fast, dangerous way across: dark and long |
-| ⑤ | **No-man's-land**, farmhouse, grove | always open (over the top) | No gates; zombies come out of the craters here. Farmhouse: BX wall-buy |
-| ⑥ | **North front line + trench** | gate at each north exit, **1500** | Mirror of the south |
+| ④ | **Cross tunnel** | barricaded each end, **1000** | The safe-ish way across: dark, long, and under the gas |
+| ⑤ | **No-man's-land**, farmhouse, grove | **cut a wire lane**, 1000 per exit | No loot. Exposure + gas. Farmhouse: BX wall-buy (the one reason to go) |
+| ⑥ | **North front line + trench** | gate at each north exit, **1500** (or wire, from no-man's-land) | Mirror of the south |
 | ⑦ | **North command dugout** | needs power | The field telephone (the win) |
 
-You can always run across no-man's-land to reach the north side "for free", but you're in the open in the dark with
-zombies coming out of the ground. That's the risk-for-reward choice the map was built around.
+## No-man's-land: exposure and gas (owner ✅)
+
+- **Exposure.** A player above ground outside the trenches counts as **exposed**. The horde director (below) aims its
+  next surge at exposed players, spawns them **closer** (12–25 m instead of 25–40 m) with **twice the sprinters**, and
+  pulls lone zombies out of the craters right next to them. Crossing is possible — it's a sprint for your life.
+- **Gas attacks.** From wave 3, roughly every second wave, the gas bell rings and whistles blow: 5 s later a green cloud
+  rolls across no-man's-land and the ground between the trenches for **about 30 s**. It hurts anyone exposed (about
+  8 HP/s, faster than regen) unless they wear a **gas mask**; trenches, dugouts and tunnels stay clear. The dead don't
+  breathe: zombies keep coming through it. Every 5th wave is a **Gas wave**: thicker fog, faster Shamblers, many Gassers,
+  a long gas attack, and a Resupply drop at the end.
+- **Gas mask:** found on the fallen (below). Worn until you go down; it fogs your view a little at the edges.
+
+## The fallen: loot in the trenches (owner ✅)
+
+Trench play is high-risk (narrow, dark, breaches everywhere), so the trenches are where the rewards are:
+
+- **Bodies of fallen soldiers** lie in the bays, dugouts, saps, tunnels and the bunker — about a dozen at a time, chosen
+  each wave from ~30 places, so the squad has to move through the trenches to find them. **Hold E (1.5 s)** to search;
+  each body can be searched once.
+
+  | Find | Chance |
+  |---|---|
+  | Points (50–200) | 40 % |
+  | Ammo for the gun in your hands | 25 % |
+  | A frag or a flare | 15 % |
+  | **Gas mask** (only if you have none) | 8 % |
+  | An attachment for the gun in your hands | 7 % |
+  | A random gun | 5 % |
+
+- **Supply crates** in the dugouts and on the front line: a free ammo refill once per wave each.
+- **The Quartermaster's crate** (random gun) only ever stands in the trenches.
+- **No-man's-land has nothing** — no bodies, no crates, no drops' worth staying for.
 
 ## Power: the generator (owner ✅)
 
@@ -95,21 +144,23 @@ left behind.
 | Repair a barricade plank | +10 (max 20 planks per wave) |
 | Revive a teammate | +50 |
 | Wave survived | +50 each, to everyone alive |
+| Search a body | 50–200 (40 % of bodies) |
 
 | Spend | Cost |
 |---|---|
 | Gates / doors | 750 → 1500 (see map) |
+| Cut a wire lane | 1000 |
 | Wall-buy gun | 500 (pistols) – 1500 (rifles) |
 | Ammo from a wall-buy | half the gun's price |
 | **Quartermaster's crate** (random gun, moves after a few uses) (owner ✅) | 950 |
 | **Armourer's bench** (upgrade the gun in your hands: more damage, bigger mag and reserve, a coloured finish) (owner ✅) | 5000 |
 
-No perks: rations were cut (owner). Your power comes from guns, upgrades, grenades and teamwork.
+No perks: rations were cut (owner). Your power comes from guns, upgrades, grenades, loot and teamwork.
 
 ### Ammo (owner ✅)
 
 TDM has unlimited magazines. **Zombies has limited reserve ammo** (about 4 mags per gun; a pistol starts with 3). You
-refill at the gun's wall-buy, from ammo crates (one free refill per wave each, then 250), or from drops.
+refill at the gun's wall-buy, from supply crates (one free refill per wave each, then 250), from bodies, or from drops.
 
 ### Drops (power-ups)
 
@@ -145,30 +196,44 @@ Try them all in the **Zombie Lab**: `/zombies.html` on the dev server (TRD-006 Z
 | **Sprinter** (Shambler variant) | 3 | Runs flat out, arms trailing, chin up | Stop it before it reaches you |
 | **Lunger** (Shambler variant) | 4 | Closes in, coils, then leaps the last 3–6 m | Sidestep the leap |
 | **Crawler** | 4 | Lost its legs (from a frag, or born that way): low to the ground, hard to see in the dark, slows you when it grabs | Look down; flashlight |
-| **Gasser** | 6 | Swollen, wears a cracked gas mask. Bursts into a green cloud when it dies: the cloud hurts and blurs your view for 4 s | Kill it at range |
+| **Gasser** | 6 | Swollen (each one differently), in one of three looks: **hooded** canvas mask, **box respirator** with a leaking chest canister, or **bare** (face swollen shut, boils, breathing gas); a third have half the face torn away. Sickly, muted glow. Bursts into a green cloud when it dies: the cloud hurts and blurs your view for 4 s | Kill it at range |
 | **Sapper** | 8 | Digs underground and comes up next to a player, or goes for the generator | Keep moving; guard the power |
-| **Brute** | 9 | Big and slow, smashes a whole barricade at once, charges in a straight line | Sidestep the charge, then shoot its back |
+| **Brute** | 9 | Big and slow, smashes a whole barricade at once, charges in a straight line. Three looks (owner: no cliché red): **plated** (rusted iron plate bolted over the eyes, jaw torn open, iron collar), **butcher** (bald, bloated, blood-soaked leather apron), **armoured** (WW1 trench armour, visored helmet). Each rolls its own hulk (chest, small sunk head, one swollen arm); ~70 % have half the face torn to the skull | Sidestep the charge, then shoot its back |
 
-**Special wave every 5 waves.** Wave 5 is a "Gas wave": fog thickens, fewer but faster Shamblers and many Gassers, and a
-Resupply at the end.
-
-**Wave 10 boss: "The Major".** His own model (owner): a hunched ~3.7 m giant in a rotting officer's greatcoat and cap, a
+**Wave 10 boss: "The Major".** His own model (owner), **assembled from parts** so no two fights look alike (owner: variety; rolled from the server seed): coat **field grey / khaki / black**; weapon arm **iron club / fused trench-spade blade / long cleaver blade**; head **officer's cap / steel helmet / gas mask half torn away to the skull**; on his back **the torn standard / rifles and bayonets stuck in him / coils of barbed wire**. The base: a hunched ~3.7 m giant in a rotting officer's greatcoat and cap, a
 gas mask with burning eyes, the ribcage torn open over a glowing ember, a right arm swollen into a club of iron and barbed
 wire, a long thin left arm carrying a lantern (the only light out there), a tattered standard on his back. He climbs out of
 the central crater. He slams the ground and calls up Shamblers. Beat him to unlock the field telephone
 (which also needs power).
 
-### How many
+## The horde director: how they come (owner ✅)
 
-**Speed by wave (owner, 2026-12-13):** every zombie except sprinters gets +7.5 % speed a wave (capped at +75 %, The
-Major +40 %), so shamblers shuffle early and jog late. Sprinters hold their speed to wave 3, then ramp so that from wave 8
-they run 9.0–9.6 m/s, faster than a player sprinting with the knife (8.45 m/s). **Waves end with a handful left**
-(15 % of the wave, 2–5): the break starts and those keep hunting into the next wave, so nobody hunts stragglers. A zombie
-that can't reach anyone, is over 55 m from everyone, or hasn't gained ground for 25 s is quietly respawned nearer.
+Spread-out spawns get picked apart one by one; a mass overwhelms. So the dead come in two ways:
 
-Zombies per wave ≈ `6 + 4 × wave`, × (0.5 + 0.25 per player). At most **24 alive at once** (the rest wait their turn),
-so 8 players at wave 10 face about 75 zombies spread over the wave. Zombie health rises 10% a wave. Room setting
-**Zombie difficulty: Easy / Normal / Hard** scales health, speed and the alive cap.
+- **Surges (~70 % of a wave):** clumps of **5–10** climb out of the mud **together** at one spawn cluster — a crater
+  group, the forest edge, a tunnel mouth, the north trench — **25–40 m** out, and arrive as a mass. A wave is **3–5
+  surges, 15–25 s apart, each from a different direction**.
+- **Loners (~30 %):** single zombies from **every** direction, **15–30 m** out, trickling in between the surges, so you
+  always feel surrounded.
+- **Pressure:** each surge aims at the weakest point — an exposed player first (see no-man's-land), then a player on
+  their own, then whoever has been quiet longest.
+
+### Wave rules (owner ✅)
+
+- **Size:** zombies per wave ≈ `(10 + 8 × wave) × (0.6 + 0.2 × players)` — e.g. solo: 14 on wave 1, 40 on wave 5, 72 on
+  wave 10; four players: 25, 70, 126.
+- **Alive cap: 75 solo, +8 per extra player, at most 100** (the rest wait their turn). Performance is not the limit:
+  the M4 Air holds 60 fps with 250 alive (owner's stress test); the cap is about the map not turning into soup.
+- **Speed by wave:** every zombie except sprinters gets +7.5 % speed a wave (capped at +75 %, The Major +40 %), so
+  shamblers shuffle early and jog late. Sprinters hold their speed to wave 3, then ramp so that from wave 8 they run
+  9.0–9.6 m/s — faster than a player sprinting with the knife (8.45 m/s).
+- **Health** rises 10 % a wave. Room setting **Zombie difficulty: Easy / Normal / Hard** scales health, speed and the cap.
+- **When a wave ends:** everything has spawned, **every big one is dead (Brutes, the Major — they must be killed)**, and
+  at most a handful of small fry is left (15 % of the wave, 2–5: Shamblers, Crawlers, Sprinters, Lungers). Those keep
+  hunting into the break and the next wave, so nobody has to hunt the last straggler.
+- **Break: 30 s** with a countdown; all standing players holding **F** skips it.
+- **Stragglers:** a zombie that can't reach anyone, is over 55 m from everyone, or hasn't gained ground for 25 s is
+  quietly respawned nearer.
 
 ## Barricades (how they get in)
 
@@ -177,7 +242,7 @@ the dugout roofs, covered with **5 planks + sandbags**. A zombie at a breach tea
 planks gone it climbs down into the trench. Hold **E** near a breach to put planks back (+10 each). Breaches are spread
 along the Home Trench and the front line, so the team has to split up or move around.
 
-Every opened area also has its open ends (gates you bought, the exits over the top), so zombies flood in from there too.
+Every opened area also has its open ends (gates you bought, wire lanes you cut), so zombies flood in from there too.
 Holding a spot is never fully safe.
 
 ## Weapons and gear
@@ -185,10 +250,11 @@ Holding a spot is never fully safe.
 - The same guns as TDM with the same CS-based feel. Wall-buys are fixed per spot (see the map table). The
   Quartermaster's crate can give any gun, including the Longbow.
 - **Grenade slots** keep working as in TDM. In Zombies they hold: **frags** (start with 1, +1 a wave, up to 3), **flares**
-  and whatever the crate gives (molotov, smoke). Flashbangs stun zombies for 3 s.
+  and whatever the crate or a body gives (molotov, smoke). Flashbangs stun zombies for 3 s.
 - **Flares (owner ✅: a grenade type on the grenade slots, same throw / cook / arc system):** thrown like a grenade, they
   land and burn for 20 s, lighting about 12 m around them in red. 2 per player per wave. This is how you see
   no-man's-land. They're also a TDM grenade pick (lighting Mudline is exactly what they were proposed for).
+- **Gas mask** (from bodies): protects from gas attacks until you go down.
 - Smoke doesn't hide you from zombies; it only blocks the view.
 - Attachments: the loadout tablet still works, but only for guns you own.
 
@@ -196,7 +262,9 @@ Holding a spot is never fully safe.
 
 HUD.md §2b already has a Zombies profile: no minimap, no kill feed, health hidden until you're hurt, a small wave number
 top-left and points top-right, ammo only, a subtle hitmarker. Additions:
-- Pop-up costs when you look at a buyable thing ("Hold E: KV-47 — 1200").
+- Pop-up costs when you look at a buyable thing ("Hold E: KV-47 — 1200", "Hold E: search", "Hold E: cut the wire — 1000").
+- The break countdown and who's ready ("2 / 3 ready — hold F").
+- A gas warning (bell, "GAS!" and a green edge) and an "EXPOSED" hint the first time you go over the top.
 - Teammates' names show through walls, so you can find each other in the dark. Downed teammates show a red marker with
   a timer.
 - End screen: waves survived, kills, headshots, revives, points spent, "Most Valuable Soldier".
@@ -218,10 +286,12 @@ own (once a game), so playing alone works.
 ## Phases
 
 See [TRD-006 §5](../trd/TRD-006-zombies.md#5-phases): **Z0** zombie models → **Z1** Survive (the core loop on a small
-area) → **Z2** The whole line → **Z3** Power and the win → **Z4** Extras (bot squadmates, endless polish).
+area, the horde director and wave rules) → **Z2** The whole line (wire, gas, the fallen) → **Z3** Power and the win →
+**Z4** Extras (bot squadmates, endless polish).
 
-## Owner decisions (2026-12-13)
+## Owner decisions
 
+**Round 1 (2026-12-13):**
 1. Win at wave 10 + Endless option: ✅
 2. Limited ammo in Zombies only: ✅
 3. Generator / trench lamps: ✅
@@ -232,3 +302,13 @@ area) → **Z2** The whole line → **Z3** Power and the win → **Z4** Extras (
 8. Share points: ✅
 9. Bot squadmates: ✅ later (Z4)
 10. Names "The Line Holds" / "The Major": working names, not yet confirmed
+
+**Round 2 (2026-12-13, after the test mode):**
+11. Play area: physical locks (gates, doors, **wire over the top**) + no-man's-land exposure + loot only in trenches: ✅
+12. **Gas attacks** in no-man's-land, gas masks as loot: ✅
+13. **Searchable fallen soldiers** as the trench loot: ✅
+14. Horde in **surges (clumps) + loners**: ✅
+15. Alive cap **75–100** (owner: "maybe higher like 75–100"): 75 solo, +8 per player, max 100
+16. **30 s breaks** (+ ready-up to skip)
+17. **Big zombies must die** for a wave to end: ✅
+18. Unlock order: ✅
