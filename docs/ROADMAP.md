@@ -61,7 +61,7 @@ Design: [WEAPONS](design/WEAPONS.md) · [CS16_REFERENCE](design/CS16_REFERENCE.m
 - [x] **Loadout screen** (B / death screen / Esc menu): primary + secondary, remembered; applies right away within 10 s of
       spawning if you haven't fired, otherwise on respawn. Replaces the dev showcase hotbar.
 - [x] Room setting: health per player (50–200); AWP / Scout / Sixer one-shot rules ignore it
-- [ ] Grenades on slots 4 / 5 (owner 2026-12-13: frag, flashbang, smoke, molotov; two types, one each per life; cooking, aim arc, server-owned): **G1 frag ✅**, **G2 smoke + molotov + tablet picker ✅**, G3 flashbang, G4 third-person throw + HUD counts
+- [ ] Grenades on slots 4 / 5 (owner 2026-12-13: frag, flashbang, smoke, molotov; two types, one each per life; cooking, aim arc, server-owned): **G1 frag ✅**, **G2 smoke + molotov + tablet picker ✅**, **G3 flashbang ✅**, G4 third-person throw + HUD counts
 - [x] Suppressors on the R4 and Whisper (barrel attachment on the tablet; was an F toggle): quieter, less damage, better accuracy, no tracer/flash, visible on the gun
 - [x] Weapon customization (Bodycam-style): click a gun on the tablet to customize it, MODIFY / SWAP buttons under each gun (F swaps); fixed
       attachment slots per gun ([WEAPONS → Attachments](design/WEAPONS.md#attachments-owner-decisions-2026-12-12))

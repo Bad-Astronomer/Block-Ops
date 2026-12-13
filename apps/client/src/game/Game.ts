@@ -17,6 +17,9 @@ import {
   type GrenadeDef,
   type GrenadeIds,
   type GrenadeArea,
+  type FlashMsg,
+  flashBlind,
+  FLASH_BLIND,
   sanitizeAttachments,
   modsFor,
   modsFrom,
@@ -187,6 +190,8 @@ export class Game {
   private camRoll = 0;
   /** Explosion screen shake (radians of jitter), decays quickly. */
   private shake = 0;
+  /** Flashbang: seconds of white-out left. */
+  private blind = 0;
   /** After a throw: when to switch back to the previous weapon (performance.now ms; 0 = none). */
   private switchBackAt = 0;
   private nadeStart = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 };
@@ -433,6 +438,7 @@ export class Game {
       remotes.onSnapshot(snap, net.roster);
       nades.onSnapshot(snap[0], snap[2], snap[3]);
     };
+    net.onFlash = ([secs]: FlashMsg) => this.flashed(secs);
     net.onBoom = ([id, typeIdx, owner, x, y, z]: BoomMsg) => {
       nades.onBoom(id, owner, net.myId);
       this.boomFx(GRENADES[typeIdx], this.boomPos.set(x, y, z));
@@ -583,6 +589,8 @@ export class Game {
     this.scene.remove(s.nades.group);
     this.hud.setCook(null);
     this.switchBackAt = 0;
+    this.blind = 0;
+    this.hud.setFlash(0);
     if (s.remotes) {
       s.remotes.clear();
       this.scene.remove(s.remotes.group);
@@ -1307,9 +1315,22 @@ export class Game {
     this.switchBackAt = performance.now() + 420;
   }
 
+  /** You were flashed for `secs` (white-out holds, then fades; ears ring). */
+  private flashed(secs: number) {
+    this.blind = Math.max(this.blind, secs);
+    this.sfx.flashRing(secs);
+  }
+
   /** Practice: a grenade went off (local authority): effects, then frag damage to the dummies / a smoke or fire. */
   private boomLocal(s: Session, def: GrenadeDef, at: THREE.Vector3) {
     this.boomFx(def, at);
+    if (def.id === 'flash') {
+      // Practice: it can blind you (same rule as the server).
+      const c = this.camera.position;
+      const secs = flashBlind(s.physics.world, s.nades.areas, at.x, at.y + 0.1, at.z, c.x, c.y, c.z, s.player.yaw, s.player.pitch);
+      if (secs > 0) this.flashed(secs);
+      return;
+    }
     if (def.area) {
       s.nades.addArea(def, 1, 0, at.x, at.y, at.z);
       return;
@@ -1365,6 +1386,11 @@ export class Game {
       this.sfx.molotov(at.x, at.y, at.z, d);
       return;
     }
+    if (def.id === 'flash') {
+      this.effects.burst(at, 'flash');
+      this.sfx.flashBang(at.x, at.y, at.z, d);
+      return;
+    }
     if (def.id !== 'frag') return;
     this.effects.explosion(at);
     this.s?.nades.blastSmoke(at); // blows nearby smoke away for a moment (visual only)
@@ -1379,6 +1405,10 @@ export class Game {
     this.bodyN = 0;
     if (s.alive) this.pushBody(this.camera.position.x, this.camera.position.y - 1.6, this.camera.position.z);
     s.nades.render(frameDt, s.remotes?.renderTick ?? 0, s.net?.myId ?? 1, this.bodyBuf, this.bodyN);
+    // Flashbang white-out: fully white, then fading over its last FLASH_BLIND.fade s. Dying clears it.
+    if (!s.alive) this.blind = 0;
+    if (this.blind > 0) this.blind = Math.max(0, this.blind - frameDt);
+    this.hud.setFlash(Math.min(1, this.blind / FLASH_BLIND.fade));
     // Fires crackle now and then (positional).
     for (const a of s.nades.areas) {
       if (a.kind === 'fire' && Math.random() < frameDt * 7) this.sfx.crackle(a.x, a.y, a.z, this.camera.position.distanceTo(this.boomPos.set(a.x, a.y, a.z)));

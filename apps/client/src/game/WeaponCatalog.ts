@@ -120,6 +120,7 @@ export const CATALOG: WeaponVisual[] = [
   // Grenades built in code (render/ProcModels.ts).
   { id: 'frag', name: 'Frag', file: 'proc:frag', length: 0.12, kind: 'grenade' },
   { id: 'smoke', name: 'Smoke', file: 'proc:smoke', length: 0.13, kind: 'grenade' },
+  { id: 'flash', name: 'Flashbang', file: 'proc:flash', length: 0.13, kind: 'grenade' },
   { id: 'molotov', name: 'Molotov', file: 'proc:molotov', length: 0.2, kind: 'grenade' },
 ];
 

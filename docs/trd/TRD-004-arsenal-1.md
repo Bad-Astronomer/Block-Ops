@@ -55,7 +55,17 @@ Built ahead of finishing M3, at the owner's request ("give me a place to try all
 - Weapon customization (2026-12-12, details in WEAPONS.md → Attachments, ADR-0006): R4 optic / barrel / underbarrel / rail
   slots, Whisper optic / barrel / rail; trade-offs shown as stat bar changes; lens-shader optics with reticle
   customization; lasers + flashlights (T); model fixes baked by `scripts/fix-attachments.mjs`; `Z` aim toggle.
-- Not done: flashbang (G3), third-person wind-up / throw animation and HUD grenade counts (G4).
+- Not done: third-person wind-up / throw animation and HUD grenade counts (G4).
+
+### G3 Flashbang (2026-12-13)
+- Shared `flashBlind` (map ray + `smokeBlocks`, facing and distance scaling, `FLASH_BLIND` tunables); `'flash'`
+  message (`FlashMsg`) from the server to each player it blinds (thrower + enemies).
+- Client: white-out overlay (`#flashwhite`), ringing + ducked sound (`Sfx.flashRing`), bang + white burst, procedural
+  flashbang model; practice runs the same rule on yourself.
+- Verified: practice: looking at it from 6 m 3.2 s, from 25 m 2.0 s, side-on 1.1 s, behind 0.38 s; behind a wall 0;
+  through smoke 0 (3.06 s without the smoke); the white-out holds, is half gone at 2.5 s and gone by 3.5 s. Online
+  (private room): the server flashed the thrower for 3.06 s. Not yet checked online: an enemy being flashed, a
+  teammate not being flashed (same code path, team rule on the server).
 
 ### G2 Smoke + molotov (2026-12-13)
 - Shared: `GrenadeDef.area` (smoke cloud / fire patch), `AreaSim` (areas sit on the floor below; fire needs a floor and

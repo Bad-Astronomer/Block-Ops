@@ -119,7 +119,28 @@ function molotovParts(): Part[] {
   return p;
 }
 
-const BUILDERS: Record<string, () => Part[]> = { karambit: karambitParts, frag: fragParts, smoke: smokeParts, molotov: molotovParts };
+/** Flashbang: a dark steel canister with rows of vent slots and a bright band, cap, lever and pin ring. Upright. */
+function flashParts(): Part[] {
+  const p: Part[] = [];
+  const BODY = 0x66707a, SLOT = 0x262a30, BAND = 0xd9dde2, METAL = 0x9aa3ab, METAL_DARK = 0x5d656d;
+  p.push({ size: [0.046, 0.1, 0.046], pos: [0, 0, 0], color: BODY });
+  p.push({ size: [0.052, 0.09, 0.04], pos: [0, 0, 0], color: BODY });
+  p.push({ size: [0.04, 0.09, 0.052], pos: [0, 0, 0], color: BODY });
+  // Vent slots (two rows, all four sides).
+  for (const y of [-0.022, 0.012]) {
+    p.push({ size: [0.054, 0.012, 0.014], pos: [0, y, 0], color: SLOT });
+    p.push({ size: [0.014, 0.012, 0.054], pos: [0, y, 0], color: SLOT });
+  }
+  p.push({ size: [0.054, 0.008, 0.054], pos: [0, 0.035, 0], color: BAND });
+  p.push({ size: [0.044, 0.006, 0.044], pos: [0, -0.052, 0], color: METAL_DARK });
+  p.push({ size: [0.022, 0.012, 0.022], pos: [0, 0.056, 0], color: METAL });
+  p.push({ size: [0.02, 0.006, 0.012], pos: [0.01, 0.064, 0], color: METAL });
+  p.push({ size: [0.006, 0.05, 0.012], pos: [0.026, 0.04, 0], color: METAL });
+  p.push({ size: [0.004, 0.02, 0.02], pos: [-0.016, 0.058, 0], color: METAL_DARK });
+  return p;
+}
+
+const BUILDERS: Record<string, () => Part[]> = { karambit: karambitParts, frag: fragParts, smoke: smokeParts, molotov: molotovParts, flash: flashParts };
 
 export function buildProcModel(name: string, length: number): WeaponModel {
   const parts = (BUILDERS[name] ?? karambitParts)();

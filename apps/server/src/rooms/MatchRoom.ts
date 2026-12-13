@@ -41,6 +41,8 @@ import {
   isValidInput,
   GrenadeSim,
   AreaSim,
+  flashBlind,
+  type FlashMsg,
   DEFAULT_GRENADES,
   isValidGrenades,
   type GrenadeIds,
@@ -617,6 +619,21 @@ export class MatchRoom extends Room {
     const area = GRENADES[g.typeIdx]?.area;
     if (area) {
       this.areas.add(GRENADES[g.typeIdx]!, g.owner, g.team, g.x, g.y, g.z);
+      return;
+    }
+    if (g.type === 'flash') {
+      // Blinds its thrower and enemies who can see it (not through walls or smoke), by how directly they look at it.
+      if (this.phase !== 'playing') return;
+      for (const o of this.players.values()) {
+        if (!o.alive || (o.id !== g.owner && o.team === g.team)) continue;
+        const f = o.body.feet;
+        const eye = eyeOf(f.x, f.y, f.z, o.body.move.crouched);
+        const secs = flashBlind(this.world, this.areas.list, g.x, g.y + 0.1, g.z, eye.x, eye.y, eye.z, o.yaw, o.pitch);
+        if (secs > 0) {
+          const msg: FlashMsg = [Math.round(secs * 100) / 100, round(g.x), round(g.y), round(g.z)];
+          o.client.send('flash', msg);
+        }
+      }
       return;
     }
     if (g.type !== 'frag' || !owner || this.phase !== 'playing') return;

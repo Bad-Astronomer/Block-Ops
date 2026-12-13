@@ -30,6 +30,7 @@ import type { AttachmentSet, WeaponMods } from './weapons/attachments.ts';
  *   'dmg'     DamageMsg                     to the victim: damage taken + attacker position
  *   'death'   DeathMsg                      broadcast: kill feed / effects
  *   'boom'    BoomMsg                       broadcast: a grenade went off (server-decided; damage already applied)
+ *   'flash'   FlashMsg                      to a player a flashbang blinded: how long + where it went off
  *   'spawn'   SpawnMsg                      to the player: (re)spawned
  *   'match'   MatchMsg                      on join, on every phase/score change, and every 5 s (timer resync)
  *   'notice'  string                        short toast for one player (e.g. team switch refused)
@@ -200,6 +201,8 @@ export type SnapGrenade = [number, number, number, number, number, number];
 export type SnapArea = [number, number, number, number, number, number, number];
 /** [serverTick, players, grenades in flight, smoke / fire areas] (the last two omitted when empty). */
 export type SnapshotMsg = [number, SnapPlayer[], SnapGrenade[]?, SnapArea[]?];
+/** You were flashed: [seconds of blindness, flash x, y, z]. */
+export type FlashMsg = [number, number, number, number];
 /** A grenade went off: [id, typeIdx, ownerId, x, y, z, inHand (0/1: overcooked)]. */
 export type BoomMsg = [number, number, number, number, number, number, number];
 

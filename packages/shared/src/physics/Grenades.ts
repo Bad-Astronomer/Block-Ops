@@ -1,5 +1,5 @@
 import RAPIER from '@dimforge/rapier3d-compat';
-import { GRENADES, GRENADE_PHYS, type GrenadeDef, type GrenadeType } from '../weapons/grenades.ts';
+import { FLASH_BLIND, GRENADES, GRENADE_PHYS, type GrenadeDef, type GrenadeType } from '../weapons/grenades.ts';
 import { PLAYER_MOVE_FILTER } from './world.ts';
 
 /**
@@ -147,6 +147,40 @@ export class GrenadeSim {
       }
     }
   }
+}
+
+let flashRayStore: RAPIER.Ray | null = null;
+
+/**
+ * How long a flashbang at (fx, fy, fz) blinds someone whose eye is at (ex, ey, ez) looking along yaw / pitch, in seconds
+ * (0 = not at all). Needs a clear line (map) and no smoke in between; scaled by how directly they look at it and how
+ * far it is. Server and practice use the same numbers.
+ */
+export function flashBlind(
+  world: RAPIER.World,
+  areas: readonly GrenadeArea[],
+  fx: number, fy: number, fz: number,
+  ex: number, ey: number, ez: number,
+  yaw: number, pitch: number,
+): number {
+  const dx = fx - ex, dy = fy - ey, dz = fz - ez;
+  const d = Math.hypot(dx, dy, dz);
+  if (d > FLASH_BLIND.range) return 0;
+  let facing = 1;
+  if (d > 0.5) {
+    const ray = (flashRayStore ??= new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 1, z: 0 }));
+    ray.origin.x = ex; ray.origin.y = ey; ray.origin.z = ez;
+    ray.dir.x = dx / d; ray.dir.y = dy / d; ray.dir.z = dz / d;
+    if (world.castRay(ray, d - 0.15, true, undefined, PLAYER_MOVE_FILTER)) return 0; // behind a wall
+    if (smokeBlocks(areas, ex, ey, ez, fx, fy, fz)) return 0; // smoke hides it
+    // How directly they look at it: full within ~53° of the view centre, fading to a flicker behind them.
+    const cp = Math.cos(pitch);
+    const dot = (-cp * Math.sin(yaw) * dx + Math.sin(pitch) * dy - cp * Math.cos(yaw) * dz) / d;
+    facing = dot >= 0.6 ? 1 : dot >= -0.2 ? FLASH_BLIND.behind + (1 - FLASH_BLIND.behind) * ((dot + 0.2) / 0.8) : FLASH_BLIND.behind;
+  }
+  const dist = d <= FLASH_BLIND.fullRange ? 1 : Math.max(0, 1 - (d - FLASH_BLIND.fullRange) / (FLASH_BLIND.range - FLASH_BLIND.fullRange));
+  const t = FLASH_BLIND.maxBlind * facing * (0.3 + 0.7 * dist);
+  return d > FLASH_BLIND.range || t < FLASH_BLIND.minBlind ? 0 : t;
 }
 
 /** Body heights (m above the feet) a blast can reach: chest, head, feet (standing / crouched). */

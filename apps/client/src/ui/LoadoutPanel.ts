@@ -54,7 +54,7 @@ export interface LoadoutHost {
 /** One line per grenade type on its tablet tile. */
 const NADE_INFO: Partial<Record<GrenadeType, string>> = {
   frag: 'Cook · kills within 2 m',
-  flash: 'Blinds',
+  flash: 'Cook · blinds up to 3 s',
   smoke: 'Blocks vision · 12 s',
   molotov: 'Burns the floor · 7 s',
 };

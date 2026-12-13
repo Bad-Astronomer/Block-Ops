@@ -200,6 +200,40 @@ export class Sfx {
     if (Math.random() < 0.3) this.noise(0.25, 400, 0.5, 0.12, 'lowpass', 0, dest);
   }
 
+  /** Flashbang going off: a sharp, bright crack (positional). */
+  flashBang(x: number, y: number, z: number, dist: number) {
+    if (!this.ok) return;
+    const dest = this.spatial(x, y, z, Math.min(1, dist / 70));
+    this.noise(0.08, 3800, 0.5, 0.9, 'bandpass', 0, dest);
+    this.noise(0.35, 900, 0.5, 0.5, 'lowpass', 0.01, dest);
+    this.tone(1800, 0.06, 0.25, 'square', 600, 0, dest);
+  }
+
+  /**
+   * You were flashed: a high ringing for about as long as you're blind, and everything else muffled (ducked) until it
+   * fades. The ring bypasses the duck.
+   */
+  flashRing(seconds: number) {
+    if (!this.ok || !this.master) return;
+    const c = this.ctx!;
+    const t = c.currentTime;
+    const strength = Math.min(1, seconds / 3);
+    const o = c.createOscillator();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(3400, t);
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(0.16 * strength * this.volume, t + 0.05);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + seconds + 0.8);
+    o.connect(g).connect(c.destination);
+    o.start(t);
+    o.stop(t + seconds + 0.9);
+    const m = this.master.gain;
+    m.cancelScheduledValues(t);
+    m.setValueAtTime(this.volume * (1 - 0.8 * strength), t);
+    m.linearRampToValueAtTime(this.volume, t + seconds + 0.6);
+  }
+
   /** Grenade pin pulled: a metallic ping + click. */
   pin() {
     if (!this.ok) return;

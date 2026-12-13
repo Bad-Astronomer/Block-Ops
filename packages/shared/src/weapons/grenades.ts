@@ -43,7 +43,14 @@ export const MOLOTOV: GrenadeDef = { kind: 'grenade', id: 'molotov', name: 'Molo
 export const GRENADES: GrenadeDef[] = [FRAG, FLASH, SMOKE, MOLOTOV];
 export const GRENADE_BY_ID: Record<string, GrenadeDef> = Object.fromEntries(GRENADES.map((g) => [g.id, g]));
 /** Types that are built so far (the rest can be picked but stay empty until they land). */
-export const GRENADES_READY: GrenadeType[] = ['frag', 'smoke', 'molotov'];
+export const GRENADES_READY: GrenadeType[] = ['frag', 'flash', 'smoke', 'molotov'];
+
+/**
+ * Flashbang blindness (owner 2026-12-13; server-decided, enemies + the thrower): up to `maxBlind` s looking straight at
+ * it within `fullRange` m, less the further you look away (behind you: a short flicker) and the further it is (none past
+ * `range`). Walls and smoke block it. The white-out holds, then fades over its last `fade` s.
+ */
+export const FLASH_BLIND = { maxBlind: 3.2, fullRange: 8, range: 40, minBlind: 0.25, fade: 1.4, behind: 0.12 };
 
 /** A player's two grenade picks (slots 4 and 5): two different types. */
 export type GrenadeIds = [GrenadeType, GrenadeType];

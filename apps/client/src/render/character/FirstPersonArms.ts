@@ -49,6 +49,7 @@ export const FP_GUN_HANDS: Record<string, FpHands> = {
   // Grenade upright in the fist: hand on the lower body, cap and lever showing above it.
   frag: { drop: 1.0 },
   smoke: { drop: 1.0 },
+  flash: { drop: 1.0 },
   molotov: { drop: 0.7 },
 };
 

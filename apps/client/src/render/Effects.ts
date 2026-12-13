@@ -36,6 +36,7 @@ const PALETTES: [THREE.Color, THREE.Color, THREE.Color][] = [
   [BLAST_HOT, BLAST_FIRE, BLAST_SMOKE],
   [new THREE.Color(0xf4f6f7), new THREE.Color(0xd9dcde), new THREE.Color(0xaeb3b6)],
   [new THREE.Color(0xfff3a0), new THREE.Color(0xff7a1a), new THREE.Color(0x5a2a18)],
+  [new THREE.Color(0xffffff), new THREE.Color(0xfffbe0), new THREE.Color(0xdcdcdc)],
 ];
 
 export class Effects {
@@ -163,8 +164,9 @@ export class Effects {
   }
 
   /** Smaller bursts: a smoke canister popping, a molotov bottle breaking into flame, steam from a fire put out. */
-  burst(at: THREE.Vector3, kind: 'smoke' | 'molotov' | 'steam') {
-    if (kind === 'smoke') this.blastCubes(at, 16, 1, 2.5, 0.3, 0.3, 0.6, 1);
+  burst(at: THREE.Vector3, kind: 'smoke' | 'molotov' | 'steam' | 'flash') {
+    if (kind === 'flash') this.blastCubes(at, 20, 3, 6, 0.3, 0.35, 0.12, 3);
+    else if (kind === 'smoke') this.blastCubes(at, 16, 1, 2.5, 0.3, 0.3, 0.6, 1);
     else if (kind === 'steam') this.blastCubes(at, 14, 0.5, 1.5, 0.25, 0.35, 0.9, 1);
     else {
       this.blastCubes(at, 22, 1.5, 4, 0.25, 0.35, 0.5, 2);

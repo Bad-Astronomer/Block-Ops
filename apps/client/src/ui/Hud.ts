@@ -60,6 +60,22 @@ export class Hud {
     this.set(this.score, 'score', String(n));
   }
 
+  private flashEl: HTMLDivElement | null = null;
+  private flashShown = -1;
+  /** Flashbang white-out: 0 = none, 1 = fully white. */
+  setFlash(opacity: number) {
+    const v = Math.round(opacity * 50) / 50;
+    if (v === this.flashShown) return;
+    this.flashShown = v;
+    if (!this.flashEl) {
+      this.flashEl = document.createElement('div');
+      this.flashEl.id = 'flashwhite';
+      this.crosshair.parentElement!.append(this.flashEl);
+    }
+    this.flashEl.style.opacity = String(v);
+    this.flashEl.style.display = v > 0 ? '' : 'none';
+  }
+
   private cookRing: HTMLDivElement | null = null;
   private cookShown = -1;
   /** Grenade fuse ring beside the crosshair while cooking: `left` 1 → 0 (fuse used up), null hides it. */
