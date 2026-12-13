@@ -32,6 +32,9 @@ const newRoomTime = $<HTMLSelectElement>('new-room-time');
 const newRoomKills = $<HTMLSelectElement>('new-room-kills');
 const newRoomHp = $<HTMLSelectElement>('new-room-hp');
 const newRoomBots = $<HTMLSelectElement>('new-room-bots');
+const newRoomMode = $<HTMLSelectElement>('new-room-mode');
+// Dev builds only: the Zombies test mode (TRD-006). The playtest build never offers it (and its server refuses it).
+if (import.meta.env.DEV) $('new-room-mode-wrap').hidden = false;
 const matchActions = $('match-actions');
 const switchTeamBtn = $<HTMLButtonElement>('switch-team');
 const restartBtn = $<HTMLButtonElement>('restart-match');
@@ -400,9 +403,10 @@ function renderRooms() {
       el.querySelector('.name')!.textContent = r.metadata?.roomName ?? 'Room';
       const m = r.metadata;
       const meta = el.querySelector('.meta')!;
-      const mapName = m?.map ? mapById(m.map).def.name : '';
+      // The server lists the map's display name (older code expected an id): accept either.
+      const mapName = m?.map ? (mapById(m.map).id === m.map ? mapById(m.map).def.name : m.map) : '';
       meta.textContent = m?.timeLimit
-        ? `TDM · ${mapName} · ${m.timeLimit} min · ${m.killLimit} kills${m.maxHp && m.maxHp !== 100 ? ` · ${m.maxHp} HP` : ''}${m.bots ? ` · ${m.bots} bots` : ''} · ${r.roomId}`
+        ? `${m.mode ?? 'TDM'} · ${mapName} · ${m.timeLimit} min · ${m.killLimit} kills${m.maxHp && m.maxHp !== 100 ? ` · ${m.maxHp} HP` : ''}${m.bots ? ` · ${m.bots} bots` : ''} · ${r.roomId}`
         : `${mapName} · ${r.roomId}`;
       if (m?.time) meta.insertAdjacentHTML('afterbegin', pickIcons({ time: m.time === 'night' ? 'night' : 'day', weather: m.weather }));
       el.querySelector('.count')!.textContent = `${r.clients}/${r.maxClients}`;
@@ -463,7 +467,8 @@ createBtn.addEventListener('click', () => {
   const matchSeconds = Number(new URLSearchParams(location.search).get('matchsecs')) || undefined; // testing
   const maxHp = Number(newRoomHp.value) || MATCH.defaultHp;
   const bots = (['easy', 'normal', 'hard'] as const).find((b) => b === newRoomBots.value); // '' = off (default)
-  void enterOnline(() => lobby.create({ roomName, maxPlayers, map: picker.pick.map, time: picker.pick.time, weather: picker.pick.weather, playerName: name, timeLimit, killLimit, maxHp, bots, matchSeconds, loadout: game.settings.loadout, nades: game.settings.nades, att: game.loadoutAtt() }));
+  const mode = import.meta.env.DEV && newRoomMode.value === 'zombies' ? ('zombies' as const) : undefined;
+  void enterOnline(() => lobby.create({ roomName, maxPlayers, map: picker.pick.map, time: picker.pick.time, weather: picker.pick.weather, playerName: name, timeLimit, killLimit, maxHp, bots, mode, matchSeconds, loadout: game.settings.loadout, nades: game.settings.nades, att: game.loadoutAtt() }));
 });
 /** Quick play: the busiest room that has space, or a new room with the default settings. */
 quickBtn.addEventListener('click', () => {

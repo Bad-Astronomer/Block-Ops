@@ -81,6 +81,7 @@ import { Player, type PendingInput } from './Player.ts';
 import { Weapon } from './Weapon.ts';
 import { Targets } from './Targets.ts';
 import { ClientGrenades } from './Grenades.ts';
+import { ZombiesClient } from './ZombiesClient.ts';
 import { skinStore } from '../net/Skins.ts';
 import { ATT_VISUALS, visualFor, type WeaponVisual } from './WeaponCatalog.ts';
 
@@ -186,6 +187,8 @@ export class Game {
   private readonly sunX = new THREE.Vector3();
   private readonly sunY = new THREE.Vector3();
   private effects = new Effects();
+  /** Zombies test mode: the server's horde, drawn (online sessions). */
+  private zombies: ZombiesClient | null = null;
   private viewmodel: Viewmodel;
   private scoped = false;
   /** Loadout slot the player wants (0 = primary, 1 = secondary, 2 = melee). */
@@ -551,6 +554,10 @@ export class Game {
     const remotes = new RemotePlayers();
     this.scene.add(enableFlashlights(remotes.group, FL_CHARACTERS));
     remotes.myId = welcome.id;
+    const zombies = (this.zombies = new ZombiesClient(this.effects));
+    this.scene.add(zombies.group);
+    net.onZSnap = (m) => zombies.onSnap(m);
+    net.onZEvent = (m) => zombies.onEvent(m);
     player.spawn(welcome.spawn.x, welcome.spawn.y, welcome.spawn.z, welcome.spawn.yaw);
     const weapon = new Weapon(physics);
     weapon.setLoadout(welcome.spawn.loadout, welcome.spawn.mods, welcome.spawn.nades);
@@ -829,6 +836,11 @@ export class Game {
       s.remotes.clear();
       this.scene.remove(s.remotes.group);
     }
+    if (this.zombies) {
+      this.zombies.clear();
+      this.scene.remove(this.zombies.group);
+      this.zombies = null;
+    }
     this.beams.begin();
     this.beams.end();
     clearFlashlights();
@@ -953,6 +965,7 @@ export class Game {
         pointLights.steady(`fire${a.id}`, a.x, a.y + 0.7, a.z, FIRE_COLOR, 5 * flick * Math.max(0, fade), 10);
       }
     }
+    this.zombies?.update(frameDt, this.camera.position);
     pointLights.update(frameDt);
     this.followShadow();
     this.lightViewmodel();

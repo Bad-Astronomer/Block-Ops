@@ -103,8 +103,12 @@ import {
 } from '@blockops/shared';
 import { SkinRelay } from './skins.ts';
 import { BotBrain, type BotHost } from '../bots/BotBrain.ts';
-import { navFor } from '../bots/NavGrid.ts';
+import { navFor } from '@blockops/shared';
 import { BOT_NAMES, BOT_PROFILES, BOT_SKILL_IDS, pickBotLoadout, type BotSkillId } from '../bots/profiles.ts';
+import { ZombieTest } from './ZombieTest.ts';
+
+/** `npm run dev` server (`--dev`): dev-only modes such as the Zombies test are allowed. */
+const DEV_SERVER = process.argv.includes('--dev');
 
 /** A* searches allowed per room per server tick (all bots together): path planning never spikes a tick. */
 const PATHS_PER_TICK = 1;
@@ -278,6 +282,8 @@ export class MatchRoom extends Room {
   /** Bots fill empty slots up to max players at this skill (null = off, the default). */
   private botSkill: BotSkillId | null = null;
   private botHost: BotHost | null = null;
+  /** Zombies test mode (dev server only, TRD-006): the horde, waves, zombie hits. */
+  private zombies: ZombieTest | null = null;
   private pathBudget = 0;
   /** Dev: server tick cost with bots (logged every 30 s). */
   private tickMs = { sum: 0, max: 0, n: 0 };
@@ -291,7 +297,8 @@ export class MatchRoom extends Room {
     this.movedUntil = options?.moved ? Date.now() + 30_000 : 0;
     if (options?.moved) this.clock.setTimeout(() => { if (!this.humanCount()) void this.disconnect(); }, 30_000);
     await initPhysics();
-    const chosen = mapById(options?.map);
+    const zmode = options?.mode === 'zombies' && DEV_SERVER;
+    const chosen = mapById(zmode ? 'mudline' : options?.map);
     this.map = chosen.def;
     this.mapId = chosen.id;
     const times = timesOf(chosen.def);
@@ -301,20 +308,35 @@ export class MatchRoom extends Room {
     this.world = createMapWorld(this.map);
     this.nades = new GrenadeSim(this.world);
     this.areas = new AreaSim(this.world);
+    if (zmode) {
+      this.zombies = new ZombieTest(this.world, this.map, {
+        targets: () => {
+          const out: { id: number; x: number; y: number; z: number }[] = [];
+          for (const p of this.players.values()) if (p.alive && !p.bot) out.push({ id: p.id, x: p.body.feet.x, y: p.body.feet.y, z: p.body.feet.z });
+          return out;
+        },
+        hurt: (id, amount, x, z) => {
+          const p = this.playerById(id);
+          if (p) this.zombieHurt(p, amount, x, z);
+        },
+        broadcast: (type, msg) => this.broadcast(type, msg),
+        notice: (text) => this.broadcast('notice', text),
+      });
+    }
 
     const max = Number(options?.maxPlayers);
     this.maxClients = Number.isFinite(max) ? Math.max(2, Math.min(MAX_PLAYERS, Math.round(max))) : 8;
     this.timeLimit = pick(MATCH.timeLimits, options?.timeLimit, MATCH.defaultTimeLimit);
     this.killLimit = pick(MATCH.killLimits, options?.killLimit, MATCH.defaultKillLimit);
     this.maxHp = pick(MATCH.hpOptions, options?.maxHp, MATCH.defaultHp);
-    this.botSkill = BOT_SKILL_IDS.includes(options?.bots as BotSkillId) ? (options!.bots as BotSkillId) : null;
+    this.botSkill = !zmode && BOT_SKILL_IDS.includes(options?.bots as BotSkillId) ? (options!.bots as BotSkillId) : null;
     if (this.botSkill) this.setupBots();
     const meta: RoomMetadata = {
       roomName: sanitizeName(options?.roomName, 'BlockOps room'),
       map: this.map.name,
       time: this.time,
       weather: this.weather,
-      mode: 'TDM',
+      mode: zmode ? 'Zombies' : 'TDM',
       timeLimit: this.timeLimit,
       killLimit: this.killLimit,
       maxHp: this.maxHp,
@@ -323,6 +345,7 @@ export class MatchRoom extends Room {
     await this.setMetadata(meta);
     const secs = Number(options?.matchSeconds);
     this.matchSeconds = Number.isFinite(secs) && secs >= 10 && secs <= 3600 ? Math.round(secs) : this.timeLimit * 60;
+    if (zmode) this.matchSeconds = 3600; // the test mode has no clock to speak of
     this.phaseEndsTick = this.matchSeconds * TICK_RATE;
 
     this.onMessage('in', (client, cmd: unknown) => {
@@ -468,7 +491,7 @@ export class MatchRoom extends Room {
       client,
       name: name || `Player ${id}`,
       color,
-      team: team ?? (teamCounts[0] <= teamCounts[1] ? 0 : 1),
+      team: team ?? (this.zombies ? 0 : teamCounts[0] <= teamCounts[1] ? 0 : 1),
       body: new PlayerBody(this.world),
       weapon: createWeaponState(makeLoadout(DEFAULT_LOADOUT)),
       loadout: makeLoadout(DEFAULT_LOADOUT),
@@ -627,6 +650,17 @@ export class MatchRoom extends Room {
     for (const p of this.players.values()) if (p.bot) bots++;
     console.log(`[room ${this.roomId}] tick avg ${(t.sum / t.n).toFixed(2)} ms, max ${t.max.toFixed(2)} ms (${bots} bots, ${this.players.size} players)`);
     t.sum = t.max = t.n = 0;
+  }
+
+  /** A zombie's swipe landed (test mode): like damage(), with no attacking player. */
+  private zombieHurt(v: ServerPlayer, amount: number, zx: number, zz: number) {
+    if (!v.alive || this.serverTick < v.protectedUntil || this.phase !== 'playing') return;
+    const dealt = Math.min(v.hp, amount);
+    v.hp -= amount;
+    v.lastDamageTick = this.serverTick;
+    const dmgMsg: DamageMsg = [0, Math.round(dealt), round(zx), round(zz), Math.max(0, Math.round(v.hp))];
+    v.client.send('dmg', dmgMsg);
+    if (v.hp <= 0) this.kill(v, null, 'zombie', false);
   }
 
   /** Bots on the other team within earshot of a gunshot. */
@@ -791,6 +825,10 @@ export class MatchRoom extends Room {
     this.world.step();
     this.nades.step(TICK_DT, (g) => this.explode(g, false));
     this.areas.step(TICK_DT, (a, dmg) => this.burn(a, dmg));
+    if (this.zombies && this.phase === 'playing') {
+      this.zombies.tick(TICK_DT);
+      if (tick % 3 === 0) this.broadcast('zsnap', this.zombies.snapshot(tick));
+    }
 
     // Record poses for lag compensation.
     for (const p of this.players.values()) {
@@ -876,6 +914,7 @@ export class MatchRoom extends Room {
   private burn(a: GrenadeArea, dmg: number) {
     const owner = this.playerById(a.owner);
     if (!owner || this.phase !== 'playing') return;
+    this.zombies?.blast(a.x, a.y, a.z, a.radius, dmg * 1.5, owner.yaw);
     for (const o of this.players.values()) {
       if (!o.alive || (o !== owner && o.team === a.team)) continue;
       const f = o.body.feet;
@@ -920,6 +959,7 @@ export class MatchRoom extends Room {
     }
     if (g.type !== 'frag' || !owner || this.phase !== 'playing') return;
     const def = GRENADES[g.typeIdx]!;
+    this.zombies?.blast(g.x, g.y, g.z, def.radius ?? 6, 450, owner.yaw);
     for (const o of this.players.values()) {
       if (!o.alive || (o !== owner && o.team === g.team)) continue;
       const f = o.body.feet;
@@ -974,16 +1014,33 @@ export class MatchRoom extends Room {
       if (hit && (!best || hit.t < best.t)) best = { victim: o, t: hit.t, head: hit.head, zone: hit.zone };
     }
 
-    const endT = best ? best.t : mapT;
+    // Zombies (test mode): no rewind yet (they are server-side, there is no lag to compensate for their own moves).
+    const zh = this.zombies ? this.zombies.rayHit(eye, dir, best ? best.t : mapT, visual ? 0 : meleePad) : null;
+    if (zh) best = null;
+    const endT = zh ? zh.t : best ? best.t : mapT;
     if (visual) {
       shooter.lastShotTick = this.serverTick;
       this.botsHear(shooter, eye, WEAPONS[weapon]);
-      const n = !best && mapHit ? mapHit.normal : { x: 0, y: 0, z: 0 };
+      const n = !best && !zh && mapHit ? mapHit.normal : { x: 0, y: 0, z: 0 };
       this.broadcast(
         'shot',
-        [shooter.id, eye.x, eye.y, eye.z, eye.x + dir.x * endT, eye.y + dir.y * endT, eye.z + dir.z * endT, best ? 0 : n.x, best ? 0 : n.y, best ? 0 : n.z],
+        [shooter.id, eye.x, eye.y, eye.z, eye.x + dir.x * endT, eye.y + dir.y * endT, eye.z + dir.z * endT, best || zh ? 0 : n.x, best || zh ? 0 : n.y, best || zh ? 0 : n.z],
         { except: shooter.client },
       );
+    }
+    if (zh && this.zombies) {
+      // Headshots ×2 on zombies (docs/design/ZOMBIES.md).
+      const dmg = damageFor('chest', zh.t) * (zh.head ? 2 : 1) * backstabMul;
+      const at = { x: eye.x + dir.x * zh.t, y: eye.y + dir.y * zh.t, z: eye.z + dir.z * zh.t };
+      const killed = this.zombies.damage(zh.i, dmg, zh.head, shooter.yaw, at);
+      const hitMsg: HitMsg = [0, Math.round(dmg), zh.head ? 1 : 0, killed ? 1 : 0];
+      shooter.client.send('hit', hitMsg);
+      if (killed) {
+        shooter.kills++;
+        if (zh.head) shooter.headshots++;
+        this.broadcastRoster();
+      }
+      return;
     }
     if (!best) return;
 
@@ -1180,6 +1237,7 @@ export class MatchRoom extends Room {
 
   /** New match: reset scores and stats, respawn everyone. */
   private startMatch() {
+    this.zombies?.reset();
     this.nades.clear();
     this.areas.clear();
     this.phase = 'playing';
@@ -1200,6 +1258,7 @@ export class MatchRoom extends Room {
 
   /** Switch to the other team if that keeps the teams within one player of each other; respawn there. */
   private switchTeam(p: ServerPlayer) {
+    if (this.zombies) return; // one squad against the dead
     const counts = [0, 0];
     for (const o of this.players.values()) if (!o.bot) counts[o.team]!++;
     const to = 1 - p.team;

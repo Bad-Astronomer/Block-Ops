@@ -120,6 +120,9 @@ export class NetSession {
   onHit: (m: HitMsg) => void = () => {};
   onDamage: (m: DamageMsg) => void = () => {};
   onDeath: (m: DeathMsg) => void = () => {};
+  /** Zombies test mode: the horde (ZombiesClient) — 'zsnap' snapshots and 'zev' events. */
+  onZSnap: (m: number[]) => void = () => {};
+  onZEvent: (m: number[]) => void = () => {};
   /** A grenade went off (server-decided). */
   onBoom: (m: BoomMsg) => void = () => {};
   /** A flashbang blinded you (server-decided). */
@@ -189,6 +192,8 @@ export class NetSession {
     this.on('hit', (m: HitMsg) => this.onHit(m));
     this.on('dmg', (m: DamageMsg) => this.onDamage(m));
     this.on('death', (m: DeathMsg) => this.onDeath(m));
+    this.on('zsnap', (m: number[]) => this.onZSnap(m));
+    this.on('zev', (m: number[]) => this.onZEvent(m));
     this.on('spawn', (m: SpawnMsg) => this.onSpawn(m));
     this.on('match', (m: MatchMsg) => {
       this.match = m;

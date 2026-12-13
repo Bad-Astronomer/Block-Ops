@@ -100,7 +100,7 @@ export class Announcer {
    */
   deathCard(m: DeathMsg, roster: ReadonlyMap<number, RosterEntry>, myId: number) {
     if (!m.killer || m.killer === m.victim) {
-      const [g, text] = !m.killer ? (['fall', 'YOU FELL'] as const) : m.weapon === 'molotov' ? (['fire', 'YOU BURNED'] as const) : (['skull', 'YOU BLEW YOURSELF UP'] as const);
+      const [g, text] = m.weapon === 'zombie' ? (['skull', 'THE DEAD GOT YOU'] as const) : !m.killer ? (['fall', 'YOU FELL'] as const) : m.weapon === 'molotov' ? (['fire', 'YOU BURNED'] as const) : (['skull', 'YOU BLEW YOURSELF UP'] as const);
       this.hud.showDeathCard(`<div class="dc-solo">${glyph(g, 'glyph dc-big')}<b>${text}</b></div>`);
       return;
     }
