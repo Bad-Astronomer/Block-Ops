@@ -16,3 +16,6 @@ export * from './tuning.ts';
 export * from './physics/world.ts';
 export * from './physics/PlayerBody.ts';
 export * from './maps/index.ts';
+export * from './nav/NavGrid.ts';
+export * from './nav/FlowField.ts';
+export * from './zombies/Horde.ts';

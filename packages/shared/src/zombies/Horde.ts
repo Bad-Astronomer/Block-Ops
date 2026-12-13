@@ -1,0 +1,669 @@
+import { FlowField } from '../nav/FlowField.ts';
+import { NAV_DROP, NAV_JUMP, NAV_WALK, type NavGrid } from '../nav/NavGrid.ts';
+
+/**
+ * The horde simulation (TRD-006 §4.3, ADR-0009): every zombie of a room, shared by the server (authority, Z1) and the
+ * client's Zombie Lab. Built for numbers:
+ *
+ * - **Struct of arrays.** All state lives in typed arrays indexed by slot; the per-tick loop allocates nothing.
+ * - **One flow field for everyone** (FlowField.ts): an incremental Dijkstra from the players, a budget of nodes per tick.
+ *   A zombie never searches a path; it looks up its next node.
+ * - **Grid-walking.** Zombies move freely in x/z but only onto nav nodes linked to the one they stand on, so they can't
+ *   walk through walls, fall off a ledge by accident, or get stuck on a step. Ledges are taken on purpose: they
+ *   **climb** at jump edges and **drop** at drop edges, exactly where the field says to.
+ * - **Direct charge.** On the same level and in sight (a cheap ray, checked a few times a second per zombie), they run
+ *   straight at you instead of following the grid.
+ * - **Crowding.** A spatial hash (1 m cells) pushes neighbours apart, so a horde spreads round you instead of stacking.
+ *
+ * Rendering / networking read the arrays (position, yaw, state, speed) and the event queue (swipes, hits, lunges).
+ */
+
+export const enum ZState {
+  Free = 0,
+  Rise = 1,
+  Chase = 2,
+  Attack = 3,
+  Coil = 4,
+  Air = 5,
+  Climb = 6,
+  Dead = 7,
+}
+
+export const enum ZEvent {
+  Swipe = 1,
+  /** The swipe landed: `arg` = target index. */
+  Hit = 2,
+  Lunge = 3,
+  Landed = 4,
+}
+
+export interface ZombieKindStats {
+  id: string;
+  /** Ground speed range (m/s); each zombie rolls its own. */
+  speed: [number, number];
+  /** Melee reach (m) and the wind-up before the hit lands (s), cooldown after (s). */
+  reach: number;
+  wind: number;
+  cooldown: number;
+  /** Turn rate (rad/s). */
+  turn: number;
+  /** Personal space radius (m). */
+  radius: number;
+  /** Leaps at you from 2.8–6 m. */
+  lunge?: boolean;
+  /** Seconds to climb a jump edge (1 m ledge). */
+  climb: number;
+  hp: number;
+}
+
+/** Kinds in index order (the network will send the index). Speeds are TRD-006 §6 starting points. */
+export const ZOMBIE_STATS: ZombieKindStats[] = [
+  { id: 'shambler', speed: [1.1, 1.8], reach: 1.5, wind: 0.33, cooldown: 0.9, turn: 3.2, radius: 0.38, climb: 0.7, hp: 110 },
+  { id: 'sprinter', speed: [6.2, 7.4], reach: 1.5, wind: 0.28, cooldown: 0.8, turn: 7, radius: 0.36, climb: 0.45, hp: 80 },
+  { id: 'lunger', speed: [2.8, 3.6], reach: 1.5, wind: 0.3, cooldown: 0.9, turn: 6, radius: 0.36, lunge: true, climb: 0.5, hp: 90 },
+  { id: 'crawler', speed: [1.3, 1.8], reach: 1.3, wind: 0.35, cooldown: 1, turn: 2.6, radius: 0.36, climb: 0.9, hp: 70 },
+  { id: 'gasser', speed: [1.3, 1.8], reach: 1.5, wind: 0.4, cooldown: 1.1, turn: 2.8, radius: 0.48, climb: 0.8, hp: 120 },
+  { id: 'brute', speed: [1.9, 2.3], reach: 2.1, wind: 0.45, cooldown: 1.5, turn: 2.2, radius: 0.6, climb: 0.9, hp: 450 },
+  { id: 'sapper', speed: [2.4, 2.9], reach: 1.5, wind: 0.33, cooldown: 0.9, turn: 4, radius: 0.38, climb: 0.5, hp: 110 },
+  { id: 'major', speed: [1.3, 1.3], reach: 4.2, wind: 0.9, cooldown: 3.2, turn: 1.6, radius: 1.3, climb: 1.2, hp: 2600 },
+];
+export const zombieKindIndex = (id: string) => ZOMBIE_STATS.findIndex((k) => k.id === id);
+
+export interface HordeTarget {
+  x: number;
+  y: number;
+  z: number;
+  alive: boolean;
+}
+
+/** Line of sight between two points (map only). Supplied by the host (Rapier ray); optional. */
+export type LosFn = (ax: number, ay: number, az: number, bx: number, by: number, bz: number) => boolean;
+
+const GRAVITY = 22;
+const RISE_TIME = 1.6;
+const COIL_TIME = 0.38;
+/** Nodes expanded per tick by the flow-field build (≈ 0.3–0.6 ms). */
+const FLOW_BUDGET = 5000;
+/** Rebuild the field at least this often (s), and sooner when a player moves to another node. */
+const FLOW_EVERY = 0.35;
+/** How far ahead along the field a zombie aims (nodes of 0.5 m). */
+const LOOKAHEAD = 4;
+const HASH_CELL = 1;
+/** Ledges up to this high (m) are taken in stride (crater rims, kerbs); only real ledges get the clamber / drop. */
+const HOP = 0.75;
+/** Walkable nodes within this distance of a player seed the flow field (m). */
+const SEED_R = 3;
+/** Zombies claw at a player up to this far above them (no perching on walls and crates out of reach). */
+const REACH_UP = 2.4;
+const EVENTS = 512;
+
+export class Horde {
+  readonly cap: number;
+  // ---- per-zombie state (struct of arrays)
+  readonly kind: Uint8Array;
+  readonly state: Uint8Array;
+  readonly x: Float32Array;
+  readonly y: Float32Array;
+  readonly z: Float32Array;
+  readonly yaw: Float32Array;
+  /** Horizontal speed over the last tick (animation). */
+  readonly speed: Float32Array;
+  readonly hp: Float32Array;
+  readonly node: Int32Array;
+  private vx: Float32Array;
+  private vy: Float32Array;
+  private vz: Float32Array;
+  private baseSpeed: Float32Array;
+  private timer: Float32Array;
+  private cool: Float32Array;
+  private lungeCd: Float32Array;
+  private target: Int8Array;
+  private sight: Uint8Array;
+  private sightT: Float32Array;
+  /** Climb: start / end points. */
+  private cx: Float32Array;
+  private cy: Float32Array;
+  private cz: Float32Array;
+  private ex: Float32Array;
+  private ey: Float32Array;
+  private ez: Float32Array;
+  private stuckT: Float32Array;
+  private lastX: Float32Array;
+  private lastZ: Float32Array;
+  private jx: Float32Array;
+  private jz: Float32Array;
+  private jitterT: Float32Array;
+
+  // ---- events (ring)
+  readonly evType = new Uint8Array(EVENTS);
+  readonly evId = new Int32Array(EVENTS);
+  readonly evArg = new Int32Array(EVENTS);
+  evCount = 0;
+
+  readonly flow: FlowField;
+  targets: HordeTarget[] = [];
+  private goals: Int32Array;
+  private lastGoals: Int32Array;
+  private flowT = 0;
+  private free: number[] = [];
+  // spatial hash
+  private hx0: number;
+  private hz0: number;
+  private hnx: number;
+  private hnz: number;
+  private head: Int32Array;
+  private nextInCell: Int32Array;
+  private seed = 12345;
+  /** Last step's cost (ms) and the flow build's progress, for the dev overlay. */
+  stepMs = 0;
+  /** Current wave (1-based): sets zombie speeds (`waveSpeed`). The lab leaves it at 1. */
+  wave = 1;
+  alive = 0;
+
+  constructor(readonly nav: NavGrid, cap = 256, readonly los: LosFn | null = null) {
+    this.cap = cap;
+    const f32 = () => new Float32Array(cap);
+    this.kind = new Uint8Array(cap);
+    this.state = new Uint8Array(cap);
+    this.x = f32(); this.y = f32(); this.z = f32(); this.yaw = f32(); this.speed = f32(); this.hp = f32();
+    this.node = new Int32Array(cap).fill(-1);
+    this.vx = f32(); this.vy = f32(); this.vz = f32();
+    this.baseSpeed = f32(); this.timer = f32(); this.cool = f32(); this.lungeCd = f32();
+    this.target = new Int8Array(cap);
+    this.sight = new Uint8Array(cap);
+    this.sightT = f32();
+    this.cx = f32(); this.cy = f32(); this.cz = f32(); this.ex = f32(); this.ey = f32(); this.ez = f32();
+    this.stuckT = f32(); this.lastX = f32(); this.lastZ = f32(); this.jx = f32(); this.jz = f32(); this.jitterT = f32();
+    for (let i = cap - 1; i >= 0; i--) this.free.push(i);
+    this.flow = new FlowField(nav);
+    this.goals = new Int32Array(8).fill(-1);
+    this.lastGoals = new Int32Array(8).fill(-2);
+    this.hx0 = nav.x0;
+    this.hz0 = nav.z0;
+    this.hnx = Math.ceil((nav.nx * 0.5) / HASH_CELL) + 1;
+    this.hnz = Math.ceil((nav.nz * 0.5) / HASH_CELL) + 1;
+    this.head = new Int32Array(this.hnx * this.hnz);
+    this.nextInCell = new Int32Array(cap);
+  }
+
+  private rnd(): number {
+    this.seed = (this.seed * 16807) % 2147483647;
+    return this.seed / 2147483647;
+  }
+
+  /** Add a zombie standing at (x, y, z) (snapped to the grid). Returns its slot, or −1 (full / no floor there). */
+  spawn(kindIdx: number, x: number, y: number, z: number, rise = true): number {
+    const k = this.nav.nearest(x, y, z);
+    if (k < 0 || !this.free.length) return -1;
+    const i = this.free.pop()!;
+    const st = ZOMBIE_STATS[kindIdx]!;
+    this.kind[i] = kindIdx;
+    this.state[i] = rise ? ZState.Rise : ZState.Chase;
+    this.timer[i] = rise ? RISE_TIME : 0;
+    this.x[i] = this.nav.px[k]!; this.y[i] = this.nav.py[k]!; this.z[i] = this.nav.pz[k]!;
+    this.node[i] = k;
+    this.hp[i] = st.hp;
+    this.baseSpeed[i] = st.speed[0] + (st.speed[1] - st.speed[0]) * this.rnd();
+    this.cool[i] = 0.5;
+    this.lungeCd[i] = 1 + this.rnd() * 2;
+    this.speed[i] = 0;
+    this.sightT[i] = this.rnd() * 0.25;
+    this.stuckT[i] = 0;
+    this.lastX[i] = this.x[i]!;
+    this.lastZ[i] = this.z[i]!;
+    this.jitterT[i] = 0;
+    this.alive++;
+    return i;
+  }
+
+  /** Mark dead (stays in its slot for the death animation until `remove`). */
+  kill(i: number) {
+    if (this.state[i] === ZState.Free || this.state[i] === ZState.Dead) return;
+    this.state[i] = ZState.Dead;
+    this.alive--;
+  }
+
+  /** Free a slot. */
+  remove(i: number) {
+    if (this.state[i] === ZState.Free) return;
+    if (this.state[i] !== ZState.Dead) this.alive--;
+    this.state[i] = ZState.Free;
+    this.node[i] = -1;
+    this.free.push(i);
+  }
+
+  private emit(type: ZEvent, id: number, arg = 0) {
+    if (this.evCount >= EVENTS) return;
+    this.evType[this.evCount] = type;
+    this.evId[this.evCount] = id;
+    this.evArg[this.evCount] = arg;
+    this.evCount++;
+  }
+
+  /** Advance the horde by dt (call at the sim rate). Clears and refills the event queue. */
+  step(dt: number) {
+    const t0 = performance.now();
+    this.evCount = 0;
+    this.updateFlow(dt);
+    this.rebuildHash();
+    for (let i = 0; i < this.cap; i++) {
+      const s = this.state[i]!;
+      if (s === ZState.Free || s === ZState.Dead) continue;
+      this.tickOne(i, dt);
+    }
+    this.stepMs = performance.now() - t0;
+  }
+
+  // ---- flow field --------------------------------------------------------------------------------------------------
+
+  private seedNode = new Int32Array(4096);
+  private seedCost = new Float32Array(4096);
+
+  /**
+   * Seed the field from every walkable node within SEED_R of each player, starting at its distance to them. A player
+   * standing somewhere the grid can't reach (a wall top, a crate, a chimney) still pulls the horde to the closest ground
+   * below — the field is never empty because of where someone stands.
+   */
+  private updateFlow(dt: number) {
+    const nav = this.nav;
+    let changed = false;
+    let n = 0;
+    for (let g = 0; g < this.goals.length; g++) {
+      const tg = this.targets[g];
+      let bestK = -1, bestC = Infinity;
+      if (tg && tg.alive) {
+        // Pass 1: walkable nodes on their own level. Pass 2 (only if they're perched somewhere unwalkable — a wall top,
+        // a chimney, a crate): the ground anywhere below within reach, so the horde gathers underneath and claws up.
+        // Never both: a player on open ground must not pull zombies into a tunnel or trench beneath them.
+        const main = nav.roam.length ? nav.comp[nav.roam[0]!]! : -1;
+        for (let pass = 0; pass < 2 && bestK < 0; pass++) {
+          const n0 = n;
+          const rad = pass ? SEED_R + 1.5 : SEED_R;
+          const R = Math.ceil(rad / 0.5);
+          const cx = nav.cellX(tg.x), cz = nav.cellZ(tg.z);
+          for (let iz = cz - R; iz <= cz + R; iz++) for (let ix = cx - R; ix <= cx + R; ix++) {
+            if (ix < 0 || iz < 0 || ix >= nav.nx || iz >= nav.nz) continue;
+            const col = iz * nav.nx + ix;
+            for (let k = nav.colStart[col]!, e = k + nav.colCount[col]!; k < e; k++) {
+              const dy = nav.py[k]! - tg.y;
+              if (dy > 0.6 || (pass === 0 ? dy < -0.6 : dy < -8)) continue;
+              if (pass === 1 && nav.comp[k] !== main) continue;
+              const dh = Math.hypot(nav.px[k]! - tg.x, nav.pz[k]! - tg.z);
+              if (dh > rad) continue;
+              const c = dh + Math.max(0, -dy - 0.6);
+              if (n < this.seedNode.length) { this.seedNode[n] = k; this.seedCost[n] = c; n++; }
+              if (c < bestC && (pass === 1 || nav.comp[k] === main)) { bestC = c; bestK = k; }
+            }
+          }
+          // Their level is an island nothing walks to (a wall top): drop those seeds and try the ground below.
+          if (bestK < 0) n = n0;
+        }
+        if (bestK < 0) {
+          // Nothing walkable anywhere near: the nearest node at all.
+          bestK = nav.nearest(tg.x, tg.y, tg.z);
+          if (bestK >= 0 && n < this.seedNode.length) { this.seedNode[n] = bestK; this.seedCost[n] = 0; n++; }
+        }
+      }
+      this.goals[g] = bestK;
+      if (bestK !== this.lastGoals[g]) changed = true;
+    }
+    this.flowT -= dt;
+    if (!this.flow.busy && (changed || this.flowT <= 0)) {
+      this.lastGoals.set(this.goals);
+      this.flow.begin(this.seedNode, this.seedCost, n);
+      this.flowT = FLOW_EVERY;
+    }
+    this.flow.step(FLOW_BUDGET);
+  }
+
+  // ---- crowding ----------------------------------------------------------------------------------------------------
+
+  private cellOf(x: number, z: number): number {
+    const cx = Math.max(0, Math.min(this.hnx - 1, Math.floor((x - this.hx0) / HASH_CELL)));
+    const cz = Math.max(0, Math.min(this.hnz - 1, Math.floor((z - this.hz0) / HASH_CELL)));
+    return cz * this.hnx + cx;
+  }
+
+  private rebuildHash() {
+    this.head.fill(-1);
+    for (let i = 0; i < this.cap; i++) {
+      const s = this.state[i]!;
+      if (s === ZState.Free || s === ZState.Dead) continue;
+      const c = this.cellOf(this.x[i]!, this.z[i]!);
+      this.nextInCell[i] = this.head[c]!;
+      this.head[c] = i;
+    }
+  }
+
+  /** Push-apart vector from neighbours (into sepX / sepZ). */
+  private sepX = 0;
+  private sepZ = 0;
+  private separation(i: number) {
+    this.sepX = this.sepZ = 0;
+    const x = this.x[i]!, z = this.z[i]!, y = this.y[i]!;
+    const r = ZOMBIE_STATS[this.kind[i]!]!.radius;
+    const cx = Math.floor((x - this.hx0) / HASH_CELL), cz = Math.floor((z - this.hz0) / HASH_CELL);
+    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+      const gx = cx + dx, gz = cz + dz;
+      if (gx < 0 || gz < 0 || gx >= this.hnx || gz >= this.hnz) continue;
+      for (let j = this.head[gz * this.hnx + gx]!; j >= 0; j = this.nextInCell[j]!) {
+        if (j === i || Math.abs(this.y[j]! - y) > 1.2) continue;
+        const ox = x - this.x[j]!, oz = z - this.z[j]!;
+        const d2 = ox * ox + oz * oz;
+        const min = r + ZOMBIE_STATS[this.kind[j]!]!.radius;
+        if (d2 >= min * min) continue;
+        const d = Math.sqrt(d2) || 0.01;
+        const push = (min - d) / min;
+        this.sepX += (ox / d) * push;
+        this.sepZ += (oz / d) * push;
+      }
+    }
+  }
+
+  // ---- one zombie --------------------------------------------------------------------------------------------------
+
+  private nearestTarget(i: number): number {
+    let best = -1, bestD = Infinity;
+    for (let t = 0; t < this.targets.length; t++) {
+      const tg = this.targets[t]!;
+      if (!tg.alive) continue;
+      const d = Math.hypot(tg.x - this.x[i]!, (tg.y - this.y[i]!) * 2, tg.z - this.z[i]!);
+      if (d < bestD) { bestD = d; best = t; }
+    }
+    return best;
+  }
+
+  private tickOne(i: number, dt: number) {
+    const st = ZOMBIE_STATS[this.kind[i]!]!;
+    const nav = this.nav;
+    const px = this.x[i]!, pz = this.z[i]!;
+    this.cool[i]! -= dt;
+    this.lungeCd[i]! -= dt;
+    this.timer[i]! -= dt;
+    const t = this.nearestTarget(i);
+    this.target[i] = t;
+    const tg = t >= 0 ? this.targets[t]! : null;
+
+    switch (this.state[i]) {
+      case ZState.Rise:
+        if (this.timer[i]! <= 0) this.state[i] = ZState.Chase;
+        this.speed[i] = 0;
+        if (tg) this.face(i, tg.x - px, tg.z - pz, st.turn * 0.5, dt);
+        return;
+      case ZState.Attack:
+        if (tg) this.face(i, tg.x - px, tg.z - pz, st.turn, dt);
+        this.speed[i] = 0;
+        if (this.timer[i]! <= 0) {
+          if (tg && Math.hypot(tg.x - px, tg.z - pz) < st.reach + 0.5 && tg.y - this.y[i]! > -1.6 && tg.y - this.y[i]! < REACH_UP + 0.3) this.emit(ZEvent.Hit, i, t);
+          this.state[i] = ZState.Chase;
+          this.cool[i] = st.cooldown;
+        }
+        return;
+      case ZState.Coil:
+        this.speed[i] = 0;
+        if (tg) this.face(i, tg.x - px, tg.z - pz, st.turn, dt);
+        if (this.timer[i]! <= 0) {
+          // Leap: low and fast, straight at where they are.
+          const yaw = this.yaw[i]!;
+          this.vx[i] = -Math.sin(yaw) * 9.5;
+          this.vz[i] = -Math.cos(yaw) * 9.5;
+          this.vy[i] = 4.6;
+          this.state[i] = ZState.Air;
+        }
+        return;
+      case ZState.Air:
+        this.tickAir(i, dt, st);
+        return;
+      case ZState.Climb: {
+        // Clamber up a ledge: across, with the height eased in front-loaded.
+        const k = 1 - Math.max(0, this.timer[i]!) / st.climb;
+        const e = k < 0.6 ? (k / 0.6) * (k / 0.6) * (3 - 2 * (k / 0.6)) : 1;
+        const h = Math.min(1, k * 1.25);
+        this.x[i] = this.cx[i]! + (this.ex[i]! - this.cx[i]!) * h;
+        this.z[i] = this.cz[i]! + (this.ez[i]! - this.cz[i]!) * h;
+        this.y[i] = this.cy[i]! + (this.ey[i]! - this.cy[i]!) * e;
+        this.speed[i] = 0.8;
+        if (this.timer[i]! <= 0) {
+          this.state[i] = ZState.Chase;
+          this.node[i] = nav.nodeAt(this.x[i]!, this.z[i]!, this.y[i]!, 0.5, 0.5);
+          if (this.node[i]! < 0) this.node[i] = nav.nearest(this.x[i]!, this.y[i]!, this.z[i]!);
+        }
+        return;
+      }
+    }
+
+    // ---- Chase
+    if (!tg) {
+      this.speed[i] = 0;
+      return;
+    }
+    const dxT = tg.x - px, dzT = tg.z - pz;
+    const dT = Math.hypot(dxT, dzT);
+    const dyT = tg.y - this.y[i]!;
+    // Melee.
+    if (dT < st.reach && dyT > -1.3 && dyT < REACH_UP) {
+      this.face(i, dxT, dzT, st.turn, dt);
+      if (this.cool[i]! <= 0) {
+        this.state[i] = ZState.Attack;
+        this.timer[i] = st.wind;
+        this.emit(ZEvent.Swipe, i, t);
+      }
+      this.speed[i] = 0;
+      return;
+    }
+    // Sight check a few times a second (staggered by the random start).
+    this.sightT[i]! -= dt;
+    if (this.sightT[i]! <= 0) {
+      this.sightT[i] = 0.25;
+      // Charge straight only if the straight line is really walkable: seeing you across a trench isn't enough.
+      // (1) the field's walking distance isn't a detour, (2) floor all along the line, (3) nothing in the way.
+      const cur0 = this.node[i]!;
+      const walk = cur0 >= 0 ? this.flow.dist[cur0]! : Infinity;
+      this.sight[i] =
+        dT < 14 && Math.abs(dyT) < 0.7 && walk < dT * 1.35 + 1.5 && this.walkable(px, this.y[i]!, pz, tg.x, tg.z) &&
+        (!this.los || this.los(px, this.y[i]! + 1.2, pz, tg.x, tg.y + 1.2, tg.z)) ? 1 : 0;
+    }
+    // Lunge from mid range when in sight and lined up.
+    if (st.lunge && this.sight[i] && dT > 2.8 && dT < 6 && this.lungeCd[i]! <= 0) {
+      const want = Math.atan2(-dxT, -dzT);
+      if (Math.abs(wrap(want - this.yaw[i]!)) < 0.4) {
+        this.state[i] = ZState.Coil;
+        this.timer[i] = COIL_TIME;
+        this.lungeCd[i] = 3.5 + this.rnd() * 2;
+        this.emit(ZEvent.Lunge, i, t);
+        this.speed[i] = 0;
+        return;
+      }
+    }
+
+    // Where to go: straight at them if in sight on our level, else along the flow field.
+    let gx = tg.x, gz = tg.z;
+    const cur = this.node[i]!;
+    if (!this.sight[i] && cur >= 0) {
+      let n = cur;
+      let steps = 0;
+      for (; steps < LOOKAHEAD; steps++) {
+        const m = this.flow.next(n);
+        if (m < 0) break;
+        const how = this.flow.how(n, m);
+        if (how !== NAV_WALK && Math.abs(nav.py[m]! - nav.py[n]!) > HOP) {
+          if (n === cur) {
+            // The edge starts here: take the ledge now.
+            if (how === NAV_JUMP) this.startClimb(i, m, st);
+            else if (how === NAV_DROP) this.startDrop(i, m);
+            return;
+          }
+          break;
+        }
+        n = m;
+      }
+      if (n === cur && steps === 0 && this.flow.dist[cur] === Infinity) {
+        // No way to them (closed area): stand and sway.
+        this.speed[i] = 0;
+        return;
+      }
+      gx = nav.px[n]!;
+      gz = nav.pz[n]!;
+    }
+    // Stuck watch: physically barely moved in 1.5 s while chasing → a short random shove. (Not 'the route isn't getting
+    // shorter': that is also true while chasing someone sprinting away, and shoving then made zombies lose ground.)
+    if ((this.stuckT[i]! += dt) > 1.5) {
+      const moved = Math.hypot(px - this.lastX[i]!, pz - this.lastZ[i]!);
+      this.lastX[i] = px;
+      this.lastZ[i] = pz;
+      this.stuckT[i] = 0;
+      if (moved < 0.4) {
+        const a = this.rnd() * Math.PI * 2;
+        this.jx[i] = Math.sin(a);
+        this.jz[i] = Math.cos(a);
+        this.jitterT[i] = 0.5;
+      }
+    }
+
+    let mx = gx - px, mz = gz - pz;
+    const ml = Math.hypot(mx, mz) || 1;
+    mx /= ml; mz /= ml;
+    if (this.jitterT[i]! > 0) { this.jitterT[i]! -= dt; mx = this.jx[i]!; mz = this.jz[i]!; }
+    this.face(i, mx, mz, st.turn, dt);
+    // Move along the facing (zombies lurch where they look), plus a shove from the crowd.
+    const fx = -Math.sin(this.yaw[i]!), fz = -Math.cos(this.yaw[i]!);
+    const align = Math.max(0, fx * mx + fz * mz);
+    const sp = this.speedOf(i) * (0.35 + 0.65 * align);
+    this.separation(i);
+    const vx = fx * sp + this.sepX * 2.2, vz = fz * sp + this.sepZ * 2.2;
+    this.moveOnGrid(i, px + vx * dt, pz + vz * dt);
+    this.speed[i] = Math.hypot(this.x[i]! - px, this.z[i]! - pz) / dt;
+  }
+
+  /** Floor all the way from (ax, az) to (bx, bz) at about height y, changing by no more than a step between samples. */
+  private walkable(ax: number, y: number, az: number, bx: number, bz: number): boolean {
+    const d = Math.hypot(bx - ax, bz - az);
+    const n = Math.ceil(d / 0.4);
+    let h = y;
+    for (let k = 1; k <= n; k++) {
+      const t = k / n;
+      const node = this.nav.nodeAt(ax + (bx - ax) * t, az + (bz - az) * t, h, 0.5, 0.5);
+      if (node < 0) return false;
+      h = this.nav.py[node]!;
+    }
+    return true;
+  }
+
+  /** This zombie's ground speed at the current wave. */
+  speedOf(i: number): number {
+    return waveSpeed(ZOMBIE_STATS[this.kind[i]!]!.id, this.baseSpeed[i]!, this.wave);
+  }
+
+  private face(i: number, dx: number, dz: number, turn: number, dt: number) {
+    if (dx * dx + dz * dz < 1e-6) return;
+    const want = Math.atan2(-dx, -dz);
+    const d = wrap(want - this.yaw[i]!);
+    this.yaw[i] = wrap(this.yaw[i]! + Math.max(-turn * dt, Math.min(turn * dt, d)));
+  }
+
+  /**
+   * Move to (nx, nz) if that stays on the walkable grid: the node there must be the current node or a neighbour it's
+   * linked to by a walking edge (so no passing through thin walls or stepping off ledges). Otherwise slide on one axis.
+   */
+  private moveOnGrid(i: number, nx: number, nz: number) {
+    if (this.tryMove(i, nx, nz)) return;
+    if (this.tryMove(i, nx, this.z[i]!)) return;
+    this.tryMove(i, this.x[i]!, nz);
+  }
+
+  private tryMove(i: number, nx: number, nz: number): boolean {
+    const nav = this.nav;
+    const cur = this.node[i]!;
+    const y = this.y[i]!;
+    // Same tolerance as the route uses for taking ledges in stride (HOP): the two must agree or a zombie freezes at a
+    // ledge the route says to step up.
+    const k = nav.nodeAt(nx, nz, y, HOP, HOP);
+    if (k < 0) return false;
+    if (k !== cur && cur >= 0) {
+      let linked = false;
+      for (let e = nav.edgeStart[cur]!; e < nav.edgeStart[cur + 1]!; e++) {
+        if (nav.edgeTo[e] === k && (nav.edgeHow[e] === NAV_WALK || Math.abs(nav.py[k]! - nav.py[cur]!) <= HOP)) { linked = true; break; }
+      }
+      if (!linked) return false;
+    }
+    this.x[i] = nx;
+    this.z[i] = nz;
+    this.node[i] = k;
+    this.y[i] = y + (nav.py[k]! - y) * 0.35; // steps and slopes eased in
+    return true;
+  }
+
+  private startClimb(i: number, m: number, st: ZombieKindStats) {
+    const nav = this.nav;
+    this.state[i] = ZState.Climb;
+    this.timer[i] = st.climb;
+    this.cx[i] = this.x[i]!; this.cy[i] = this.y[i]!; this.cz[i] = this.z[i]!;
+    this.ex[i] = nav.px[m]!; this.ey[i] = nav.py[m]!; this.ez[i] = nav.pz[m]!;
+    this.face(i, nav.px[m]! - this.x[i]!, nav.pz[m]! - this.z[i]!, 99, 1);
+  }
+
+  private startDrop(i: number, m: number) {
+    const nav = this.nav;
+    const dx = nav.px[m]! - this.x[i]!, dz = nav.pz[m]! - this.z[i]!;
+    const d = Math.hypot(dx, dz) || 1;
+    const sp = Math.max(2.5, this.speedOf(i));
+    this.vx[i] = (dx / d) * sp;
+    this.vz[i] = (dz / d) * sp;
+    this.vy[i] = 1.2;
+    this.state[i] = ZState.Air;
+    this.face(i, dx, dz, 99, 1);
+  }
+
+  /** Ballistic (drops and lunges): fly, stop at walls, land on the first floor under us. */
+  private tickAir(i: number, dt: number, _st: ZombieKindStats) {
+    const nav = this.nav;
+    const px = this.x[i]!, pz = this.z[i]!;
+    this.vy[i]! -= GRAVITY * dt;
+    let nx = px + this.vx[i]! * dt, nz = pz + this.vz[i]! * dt;
+    const ny = this.y[i]! + this.vy[i]! * dt;
+    // Walls: no node at about this height (or above) → stop going sideways.
+    if (nav.nodeAt(nx, nz, Math.max(ny, this.y[i]!), 0.6, 40) < 0) {
+      nx = px; nz = pz;
+      this.vx[i] = 0; this.vz[i] = 0;
+    }
+    const floorK = nav.nodeAt(nx, nz, this.y[i]! + 0.3, 0.6, 40);
+    const floor = floorK >= 0 ? nav.py[floorK]! : -Infinity;
+    this.x[i] = nx; this.z[i] = nz;
+    this.speed[i] = Math.hypot(this.vx[i]!, this.vz[i]!);
+    if (ny <= floor && this.vy[i]! <= 0) {
+      this.y[i] = floor;
+      this.node[i] = floorK;
+      this.state[i] = ZState.Chase;
+      this.cool[i] = Math.max(this.cool[i]!, 0.25);
+      this.emit(ZEvent.Landed, i);
+    } else this.y[i] = ny;
+    if (this.y[i]! < -40) this.kill(i);
+  }
+}
+
+const wrap = (a: number) => {
+  a %= Math.PI * 2;
+  if (a > Math.PI) a -= Math.PI * 2;
+  else if (a < -Math.PI) a += Math.PI * 2;
+  return a;
+};
+
+/** A knife-out player's sprint (m/s): MOVE.sprintSpeed × the knife's speed (250 / 250). Late-wave sprinters beat it. */
+export const KNIFE_SPRINT = 8.45;
+
+/**
+ * Speed by wave (owner, 2026-12-13): everyone but the sprinters gets +7.5 % a wave (capped at +75 %, The Major +40 %), so
+ * shamblers shuffle early and jog late. Sprinters keep their speed to wave 3, then ramp so that from wave 8 every one of
+ * them runs 9.0–9.6 m/s — faster than a player sprinting with the knife (KNIFE_SPRINT), with room for weaving.
+ */
+export function waveSpeed(kind: string, base: number, wave: number): number {
+  const w = Math.max(1, wave);
+  if (kind === 'sprinter') {
+    const t = Math.min(1, Math.max(0, (w - 3) / 5));
+    // 9.0 … 9.6 for bases 6.2 … 7.4: their top speed has to beat yours by a margin, since weaving round craters,
+    // rubble and wire costs a running zombie ~10 % (measured on Mudline).
+    const late = KNIFE_SPRINT + 0.55 + Math.max(0, base - 6.2) * 0.5;
+    return base + (late - base) * t;
+  }
+  return base * Math.min(kind === 'major' ? 1.4 : 1.75, 1 + 0.075 * (w - 1));
+}

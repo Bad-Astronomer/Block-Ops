@@ -1,7 +1,9 @@
-import { PLAYER_MOVE_FILTER, RAPIER, STEP_HEIGHT, type MapDef } from '@blockops/shared';
+import { PLAYER_MOVE_FILTER, RAPIER } from '../physics/world.ts';
+import { STEP_HEIGHT } from '../physics/PlayerBody.ts';
+import type { MapDef } from '../map.ts';
 
 /**
- * Bot navigation (docs/design/BOTS.md): a walkable grid built automatically from a map's colliders, so any map gets
+ * Bot navigation (docs/design/BOTS.md, docs/adr/0008 + 0009): a walkable grid built automatically from a map's colliders, so any map gets
  * bot support without hand-placed waypoints. Built once per map per server process (cached; rooms share it).
  *
  * Every 0.5 m column is scanned top to bottom for floors (multi-storey buildings give several nodes per column). A
@@ -43,13 +45,15 @@ export class NavGrid {
   readonly py: Float32Array;
   readonly pz: Float32Array;
   /** Column → first node index / node count (nodes of a column are contiguous, top first). */
-  private colStart: Int32Array;
-  private colCount: Uint8Array;
+  /** Column → first node index / node count. */
+  readonly colStart: Int32Array;
+  readonly colCount: Uint8Array;
   /** CSR adjacency: edges of node i are edgeTo[edgeStart[i] .. edgeStart[i+1]). */
-  private edgeStart: Int32Array;
-  private edgeTo: Int32Array;
-  private edgeCost: Float32Array;
-  private edgeHow: Uint8Array;
+  readonly edgeStart: Int32Array;
+  readonly edgeTo: Int32Array;
+  readonly edgeCost: Float32Array;
+  /** NAV_WALK / NAV_JUMP / NAV_DROP per edge. */
+  readonly edgeHow: Uint8Array;
   /** Connected component id per node (walk + jump edges both ways; drops ignored). */
   readonly comp: Int32Array;
   /** Nodes of the main component (the one most spawns stand in): roam targets. */
@@ -220,7 +224,7 @@ export class NavGrid {
   }
 
   /** The node in column (ix, iz) closest to height y within [y − down, y + up], or −1. */
-  private nodeNear(ix: number, iz: number, y: number, up: number, down: number): number {
+  nodeNear(ix: number, iz: number, y: number, up: number, down: number): number {
     if (ix < 0 || iz < 0 || ix >= this.nx || iz >= this.nz) return -1;
     const c = iz * this.nx + ix;
     let best = -1, bestD = Infinity;
@@ -234,6 +238,14 @@ export class NavGrid {
   }
 
   /** Nearest node to a point (same column ± a few cells, preferring a floor at or just below the feet). */
+  /** Grid column of a world position (may be outside the grid). */
+  cellX(x: number): number {
+    return Math.floor((x - this.x0) / CELL);
+  }
+  cellZ(z: number): number {
+    return Math.floor((z - this.z0) / CELL);
+  }
+
   nearest(x: number, y: number, z: number): number {
     const cx = Math.floor((x - this.x0) / CELL), cz = Math.floor((z - this.z0) / CELL);
     let best = -1, bestD = Infinity;
@@ -249,6 +261,31 @@ export class NavGrid {
       }
     }
     return best;
+  }
+
+  /** The node under (x, z) closest to height y within [y − down, y + up], or −1 (world coordinates). */
+  nodeAt(x: number, z: number, y: number, up = STEP_HEIGHT, down = STEP_HEIGHT): number {
+    return this.nodeNear(Math.floor((x - this.x0) / CELL), Math.floor((z - this.z0) / CELL), y, up, down);
+  }
+
+  private rev: { start: Int32Array; from: Int32Array; cost: Float32Array } | null = null;
+  /** Reverse adjacency (edges into each node), built on first use: flow fields run Dijkstra backwards from the goals. */
+  reverse(): { start: Int32Array; from: Int32Array; cost: Float32Array } {
+    if (this.rev) return this.rev;
+    const n = this.count, m = this.edgeTo.length;
+    const start = new Int32Array(n + 1);
+    for (let e = 0; e < m; e++) start[this.edgeTo[e]! + 1]!++;
+    for (let i = 0; i < n; i++) start[i + 1]! += start[i]!;
+    const fill = start.slice(0, n);
+    const from = new Int32Array(m), cost = new Float32Array(m);
+    for (let a = 0; a < n; a++) {
+      for (let e = this.edgeStart[a]!; e < this.edgeStart[a + 1]!; e++) {
+        const k = fill[this.edgeTo[e]!]!++;
+        from[k] = a;
+        cost[k] = this.edgeCost[e]!;
+      }
+    }
+    return (this.rev = { start, from, cost });
   }
 
   /** Is there floor at about height y under (x, z)? (Used to keep string-pulled legs off ledges.) */
@@ -330,7 +367,7 @@ export class NavGrid {
   }
 
   /** How an edge a→b is travelled (NAV_WALK / JUMP / DROP). */
-  private howBetween(a: number, b: number): number {
+  howBetween(a: number, b: number): number {
     for (let e = this.edgeStart[a]!; e < this.edgeStart[a + 1]!; e++) if (this.edgeTo[e] === b) return this.edgeHow[e]!;
     return NAV_WALK;
   }

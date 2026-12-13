@@ -2,8 +2,7 @@
  * Bot nav benchmark: nav grid build time and A* + smoothing cost per map.
  *   npx tsx scripts/bot-bench.ts
  */
-import { MAPS, createMapWorld, initPhysics } from '@blockops/shared';
-import { navFor } from '../apps/server/src/bots/NavGrid.ts';
+import { MAPS, createMapWorld, initPhysics, navFor } from '@blockops/shared';
 
 await initPhysics();
 for (const { id, def } of MAPS) {

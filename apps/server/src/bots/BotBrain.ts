@@ -18,7 +18,7 @@ import {
   type WeaponDef,
   type WeaponState,
 } from '@blockops/shared';
-import { NAV_DROP, NAV_JUMP, type NavGrid, type NavPoint } from './NavGrid.ts';
+import { NAV_DROP, NAV_JUMP, type NavGrid, type NavPoint } from '@blockops/shared';
 import { CLASS_USE, SHOTGUN_TO_PISTOL, SNIPER_TO_PISTOL, type BotProfile } from './profiles.ts';
 
 /**
