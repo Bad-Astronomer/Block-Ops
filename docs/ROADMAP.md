@@ -90,6 +90,18 @@ in code with TACZ / Punchy / Fresh Animations as visual references. Replaces the
       bolt / pump after each shot, knife slash / stab (no more gun kick on the knife)
 - [x] CH6 16-character stress test (temporary practice crowd): owner's M4 Air holds 16.6 ms frames, worst 17.7 ms at 1.5× (2026-12-13)
 
+## HUD — Heads-up display & killcam 📝 → [HUD](design/HUD.md)
+
+Owner direction 2026-12-13: health bottom-left with your head, vertical weapon HUD bottom-right, rotating minimap
+top-right, icon kill feed under it, event log above health, kill streaks, killcam in the same style; minimal HUD,
+immersive in Zombies.
+- [ ] H1 Visual parts: skin heads, weapon silhouettes, glyph set, tokens
+- [ ] H2 Health bar + vertical weapon HUD
+- [ ] H3 Kill feed + event log + streaks / multi-kills / first blood / shutdown (server)
+- [ ] H4 Killcam card + damage summary
+- [ ] H5 Minimap
+- [ ] H6 (optional) Replay killcam
+
 ## M5 — Deploy & play with the office 💤
 
 - Docker Compose: Caddy (HTTPS) + game server on a VPS (or an office machine on the LAN)
