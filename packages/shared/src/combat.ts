@@ -41,7 +41,7 @@ export const MATCH = {
   timeLimits: [5, 10, 15, 20, 30] as const,
   killLimits: [25, 50, 75, 100, 150] as const,
   defaultTimeLimit: 15,
-  defaultKillLimit: 75,
+  defaultKillLimit: 25, // owner 2026-12-13 (was 75)
   /** Seconds the results screen stays up before the next match starts. */
   resultsTime: 20, // owner: time to read the results tablet and vote on the next map
   /** Health per player, chosen by the host at room creation. Ground rules (AWP/Scout/Sixer one-shots) ignore it. */
