@@ -112,9 +112,11 @@ function lensMaterial(zoom: number, style: ReticleShape | 'none', glass: THREE.B
           vec2 dpx = gl_FragCoord.xy - 0.5 * uRes;
           // (sniper scopes: the rim is the lens's own edge — the lens moves across the screen while aiming in)
           float r = uLocalRim > 0.5 ? min(length(vLocal), 1.1) : length(dpx) / (0.26 * uRes.y);
-          float bulge = 1.0 - 0.28 * r * r;
+          // Sniper eyepieces: a much milder fisheye (owner, 2026-12-13) — mostly a flat zoom with a hint of curve.
+          float fish = uLocalRim > 0.5 ? 0.06 : 0.28;
+          float bulge = 1.0 - fish * r * r;
           vec2 off = (uv - 0.5) / uZoom * bulge;
-          vec2 fringe = off * 0.012 * r * r;
+          vec2 fringe = off * (uLocalRim > 0.5 ? 0.004 : 0.012) * r * r;
           col = vec3(texture2D(tScene, 0.5 + off + fringe).r, texture2D(tScene, 0.5 + off).g, texture2D(tScene, 0.5 + off - fringe).b);
           col *= 1.0 - 0.6 * smoothstep(0.62, 1.05, r);
           col = mix(col, col * vec3(0.95, 0.98, 1.0), 0.5);
