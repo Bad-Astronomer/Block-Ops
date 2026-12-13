@@ -17,11 +17,15 @@ import { defaultSkinTexture } from './character/DefaultSkins.ts';
 /** First-person action timings (s). */
 const FP_SLASH_TIME = 0.36;
 const FP_STAB_TIME = 0.42;
+// Bolt: `time` is replaced per gun so the cycle ends exactly when the gun can fire / scope in again (owner: the bolt
+// is the visual cue that the scope is back), see setWeapon.
 const FP_CYCLE = { bolt: { start: 0.12, time: 0.6 }, pump: { start: 0.06, time: 0.36 } };
 const SWING_FP = { x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0 };
 const GRENADE_FP = { x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0 };
 const FP_THROW_TIME = 0.4;
 const RELOAD_MIX = { x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0 };
+/** Long-gun reload tap (fractions of the reload): the left hand swings in, knocks the side of the rifle at `hit`, leaves. */
+const TAP = { in: 0.56, hit: 0.7, out: 0.86 };
 const POSE_KEYS = ['x', 'y', 'z', 'rx', 'ry', 'rz'] as const;
 const ease = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 
@@ -50,6 +54,8 @@ export class Viewmodel {
   private flashBase = 0.8;
   // First-person action animation (CH5).
   private cycleKind: 'bolt' | 'pump' | null = null;
+  /** This gun's bolt cycle (s after the shot start → end = its fire interval). */
+  private bolt = { ...FP_CYCLE.bolt };
   private cycleT = 99;
   private clock = 0;
   private lastShot = -1;
@@ -165,6 +171,8 @@ export class Viewmodel {
       const def = WEAPONS[v.id === 'knife' ? 'karambit' : v.id];
       const gun = def?.kind === 'gun' ? def : null;
       this.cycleKind = gun?.class === 'sniper' && gun.unscopeOnShot ? 'bolt' : v.id === 'breacher' ? 'pump' : null;
+      // Scope-in is blocked until the fire cooldown (60 / rpm) runs out (WeaponState), so the bolt finishes right then.
+      this.bolt.time = gun ? Math.max(0.3, 60 / gun.rpm - this.bolt.start) : FP_CYCLE.bolt.time;
       this.cycleT = 99;
       this.swingT = 99;
       this.muzzle.copy(wm.muzzle);
@@ -465,12 +473,21 @@ export class Viewmodel {
     rp.rz += k * roll * (0.1 * tug - 0.05 * slap + 0.22 * rack);
     rp.z += k * 0.025 * rack;
     rp.ry += k * -roll * 0.08 * rack;
+    // Long guns: the left hand comes in from the side and taps the rifle home ("kthunk", owner) — a sharp knock away
+    // from the hand that springs back (see animateHands, same timing).
+    if (k === 1) {
+      const t = u - TAP.hit;
+      const knock = t < 0 || t > 0.1 ? 0 : Math.exp(-t * 45) * Math.cos(t * 70);
+      rp.x += 0.018 * knock;
+      rp.rz += -roll * 0.07 * knock;
+      rp.ry += 0.05 * knock;
+    }
   }
 
   /** 0..1 bell over a bolt / pump cycle after a shot. */
   private cycleAmount(): number {
     if (!this.cycleKind) return 0;
-    const c = this.cycleKind === 'bolt' ? FP_CYCLE.bolt : FP_CYCLE.pump;
+    const c = this.cycleKind === 'bolt' ? this.bolt : FP_CYCLE.pump;
     const u = (this.cycleT - c.start) / c.time;
     return u <= 0 || u >= 1 ? 0 : Math.sin(u * Math.PI);
   }
@@ -552,8 +569,21 @@ export class Viewmodel {
     const box = arms.gunBox;
     const len = box.max.z - box.min.z;
     if (this.magB > 0.01 && !shell && h.support !== h.grip) {
-      // Long-gun magazine reload: the left hand leaves the gun and stays off screen (the mag isn't animated).
+      // Long-gun magazine reload: the left hand leaves the gun and stays off screen (the mag isn't animated), except
+      // for the tap (owner): it swings in from the side, knocks the side of the receiver above the mag well, leaves.
       arms.leftAway = this.magB;
+      const u = Math.min(1, reload);
+      if (u > TAP.in && u < TAP.out) {
+        const into = u < TAP.hit ? ease((u - TAP.in) / (TAP.hit - TAP.in)) : 1 - ease((u - TAP.hit) / (TAP.out - TAP.hit));
+        // The side that faces the camera in the reload pose (+x); the far side would hide the hand behind the gun.
+        const side = this.tmpA.set(box.max.x + 0.02, box.min.y * 0.38 + box.max.y * 0.62, box.max.z - (h.grip + 0.3) * len);
+        // approach from out to the side and below, so it reads as a swing, not a slide
+        side.x += (1 - into) * 0.08;
+        side.y -= (1 - into) * 0.06;
+        arms.leftAt.copy(side);
+        arms.useLeftAt = true;
+        arms.leftAway = this.magB * (1 - into);
+      }
       return;
     }
     if ((reload > 0 || shell) && h.support !== null) {
@@ -583,7 +613,8 @@ export class Viewmodel {
     }
     const cy = this.cycleAmount();
     if (cy <= 0) return;
-    const u = (this.cycleT - (this.cycleKind === 'bolt' ? FP_CYCLE.bolt.start : FP_CYCLE.pump.start)) / (this.cycleKind === 'bolt' ? FP_CYCLE.bolt.time : FP_CYCLE.pump.time);
+    const c = this.cycleKind === 'bolt' ? this.bolt : FP_CYCLE.pump;
+    const u = (this.cycleT - c.start) / c.time;
     if (this.cycleKind === 'bolt') {
       // Right hand: up to the bolt handle (right side, top of the receiver), back, forward, down.
       const grip = arms.gripPoint(this.tmpA);
