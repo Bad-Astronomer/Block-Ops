@@ -1689,7 +1689,9 @@ export class Game {
     const net = s.net!;
     const me = net.myId;
     const victimTeam = net.roster.get(m.victim)?.team ?? 0;
-    this.respawnAt.set(m.victim, performance.now() + COMBAT.respawnTime * 1000);
+    // Zombies (bled out): back at the next wave, not on a timer, so no countdown.
+    const respawnAt = m.weapon === 'zombie' ? 0 : performance.now() + COMBAT.respawnTime * 1000;
+    this.respawnAt.set(m.victim, respawnAt);
     if (m.killer && m.killer !== m.victim) {
       if (m.victim === me) this.killedBy.set(m.killer, (this.killedBy.get(m.killer) ?? 0) + 1);
       else if (m.killer === me) this.killedWho.set(m.victim, (this.killedWho.get(m.victim) ?? 0) + 1);
@@ -1701,7 +1703,7 @@ export class Game {
       s.alive = false;
       s.hp = 0;
       s.lastKiller = m.killer;
-      s.death = { killer: m.killer, at: new THREE.Vector3(m.x, m.y, m.z), respawnAt: performance.now() + COMBAT.respawnTime * 1000 };
+      s.death = { killer: m.killer, at: new THREE.Vector3(m.x, m.y, m.z), respawnAt };
       this.killcamYaw = s.player.yaw;
       this.killcamPitch = 0;
       this.hud.setHealth(0, s.maxHp);

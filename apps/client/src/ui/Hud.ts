@@ -570,12 +570,16 @@ export class Hud {
    * Killcam card (docs/design/HUD.md → Killcam): `body` is built by Announcer (killer, gun, how, their HP);
    * the respawn ring and key hints are always at the bottom. Returns the body element for later fills.
    */
-  showDeathCard(body: string): HTMLElement {
+  showDeathCard(body: string, zombies = false): HTMLElement {
     const card = $('death-card');
     if (!card.dataset.built) {
       card.dataset.built = '1';
-      card.innerHTML = `<div id="dc-body"></div><div id="dc-stats"></div><div class="dc-foot"><span id="dc-ring"><i id="death-timer"></i></span><span>RESPAWNING</span><span class="dc-keys"><kbd>B</kbd> loadout <kbd>Tab</kbd> scores</span></div>`;
+      card.innerHTML = `<div id="dc-body"></div><div id="dc-stats"></div><div class="dc-foot"><span id="dc-ring"><i id="death-timer"></i></span><span id="dc-foot-t">RESPAWNING</span><span class="dc-keys"><kbd>B</kbd> loadout <kbd>Tab</kbd> scores</span></div>`;
     }
+    // Zombies: nobody respawns on a timer, you're back when the next wave starts (and the loadout key does nothing).
+    $('dc-foot-t').textContent = zombies ? 'BACK IN NEXT WAVE' : 'RESPAWNING';
+    $('dc-ring').hidden = zombies;
+    card.querySelector<HTMLElement>('.dc-keys')!.hidden = zombies;
     const el = $('dc-body');
     el.innerHTML = body;
     $('dc-stats').innerHTML = '';
