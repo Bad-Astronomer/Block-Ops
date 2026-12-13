@@ -54,6 +54,7 @@ import { Physics } from './Physics.ts';
 import { Player, type PendingInput } from './Player.ts';
 import { Weapon } from './Weapon.ts';
 import { Targets } from './Targets.ts';
+import { Crowd } from './Crowd.ts';
 import { skinStore } from '../net/Skins.ts';
 import { ATT_VISUALS, visualFor, type WeaponVisual } from './WeaponCatalog.ts';
 
@@ -157,6 +158,9 @@ export class Game {
   private tmpUp = new THREE.Vector3();
   private lastPredictedHit = 0;
   private lastRemoteShot = new Map<number, number>();
+  /** CH6 stress test (practice): F6 toggles, `?crowd=N` starts with N. */
+  private crowd: Crowd | null = null;
+  private crowdSize = Number(new URLSearchParams(location.search).get('crowd')) || 0;
   private matchPhase: MatchMsg['phase'] | null = null;
   private killcamYaw = 0;
   private killcamPitch = 0;
@@ -375,6 +379,25 @@ export class Game {
     this.selectSlot(SLOT.primary, true);
     this.hud.setScore(0);
     this.hud.setHealth(COMBAT.maxHp, COMBAT.maxHp);
+    if (this.crowdSize > 0) this.toggleCrowd(this.crowdSize);
+  }
+
+  /** CH6 stress test: N fake players around you in practice (see Crowd.ts). */
+  toggleCrowd(n = 16) {
+    const s = this.s;
+    if (this.crowd) {
+      this.scene.remove(this.crowd.group);
+      this.crowd.dispose();
+      this.crowd = null;
+      return;
+    }
+    if (s?.kind !== 'practice') return;
+    const f = s.player.feet;
+    this.crowd = new Crowd(s.physics, n, new THREE.Vector3(f.x, f.y, f.z), (from, to, id) => {
+      this.effects.tracer(from, to);
+      this.sfx.shotAt(from.x, from.y, from.z, this.camera.position.distanceTo(from), shotKindOf(id));
+    });
+    this.scene.add(enableFlashlights(this.crowd.group, FL_CHARACTERS));
   }
 
   async startOnline(net: NetSession) {
@@ -531,6 +554,7 @@ export class Game {
     this.s = null;
     this.matchPhase = null;
     if (s.targets) this.scene.remove(s.targets.group);
+    if (this.crowd) this.toggleCrowd();
     if (s.remotes) {
       s.remotes.clear();
       this.scene.remove(s.remotes.group);
@@ -591,6 +615,7 @@ export class Game {
         this.settings.showStats = this.showStats;
         this.hud.showDebug(this.showStats);
       }
+      if (this.input.consumePressed('F6')) this.toggleCrowd(this.crowdSize || 16);
       this.hud.showScoreboard(s.kind === 'online' && this.input.down('Tab'));
       const wheel = this.input.consumeWheel();
       if (!this.frozen(s)) {
@@ -630,6 +655,7 @@ export class Game {
 
     s?.targets?.render(alpha);
     s?.remotes?.update(frameDt, this.camera, s ? this.losFor(s) : null);
+    if (s && this.crowd) this.crowd.update(frameDt, this.camera, this.losFor(s));
     // Audio listener follows the camera (other players' shots are positional).
     this.camera.getWorldDirection(this.tmpFwd);
     this.tmpUp.set(0, 1, 0).applyQuaternion(this.camera.quaternion);
