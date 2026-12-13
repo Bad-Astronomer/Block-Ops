@@ -56,6 +56,7 @@ import { buildMapMeshes } from '../render/MapBuilder.ts';
 import { createSky } from '../render/Sky.ts';
 import { StormFx } from '../render/Storm.ts';
 import { Acoustics } from '../audio/Acoustics.ts';
+import { MenuMusic } from '../audio/MenuMusic.ts';
 import { Viewmodel } from '../render/Viewmodel.ts';
 import { OPTIC_BODY_LAYER, captureScene, lensActive } from '../render/Optics.ts';
 import { Effects } from '../render/Effects.ts';
@@ -154,6 +155,9 @@ export class Game {
   readonly sfx = new Sfx();
   /** The current map's baked sound map (reverb, loudness of tight spaces): docs/design/ACOUSTICS.md. */
   private acoustics = new Acoustics();
+  /** Results-screen music (original 8-bit pieces in audio/MenuMusic.ts): a fanfare or a lament, then a quiet loop. */
+  private victoryMusic = new MenuMusic(() => this.sfx.musicOut(), 'victory');
+  private defeatMusic = new MenuMusic(() => this.sfx.musicOut(), 'defeat');
   private occRay = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 });
   readonly hud = new Hud();
   private scene = new THREE.Scene();
@@ -329,6 +333,8 @@ export class Game {
     this.settings = s;
     this.renderer.setQuality(s.quality);
     this.sfx.setVolume(s.volume);
+    this.victoryMusic.setVolume(s.musicVolume);
+    this.defeatMusic.setVolume(s.musicVolume);
     this.showStats = s.showStats;
     this.hud.showDebug(s.showStats);
   }
@@ -697,6 +703,18 @@ export class Game {
     return this.losFn;
   }
 
+  /** Start the victory / defeat music from its opening (or stop both: null). Respects the Menu music level. */
+  private playResultsMusic(which: 'victory' | 'defeat' | null) {
+    for (const [id, mus] of [['victory', this.victoryMusic], ['defeat', this.defeatMusic]] as const) {
+      const on = id === which && this.settings.musicVolume > 0;
+      if (on) {
+        mus.setVolume(this.settings.musicVolume);
+        mus.restart();
+      }
+      mus.setPlaying(on);
+    }
+  }
+
   /** True while the results screen is up (everyone frozen). */
   private frozen(s: Session): boolean {
     return s.net?.match?.phase === 'results';
@@ -715,7 +733,10 @@ export class Game {
       if (a?.headhunter) awards.push({ label: 'HEADHUNTER', name: nameOf(a.headhunter), value: `${a.headshots} headshot${a.headshots === 1 ? "" : "s"}` });
       this.hud.showResults(m.winner ?? -1, m.scores, myTeam, awards);
       if (m.winner === myTeam) this.sfx.kill();
+      // Victory or defeat music while everyone waits for the next match (a draw is a defeat)
+      this.playResultsMusic(m.winner === myTeam ? 'victory' : 'defeat');
     } else if (m.phase === 'playing' && prev === 'results') {
+      this.playResultsMusic(null);
       this.hud.hideResults();
       s.kills = [];
       s.lastKiller = 0;
@@ -728,6 +749,7 @@ export class Game {
     if (!s) return;
     this.s = null;
     this.matchPhase = null;
+    this.playResultsMusic(null);
     if (s.targets) this.scene.remove(s.targets.group);
     s.nades.clear();
     this.scene.remove(s.nades.group);

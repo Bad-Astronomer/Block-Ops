@@ -2,6 +2,7 @@ import './style.css';
 import './render/DarkDesat.ts'; // darkness desaturation: patches the shared shader chunk before anything compiles
 import { MATCH, MAX_PLAYERS, WEAPONS, mapById, sanitizeName } from '@blockops/shared';
 import { MapPicker, pickIcons } from './ui/MapPicker.ts';
+import { MenuMusic } from './audio/MenuMusic.ts';
 import { Game } from './game/Game.ts';
 import { Lobby, type NetSession } from './net/Net.ts';
 import { LoadoutPanel } from './ui/LoadoutPanel.ts';
@@ -50,18 +51,21 @@ const sens = $<HTMLInputElement>('sens');
 const fov = $<HTMLInputElement>('fov');
 const quality = $<HTMLSelectElement>('quality');
 const vol = $<HTMLInputElement>('vol');
+const musicVol = $<HTMLInputElement>('music');
 const showfps = $<HTMLInputElement>('showfps');
-const outs = { sens: $('sens-out'), fov: $('fov-out'), vol: $('vol-out') };
+const outs = { sens: $('sens-out'), fov: $('fov-out'), vol: $('vol-out'), music: $('music-out') };
 
 function syncForm(s: Settings) {
   sens.value = String(s.sensitivity);
   fov.value = String(s.fov);
   quality.value = s.quality;
   vol.value = String(s.volume);
+  musicVol.value = String(s.musicVolume);
   showfps.checked = s.showStats;
   outs.sens.textContent = s.sensitivity.toFixed(2);
   outs.fov.textContent = `${s.fov}°`;
   outs.vol.textContent = `${Math.round(s.volume * 100)}%`;
+  outs.music.textContent = s.musicVolume > 0 ? `${Math.round(s.musicVolume * 100)}%` : 'Off';
 }
 function onSettingsChange() {
   const s: Settings = {
@@ -70,13 +74,16 @@ function onSettingsChange() {
     fov: Number(fov.value),
     quality: quality.value as Settings['quality'],
     volume: Number(vol.value),
+    musicVolume: Number(musicVol.value),
     showStats: showfps.checked,
   };
   saveSettings(s);
   syncForm(s);
   game.applySettings(s);
+  menuMusic.setVolume(s.musicVolume);
+  syncMusic();
 }
-for (const el of [sens, fov, quality, vol, showfps]) el.addEventListener('input', onSettingsChange);
+for (const el of [sens, fov, quality, vol, musicVol, showfps]) el.addEventListener('input', onSettingsChange);
 syncForm(settings);
 
 // ------------------------------------------------------------------ character (locker + stage)
@@ -149,6 +156,25 @@ const playerName = () => sanitizeName(nameInput.value, `Player${Math.floor(Math.
 // Invite links: ?room=CODE pre-fills the join box.
 const invite = new URLSearchParams(location.search).get('room');
 if (invite) joinCode.value = invite.toUpperCase().slice(0, 5);
+
+// ------------------------------------------------------------------ menu music
+// The 8-bit theme plays on the main menu (not the pause screen, not in a match). Browsers only allow audio after a
+// click or key press, so the first one anywhere unlocks it.
+const menuMusic = new MenuMusic(() => game.sfx.musicOut());
+menuMusic.setVolume(settings.musicVolume);
+function syncMusic() {
+  menuMusic.setPlaying(!menu.hidden && !game.inMatch && game.settings.musicVolume > 0);
+}
+const unlockAudio = () => {
+  game.sfx.unlock();
+  // resume() is async: try again a moment later if the context wasn't running yet
+  syncMusic();
+  setTimeout(syncMusic, 150);
+};
+window.addEventListener('pointerdown', unlockAudio);
+window.addEventListener('keydown', unlockAudio);
+new MutationObserver(syncMusic).observe(menu, { attributes: true, attributeFilter: ['hidden'] });
+setInterval(syncMusic, 1000); // catches match start / leave without hooking every path
 
 // ------------------------------------------------------------------ menu screens
 function showMenu() {

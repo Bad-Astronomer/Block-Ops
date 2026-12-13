@@ -8,6 +8,8 @@ export interface Settings {
   fov: number;
   quality: Quality;
   volume: number;
+  /** Menu music level (0 = off), on top of the main volume. */
+  musicVolume: number;
   showStats: boolean;
   playerName: string;
   /** Chosen [primary, secondary] (remembered between matches). */
@@ -39,6 +41,7 @@ export const DEFAULT_SETTINGS: Settings = {
   fov: 90,
   quality: 'auto',
   volume: 0.6,
+  musicVolume: 0.5,
   showStats: false,
   playerName: '',
   loadout: [...DEFAULT_LOADOUT],

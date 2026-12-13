@@ -512,6 +512,44 @@ Design, measurements and knobs: **[docs/design/ACOUSTICS.md](design/ACOUSTICS.md
 - Verified in practice: listener values follow the map (open field 0.05 → tunnel 0.45 → bunker 0.84), occlusion works
   (tunnel ↔ surface blocked), no audio errors. Not yet: owner listening test, CPU check on the M4 Air.
 
+## Menu music (2026-12-13)
+
+**Results-screen music.** `victory` and `defeat` live in the same engine. Each has a play-once opening and then a
+loop, and they play from when the results card appears until the next match starts (or you leave). A draw counts as
+a defeat.
+- **Victory** (112 BPM): a fanfare on B♭ → C → D built from the melody's opening, then the warm `dawn` theme
+  returns quietly.
+- **Defeat** (64 BPM): a slow phrase falling over B♭maj7 → Gm9 → A7♭9 → Dm, then `dread`'s dark bed (drone,
+  arpeggio, heartbeat).
+
+`Game.playResultsMusic`, with the same *Menu music* level. Measured: about −30 dB RMS.
+
+**Now playing: `dread`.** The owner liked the first theme (`dawn`) but wanted something darker and more brutal for
+a game heading towards a dark zombie shooter, keeping its melody. `dread` (76 BPM) uses:
+- the same melody, turned to D minor and an octave down, doubled an octave up quietly (the C♯ stays over the
+  dominant);
+- Dm9 – B♭maj7 – Gm9 – A7♭9 / E♭maj7 (♭II) – Gm9 – B♭maj7 – A7♭9;
+- a soft-clipped driving 8th-note bass and a triangle drone;
+- a heartbeat kick in the intro, then broken heavy drums with snare bodies and tom fills;
+- dark low-passed wind under everything.
+
+It's measured at about −32 dB RMS, peaks −17 dB. `dawn` is saved in the same file: set `MENU_THEME` in
+`audio/MenuMusic.ts` to switch back. The original notes for `dawn` follow.
+
+
+An original 8-bit main-menu theme (`audio/MenuMusic.ts`). The owner asked for a nostalgic mood, like the *Home*
+*Resonance* or Valorant menu themes; that's the mood only, and the notes are our own. It's synthesised live, with no
+files:
+- a 50 % pulse lead with delayed vibrato;
+- 25 % pulse arpeggios;
+- a triangle bass;
+- a soft noise kit.
+
+It runs at 88 BPM in D major, over maj7 and 9th chords, through a dotted-eighth echo and a 5.2 kHz low-pass, and
+loops every ~55 s. It plays on the main menu only (not the pause screen, not in a match), fading in and out. The
+first click or key press unlocks browser audio. Settings → *Menu music* sets its level (0 = off) on top of the main
+volume. Measured on the menu: about −31 dB RMS, peaks about −20 dB.
+
 ## Night lighting: muzzle flashes, fires, smoke (2026-12-13)
 
 Owner: "light up the area by your gunshots so firefights look like firefights; molotovs emit light; smoke grey follows

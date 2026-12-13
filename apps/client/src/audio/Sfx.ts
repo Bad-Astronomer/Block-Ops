@@ -208,6 +208,11 @@ export class Sfx {
     void this.ctx.resume();
   }
 
+  /** For the menu music: the AudioContext and where to plug in (the master, so the main volume applies). */
+  musicOut(): { ctx: AudioContext; dest: AudioNode } | null {
+    return this.ctx && this.master && this.ctx.state === 'running' ? { ctx: this.ctx, dest: this.master } : null;
+  }
+
   setVolume(v: number) {
     this.volume = v;
     if (this.master) this.master.gain.value = v;
