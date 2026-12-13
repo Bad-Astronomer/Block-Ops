@@ -24,18 +24,23 @@ const CLEAR_RADIUS = 1.25;
 const CLEAR_RATE = 5;
 const REFILL_RATE = 1.6;
 /**
- * Bullets carve the smoke (owner, visual only: name tags / line of sight are unchanged): cubes within CARVE_RADIUS m of
- * a tracer's line vanish, stay gone a moment (the clear value goes below 0) and then refill like the clearing around you.
+ * Bullets carve the smoke (owner, visual only: name tags / line of sight are unchanged). A big cube a tracer passes
+ * through splits once into 8 half cubes and only the halves on the bullet's line vanish (owner: don't delete whole big
+ * cubes); they stay gone CARVE_HOLD s, regrow, and once all 8 are back the cube merges into one again. At most
+ * SPLIT_POOL split cubes per cloud at a time; past that a hit cube just vanishes whole if the line goes near its middle.
  */
-const CARVE_RADIUS = 0.9;
-const CARVE_HOLD = 0.9;
+const CARVE_HOLD = 0.5;
+const SPLIT_POOL = 24;
+const CHILDREN = SPLIT_POOL * 8;
+/** Child offsets (x 1/4 of the parent's size): the 8 octants. */
+const OCT = [-1, -1, -1, 1, -1, -1, -1, 1, -1, 1, 1, -1, -1, -1, 1, 1, -1, 1, -1, 1, 1, 1, 1, 1];
 const SMOKE_TOP = new THREE.Color(0xffffff);
 const SMOKE_BOTTOM = new THREE.Color(0xd9dee2);
 const FLAME_HOT = new THREE.Color(0xfff0a0);
 const FLAME_MID = new THREE.Color(0xff9a1f);
 const FLAME_END = new THREE.Color(0xc8321a);
 
-interface SmokeCube { ox: number; oy: number; oz: number; size: number; yaw: number; phase: number; fadeAt: number; rim: boolean }
+interface SmokeCube { ox: number; oy: number; oz: number; size: number; yaw: number; phase: number; fadeAt: number; rim: boolean; color: THREE.Color }
 interface Flame { x: number; y: number; z: number; size: number; life: number; phase: number }
 interface Vis {
   kind: 'smoke' | 'fire';
@@ -43,8 +48,13 @@ interface Vis {
   cubes?: SmokeCube[];
   /** Per cube: 1 = full, → 0 while a body is close (smoke clearing around players); below 0 = carved by a bullet. */
   clear?: Float32Array;
-  /** Per cube: its centre this frame (x, y, z), for bullet carving. */
+  /** Per cube: its centre, size and yaw this frame (stride 5), for bullet carving. */
   pos?: Float32Array;
+  /** Per cube: index into the split pool (-1 = whole); per pool entry: which cube owns it (-1 = free). */
+  split?: Int16Array;
+  owner?: Int16Array;
+  /** Per child (pool entry x 8): 1 = there, below 0 = carved (regrows like clear). */
+  childClear?: Float32Array;
   flames?: Flame[];
   seen: boolean;
   lastAge: number;
@@ -69,6 +79,9 @@ export class AreaFx {
   /** Smoke: solid core + see-through shell (each cube lives in one of them; its slot in the other stays empty). */
   private core: THREE.InstancedMesh;
   private rim: THREE.InstancedMesh;
+  /** Half cubes of split (bullet-hit) cubes, core and shell like their parents. */
+  private childCore: THREE.InstancedMesh;
+  private childRim: THREE.InstancedMesh;
   private fire: THREE.InstancedMesh;
   private vis = new Map<number, Vis>();
   private smokeSlots: boolean[] = new Array(MAX_SMOKES).fill(false);
@@ -97,8 +110,11 @@ export class AreaFx {
       SMOKE_CUBES * MAX_SMOKES,
     );
     this.rim.renderOrder = 2;
+    this.childCore = new THREE.InstancedMesh(box, this.core.material, CHILDREN * MAX_SMOKES);
+    this.childRim = new THREE.InstancedMesh(box, this.rim.material, CHILDREN * MAX_SMOKES);
+    this.childRim.renderOrder = 2;
     this.fire = new THREE.InstancedMesh(box, new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false }), FLAMES * MAX_FIRES);
-    for (const im of [this.core, this.rim, this.fire]) {
+    for (const im of [this.core, this.rim, this.childCore, this.childRim, this.fire]) {
       im.frustumCulled = false;
       im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       for (let i = 0; i < im.count; i++) {
@@ -125,21 +141,26 @@ export class AreaFx {
         const edge = Math.sqrt(r());
         const rr = a.radius * edge * (top > 0.7 ? 1 - (top - 0.7) * 0.8 : 1);
         const ang = r() * Math.PI * 2;
+        // Lighter toward the top.
+        const color = new THREE.Color().copy(SMOKE_BOTTOM).lerp(SMOKE_TOP, Math.min(1, top * 1.1 + (r() - 0.5) * 0.15));
         cubes.push({
           ox: Math.cos(ang) * rr, oy: 0.4 + h * 0.8, oz: Math.sin(ang) * rr,
           size: 0.85 + r() * 0.75, yaw: (r() - 0.5) * 0.6, phase: r() * 6.28,
           fadeAt: a.duration - 2.6 + r() * 1.6,
           // Outer shell (sides and top) = the see-through cubes: soft edges, the core still hides everything.
           rim: edge > 0.78 || top > 0.78,
+          color,
         });
-        // Lighter toward the top.
-        this.c.copy(SMOKE_BOTTOM).lerp(SMOKE_TOP, Math.min(1, top * 1.1 + (r() - 0.5) * 0.15));
-        this.core.setColorAt(slot * SMOKE_CUBES + i, this.c);
-        this.rim.setColorAt(slot * SMOKE_CUBES + i, this.c);
+        this.core.setColorAt(slot * SMOKE_CUBES + i, color);
+        this.rim.setColorAt(slot * SMOKE_CUBES + i, color);
       }
       if (this.core.instanceColor) this.core.instanceColor.needsUpdate = true;
       if (this.rim.instanceColor) this.rim.instanceColor.needsUpdate = true;
-      return { kind: 'smoke', cubes, clear: new Float32Array(SMOKE_CUBES).fill(1), pos: new Float32Array(SMOKE_CUBES * 3), ...base };
+      return {
+        kind: 'smoke', cubes, clear: new Float32Array(SMOKE_CUBES).fill(1), pos: new Float32Array(SMOKE_CUBES * 5),
+        split: new Int16Array(SMOKE_CUBES).fill(-1), owner: new Int16Array(SPLIT_POOL).fill(-1), childClear: new Float32Array(CHILDREN).fill(1),
+        ...base,
+      };
     }
     const flames: Flame[] = [];
     for (let i = 0; i < FLAMES; i++) {
@@ -186,6 +207,8 @@ export class AreaFx {
     }
     this.core.instanceMatrix.needsUpdate = true;
     this.rim.instanceMatrix.needsUpdate = true;
+    this.childCore.instanceMatrix.needsUpdate = true;
+    this.childRim.instanceMatrix.needsUpdate = true;
     this.fire.instanceMatrix.needsUpdate = true;
     if (this.fire.instanceColor) this.fire.instanceColor.needsUpdate = true;
   }
@@ -202,13 +225,37 @@ export class AreaFx {
       t = Math.max(0, Math.min(1, t));
       const cx = ax + dx * t - v.x, cy = ay + dy * t - v.y - 1.3, cz = az + dz * t - v.z;
       if (cx * cx + cy * cy + cz * cz > 30) continue; // > ~5.5 m away
-      const pos = v.pos!, clear = v.clear!;
+      const pos = v.pos!, clear = v.clear!, split = v.split!, owner = v.owner!, cc = v.childClear!;
+      const cubes = v.cubes!;
       for (let i = 0; i < SMOKE_CUBES; i++) {
-        const px = pos[i * 3]!, py = pos[i * 3 + 1]!, pz = pos[i * 3 + 2]!;
-        let u = ((px - ax) * dx + (py - ay) * dy + (pz - az) * dz) / len2;
-        u = Math.max(0, Math.min(1, u));
-        const ex = ax + dx * u - px, ey = ay + dy * u - py, ez = az + dz * u - pz;
-        if (ex * ex + ey * ey + ez * ez < CARVE_RADIUS * CARVE_RADIUS) clear[i] = -CARVE_HOLD * REFILL_RATE;
+        const px = pos[i * 5]!, py = pos[i * 5 + 1]!, pz = pos[i * 5 + 2]!, size = pos[i * 5 + 3]!, yaw = pos[i * 5 + 4]!;
+        if (size <= 0.02) continue;
+        const reach = size * 0.87; // half the cube's diagonal: the line passes through it (or close)
+        const d2 = segDist2(ax, ay, az, dx, dy, dz, len2, px, py, pz);
+        if (d2 > reach * reach) continue;
+        let k = split[i]!;
+        if (k < 0) {
+          k = owner.indexOf(-1);
+          if (k < 0) {
+            // Pool full: the whole cube goes if the line is near its middle.
+            if (d2 < size * size * 0.25) clear[i] = -CARVE_HOLD * REFILL_RATE;
+            continue;
+          }
+          owner[k] = i;
+          split[i] = k;
+          cc.fill(1, k * 8, k * 8 + 8);
+          const mesh = cubes[i]!.rim ? this.childRim : this.childCore;
+          for (let j = 0; j < 8; j++) mesh.setColorAt((v.slot * SPLIT_POOL + k) * 8 + j, cubes[i]!.color);
+          if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+        }
+        // Only the halves the bullet goes through vanish.
+        const q = size * 0.25, cyw = Math.cos(yaw), syw = Math.sin(yaw);
+        const childReach = size * 0.36;
+        for (let j = 0; j < 8; j++) {
+          const ox = OCT[j * 3]! * q, oy = OCT[j * 3 + 1]! * q, oz = OCT[j * 3 + 2]! * q;
+          const qx = px + ox * cyw + oz * syw, qy = py + oy * 0.9, qz = pz - ox * syw + oz * cyw;
+          if (segDist2(ax, ay, az, dx, dy, dz, len2, qx, qy, qz) < childReach * childReach) cc[k * 8 + j] = -CARVE_HOLD * REFILL_RATE;
+        }
       }
     }
   }
@@ -218,6 +265,10 @@ export class AreaFx {
       for (let i = 0; i < SMOKE_CUBES; i++) {
         this.core.setMatrixAt(v.slot * SMOKE_CUBES + i, this.zero);
         this.rim.setMatrixAt(v.slot * SMOKE_CUBES + i, this.zero);
+      }
+      for (let i = 0; i < CHILDREN; i++) {
+        this.childCore.setMatrixAt(v.slot * CHILDREN + i, this.zero);
+        this.childRim.setMatrixAt(v.slot * CHILDREN + i, this.zero);
       }
     } else for (let i = 0; i < FLAMES; i++) this.fire.setMatrixAt(v.slot * FLAMES + i, this.zero);
   }
@@ -251,21 +302,62 @@ export class AreaFx {
       // Pops out of the canister, swells, breaks up cube by cube at the end.
       const fade = a.age < c.fadeAt ? 1 : Math.max(0, 1 - (a.age - c.fadeAt) / 0.9);
       const sz = c.size * Math.min(1, a.age / 0.5 + 0.15) * fade * Math.max(0, clear[i]!);
-      const pos = v.pos!;
-      pos[i * 3] = x; pos[i * 3 + 1] = y; pos[i * 3 + 2] = z;
       const mesh = c.rim ? this.rim : this.core;
       (c.rim ? this.core : this.rim).setMatrixAt(idx, this.zero);
+      const bob = Math.sin(t * 0.5 + c.phase) * 0.08;
+      const px = x, py = y + bob + (1 - fade) * 0.5, pz = z;
+      const yaw = c.yaw + Math.sin(t * 0.15 + c.phase) * 0.08; // upright voxels, the slightest drift
+      const pos = v.pos!;
+      pos[i * 5] = px; pos[i * 5 + 1] = py; pos[i * 5 + 2] = pz; pos[i * 5 + 3] = sz; pos[i * 5 + 4] = yaw;
+      this.e.set(0, yaw, 0);
+      this.q.setFromEuler(this.e);
+      const k = v.split![i]!;
+      if (k >= 0) {
+        // Split by a bullet: the 8 halves (carved ones regrow); merges back once all are whole again.
+        mesh.setMatrixAt(idx, this.zero);
+        this.drawChildren(v, i, k, c.rim, px, py, pz, sz, yaw, dt);
+        continue;
+      }
       if (sz <= 0.01) {
         mesh.setMatrixAt(idx, this.zero);
         continue;
       }
-      const bob = Math.sin(t * 0.5 + c.phase) * 0.08;
-      this.v.set(x, y + bob + (1 - fade) * 0.5, z);
-      this.e.set(0, c.yaw + Math.sin(t * 0.15 + c.phase) * 0.08, 0); // upright voxels, the slightest drift
-      this.q.setFromEuler(this.e);
+      this.v.set(px, py, pz);
       this.s.set(sz, sz * 0.9, sz);
       this.m.compose(this.v, this.q, this.s);
       mesh.setMatrixAt(idx, this.m);
+    }
+  }
+
+  /** The 8 halves of a split cube (its rotation is in this.q already). */
+  private drawChildren(v: Vis, i: number, k: number, rim: boolean, px: number, py: number, pz: number, size: number, yaw: number, dt: number) {
+    const cc = v.childClear!;
+    const mesh = rim ? this.childRim : this.childCore;
+    const other = rim ? this.childCore : this.childRim;
+    const q = size * 0.25, cyw = Math.cos(yaw), syw = Math.sin(yaw);
+    let whole = true;
+    for (let j = 0; j < 8; j++) {
+      const ci = k * 8 + j;
+      cc[ci] = Math.min(1, cc[ci]! + dt * REFILL_RATE);
+      if (cc[ci]! < 1) whole = false;
+      const idx = (v.slot * SPLIT_POOL + k) * 8 + j;
+      other.setMatrixAt(idx, this.zero);
+      const s = size * 0.5 * Math.max(0, cc[ci]!);
+      if (s <= 0.005) {
+        mesh.setMatrixAt(idx, this.zero);
+        continue;
+      }
+      const ox = OCT[j * 3]! * q, oy = OCT[j * 3 + 1]! * q, oz = OCT[j * 3 + 2]! * q;
+      this.v.set(px + ox * cyw + oz * syw, py + oy * 0.9, pz - ox * syw + oz * cyw);
+      this.s.set(s, s * 0.9, s);
+      this.m.compose(this.v, this.q, this.s);
+      mesh.setMatrixAt(idx, this.m);
+    }
+    if (whole) {
+      // All halves back: one cube again (drawn whole from the next frame).
+      v.split![i] = -1;
+      v.owner![k] = -1;
+      for (let j = 0; j < 8; j++) mesh.setMatrixAt((v.slot * SPLIT_POOL + k) * 8 + j, this.zero);
     }
   }
 
@@ -302,6 +394,16 @@ export class AreaFx {
     this.fireSlots.fill(false);
     this.core.instanceMatrix.needsUpdate = true;
     this.rim.instanceMatrix.needsUpdate = true;
+    this.childCore.instanceMatrix.needsUpdate = true;
+    this.childRim.instanceMatrix.needsUpdate = true;
     this.fire.instanceMatrix.needsUpdate = true;
   }
+}
+
+/** Squared distance from a point to the segment a to a + d (len2 = |d| squared). */
+function segDist2(ax: number, ay: number, az: number, dx: number, dy: number, dz: number, len2: number, px: number, py: number, pz: number): number {
+  let u = ((px - ax) * dx + (py - ay) * dy + (pz - az) * dz) / len2;
+  u = u < 0 ? 0 : u > 1 ? 1 : u;
+  const ex = ax + dx * u - px, ey = ay + dy * u - py, ez = az + dz * u - pz;
+  return ex * ex + ey * ey + ez * ez;
 }
