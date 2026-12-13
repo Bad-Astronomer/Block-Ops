@@ -227,3 +227,124 @@ export function predictArc(
 let arcRayStore: RAPIER.Ray | null = null;
 /** Created on first use (Rapier must be initialised first). */
 const getArcRay = () => (arcRayStore ??= new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 1, z: 0 }));
+
+/**
+ * What smokes and molotovs leave behind (server authority; practice runs it locally; online clients draw the server's
+ * list from snapshots). Smoke: a cloud that grows over SMOKE_GROW s, blocks vision (name tags too) and puts out any fire
+ * it covers. Fire: a patch on the floor below where the molotov broke (none if there's no floor within 6 m, or if it
+ * lands in smoke), ticking damage every FIRE_TICK s to whoever stands in it.
+ */
+export interface GrenadeArea {
+  id: number;
+  kind: 'smoke' | 'fire';
+  typeIdx: number;
+  owner: number;
+  team: number;
+  x: number; y: number; z: number;
+  radius: number;
+  height: number;
+  age: number;
+  duration: number;
+  /** Fire: seconds of damage ticks owed (FIRE_TICK steps). */
+  tickAcc: number;
+  /** Fire only: put out by smoke (ends early). */
+  out: boolean;
+}
+
+export const SMOKE_GROW = 1.2;
+export const FIRE_TICK = 0.25;
+
+export class AreaSim {
+  readonly list: GrenadeArea[] = [];
+  private nextId = 1;
+  private ray: RAPIER.Ray | null = null;
+
+  constructor(private world: RAPIER.World) {}
+
+  /** A smoke / molotov went off at (x, y, z). Returns the new area, or null (no floor / fizzled in smoke). */
+  add(def: GrenadeDef, owner: number, team: number, x: number, y: number, z: number, id?: number): GrenadeArea | null {
+    const a = def.area;
+    if (!a) return null;
+    // Both sit on the floor under the pop / break point (a smoke that popped in the air settles; fire needs a floor).
+    const r = (this.ray ??= new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: -1, z: 0 }));
+    r.origin.x = x; r.origin.y = y + 0.2; r.origin.z = z;
+    r.dir.x = 0; r.dir.y = -1; r.dir.z = 0;
+    const hit = this.world.castRay(r, 6, true, undefined, PLAYER_MOVE_FILTER);
+    if (!hit && a.kind === 'fire') return null;
+    const gy = hit ? y + 0.2 - hit.timeOfImpact : y;
+    if (a.kind === 'fire' && this.smokeAt(x, gy, z, a.radius * 0.5)) return null; // smoke snuffs it out
+    const area: GrenadeArea = {
+      id: id ?? this.nextId++, kind: a.kind, typeIdx: GRENADES.indexOf(def), owner, team, x, y: gy, z,
+      radius: a.radius, height: a.height, age: 0, duration: a.duration, tickAcc: 0, out: false,
+    };
+    this.list.push(area);
+    return area;
+  }
+
+  /** Smoke cloud covering this point (with `pad` m of overlap)? */
+  smokeAt(x: number, y: number, z: number, pad = 0): GrenadeArea | null {
+    for (const s of this.list) {
+      if (s.kind !== 'smoke') continue;
+      const r = s.radius * Math.min(1, s.age / SMOKE_GROW + 0.3) + pad;
+      if (Math.hypot(x - s.x, z - s.z) < r && y > s.y - 1 && y < s.y + s.height) return s;
+    }
+    return null;
+  }
+
+  /** Advance: age, smoke puts out fires, fire damage ticks (`onFireTick(area, damage)`), expire. */
+  step(dt: number, onFireTick: (a: GrenadeArea, damage: number, dps: number) => void) {
+    for (const a of this.list) {
+      a.age += dt;
+      if (a.kind !== 'fire' || a.out) continue;
+      if (this.smokeAt(a.x, a.y + 0.5, a.z, a.radius * 0.5)) {
+        a.out = true;
+        continue;
+      }
+      a.tickAcc += dt;
+      const dps = GRENADES[a.typeIdx]?.area?.dps ?? 0;
+      while (a.tickAcc >= FIRE_TICK) {
+        a.tickAcc -= FIRE_TICK;
+        onFireTick(a, dps * FIRE_TICK, dps);
+      }
+    }
+    for (let i = this.list.length - 1; i >= 0; i--) {
+      const a = this.list[i]!;
+      if (a.age >= a.duration || a.out) this.list.splice(i, 1);
+    }
+  }
+
+  clear() {
+    this.list.length = 0;
+  }
+}
+
+/** Is a body (feet position) standing in this fire? */
+export function inFire(a: GrenadeArea, fx: number, fy: number, fz: number): boolean {
+  return a.kind === 'fire' && Math.hypot(fx - a.x, fz - a.z) < a.radius && fy > a.y - 0.6 && fy < a.y + a.height;
+}
+
+/**
+ * Does any smoke cloud block the segment from → to (vision / name tags)? Clouds are vertical capsules: a circle of
+ * the cloud's current radius from its floor to its height. Fully grown clouds only block their inner 85%.
+ */
+export function smokeBlocks(areas: readonly GrenadeArea[], ax: number, ay: number, az: number, bx: number, by: number, bz: number): boolean {
+  for (const s of areas) {
+    if (s.kind !== 'smoke') continue;
+    const grow = Math.min(1, s.age / SMOKE_GROW);
+    const fade = Math.min(1, (s.duration - s.age) / 1.5);
+    const r = s.radius * 0.85 * Math.min(grow, fade);
+    if (r < 0.3) continue;
+    // Closest approach of the segment to the cloud's vertical axis (2D), then check the height there.
+    const dx = bx - ax, dz = bz - az;
+    const len2 = dx * dx + dz * dz;
+    let t = len2 > 1e-6 ? ((s.x - ax) * dx + (s.z - az) * dz) / len2 : 0;
+    t = Math.max(0, Math.min(1, t));
+    const px = ax + dx * t - s.x, pz = az + dz * t - s.z;
+    const d2 = px * px + pz * pz;
+    if (d2 > r * r) continue;
+    // Height along the part of the segment inside the circle: test at the closest point (good enough for tags).
+    const y = ay + (by - ay) * t;
+    if (y > s.y - 0.5 && y < s.y + s.height) return true;
+  }
+  return false;
+}

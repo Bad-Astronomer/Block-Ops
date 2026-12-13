@@ -48,6 +48,8 @@ export const FP_GUN_HANDS: Record<string, FpHands> = {
   sparrow: { drop: 0.6, supportDrop: 0.75 },
   // Grenade upright in the fist: hand on the lower body, cap and lever showing above it.
   frag: { drop: 1.0 },
+  smoke: { drop: 1.0 },
+  molotov: { drop: 0.7 },
 };
 
 /** Off-screen point (viewmodel-camera space) the left hand drops to when swapping a mag or fetching a shell. */

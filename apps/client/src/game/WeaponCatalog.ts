@@ -119,6 +119,8 @@ export const CATALOG: WeaponVisual[] = [
   { id: 'knife', name: 'Karambit', file: 'proc:karambit', length: 0.36, kind: 'knife' },
   // Grenades built in code (render/ProcModels.ts).
   { id: 'frag', name: 'Frag', file: 'proc:frag', length: 0.12, kind: 'grenade' },
+  { id: 'smoke', name: 'Smoke', file: 'proc:smoke', length: 0.13, kind: 'grenade' },
+  { id: 'molotov', name: 'Molotov', file: 'proc:molotov', length: 0.2, kind: 'grenade' },
 ];
 
 /** Loadout weapon id → catalog model id (same ids except the knife). */

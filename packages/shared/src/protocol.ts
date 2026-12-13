@@ -3,6 +3,7 @@ import type { MoveInput } from './movement.ts';
 import type { BodyState } from './physics/PlayerBody.ts';
 import type { WeaponInput } from './weapons/WeaponState.ts';
 import type { LoadoutIds } from './weapons/defs.ts';
+import type { GrenadeIds } from './weapons/grenades.ts';
 import type { AttachmentSet, WeaponMods } from './weapons/attachments.ts';
 
 /**
@@ -16,6 +17,7 @@ import type { AttachmentSet, WeaponMods } from './weapons/attachments.ts';
  *   'team'    (no payload)                   ask to switch team (allowed if teams stay within ±1)
  *   'restart' (no payload)                   host only: restart the match
  *   'loadout' LoadoutIds                     choose [primary, secondary]; applied now if just spawned (≤10 s, not fired), else on respawn
+ *   'nades'   GrenadeIds                     choose the two grenades (keys 4 / 5); same timing rule as 'loadout'
  *   'attach'  [AttachmentSet, AttachmentSet] attachments for [primary, secondary] (cosmetic + own zoom → applied at once)
  *   'tune'    { path, value } | { reset }   DEV ONLY (F4 panel): change a tunable; ignored on production servers
  * Server → client
@@ -32,6 +34,7 @@ import type { AttachmentSet, WeaponMods } from './weapons/attachments.ts';
  *   'match'   MatchMsg                      on join, on every phase/score change, and every 5 s (timer resync)
  *   'notice'  string                        short toast for one player (e.g. team switch refused)
  *   'loadout' LoadoutIds                    to the player: this loadout is now in your hands (applied immediately)
+ *   'nades'   GrenadeIds                    to the player: these grenades are now in your hands (applied immediately)
  *   'tune'    Record<path, number>          DEV ONLY: full set of tuning overrides (on join + every change), see tuning.ts
  *   'pong'    number (echo)
  */
@@ -193,8 +196,10 @@ export const slotFlags = (slot: number) => ((slot & 3) << PF.SLOT_SHIFT) | (slot
 export type SnapPlayer = [number, number, number, number, number, number, number, number];
 /** A grenade in flight: [id, typeIdx (GRENADES), ownerId, x, y, z]. */
 export type SnapGrenade = [number, number, number, number, number, number];
-/** [serverTick, players, grenades in flight (omitted when none)] */
-export type SnapshotMsg = [number, SnapPlayer[], SnapGrenade[]?];
+/** A smoke cloud or fire patch: [id, typeIdx, ownerId, x, y, z, age in 1/10 s]. */
+export type SnapArea = [number, number, number, number, number, number, number];
+/** [serverTick, players, grenades in flight, smoke / fire areas] (the last two omitted when empty). */
+export type SnapshotMsg = [number, SnapPlayer[], SnapGrenade[]?, SnapArea[]?];
 /** A grenade went off: [id, typeIdx, ownerId, x, y, z, inHand (0/1: overcooked)]. */
 export type BoomMsg = [number, number, number, number, number, number, number];
 
@@ -228,6 +233,8 @@ export interface SpawnMsg {
   maxHp: number;
   /** Attachments that change the simulation (suppressor, foregrip) as the server applied them. */
   mods: WeaponMods;
+  /** Your grenades (keys 4 / 5). */
+  nades: GrenadeIds;
 }
 
 export interface WelcomeMsg {
@@ -253,6 +260,8 @@ export interface RosterEntry {
   loadout: LoadoutIds;
   /** Attachments on [primary, secondary] (validated for those guns). */
   att: [AttachmentSet, AttachmentSet];
+  /** Grenade picks (keys 4 / 5: their models in other players' hands). */
+  nades: GrenadeIds;
 }
 
 /** [ox, oy, oz, ex, ey, ez, nx, ny, nz] — normal is 0,0,0 when the shot hit nothing. */
@@ -281,6 +290,8 @@ export interface JoinRoomOptions {
   loadout?: LoadoutIds;
   /** Saved attachments for that loadout's [primary, secondary]. */
   att?: [AttachmentSet, AttachmentSet];
+  /** Saved grenade picks. */
+  nades?: GrenadeIds;
 }
 
 export interface RoomMetadata {

@@ -15,6 +15,9 @@ import {
   blastShare,
   type BoomMsg,
   type GrenadeDef,
+  type GrenadeIds,
+  type GrenadeArea,
+  inFire,
   sanitizeAttachments,
   modsFor,
   modsFrom,
@@ -383,8 +386,8 @@ export class Game {
     this.scene.add(enableFlashlights(targets.group, FL_CHARACTERS));
     physics.step();
     const weapon = new Weapon(physics);
-    weapon.setLoadout(this.settings.loadout, modsFrom(this.loadoutAtt()));
-    const nades = new ClientGrenades(physics.world, true);
+    weapon.setLoadout(this.settings.loadout, modsFrom(this.loadoutAtt()), this.settings.nades);
+    const nades = new ClientGrenades(physics.world, true, (x, y, z) => this.steam(x, y, z));
     this.scene.add(nades.group);
     this.s = { kind: 'practice', physics, player, weapon, targets, net: null, remotes: null, pending: [], seq: 0, alive: true, hp: COMBAT.maxHp, death: null, lastKiller: 0, kills: [], maxHp: COMBAT.maxHp, spawnedAt: performance.now(), firedSinceSpawn: false, nades };
     this.score = 0;
@@ -406,9 +409,9 @@ export class Game {
     remotes.myId = welcome.id;
     player.spawn(welcome.spawn.x, welcome.spawn.y, welcome.spawn.z, welcome.spawn.yaw);
     const weapon = new Weapon(physics);
-    weapon.setLoadout(welcome.spawn.loadout, welcome.spawn.mods);
+    weapon.setLoadout(welcome.spawn.loadout, welcome.spawn.mods, welcome.spawn.nades);
     const maxHp = welcome.spawn.maxHp;
-    const nades = new ClientGrenades(physics.world, false);
+    const nades = new ClientGrenades(physics.world, false, (x, y, z) => this.steam(x, y, z));
     this.scene.add(nades.group);
     const s: Session = { kind: 'online', physics, player, weapon, targets: null, net, remotes, pending: [], seq: 0, alive: true, hp: maxHp, death: null, lastKiller: 0, kills: [], maxHp, spawnedAt: performance.now(), firedSinceSpawn: false, nades };
     this.s = s;
@@ -417,7 +420,7 @@ export class Game {
 
     net.onSnapshot = (snap: SnapshotMsg) => {
       remotes.onSnapshot(snap, net.roster);
-      nades.onSnapshot(snap[0], snap[2]);
+      nades.onSnapshot(snap[0], snap[2], snap[3]);
     };
     net.onBoom = ([id, typeIdx, owner, x, y, z]: BoomMsg) => {
       nades.onBoom(id, owner, net.myId);
@@ -469,7 +472,7 @@ export class Game {
       s.hp = m.maxHp;
       s.spawnedAt = performance.now();
       s.firedSinceSpawn = false;
-      s.weapon.setLoadout(m.loadout, m.mods);
+      s.weapon.setLoadout(m.loadout, m.mods, m.nades);
       this.selectSlot(this.wantSlot, true);
       this.hud.setHealth(m.maxHp, m.maxHp);
       this.hud.hideDeathCard();
@@ -480,6 +483,12 @@ export class Game {
       s.weapon.setLoadout(ids);
       this.selectSlot(this.wantSlot, true);
       this.hud.flashToast('LOADOUT UPDATED');
+      this.onLoadoutChanged();
+    };
+    net.onNades = (ids: GrenadeIds) => {
+      s.weapon.setLoadout(s.weapon.loadoutIds, s.weapon.mods, ids);
+      this.selectSlot(this.wantSlot, true);
+      this.hud.flashToast('GRENADES UPDATED');
       this.onLoadoutChanged();
     };
     net.onMods = (mods: WeaponMods) => {
@@ -520,6 +529,7 @@ export class Game {
         const r = this.losRay;
         r.origin.x = from.x; r.origin.y = from.y; r.origin.z = from.z;
         r.dir.x = d.x; r.dir.y = d.y; r.dir.z = d.z;
+        if (s.nades.smokeBlocks(from, to)) return false; // smoke hides name tags too
         return s.physics.world.castRay(r, len - 0.05, true, undefined, undefined, s.player.colliderHandle) === null;
       };
     }
@@ -871,6 +881,23 @@ export class Game {
     this.onLoadoutChanged();
   }
 
+  /** Current grenade picks (settings) — keys 4 / 5. */
+  get nadeIds(): GrenadeIds {
+    return this.settings.nades;
+  }
+
+  /** Called by the loadout screen: new grenade picks. Saves them; applies now if allowed, otherwise on respawn. */
+  pickNades(ids: GrenadeIds) {
+    this.settings.nades = [ids[0], ids[1]];
+    const s = this.s;
+    if (!s) return;
+    if (s.kind === 'practice') {
+      s.weapon.setLoadout(s.weapon.loadoutIds, s.weapon.mods, ids);
+      this.selectSlot(this.slotUsable(s, this.wantSlot) ? this.wantSlot : SLOT.primary, true);
+    } else s.net?.sendNades(ids);
+    this.onLoadoutChanged();
+  }
+
   /** Health per player here (room setting online, 100 in practice). */
   get roomMaxHp(): number {
     return this.s?.maxHp ?? COMBAT.maxHp;
@@ -1079,7 +1106,11 @@ export class Game {
       this.sfx.pin();
     }
     if (res.thrown) this.onThrown(s, res.thrown.def, res.thrown.cooked, res.thrown.inHand);
-    s.nades.step(dt, (g) => this.boomLocal(s, GRENADES[g.typeIdx]!, this.boomPos.set(g.x, g.y, g.z)));
+    s.nades.step(
+      dt,
+      (g) => this.boomLocal(s, GRENADES[g.typeIdx]!, this.boomPos.set(g.x, g.y, g.z)),
+      (a, dmg) => this.burnLocal(s, a, dmg),
+    );
     for (const shot of res.results) {
       if (!shotSoundDone && !shot.melee) this.viewmodel.onShot();
       if (shot.melee) {
@@ -1262,9 +1293,13 @@ export class Game {
     this.switchBackAt = performance.now() + 420;
   }
 
-  /** Practice: a grenade went off (local authority): effects, then frag damage to the dummies. */
+  /** Practice: a grenade went off (local authority): effects, then frag damage to the dummies / a smoke or fire. */
   private boomLocal(s: Session, def: GrenadeDef, at: THREE.Vector3) {
     this.boomFx(def, at);
+    if (def.area) {
+      s.nades.addArea(def, 1, 0, at.x, at.y, at.z);
+      return;
+    }
     if (def.id !== 'frag' || !s.targets) return;
     const targets = s.targets;
     targets.forEachAlive((id, pos) => {
@@ -1280,11 +1315,44 @@ export class Game {
     });
   }
 
+  /** Practice: a fire's damage tick on the dummies standing in it. */
+  private burnLocal(s: Session, a: GrenadeArea, dmg: number) {
+    const targets = s.targets;
+    if (!targets) return;
+    targets.forEachAlive((id, pos) => {
+      if (!inFire(a, pos.x, pos.y, pos.z)) return;
+      this.hud.hit(false);
+      if (targets.damage(id, dmg)) {
+        this.score++;
+        this.hud.setScore(this.score);
+        this.sfx.kill();
+        this.hud.flashToast('BURNED');
+      }
+    });
+  }
+
+  /** A fire was put out by smoke. */
+  private steam(x: number, y: number, z: number) {
+    this.effects.burst(this.boomPos.set(x, y, z), 'steam');
+    this.sfx.smokePop(x, y, z, this.camera.position.distanceTo(this.boomPos));
+  }
+
   /** Explosion visuals + sound + screen shake (online: from the server's 'boom'). */
   private boomFx(def: GrenadeDef | undefined, at: THREE.Vector3) {
-    if (def?.id !== 'frag') return;
-    this.effects.explosion(at);
+    if (!def) return;
     const d = this.camera.position.distanceTo(at);
+    if (def.id === 'smoke') {
+      this.effects.burst(at, 'smoke');
+      this.sfx.smokePop(at.x, at.y, at.z, d);
+      return;
+    }
+    if (def.id === 'molotov') {
+      this.effects.burst(at, 'molotov');
+      this.sfx.molotov(at.x, at.y, at.z, d);
+      return;
+    }
+    if (def.id !== 'frag') return;
+    this.effects.explosion(at);
     this.sfx.explosion(at.x, at.y, at.z, d);
     if (d < 20) this.shake = Math.max(this.shake, 0.012 + 0.05 * (1 - d / 20));
   }
@@ -1292,6 +1360,10 @@ export class Game {
   /** Per frame: draw grenades, the aim arc + fuse ring while cooking, and switch back after a throw. */
   private updateGrenades(s: Session, frameDt: number) {
     s.nades.render(frameDt, s.remotes?.renderTick ?? 0, s.net?.myId ?? 1);
+    // Fires crackle now and then (positional).
+    for (const a of s.nades.areas) {
+      if (a.kind === 'fire' && Math.random() < frameDt * 7) this.sfx.crackle(a.x, a.y, a.z, this.camera.position.distanceTo(this.boomPos.set(a.x, a.y, a.z)));
+    }
     const g = s.weapon.grenade;
     const st = s.weapon.st;
     const cooking = !!g && st.cook >= 0 && s.alive && !this.paused;
@@ -1300,7 +1372,7 @@ export class Game {
       // of stepping behind it while strafing / sprinting (owner). The real throw uses the sim eye (a few mm away).
       const p = s.player;
       throwStart(g, this.camera.position, p.yaw, p.pitch, p.move.vel, this.nadeStart);
-      s.nades.showArc(s.physics.world, this.nadeStart, this.camera.position, frameDt, g.killRadius ?? g.radius ?? 1.5);
+      s.nades.showArc(s.physics.world, this.nadeStart, this.camera.position, frameDt, g.killRadius ?? g.area?.radius ?? 1.5);
     } else s.nades.showArc(s.physics.world, null);
     this.hud.setCook(cooking && g.cook ? Math.max(0, 1 - st.cook / g.fuse) : null);
     if (this.switchBackAt && performance.now() >= this.switchBackAt) {

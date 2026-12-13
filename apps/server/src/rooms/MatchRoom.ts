@@ -40,6 +40,13 @@ import {
   initPhysics,
   isValidInput,
   GrenadeSim,
+  AreaSim,
+  inFire,
+  DEFAULT_GRENADES,
+  isValidGrenades,
+  type GrenadeIds,
+  type GrenadeArea,
+  type SnapArea,
   GRENADES,
   blastShare,
   throwStart,
@@ -127,6 +134,9 @@ interface ServerPlayer {
   loadout: WeaponDef[];
   loadoutIds: LoadoutIds;
   pendingLoadout: LoadoutIds | null;
+  /** Grenade picks (slots 4 / 5); `pendingNades` waits for the next spawn like the loadout. */
+  nadeIds: GrenadeIds;
+  pendingNades: GrenadeIds | null;
   /** Requested attachments for [primary, secondary]; validated against the guns in hand when shared. */
   att: [AttachmentSet, AttachmentSet];
   /** Rail device (laser / flashlight) switched on (input bit). */
@@ -186,6 +196,8 @@ export class MatchRoom extends Room {
   private skins = new SkinRelay(this);
   /** Grenades in flight (server-owned after the throw; shared physics/Grenades.ts). */
   private nades!: GrenadeSim;
+  /** Smoke clouds and fire patches left by grenades. */
+  private areas!: AreaSim;
   private nadeStart = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 };
   private winner = -1;
   private awards: MatchAwards | null = null;
@@ -199,6 +211,7 @@ export class MatchRoom extends Room {
     this.time = options?.time === 'night' && timesOf(chosen.def).includes('night') ? 'night' : 'day';
     this.world = createMapWorld(this.map);
     this.nades = new GrenadeSim(this.world);
+    this.areas = new AreaSim(this.world);
 
     const max = Number(options?.maxPlayers);
     this.maxClients = Number.isFinite(max) ? Math.max(2, Math.min(MAX_PLAYERS, Math.round(max))) : 8;
@@ -268,6 +281,17 @@ export class MatchRoom extends Room {
       } else p.pendingLoadout = [ids[0], ids[1]];
     });
 
+    this.onMessage('nades', (client, ids: unknown) => {
+      const p = this.players.get(client.sessionId);
+      if (!p || !isValidGrenades(ids)) return;
+      if (this.canSwapNow(p)) {
+        p.nadeIds = [ids[0], ids[1]];
+        this.applyLoadout(p, p.loadoutIds);
+        client.send('nades', p.nadeIds);
+        this.broadcastRoster();
+      } else p.pendingNades = [ids[0], ids[1]];
+    });
+
     this.onMessage('attach', (client, att: unknown) => {
       const p = this.players.get(client.sessionId);
       if (!p || !Array.isArray(att)) return;
@@ -311,6 +335,8 @@ export class MatchRoom extends Room {
       loadout: makeLoadout(DEFAULT_LOADOUT),
       loadoutIds: [...DEFAULT_LOADOUT],
       pendingLoadout: isValidLoadout(options?.loadout) ? [options.loadout[0], options.loadout[1]] : null,
+      nadeIds: [...DEFAULT_GRENADES],
+      pendingNades: isValidGrenades(options?.nades) ? [options.nades[0], options.nades[1]] : null,
       att: Array.isArray(options?.att) ? [{ ...(options.att[0] ?? {}) }, { ...(options.att[1] ?? {}) }] : [{}, {}],
       spawnTick: 0,
       railOn: true,
@@ -404,12 +430,14 @@ export class MatchRoom extends Room {
     p.alive = true;
     p.spawnTick = this.serverTick;
     p.firedSinceSpawn = false;
-    if (p.pendingLoadout) {
-      p.loadoutIds = p.pendingLoadout;
-      p.loadout = makeLoadout(p.pendingLoadout);
+    if (p.pendingLoadout || p.pendingNades) {
+      if (p.pendingLoadout) p.loadoutIds = p.pendingLoadout;
+      if (p.pendingNades) p.nadeIds = p.pendingNades;
       p.pendingLoadout = null;
+      p.pendingNades = null;
       if (notify) this.broadcastRoster();
     }
+    p.loadout = makeLoadout(p.loadoutIds, p.nadeIds);
     p.protectedUntil = this.serverTick + Math.round(COMBAT.spawnProtection * TICK_RATE);
     p.damageLog.clear();
     // Keep the held slot (the client's Weapon.reset() does the same), so draw timers stay in sync.
@@ -419,7 +447,7 @@ export class MatchRoom extends Room {
     p.weapon.accuracy = p.loadout[slot]?.kind === 'gun' ? (p.loadout[slot] as { accuracy: { init: number } }).accuracy.init : 0;
     const msg: SpawnMsg = {
       x: best.p[0], y: best.p[1], z: best.p[2], yaw: p.yaw, protectedFor: COMBAT.spawnProtection,
-      loadout: [p.loadoutIds[0], p.loadoutIds[1]], maxHp: this.maxHp, mods: this.modsOf(p),
+      loadout: [p.loadoutIds[0], p.loadoutIds[1]], maxHp: this.maxHp, mods: this.modsOf(p), nades: [p.nadeIds[0], p.nadeIds[1]],
     };
     if (notify) p.client.send('spawn', msg);
     return msg;
@@ -444,7 +472,7 @@ export class MatchRoom extends Room {
   /** Swap weapons right now (fresh weapon state, same slot) — client does the same when it gets 'loadout'. */
   private applyLoadout(p: ServerPlayer, ids: LoadoutIds) {
     p.loadoutIds = [ids[0], ids[1]];
-    p.loadout = makeLoadout(p.loadoutIds);
+    p.loadout = makeLoadout(p.loadoutIds, p.nadeIds);
     p.pendingLoadout = null;
     const slot = p.weapon.slot;
     p.weapon = createWeaponState(p.loadout, modsFrom([this.attFor(p, 0), this.attFor(p, 1)]));
@@ -481,6 +509,7 @@ export class MatchRoom extends Room {
     }
     this.world.step();
     this.nades.step(TICK_DT, (g) => this.explode(g, false));
+    this.areas.step(TICK_DT, (a, dmg) => this.burn(a, dmg));
 
     // Record poses for lag compensation.
     for (const p of this.players.values()) {
@@ -561,6 +590,17 @@ export class MatchRoom extends Room {
     }
   }
 
+  /** A fire patch's damage tick: its thrower and enemies standing in it. */
+  private burn(a: GrenadeArea, dmg: number) {
+    const owner = this.playerById(a.owner);
+    if (!owner || this.phase !== 'playing') return;
+    for (const o of this.players.values()) {
+      if (!o.alive || (o !== owner && o.team === a.team)) continue;
+      const f = o.body.feet;
+      if (inFire(a, f.x, f.y, f.z)) this.damage(o, owner, dmg, false, 'molotov');
+    }
+  }
+
   private playerById(id: number): ServerPlayer | undefined {
     for (const p of this.players.values()) if (p.id === id) return p;
     return undefined;
@@ -575,6 +615,11 @@ export class MatchRoom extends Room {
     const boom: BoomMsg = [g.id, g.typeIdx, g.owner, round(g.x), round(g.y), round(g.z), inHand ? 1 : 0];
     this.broadcast('boom', boom);
     const owner = this.playerById(g.owner);
+    const area = GRENADES[g.typeIdx]?.area;
+    if (area) {
+      this.areas.add(GRENADES[g.typeIdx]!, g.owner, g.team, g.x, g.y, g.z);
+      return;
+    }
     if (g.type !== 'frag' || !owner || this.phase !== 'playing') return;
     const def = GRENADES[g.typeIdx]!;
     for (const o of this.players.values()) {
@@ -745,6 +790,7 @@ export class MatchRoom extends Room {
   /** New match: reset scores and stats, respawn everyone. */
   private startMatch() {
     this.nades.clear();
+    this.areas.clear();
     this.phase = 'playing';
     this.phaseEndsTick = this.serverTick + this.matchSeconds * TICK_RATE;
     this.scores = [0, 0];
@@ -821,6 +867,12 @@ export class MatchRoom extends Room {
       for (const g of this.nades.list) ns.push([g.id, g.typeIdx, g.owner, round(g.x), round(g.y), round(g.z)]);
       snap.push(ns);
     }
+    if (this.areas.list.length) {
+      if (snap.length < 3) snap.push([]);
+      const as: SnapArea[] = [];
+      for (const a of this.areas.list) as.push([a.id, a.typeIdx, a.owner, round(a.x), round(a.y), round(a.z), Math.round(a.age * 10)]);
+      snap.push(as);
+    }
     this.broadcast('snap', snap);
     for (const p of this.players.values()) {
       const ack: AckMsg = [p.lastSeq, p.body.getState(), Math.round(p.hp), p.weapon.mags[p.weapon.slot] ?? 0];
@@ -839,6 +891,7 @@ export class MatchRoom extends Room {
       assists: p.assists,
       loadout: [p.loadoutIds[0], p.loadoutIds[1]],
       att: [this.attFor(p, 0), this.attFor(p, 1)],
+      nades: [p.nadeIds[0], p.nadeIds[1]],
     }));
     this.broadcast('roster', roster);
   }

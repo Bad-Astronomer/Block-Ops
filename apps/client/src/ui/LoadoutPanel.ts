@@ -13,6 +13,10 @@ import {
   type AttSlot,
   type AttachmentSet,
   type LoadoutIds,
+  type GrenadeIds,
+  type GrenadeType,
+  GRENADES,
+  GRENADES_READY,
   type MeleeDef,
   type WeaponDef,
 } from '@blockops/shared';
@@ -28,6 +32,9 @@ import { RETICLE_COLORS, RETICLE_SHAPES, colorHex, reticleSvg, type ReticleChoic
 export interface LoadoutHost {
   current(): LoadoutIds;
   onPick(ids: LoadoutIds): void;
+  /** Grenades on keys 4 / 5, and picking new ones. */
+  nades(): GrenadeIds;
+  onPickNades(ids: GrenadeIds): void;
   /** 'ready' = in your hands; 'pending' = you get it on respawn; 'equipping' = waiting for the server. */
   state(): 'ready' | 'pending' | 'equipping';
   /** Health per player in this room (practice: 100). */
@@ -43,6 +50,14 @@ export interface LoadoutHost {
   reticle(opticId: string): ReticleChoice | null;
   pickReticle(opticId: string, r: Partial<ReticleChoice>): void;
 }
+
+/** One line per grenade type on its tablet tile. */
+const NADE_INFO: Partial<Record<GrenadeType, string>> = {
+  frag: 'Cook · kills within 2 m',
+  flash: 'Blinds',
+  smoke: 'Blocks vision · 12 s',
+  molotov: 'Burns the floor · 7 s',
+};
 
 const SLOT_LABEL: Record<AttSlot, string> = { optic: 'Optic', barrel: 'Barrel', underbarrel: 'Underbarrel', rail: 'Rail' };
 const NONE_LABEL: Record<AttSlot, string> = { optic: 'Iron sights', barrel: 'None', underbarrel: 'None', rail: 'None' };
@@ -129,6 +144,7 @@ export class LoadoutPanel {
   private chip!: HTMLElement;
   private slotTiles: HTMLElement[] = [];
   private kitHp!: HTMLElement;
+  private nadeTiles: HTMLButtonElement[] = [];
   private kitSpeed!: HTMLElement;
   private cards = new Map<string, HTMLElement>();
   private pickingSlot: 0 | 1 | 2 | null = null;
@@ -187,7 +203,29 @@ export class LoadoutPanel {
     }
   }
 
+  /** Next grenade type for tile `i` (skips the other tile's type and types that aren't built yet). */
+  private cycleNade(i: number) {
+    const cur = this.host.nades();
+    const other = cur[1 - i]!;
+    const order = GRENADES.map((g) => g.id).filter((id) => GRENADES_READY.includes(id) && id !== other);
+    const next = order[(order.indexOf(cur[i]!) + 1) % order.length]!;
+    const ids: GrenadeIds = i === 0 ? [next, other] : [other, next];
+    this.host.onPickNades(ids);
+    this.refresh();
+  }
+
   refresh() {
+    const nades = this.host.nades();
+    this.nadeTiles.forEach((t, i) => {
+      const id = nades[i] as GrenadeType;
+      if (t.dataset.id === id) return;
+      t.dataset.id = id;
+      t.querySelector('b')!.textContent = WEAPONS[id]?.name ?? id;
+      t.querySelector('small')!.textContent = NADE_INFO[id] ?? '';
+      void weaponIcon(id).then((url) => {
+        if (t.dataset.id === id) t.querySelector('img')!.src = url;
+      });
+    });
     const ids = this.host.current();
     const slotIds = [ids[0], ids[1], KARAMBIT.id];
     this.slotTiles.forEach((tile, i) => this.fillTile(tile, WEAPONS[slotIds[i]!]!));
@@ -254,6 +292,22 @@ export class LoadoutPanel {
       </div>`;
     this.kitHp = kit.querySelector('.kit-hp')!;
     this.kitSpeed = kit.querySelector('.kit-speed')!;
+    // Grenades (keys 4 / 5): click a tile to cycle its type (never the same as the other one).
+    const nadeHead = document.createElement('span');
+    nadeHead.className = 'tab-kit-n';
+    nadeHead.textContent = 'GRENADES';
+    const nadeRow = document.createElement('div');
+    nadeRow.className = 'tab-kit-row tab-nade-row';
+    for (let i = 0; i < 2; i++) {
+      const t = document.createElement('button');
+      t.type = 'button';
+      t.className = 'tab-kit-i tab-nade';
+      t.innerHTML = `<span class="tab-slot-k">${i + 4}</span><img alt=""><div><b></b><small></small></div>${ICON.swap}`;
+      t.addEventListener('click', () => this.cycleNade(i));
+      this.nadeTiles.push(t);
+      nadeRow.append(t);
+    }
+    kit.append(nadeHead, nadeRow);
     this.home.append(slots, kit);
 
     // Picker: grid + detail.

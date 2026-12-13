@@ -6,6 +6,7 @@ import {
   ROOM_MATCH,
   type AckMsg,
   type BoomMsg,
+  type GrenadeIds,
   type CreateRoomOptions,
   type DamageMsg,
   type DeathMsg,
@@ -111,6 +112,8 @@ export class NetSession {
   onNotice: (text: string) => void = () => {};
   /** The server put a new loadout in our hands right away. */
   onLoadout: (ids: LoadoutIds) => void = () => {};
+  /** The server swapped our grenades right away. */
+  onNades: (ids: GrenadeIds) => void = () => {};
   /** The server applied our stat attachments (suppressor, foregrip) right away. */
   onMods: (mods: WeaponMods) => void = () => {};
   /** DEV: full tuning override set from the server (F4 panel). */
@@ -156,6 +159,7 @@ export class NetSession {
     });
     this.on('notice', (t: string) => this.onNotice(String(t)));
     this.on('loadout', (ids: LoadoutIds) => this.onLoadout(ids));
+    this.on('nades', (ids: GrenadeIds) => this.onNades(ids));
     this.on('mods', (m: WeaponMods) =>
       this.onMods({
         suppressed: Array.isArray(m?.suppressed) ? m.suppressed.map(Boolean) : [],
@@ -240,6 +244,11 @@ export class NetSession {
   /** Choose [primary, secondary]: applied now if just spawned, otherwise on the next respawn. */
   sendLoadout(ids: LoadoutIds) {
     if (!this.closed) this.send('loadout', ids);
+  }
+
+  /** Grenade picks (keys 4 / 5); same timing rule as the loadout. */
+  sendNades(ids: GrenadeIds) {
+    if (!this.closed) this.send('nades', ids);
   }
 
   /** What you wear (null = your team's outfit). Everyone in the room gets it, including later joiners. */

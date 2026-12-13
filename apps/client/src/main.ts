@@ -201,6 +201,8 @@ let devPanel: { open: boolean; setOpen(v: boolean): void } | null = null;
 const loadoutPanel = new LoadoutPanel({
   current: () => game.loadoutIds,
   onPick: (ids) => game.pickLoadout(ids),
+  nades: () => game.nadeIds,
+  onPickNades: (ids) => game.pickNades(ids),
   state: () => game.loadoutState(),
   maxHp: () => game.roomMaxHp,
   attachments: (gunId) => game.attachmentsFor(gunId),
@@ -283,7 +285,7 @@ function renderRooms() {
         ? `TDM · ${m.map}${m.time === 'night' ? ' (night)' : ''} · ${m.timeLimit} min · ${m.killLimit} kills${m.maxHp && m.maxHp !== 100 ? ` · ${m.maxHp} HP` : ''} · ${r.roomId}`
         : `${m?.map ?? ''} · ${r.roomId}`;
       el.querySelector('.count')!.textContent = `${r.clients}/${r.maxClients}`;
-      if (!full) el.addEventListener('click', () => void enterOnline(() => lobby.join(r.roomId, { playerName: playerName(), loadout: game.settings.loadout, att: game.loadoutAtt() })));
+      if (!full) el.addEventListener('click', () => void enterOnline(() => lobby.join(r.roomId, { playerName: playerName(), loadout: game.settings.loadout, nades: game.settings.nades, att: game.loadoutAtt() })));
       return el;
     }),
   );
@@ -337,26 +339,26 @@ createBtn.addEventListener('click', () => {
   const killLimit = Number(newRoomKills.value) || MATCH.defaultKillLimit;
   const matchSeconds = Number(new URLSearchParams(location.search).get('matchsecs')) || undefined; // testing
   const maxHp = Number(newRoomHp.value) || MATCH.defaultHp;
-  void enterOnline(() => lobby.create({ roomName, maxPlayers, map: newRoomMap.value, time: newRoomLight.value as TimeOfDay, playerName: name, timeLimit, killLimit, maxHp, matchSeconds, loadout: game.settings.loadout, att: game.loadoutAtt() }));
+  void enterOnline(() => lobby.create({ roomName, maxPlayers, map: newRoomMap.value, time: newRoomLight.value as TimeOfDay, playerName: name, timeLimit, killLimit, maxHp, matchSeconds, loadout: game.settings.loadout, nades: game.settings.nades, att: game.loadoutAtt() }));
 });
 /** Quick play: the busiest room that has space, or a new room with the default settings. */
 quickBtn.addEventListener('click', () => {
   if (!lobby.connected) return showError('Could not reach the game server.');
   const room = [...lobby.rooms.values()].filter((r) => r.clients < r.maxClients).sort((a, b) => b.clients - a.clients)[0];
   const name = playerName();
-  if (room) return void enterOnline(() => lobby.join(room.roomId, { playerName: name, loadout: game.settings.loadout, att: game.loadoutAtt() }));
+  if (room) return void enterOnline(() => lobby.join(room.roomId, { playerName: name, loadout: game.settings.loadout, nades: game.settings.nades, att: game.loadoutAtt() }));
   void enterOnline(() =>
     lobby.create({
       roomName: `${name}'s room`, maxPlayers: 8, map: 'saffron', time: 'day', playerName: name,
       timeLimit: MATCH.defaultTimeLimit, killLimit: MATCH.defaultKillLimit, maxHp: MATCH.defaultHp,
-      loadout: game.settings.loadout, att: game.loadoutAtt(),
+      loadout: game.settings.loadout, nades: game.settings.nades, att: game.loadoutAtt(),
     }),
   );
 });
 joinBtn.addEventListener('click', () => {
   const code = joinCode.value.trim();
   if (code.length < 5) return showError('Enter the 5-character room code.');
-  void enterOnline(() => lobby.join(code, { playerName: playerName(), loadout: game.settings.loadout, att: game.loadoutAtt() }));
+  void enterOnline(() => lobby.join(code, { playerName: playerName(), loadout: game.settings.loadout, nades: game.settings.nades, att: game.loadoutAtt() }));
 });
 joinCode.addEventListener('keydown', (e) => {
   if (e.key === 'Enter') joinBtn.click();

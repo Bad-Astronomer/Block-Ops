@@ -1,4 +1,4 @@
-import { DEFAULT_LOADOUT, SKIN_PRESETS, isValidLoadout, type AttachmentSet, type LoadoutIds } from '@blockops/shared';
+import { DEFAULT_GRENADES, DEFAULT_LOADOUT, SKIN_PRESETS, isValidGrenades, isValidLoadout, type AttachmentSet, type GrenadeIds, type LoadoutIds } from '@blockops/shared';
 import { isReticleColor, isReticleShape, type ReticleChoice } from '../render/Reticles.ts';
 
 export type Quality = 'auto' | 'high' | 'medium' | 'low';
@@ -12,6 +12,8 @@ export interface Settings {
   playerName: string;
   /** Chosen [primary, secondary] (remembered between matches). */
   loadout: LoadoutIds;
+  /** Grenades on keys 4 / 5 (two different types). */
+  nades: GrenadeIds;
   /** Attachments per gun id (each gun remembers its own customization, like Bodycam). */
   attachments: Record<string, AttachmentSet>;
   /** Reticle per optic id (shape + colour; cosmetic). */
@@ -40,6 +42,7 @@ export const DEFAULT_SETTINGS: Settings = {
   showStats: false,
   playerName: '',
   loadout: [...DEFAULT_LOADOUT],
+  nades: [...DEFAULT_GRENADES],
   attachments: {},
   reticles: {},
   skin: { kind: 'team' },
@@ -52,6 +55,7 @@ export function loadSettings(): Settings {
     if (raw) {
       const s = { ...DEFAULT_SETTINGS, ...JSON.parse(raw) } as Settings;
       if (!isValidLoadout(s.loadout)) s.loadout = [...DEFAULT_LOADOUT];
+      if (!isValidGrenades(s.nades)) s.nades = [...DEFAULT_GRENADES];
       if (!s.attachments || typeof s.attachments !== 'object') s.attachments = {};
       if (!s.reticles || typeof s.reticles !== 'object') s.reticles = {};
       for (const [k, r] of Object.entries(s.reticles)) if (!isReticleShape(r?.shape) || !isReticleColor(r?.color)) delete s.reticles[k];

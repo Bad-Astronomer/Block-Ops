@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { DEFAULT_GRENADES, DEFAULT_LOADOUT, PF, TICK_RATE, rayHitPlayer, snapSlot, type AttachmentSet, type HitZone, type LoadoutIds, type RosterEntry, type SnapshotMsg } from '@blockops/shared';
+import { DEFAULT_GRENADES, DEFAULT_LOADOUT, PF, TICK_RATE, rayHitPlayer, snapSlot, type AttachmentSet, type HitZone, type LoadoutIds, type GrenadeIds, type RosterEntry, type SnapshotMsg } from '@blockops/shared';
 import { Character, type CharacterAnim } from '../render/character/Character.ts';
 import { skinStore } from './Skins.ts';
 import { NameTags, TAG_FAR_DIST } from '../ui/NameTags.ts';
@@ -34,6 +34,8 @@ interface Remote {
   /** Held loadout slot (from snapshot flags) and the player's loadout (roster). */
   slot: number;
   loadout: LoadoutIds;
+  /** Grenade picks (slots 3 / 4 models). */
+  nades: GrenadeIds;
   suppressed: boolean;
   att: [AttachmentSet, AttachmentSet];
   /** Rail state from snapshot flags + the last rendered aim (for beams / light cones). */
@@ -86,7 +88,7 @@ export class RemotePlayers {
       let r = this.remotes.get(id);
       if (!r) {
         const info = roster.get(id);
-        r = { id, avatar: new Character(skinStore.look(id, info?.team ?? 0).tex, skinStore.look(id, info?.team ?? 0).slim), buf: [], team: info?.team ?? 0, pos: new THREE.Vector3(x, y, z), crouched: false, dead: false, slot: 0, loadout: info?.loadout ?? [...DEFAULT_LOADOUT], suppressed: false, att: info?.att ?? [{}, {}], laser: false, light: false, yaw: 0, pitch: 0, anim: { moveX: 0, moveZ: -1, sprinting: false, ads: false, reloading: false }, lastPos: new THREE.Vector3(x, y, z), swinging: false };
+        r = { id, avatar: new Character(skinStore.look(id, info?.team ?? 0).tex, skinStore.look(id, info?.team ?? 0).slim), buf: [], team: info?.team ?? 0, pos: new THREE.Vector3(x, y, z), crouched: false, dead: false, slot: 0, loadout: info?.loadout ?? [...DEFAULT_LOADOUT], nades: info?.nades ?? [...DEFAULT_GRENADES], suppressed: false, att: info?.att ?? [{}, {}], laser: false, light: false, yaw: 0, pitch: 0, anim: { moveX: 0, moveZ: -1, sprinting: false, ads: false, reloading: false }, lastPos: new THREE.Vector3(x, y, z), swinging: false };
         this.tags.setIdentity(id, info?.name ?? `Player ${id}`, r.team);
         // Show their real weapon + optic straight away (not only after their first slot switch).
         r.avatar.setWeapon(this.weaponIdOf(r));
@@ -114,6 +116,7 @@ export class RemotePlayers {
           r.avatar.setSkin(look.tex, look.slim);
         }
         if (info.loadout) r.loadout = info.loadout;
+        if (info.nades) r.nades = info.nades;
         if (info.att) r.att = info.att;
         r.avatar.setWeapon(this.weaponIdOf(r));
         r.avatar.setOptic(this.opticOf(r));
@@ -270,7 +273,7 @@ export class RemotePlayers {
   }
 
   private weaponIdOf(r: Remote): string {
-    if (r.slot >= 3) return DEFAULT_GRENADES[r.slot - 3] ?? 'frag'; // grenade picks reach the roster with the tablet (step 4)
+    if (r.slot >= 3) return r.nades[r.slot - 3] ?? 'frag';
     return r.slot === 2 ? 'karambit' : (r.loadout[r.slot] ?? 'kv47');
   }
 

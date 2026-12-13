@@ -85,7 +85,41 @@ function fragParts(): Part[] {
   return p;
 }
 
-const BUILDERS: Record<string, () => Part[]> = { karambit: karambitParts, frag: fragParts };
+/** Smoke grenade: a grey-green canister with a white band, holes in the top, cap, lever and pin ring. Upright (+Y). */
+function smokeParts(): Part[] {
+  const p: Part[] = [];
+  const CAN = 0x6f7c74, CAN_DARK = 0x4c5650, BAND = 0xe8e8e2, METAL = 0x9aa3ab, METAL_DARK = 0x5d656d;
+  p.push({ size: [0.05, 0.09, 0.05], pos: [0, 0, 0], color: CAN });
+  p.push({ size: [0.056, 0.08, 0.044], pos: [0, 0, 0], color: CAN });
+  p.push({ size: [0.044, 0.08, 0.056], pos: [0, 0, 0], color: CAN });
+  p.push({ size: [0.058, 0.014, 0.058], pos: [0, 0.012, 0], color: BAND });
+  p.push({ size: [0.046, 0.006, 0.046], pos: [0, -0.047, 0], color: CAN_DARK });
+  // Vent holes on top.
+  for (const [x, z] of [[-0.012, -0.012], [0.012, -0.012], [-0.012, 0.012], [0.012, 0.012]]) p.push({ size: [0.008, 0.004, 0.008], pos: [x!, 0.046, z!], color: CAN_DARK });
+  p.push({ size: [0.022, 0.012, 0.022], pos: [0, 0.052, 0], color: METAL });
+  p.push({ size: [0.02, 0.006, 0.012], pos: [0.01, 0.06, 0], color: METAL });
+  p.push({ size: [0.006, 0.05, 0.012], pos: [0.027, 0.036, 0], color: METAL });
+  p.push({ size: [0.004, 0.02, 0.02], pos: [-0.016, 0.054, 0], color: METAL_DARK });
+  return p;
+}
+
+/** Molotov: a brown-green glass bottle with a long neck and a cloth rag stuffed in it, hanging over the side. Upright. */
+function molotovParts(): Part[] {
+  const p: Part[] = [];
+  const GLASS = 0x7a6a2e, GLASS_LIGHT = 0x9c8a44, FUEL = 0xc9922a, RAG = 0xe9e0c8, RAG_DARK = 0xb8ad94;
+  p.push({ size: [0.058, 0.09, 0.058], pos: [0, -0.02, 0], color: GLASS });
+  p.push({ size: [0.05, 0.05, 0.05], pos: [0, -0.04, 0], color: FUEL }); // fuel inside (shows on the sides)
+  p.push({ size: [0.06, 0.04, 0.03], pos: [0, -0.045, 0], color: GLASS_LIGHT });
+  p.push({ size: [0.04, 0.016, 0.04], pos: [0, 0.032, 0], color: GLASS }); // shoulder
+  p.push({ size: [0.02, 0.05, 0.02], pos: [0, 0.064, 0], color: GLASS }); // neck
+  p.push({ size: [0.024, 0.008, 0.024], pos: [0, 0.088, 0], color: GLASS_LIGHT });
+  p.push({ size: [0.018, 0.03, 0.018], pos: [0, 0.104, 0], color: RAG }); // rag out of the neck
+  p.push({ size: [0.03, 0.012, 0.016], pos: [0.014, 0.114, 0], color: RAG });
+  p.push({ size: [0.012, 0.05, 0.016], pos: [0.028, 0.09, 0], rotX: 0.15, color: RAG_DARK }); // hanging over the side
+  return p;
+}
+
+const BUILDERS: Record<string, () => Part[]> = { karambit: karambitParts, frag: fragParts, smoke: smokeParts, molotov: molotovParts };
 
 export function buildProcModel(name: string, length: number): WeaponModel {
   const parts = (BUILDERS[name] ?? karambitParts)();

@@ -389,6 +389,16 @@ output { font-variant-numeric: tabular-nums; opacity: 0.8; }
 .tab-kit-i small { font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; }
 .tab-kit-i.on > svg:first-child { color: #7fd8c0; }
 .tab-kit-i.on > svg:last-child { width: 18px; height: 18px; color: #7fd8c0; }
+/* Grenade tiles (keys 4 / 5): click to cycle the type. */
+.tab-nade-row { grid-template-columns: 1fr 1fr; flex: 0 0 auto; }
+.tab-kit:has(.tab-nade-row) { gap: 5px; padding: 8px 12px; }
+.tab-kit:has(.tab-nade-row) .tab-kit-i { padding-top: 5px; padding-bottom: 5px; }
+.tab-nade-row .tab-kit-i { padding: 4px 10px; }
+.tab-nade { position: relative; border: 2px solid var(--line); font: inherit; text-align: left; cursor: pointer; color: var(--dim); }
+.tab-nade:hover { border-color: #f0c24b; color: var(--ink); }
+.tab-nade img { width: 40px; height: 20px; object-fit: contain; image-rendering: auto; }
+.tab-nade > svg { width: 18px; height: 18px; opacity: 0.7; }
+.tab-nade .tab-slot-k { position: static; }
 .tab-slot b { font-size: 18px; letter-spacing: 0.04em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* name, then MODIFY / SWAP right-aligned below it (same layout on every tile, so the plates line up) */
 .tab-slot-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-width: 0; }

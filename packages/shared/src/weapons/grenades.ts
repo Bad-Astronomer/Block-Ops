@@ -27,18 +27,23 @@ export interface GrenadeDef {
    */
   killRadius?: number;
   radius?: number;
+  /**
+   * Smoke / molotov: what it leaves behind (physics/Grenades.ts AreaSim). Smoke = a cloud (radius m, height m) that
+   * blocks vision; fire = a patch on the floor (radius m) doing `dps` to its thrower and enemies standing in it.
+   */
+  area?: { kind: 'smoke' | 'fire'; radius: number; height: number; duration: number; dps?: number };
 }
 
 export const FRAG: GrenadeDef = { kind: 'grenade', id: 'frag', name: 'Frag', fuse: 2.5, cook: true, windup: 0.25, throwSpeed: 15, loft: 0.15, drawTime: 0.5, maxSpeed: 245, killRadius: 2, radius: 6 };
 export const FLASH: GrenadeDef = { kind: 'grenade', id: 'flash', name: 'Flashbang', fuse: 1.5, cook: true, windup: 0.25, throwSpeed: 15, loft: 0.15, drawTime: 0.5, maxSpeed: 245 };
-export const SMOKE: GrenadeDef = { kind: 'grenade', id: 'smoke', name: 'Smoke', fuse: 2, cook: false, windup: 0.25, throwSpeed: 15, loft: 0.15, drawTime: 0.5, maxSpeed: 245 };
-export const MOLOTOV: GrenadeDef = { kind: 'grenade', id: 'molotov', name: 'Molotov', fuse: 2, cook: false, windup: 0.25, throwSpeed: 14, loft: 0.15, drawTime: 0.5, maxSpeed: 245 };
+export const SMOKE: GrenadeDef = { kind: 'grenade', id: 'smoke', name: 'Smoke', fuse: 2, cook: false, windup: 0.25, throwSpeed: 15, loft: 0.15, drawTime: 0.5, maxSpeed: 245, area: { kind: 'smoke', radius: 2.6, height: 3.2, duration: 12 } };
+export const MOLOTOV: GrenadeDef = { kind: 'grenade', id: 'molotov', name: 'Molotov', fuse: 2, cook: false, windup: 0.25, throwSpeed: 14, loft: 0.15, drawTime: 0.5, maxSpeed: 245, area: { kind: 'fire', radius: 1.6, height: 1.2, duration: 7, dps: 25 } };
 
 /** Every grenade type, in loadout order. Index = network type id. */
 export const GRENADES: GrenadeDef[] = [FRAG, FLASH, SMOKE, MOLOTOV];
 export const GRENADE_BY_ID: Record<string, GrenadeDef> = Object.fromEntries(GRENADES.map((g) => [g.id, g]));
 /** Types that are built so far (the rest can be picked but stay empty until they land). */
-export const GRENADES_READY: GrenadeType[] = ['frag'];
+export const GRENADES_READY: GrenadeType[] = ['frag', 'smoke', 'molotov'];
 
 /** A player's two grenade picks (slots 4 and 5): two different types. */
 export type GrenadeIds = [GrenadeType, GrenadeType];

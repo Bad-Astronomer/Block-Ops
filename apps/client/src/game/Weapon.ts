@@ -2,6 +2,8 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import * as THREE from 'three';
 import {
   DEFAULT_LOADOUT,
+  DEFAULT_GRENADES,
+  type GrenadeIds,
   aimDir,
   makeLoadout,
   bulletDamage,
@@ -77,10 +79,13 @@ export class Weapon {
     return d.kind === 'grenade' ? d : null;
   }
 
+  nadeIds: GrenadeIds = [...DEFAULT_GRENADES];
+
   /** New weapons (spawn or loadout change): fresh state, same slot — the server does the same. */
-  setLoadout(ids: LoadoutIds, mods?: WeaponMods) {
+  setLoadout(ids: LoadoutIds, mods?: WeaponMods, nades: GrenadeIds = this.nadeIds) {
     this.loadoutIds = [ids[0], ids[1]];
-    this.loadout = makeLoadout(this.loadoutIds);
+    this.nadeIds = [nades[0], nades[1]];
+    this.loadout = makeLoadout(this.loadoutIds, this.nadeIds);
     this.reset(mods ?? { suppressed: [], grip: [], optic: [], rail: [] });
   }
 

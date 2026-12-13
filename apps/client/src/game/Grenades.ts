@@ -1,8 +1,12 @@
 import * as THREE from 'three';
 import {
+  AreaSim,
   GRENADES,
   GrenadeSim,
   predictArc,
+  smokeBlocks,
+  type GrenadeArea,
+  type SnapArea,
   type DetonateReason,
   type GrenadeDef,
   type LiveGrenade,
@@ -11,6 +15,7 @@ import {
 import type RAPIER from '@dimforge/rapier3d-compat';
 import { WEAPON_MATERIAL, loadWeaponModel } from '../render/WeaponModels.ts';
 import { visualFor } from './WeaponCatalog.ts';
+import { AreaFx } from '../render/AreaFx.ts';
 
 const MAX_SHOWN = 24;
 const ARC_POINTS = 64;
@@ -42,6 +47,11 @@ export class ClientGrenades {
   readonly group = new THREE.Group();
   private sim: GrenadeSim;
   private remotes = new Map<number, RemoteNade>();
+  /** Smoke clouds + fires: practice runs them (authority), online mirrors the server's list from snapshots. */
+  private areaSim: AreaSim;
+  private netAreas = new Map<number, GrenadeArea>();
+  private netList: GrenadeArea[] = [];
+  private fx: AreaFx;
   private meshes: THREE.Mesh[] = [];
   private geos = new Map<string, THREE.BufferGeometry>();
   private arcDots: THREE.InstancedMesh;
@@ -65,8 +75,13 @@ export class ClientGrenades {
     world: RAPIER.World,
     /** Practice: the local sim decides explosions (online: only the server does). */
     private authoritative: boolean,
+    /** A fire was put out by smoke (steam puff). */
+    onFireOut: (x: number, y: number, z: number) => void = () => {},
   ) {
     this.sim = new GrenadeSim(world);
+    this.areaSim = new AreaSim(world);
+    this.fx = new AreaFx(world, onFireOut);
+    this.group.add(this.fx.group);
     for (let i = 0; i < MAX_SHOWN; i++) {
       const mesh = new THREE.Mesh(undefined, WEAPON_MATERIAL);
       mesh.visible = false;
@@ -119,17 +134,34 @@ export class ClientGrenades {
     return g;
   }
 
+  /** Smoke clouds and fires right now (practice: local; online: the server's). */
+  get areas(): readonly GrenadeArea[] {
+    return this.authoritative ? this.areaSim.list : this.netList;
+  }
+
+  /** Practice: a smoke / molotov went off here. */
+  addArea(def: GrenadeDef, owner: number, team: number, x: number, y: number, z: number): GrenadeArea | null {
+    return this.areaSim.add(def, owner, team, x, y, z);
+  }
+
+  /** Does smoke block the view between two points (name tags, practice)? */
+  smokeBlocks(a: THREE.Vector3, b: THREE.Vector3): boolean {
+    return smokeBlocks(this.areas, a.x, a.y, a.z, b.x, b.y, b.z);
+  }
+
   /** Practice: step the local sim; detonations go to the game (damage + effects). Online: copies just fly. */
-  step(dt: number, onDetonate: (g: LiveGrenade, reason: DetonateReason) => void) {
+  step(dt: number, onDetonate: (g: LiveGrenade, reason: DetonateReason) => void, onFireTick?: (a: GrenadeArea, damage: number) => void) {
     this.sim.step(dt, onDetonate);
+    if (this.authoritative) this.areaSim.step(dt, (a, dmg) => onFireTick?.(a, dmg));
     if (!this.authoritative) {
       // Safety: drop own copies that outlived any fuse (their boom was missed).
       for (const g of this.sim.list) if (g.age > 6) g.done = true;
     }
   }
 
-  /** Server grenades in flight (snapshot). */
-  onSnapshot(tick: number, list: SnapGrenade[] | undefined) {
+  /** Server grenades in flight + smoke / fire areas (snapshot). */
+  onSnapshot(tick: number, list: SnapGrenade[] | undefined, areas?: SnapArea[]) {
+    this.syncAreas(areas);
     if (list) {
       for (const [id, typeIdx, owner, x, y, z] of list) {
         let r = this.remotes.get(id);
@@ -145,6 +177,38 @@ export class ClientGrenades {
     // Gone from the snapshots for a while (went off, the 'boom' does the rest).
     for (const [id, r] of this.remotes) if (tick - r.seen > 20) this.remotes.delete(id);
   }
+
+  /** Mirror the server's areas: new ones appear, ages resync if they drift, missing ones end. */
+  private syncAreas(list: SnapArea[] | undefined) {
+    let changed = false;
+    const seen = this.seenIds;
+    seen.clear();
+    if (list) {
+      for (const [id, typeIdx, owner, x, y, z, age10] of list) {
+        seen.add(id);
+        const age = age10 / 10;
+        let a = this.netAreas.get(id);
+        if (!a) {
+          const def = GRENADES[typeIdx]?.area;
+          if (!def) continue;
+          a = { id, kind: def.kind, typeIdx, owner, team: 0, x, y, z, radius: def.radius, height: def.height, age, duration: def.duration, tickAcc: 0, out: false };
+          this.netAreas.set(id, a);
+          changed = true;
+        } else if (Math.abs(a.age - age) > 0.3) a.age = age;
+      }
+    }
+    for (const id of this.netAreas.keys()) {
+      if (!seen.has(id)) {
+        this.netAreas.delete(id);
+        changed = true;
+      }
+    }
+    if (changed) {
+      this.netList.length = 0;
+      for (const a of this.netAreas.values()) this.netList.push(a);
+    }
+  }
+  private seenIds = new Set<number>();
 
   /** A grenade went off (server): forget it and, if it was yours, your local copy. */
   onBoom(id: number, owner: number, myId: number) {
@@ -216,6 +280,8 @@ export class ClientGrenades {
   /** Place grenade models: local sim ones as they are, server ones interpolated at `renderTick`. */
   render(dt: number, renderTick: number, myId: number) {
     this.spin += dt * 9;
+    if (!this.authoritative) for (const a of this.netList) a.age += dt; // between snapshots
+    this.fx.update(dt, this.areas);
     let used = 0;
     let ownLocal = false;
     for (const g of this.sim.list) {
@@ -259,6 +325,10 @@ export class ClientGrenades {
   clear() {
     this.sim.clear();
     this.remotes.clear();
+    this.areaSim.clear();
+    this.netAreas.clear();
+    this.netList.length = 0;
+    this.fx.clear();
     this.showArc(null as unknown as RAPIER.World, null);
     for (const m of this.meshes) m.visible = false;
   }

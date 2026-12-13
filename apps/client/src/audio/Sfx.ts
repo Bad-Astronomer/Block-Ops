@@ -174,6 +174,32 @@ export class Sfx {
     this.noise(0.5, 3500, 0.6, 0.12 * vol, 'highpass', 0.08, dest); // debris patter
   }
 
+  /** Smoke grenade popping: a pop and a long hiss. */
+  smokePop(x: number, y: number, z: number, dist: number) {
+    if (!this.ok) return;
+    const dest = this.spatial(x, y, z, Math.min(1, dist / 60));
+    this.tone(180, 0.08, 0.3, 'triangle', 90, 0, dest);
+    this.noise(1.6, 5200, 0.5, 0.18, 'highpass', 0.05, dest);
+    this.noise(1.2, 1800, 0.4, 0.12, 'bandpass', 0.1, dest);
+  }
+
+  /** Molotov breaking: glass shatter + a whoosh of flame. */
+  molotov(x: number, y: number, z: number, dist: number) {
+    if (!this.ok) return;
+    const dest = this.spatial(x, y, z, Math.min(1, dist / 60));
+    for (let i = 0; i < 4; i++) this.tone(2600 + Math.random() * 2200, 0.05, 0.12, 'square', 1400, i * 0.025, dest);
+    this.noise(0.12, 6000, 1, 0.3, 'highpass', 0, dest);
+    this.noise(0.7, 500, 0.5, 0.5, 'lowpass', 0.04, dest);
+  }
+
+  /** A crackle from a fire (call now and then while one burns nearby). */
+  crackle(x: number, y: number, z: number, dist: number) {
+    if (!this.ok || dist > 30) return;
+    const dest = this.spatial(x, y, z, Math.min(1, dist / 40));
+    this.noise(0.03 + Math.random() * 0.05, 2500 + Math.random() * 3000, 1.2, 0.12 + Math.random() * 0.1, 'bandpass', 0, dest);
+    if (Math.random() < 0.3) this.noise(0.25, 400, 0.5, 0.12, 'lowpass', 0, dest);
+  }
+
   /** Grenade pin pulled: a metallic ping + click. */
   pin() {
     if (!this.ok) return;

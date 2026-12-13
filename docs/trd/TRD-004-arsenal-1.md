@@ -55,7 +55,21 @@ Built ahead of finishing M3, at the owner's request ("give me a place to try all
 - Weapon customization (2026-12-12, details in WEAPONS.md → Attachments, ADR-0006): R4 optic / barrel / underbarrel / rail
   slots, Whisper optic / barrel / rail; trade-offs shown as stat bar changes; lens-shader optics with reticle
   customization; lasers + flashlights (T); model fixes baked by `scripts/fix-attachments.mjs`; `Z` aim toggle.
-- Not done: smoke / molotov / flashbang (G2–G4), grenade picker in the tablet.
+- Not done: flashbang (G3), third-person wind-up / throw animation and HUD grenade counts (G4).
+
+### G2 Smoke + molotov (2026-12-13)
+- Shared: `GrenadeDef.area` (smoke cloud / fire patch), `AreaSim` (areas sit on the floor below; fire needs a floor and
+  doesn't start in smoke; smoke puts out fires it covers; fire damage ticks every 0.25 s), `inFire`, `smokeBlocks`
+  (segment vs cloud capsules). Picks: `GrenadeIds` in settings, join options, `'nades'` (C→S and S→C), spawn and
+  roster; `makeLoadout(ids, nades)`.
+- Server: areas stepped every tick, fire damage to the thrower + enemies (`'molotov'` in the kill feed), areas in
+  snapshots (`SnapArea`, so late joiners see them).
+- Client: `render/AreaFx.ts` (smoke = 64 self-lit grey cubes per cloud, fire = 52 unlit flame cubes per patch, each on
+  the floor under it; two instanced meshes for all areas), steam when smoke puts a fire out, pop / shatter / crackle
+  sounds, smoke hides name tags (`losFor`), procedural smoke canister and molotov bottle, tablet GRENADES tiles.
+- Verified: practice: smoke blocks a line through it; a dummy in fire takes 25 in 1 s; smoke on a fire puts it out.
+  Online (two tabs, private room): a late joiner sees an existing smoke at its right age; grenade picks reach the
+  roster; your own molotov burns you (9 ticks of 6, 100 → 44) and the other player sees the fire. Tablet fits 1280 × 800.
 
 ### G1 Frag (2026-12-13)
 - Shared: `weapons/grenades.ts` (defs, picks, `GRENADE_PHYS`), `physics/Grenades.ts` (`GrenadeSim`: a 7 cm ball swept

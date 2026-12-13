@@ -106,7 +106,7 @@ Scoped snipers are inaccurate when not scoped (no-scopes are a fun gamble, not r
 
 ### Grenades (owner decisions 2026-12-13; replaces the earlier "frag or smoke, G to throw, no cooking" plan)
 
-- **Slots 4 and 5** hold two different types picked in the loadout, **one of each per life**. Once thrown, that slot is
+- **Slots 4 and 5** hold two different types picked in the loadout tablet (two GRENADES tiles under EQUIPMENT; click one to cycle its type), **one of each per life**. Like guns, a new pick applies at once within 10 s of spawning if you haven't fired, otherwise on respawn. Once thrown, that slot is
   empty until you respawn (keys and the wheel skip it).
 - **Throwing:** press = pull the pin and a short **wind-up** (0.25 s); hold = **cook** (frag and flash: the fuse is
   running, a ring beside the crosshair shows what's left, red near the end); release = throw (a release during the
@@ -125,8 +125,8 @@ Scoped snipers are inaccurate when not scoped (no-scopes are a fun gamble, not r
 |---|---|
 | **Frag** ✅ | Cooks. 2.5 s fuse from the pin pull. Bounces (restitution 0.42, friction 0.72). **Kills within 2 m whatever the room's health** (owner: one landing on you should kill; CS 1.6's HE, 100 → 0 over ~8.7 m with kevlar soaking part of it, usually doesn't), then falls linearly to 0 at 6 m as a share of the room's health (4 m = half), measured to the best visible point of the body (chest / head / feet; walls block it). Blocky fireball of glowing cubes + debris, boom, screen shake |
 | **Flashbang** | Cooks. 1.5 s fuse. Blinds (white screen fade up to ~3 s, ringing) by how directly you look at it and how close it is; walls block it. The server decides who is flashed |
-| **Smoke** | Pops once it stops rolling (2 s at most) into a ~4 m cloud of soft grey cubes for 12 s; hides name tags behind it; bullets still pass. Puts out molotov fire |
-| **Molotov** | Breaks on landing on a floor (bounces off walls; 2 s at most). Spreads a ~2.5 m patch of blocky fire for 7 s, ~25 damage per second |
+| **Smoke** ✅ | Pops once it stops rolling (2 s at most; settles on the floor below) into a cloud of soft grey cubes, 2.6 m radius × 3.2 m tall, for 12 s (billows out over 1.2 s, breaks up at the end). Hides what's behind it and name tags; bullets still pass. Puts out molotov fire it covers |
+| **Molotov** ✅ | Breaks on landing on a floor (bounces off walls; 2 s at most). A 1.6 m radius patch of blocky flames on the floor below for 7 s, 25 damage per second (ticks of 6.25 every 0.25 s) to its thrower and enemies standing in it. No fire if there's no floor within 6 m or it lands in smoke |
 
 Throw: 15 m/s along the view tipped up 0.15 rad, plus 60% of your own velocity; grenade gravity 14 m/s². Tunables in
 `packages/shared/src/weapons/grenades.ts`.

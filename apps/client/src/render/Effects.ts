@@ -26,11 +26,17 @@ interface Gib { pos: THREE.Vector3; vel: THREE.Vector3; rot: THREE.Euler; spin: 
 const MAX_GIBS = 200;
 const GIB_LIFE = 1.8;
 /** Grenade blast: glowing cubes (white-yellow → orange → smoke grey), pooled like everything else. */
-interface Blast { x: number; y: number; z: number; vx: number; vy: number; vz: number; age: number; life: number; size: number; rx: number; ry: number }
+interface Blast { x: number; y: number; z: number; vx: number; vy: number; vz: number; age: number; life: number; size: number; rx: number; ry: number; pal: number }
 const MAX_BLAST = 96;
 const BLAST_HOT = new THREE.Color(0xfff1b0);
 const BLAST_FIRE = new THREE.Color(0xff8a1e);
 const BLAST_SMOKE = new THREE.Color(0x4a4744);
+/** Blast colour ramps [hot, mid, end]: frag fireball, smoke / steam puff, molotov flare. */
+const PALETTES: [THREE.Color, THREE.Color, THREE.Color][] = [
+  [BLAST_HOT, BLAST_FIRE, BLAST_SMOKE],
+  [new THREE.Color(0xf4f6f7), new THREE.Color(0xd9dcde), new THREE.Color(0xaeb3b6)],
+  [new THREE.Color(0xfff3a0), new THREE.Color(0xff7a1a), new THREE.Color(0x5a2a18)],
+];
 
 export class Effects {
   readonly group = new THREE.Group();
@@ -152,18 +158,32 @@ export class Effects {
 
   /** Frag explosion: a fast fireball of glowing cubes that cools to smoke, plus dark debris cubes. */
   explosion(at: THREE.Vector3) {
-    for (let i = 0; i < 34; i++) {
+    this.blastCubes(at, 34, 2.5, 6, 0.35, 0.45, 0.55, 0);
+    this.cubeBurst(at, [0x2f3136, 0x4a4744, 0x5b4636, 0x2f3136, 0x6b6660, 0x3a3a3a]);
+  }
+
+  /** Smaller bursts: a smoke canister popping, a molotov bottle breaking into flame, steam from a fire put out. */
+  burst(at: THREE.Vector3, kind: 'smoke' | 'molotov' | 'steam') {
+    if (kind === 'smoke') this.blastCubes(at, 16, 1, 2.5, 0.3, 0.3, 0.6, 1);
+    else if (kind === 'steam') this.blastCubes(at, 14, 0.5, 1.5, 0.25, 0.35, 0.9, 1);
+    else {
+      this.blastCubes(at, 22, 1.5, 4, 0.25, 0.35, 0.5, 2);
+      for (let i = 0; i < 10; i++) this.impact(at, this.v.set(Math.random() - 0.5, 1, Math.random() - 0.5).normalize(), 0x9fd0a8, false); // glass
+    }
+  }
+
+  private blastCubes(at: THREE.Vector3, n: number, spMin: number, spAdd: number, sizeMin: number, sizeAdd: number, lifeMin: number, pal: number) {
+    for (let i = 0; i < n; i++) {
       const slot = this.blastCursor;
       this.blastCursor = (this.blastCursor + 1) % MAX_BLAST;
       const u = Math.random() * 2 - 1, a = Math.random() * Math.PI * 2, r = Math.sqrt(1 - u * u);
-      const sp = 2.5 + Math.random() * 6;
+      const sp = spMin + Math.random() * spAdd;
       this.blastData[slot] = {
         x: at.x, y: at.y + 0.2, z: at.z,
         vx: Math.cos(a) * r * sp, vy: Math.abs(u) * sp * 0.8 + 1, vz: Math.sin(a) * r * sp,
-        age: 0, life: 0.55 + Math.random() * 0.6, size: 0.35 + Math.random() * 0.45, rx: Math.random() * 3, ry: Math.random() * 3,
+        age: 0, life: lifeMin + Math.random() * 0.6, size: sizeMin + Math.random() * sizeAdd, rx: Math.random() * 3, ry: Math.random() * 3, pal,
       };
     }
-    this.cubeBurst(at, [0x2f3136, 0x4a4744, 0x5b4636, 0x2f3136, 0x6b6660, 0x3a3a3a]);
   }
 
   update(dt: number) {
@@ -186,8 +206,9 @@ export class Effects {
       this.v.set(b.x, b.y, b.z);
       this.m.compose(this.v, this.q, this.s);
       this.blast.setMatrixAt(i, this.m);
-      if (k < 0.25) this.col.copy(BLAST_HOT).lerp(BLAST_FIRE, k / 0.25);
-      else this.col.copy(BLAST_FIRE).lerp(BLAST_SMOKE, Math.min(1, (k - 0.25) / 0.45));
+      const pal = PALETTES[b.pal] ?? PALETTES[0]!;
+      if (k < 0.25) this.col.copy(pal[0]).lerp(pal[1], k / 0.25);
+      else this.col.copy(pal[1]).lerp(pal[2], Math.min(1, (k - 0.25) / 0.45));
       this.blast.setColorAt(i, this.col);
     }
     this.blast.instanceMatrix.needsUpdate = true;
