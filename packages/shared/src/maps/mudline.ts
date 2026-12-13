@@ -406,7 +406,45 @@ function lantern(x: number, y: number, z: number, intensity = 1.4, range = 5) {
   lights.push({ p: [x, y + 0.32, z], color: 0xffa04a, intensity, range });
 }
 
+/**
+ * Trench bridges (owner, 2026-12-13: with crossings only at the trench ends, zombies funnel and are easy to cheese):
+ * duckboard bridges of four planks on cross battens, top 0.1 m above the ground, one walkable collider. 2 m of head room
+ * underneath, so the trench below stays walkable. Bots and zombies find them on their own (the nav grid is built from
+ * the colliders).
+ */
+const FRONT_BRIDGES = [-15, -4.5, 4, 15]; // mid-bay, away from the exits, the tunnel landing, the traverses and the saps
+const BRIDGE_W = 1.2;
+/** A bridge running along Z (across a trench that runs along X). */
+function bridgeZ(cx: number, z0: number, z1: number) {
+  const w = BRIDGE_W, n = 4, pw = w / n;
+  for (let i = 0; i < n; i++) {
+    const x0 = cx - w / 2 + i * pw;
+    ext(x0 + 0.015, x0 + pw - 0.015, 0.02 + (i % 2) * 0.012, 0.1, z0 + (i === 1 ? 0.12 : 0), z1 - (i === 2 ? 0.1 : 0), 'wood', i % 2 ? C.plank : C.plankDark, { noCollide: true, buried: 0 });
+  }
+  for (const z of [z0 + 0.25, (z0 + z1) / 2, z1 - 0.25]) ext(cx - w / 2 - 0.08, cx + w / 2 + 0.08, -0.12, 0.02, z - 0.07, z + 0.07, 'wood', C.plankDark, { noCollide: true, buried: 0 });
+  ext(cx - w / 2, cx + w / 2, 0, 0.1, z0, z1, 'wood', C.plank, { hidden: true });
+}
+/** A bridge running along X (across a trench that runs along Z: the saps). */
+function bridgeX(x0: number, x1: number, cz: number) {
+  const w = BRIDGE_W, n = 4, pw = w / n;
+  for (let i = 0; i < n; i++) {
+    const z0 = cz - w / 2 + i * pw;
+    ext(x0 + (i === 1 ? 0.12 : 0), x1 - (i === 2 ? 0.1 : 0), 0.02 + (i % 2) * 0.012, 0.1, z0 + 0.015, z0 + pw - 0.015, 'wood', i % 2 ? C.plank : C.plankDark, { noCollide: true, buried: 0 });
+  }
+  for (const x of [x0 + 0.25, (x0 + x1) / 2, x1 - 0.25]) ext(x - 0.07, x + 0.07, -0.12, 0.02, cz - w / 2 - 0.08, cz + w / 2 + 0.08, 'wood', C.plankDark, { noCollide: true, buried: 0 });
+  ext(x0, x1, 0, 0.1, cz - w / 2, cz + w / 2, 'wood', C.plank, { hidden: true });
+}
+
 mirrored(() => {
+  // ── Trench bridges
+  for (const x of [-7, 7]) bridgeZ(x, -41.6, -35.4); // over the spawn trench
+  for (const x of FRONT_BRIDGES) {
+    const fr = fireRow(x);
+    bridgeZ(x, fr - 2.6, fr + 1.8); // over the bay and its fire step, past the parapet
+  }
+  bridgeX(-28.6, -25.4, -21); // over the saps
+  bridgeX(25.4, 28.6, -21);
+
   // ── Spawn trench
   // Duckboards down the middle of the spawn trench and the communication trenches
   for (let x = -15.5; x < 16; x += 1) prop('survival/floor-old', x, FLOOR, -38.5, rand(x, 1) < 0.5 ? 0 : 90, 2);
@@ -436,7 +474,7 @@ mirrored(() => {
     const x0 = -30 + 6 * k;
     const fr = fireRow(x0);
     // Gaps: the exits, the tunnel landing, and the traverse ends (where the next bay's trench is)
-    const gaps = [...EXITS.map((e) => [e, e + 2]), [-2, 2], [x0 - 1, x0 + 1], [x0 + 5, x0 + 7]].sort((p, q) => p[0]! - q[0]!);
+    const gaps = [...EXITS.map((e) => [e, e + 2]), ...FRONT_BRIDGES.map((b) => [b - BRIDGE_W / 2 - 0.1, b + BRIDGE_W / 2 + 0.1]), [-2, 2], [x0 - 1, x0 + 1], [x0 + 5, x0 + 7]].sort((p, q) => p[0]! - q[0]!);
     let a = x0;
     for (const [g0, g1] of gaps as [number, number][]) {
       if (g1 <= a || g0 >= x0 + 6) continue;

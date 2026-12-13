@@ -36,6 +36,9 @@ tunnel floor y = −4.
 Heights in the trenches are set so that **standing on the fire step puts your eyes 12 cm over the parapet** (chest covered),
 crouching on it hides you, and you can't climb out of a trench except at an exit (the walls are deeper than a jump).
 
+**Trench bridges** (owner, 2026-12-13): duckboard bridges cross each spawn trench (2), each front line (4, mid-bay,
+with gaps in the parapet) and each sap (1), so neither players nor the zombie horde are funnelled through the trench ends.
+
 Spawns: 7 per team along the spawn trench, facing the enemy. Practice dummies: two in no-man's-land, one in the tunnel, one in
 the farmhouse.
 
