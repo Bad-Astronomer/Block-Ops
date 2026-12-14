@@ -15,6 +15,10 @@ import { loadSettings, saveSettings, type Settings } from './ui/settings.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
+/** The loading tablet (plain HTML in index.html): real steps once the game code runs. */
+const loading = (window as unknown as { blockopsLoading?: { step(v: number, text?: string): void; done(): void } }).blockopsLoading;
+loading?.step(0.82, 'Setting up');
+
 const canvas = $<HTMLCanvasElement>('game');
 const settings = loadSettings();
 const game = new Game(canvas, settings);
@@ -565,10 +569,12 @@ if (import.meta.env.DEV) {
 }
 
 // ------------------------------------------------------------------ boot
-$('loading').hidden = true;
+loading?.step(0.94, 'Almost there');
 showMenu();
 game.start();
 void connectLobby();
+// Close the loading tablet once the menu tablet has drawn (same size and place: it just swaps).
+requestAnimationFrame(() => requestAnimationFrame(() => loading?.done()));
 
 // Expose for debugging in the console / automated tests.
 (window as unknown as { blockops: Game; blockopsLobby: Lobby }).blockops = game;

@@ -372,7 +372,6 @@ output { font-variant-numeric: tabular-nums; opacity: 0.8; }
   #menu { overflow-y: auto; }
   .help { grid-template-columns: 1fr; }
 }
-#loading { position: fixed; inset: 0; display: grid; place-items: center; background: #0f1013; font-size: 18px; letter-spacing: 0.2em; font-weight: 700; }
 
 /* ---------- Scoreboard ---------- */
 #scoreboard {

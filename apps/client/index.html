@@ -11,6 +11,99 @@
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='3' fill='%23d8423a'/><rect x='4' y='4' width='8' height='8' fill='%23131417'/></svg>" />
   </head>
   <body>
+    <!-- Loading: the tablet, in plain HTML + inline CSS so it shows before the game's code has even downloaded
+         (owner). Same size and place as the menu tablet, so it hands over without a jump. -->
+    <style>
+      #loading { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; background: #0a0a0c; font-family: 'Chakra Petch', 'Segoe UI', system-ui, sans-serif; color: #ecebe8; transition: opacity 0.35s ease; }
+      #loading.out { opacity: 0; pointer-events: none; }
+      .ld-tab { position: relative; width: min(1160px, calc(100vw - 32px)); padding: 22px 26px; border-radius: 22px; box-sizing: border-box;
+        background: linear-gradient(160deg, #3a4048 0%, #2a2f36 45%, #22262c 100%);
+        box-shadow: inset 0 2px 0 #4c535d, inset 0 -3px 0 #16191d, inset 3px 0 0 #333941, inset -3px 0 0 #1b1f24, 0 30px 70px rgba(0, 0, 0, 0.55), 0 0 0 2px #121417; }
+      .ld-cam { position: absolute; top: 9px; left: 50%; width: 8px; height: 8px; margin-left: -4px; background: #0c0e10; border-radius: 2px; box-shadow: 0 0 0 2px #2f353c; }
+      .ld-screw { position: absolute; width: 6px; height: 6px; background: #4a515b; border-radius: 1px; box-shadow: inset -1px -1px 0 #23272c; }
+      .ld-screen { position: relative; overflow: hidden; height: min(680px, calc(100vh - 70px)); box-sizing: border-box; border-radius: 6px; padding: 12px 16px 16px; display: flex; flex-direction: column;
+        background: linear-gradient(180deg, #1b1c20, #131417); box-shadow: inset 0 0 0 2px #0b0b0c, inset 0 0 40px rgba(216, 66, 58, 0.05); }
+      .ld-screen::after { content: ''; position: absolute; inset: 0; pointer-events: none;
+        background: repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.025) 0 1px, transparent 1px 3px), radial-gradient(ellipse at 50% 40%, transparent 55%, rgba(0, 0, 0, 0.35) 100%); }
+      .ld-bar-top { display: flex; align-items: center; padding-bottom: 10px; border-bottom: 2px solid rgba(255, 255, 255, 0.09); }
+      .ld-brand { font-family: 'Black Ops One', 'Segoe UI', system-ui, sans-serif; font-size: 22px; letter-spacing: 0.04em; }
+      .ld-brand span, .ld-brand-big span { color: #d8423a; }
+      .ld-mid { flex: 1; display: grid; place-content: center; justify-items: center; gap: 16px; text-align: center; }
+      .ld-brand-big { font-family: 'Black Ops One', 'Segoe UI', system-ui, sans-serif; font-size: clamp(40px, 7vw, 76px); letter-spacing: 0.04em; line-height: 1; }
+      .ld-status { display: flex; justify-content: space-between; width: min(460px, 70vw); color: #8b8d93; font-size: 11px; font-weight: 700; letter-spacing: 0.22em; text-transform: uppercase; }
+      .ld-status b { color: #ecebe8; font-weight: 700; }
+      .ld-track { width: min(460px, 70vw); height: 10px; padding: 2px; box-sizing: border-box; border-radius: 3px; background: rgba(0, 0, 0, 0.45); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08); }
+      .ld-fill { display: block; width: 0; height: 100%; border-radius: 2px; background: linear-gradient(180deg, #e2554c, #c4362f); transition: width 0.25s ease-out; }
+      .ld-tip { max-width: min(520px, 76vw); margin: 8px 0 0; color: #8b8d93; font-size: 13px; line-height: 1.45; }
+      .ld-tip b { color: #c9c8c4; }
+    </style>
+    <div id="loading">
+      <div class="ld-tab">
+        <i class="ld-cam"></i><i class="ld-screw" style="top:10px;left:12px"></i><i class="ld-screw" style="top:10px;right:12px"></i><i class="ld-screw" style="bottom:10px;left:12px"></i><i class="ld-screw" style="bottom:10px;right:12px"></i>
+        <div class="ld-screen">
+          <div class="ld-bar-top"><b class="ld-brand">BLOCK<span>OPS</span></b></div>
+          <div class="ld-mid">
+            <div class="ld-brand-big">BLOCK<span>OPS</span></div>
+            <div class="ld-status"><span id="ld-label">Loading the game</span><b id="ld-pct">0%</b></div>
+            <div class="ld-track"><i class="ld-fill" id="ld-fill"></i></div>
+            <p class="ld-tip" id="ld-tip"></p>
+          </div>
+        </div>
+      </div>
+    </div>
+    <script>
+      // The bar: eases forward while the game's code downloads (the browser can't say how far a script is), then the
+      // game itself moves it on real steps (window.blockopsLoading.step) and closes it (done) once the menu is up.
+      (function () {
+        var tips = [
+          '<b>Headshots</b> hit hardest. In Zombies one pistol shot to the head drops the small ones.',
+          '<b>Zombies:</b> hold <b>E</b> under a broken barricade to nail the planks back.',
+          'Stay out of the open in Zombies. The guns are <b>shelling</b> no-man\'s-land.',
+          'Press <b>B</b> in a game to change your guns. Click one to add sights and grips.',
+          'Shotguns go right through a crowd of zombies. Line them up.',
+          'Health comes back on its own a few seconds after you stop getting hit.',
+          'New here? <b>Practice</b> lets you try every gun on straw dummies.',
+          'Got a code from a friend? Type it on the <b>Play</b> tab to join their game.'
+        ];
+        document.getElementById('ld-tip').innerHTML = tips[Math.floor(Math.random() * tips.length)];
+        var fill = document.getElementById('ld-fill'), pct = document.getElementById('ld-pct'), label = document.getElementById('ld-label');
+        var p = 0.04, floor = 0, t0 = performance.now(), closed = false;
+        function show() {
+          fill.style.width = (p * 100).toFixed(1) + '%';
+          pct.textContent = Math.round(p * 100) + '%';
+        }
+        function tick() {
+          if (closed) return;
+          // Download phase: creep toward 80 % (fast at first, slower the longer it takes).
+          var s = (performance.now() - t0) / 1000;
+          p = Math.max(p, floor, 0.8 * (1 - Math.exp(-s / 3)));
+          show();
+          requestAnimationFrame(tick);
+        }
+        window.blockopsLoading = {
+          step: function (v, text) {
+            floor = Math.max(floor, v);
+            p = Math.max(p, v);
+            if (text) label.textContent = text;
+            show();
+          },
+          done: function () {
+            if (closed) return;
+            p = 1;
+            label.textContent = 'Ready';
+            show();
+            closed = true;
+            var el = document.getElementById('loading');
+            setTimeout(function () {
+              el.classList.add('out');
+              setTimeout(function () { el.hidden = true; }, 380);
+            }, 180);
+          }
+        };
+        show();
+        requestAnimationFrame(tick);
+      })();
+    </script>
     <canvas id="game"></canvas>
 
     <div id="hud" hidden>
@@ -191,7 +284,6 @@
       </div>
     </div>
     <div id="loadout" hidden></div>
-    <div id="loading">LOADING…</div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
