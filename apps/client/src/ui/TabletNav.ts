@@ -116,7 +116,8 @@ export class TabletNav {
   }
 
   private candidates(): HTMLElement[] {
-    return [...this.root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => this.visible(el));
+    // Inside the tab only: the tab bar is Q / E's job (owner), so arrows never land on it.
+    return [...this.root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => this.visible(el) && !el.closest('.tab-bar, .tab-tabs'));
   }
 
   private onKey(e: KeyboardEvent) {
@@ -168,7 +169,7 @@ export class TabletNav {
     const cur = from && all.includes(from) ? from : null;
     if (!cur) {
       // Start on what's selected in the page, else the first control under the tab bar.
-      const content = all.filter((el) => !el.closest('.tab-tabs, .tab-bar'));
+      const content = all;
       const pick =
         content.find((el) => el.matches('.on, [aria-selected=true]')) ??
         content.sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top || a.getBoundingClientRect().left - b.getBoundingClientRect().left)[0] ??
