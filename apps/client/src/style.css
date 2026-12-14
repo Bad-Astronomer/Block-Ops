@@ -55,58 +55,80 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0f1013; col
 #hud { --hud-panel: rgba(16, 17, 19, 0.6); }
 .glyph { width: 14px; height: 14px; vertical-align: middle; }
 
-/* Health (bottom-left): your head + a bar that goes green → yellow → amber → red. */
+/* ================================================================== in-game HUD in the tablet's style (owner 2026-12-14)
+   Dark panels with a fine line edge, tiny spaced labels, light keycaps, segmented bars, red only when it matters. */
+.hud-panel { background: linear-gradient(180deg, rgba(27, 28, 32, 0.78), rgba(17, 18, 21, 0.78)); border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 5px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 6px 18px rgba(0, 0, 0, 0.25); text-shadow: none; }
+#hud .key-glyph.cap { min-width: 18px; height: 18px; font-size: 11px; }
+
+/* Health (bottom-left): your head, HEALTH + number, a segmented bar */
 #bottom-left { position: absolute; left: 20px; bottom: 18px; }
-#hp { display: flex; align-items: center; gap: 10px; padding: 6px 12px 6px 6px; border-radius: 4px; background: var(--hud-panel); text-shadow: none; transition: opacity 0.6s; }
-#hp.dim { opacity: 0.5; }
-#hp-head { width: 40px; height: 40px; image-rendering: pixelated; border-radius: 2px; box-shadow: 0 0 0 2px var(--accent); background: #222; transition: box-shadow 0.1s; }
+#hp { display: flex; align-items: center; gap: 12px; padding: 8px 14px 9px 8px; transition: opacity 0.6s; }
+#hp.dim { opacity: 0.55; }
+#hp-head { width: 44px; height: 44px; image-rendering: pixelated; border-radius: 3px; background: #222; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.18); transition: box-shadow 0.1s; }
 #hp.hit #hp-head { box-shadow: 0 0 0 2px #e2574c, 0 0 12px rgba(255, 74, 60, 0.8); filter: brightness(1.3) sepia(1) hue-rotate(-40deg) saturate(3); }
-#hp-bar { position: relative; width: 240px; height: 14px; border-radius: 3px; overflow: hidden; background: rgba(255, 255, 255, 0.1); }
-#hp-bar i { position: absolute; top: 0; bottom: 0; left: 0; display: block; border-radius: 3px; }
-#hp-chip { background: rgba(255, 255, 255, 0.85); }
+.hp-main { display: grid; gap: 5px; }
+.hp-top { display: flex; align-items: baseline; justify-content: space-between; }
+.hp-top > small { font-size: 10px; font-weight: 700; letter-spacing: 0.22em; color: #8b8d93; }
+#hp-num { font-size: 24px; line-height: 1; font-weight: 700; font-variant-numeric: tabular-nums; }
+#hp-max { font-size: 12px; color: #8b8d93; margin-left: 2px; }
+#hp-bar { position: relative; width: 230px; height: 12px; background: rgba(255, 255, 255, 0.08);
+  -webkit-mask: repeating-linear-gradient(90deg, #000 0 calc(5% - 2px), transparent calc(5% - 2px) 5%);
+  mask: repeating-linear-gradient(90deg, #000 0 calc(5% - 2px), transparent calc(5% - 2px) 5%); }
+#hp-bar i { position: absolute; top: 0; bottom: 0; left: 0; display: block; }
+#hp-chip { background: rgba(255, 255, 255, 0.55); }
 #hp-fill { overflow: hidden; }
 #hp-fill.regen::after { content: ""; position: absolute; top: 0; bottom: 0; width: 40px; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.6), transparent); animation: hpsweep 0.7s linear infinite; }
 @keyframes hpsweep { from { left: -40px; } to { left: 100%; } }
-#hp-bar .ticks { right: 0; border-radius: 0; background: repeating-linear-gradient(90deg, transparent 0 calc(25% - 1px), rgba(0, 0, 0, 0.35) calc(25% - 1px) 25%); }
 #hp.low #hp-fill { animation: hplow 0.9s ease-in-out infinite; }
 @keyframes hplow { 50% { filter: brightness(1.5); } }
-#hp-num { font-size: 26px; font-weight: 800; min-width: 40px; font-variant-numeric: tabular-nums; text-shadow: var(--shadow); }
-#hp-max { font-size: 13px; opacity: 0.6; margin-left: -6px; }
 
-/* Weapon HUD, Valorant layout: weapons down the right edge (in hand bright, the rest faded; icon + key). */
-#bottom-right { position: absolute; right: 26px; bottom: 30%; }
-#wp-list { display: grid; justify-items: end; gap: 14px; }
-.wp-row { display: flex; align-items: center; gap: 10px; opacity: 0.38; transition: opacity 0.15s; }
-.wp-row .ic { display: flex; justify-content: flex-end; align-items: center; width: 120px; height: 30px; }
-.wp-row .ic img { max-width: 100%; max-height: 30px; object-fit: contain; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.8)); }
-.wp-row .k { width: 12px; font: 800 12px ui-monospace, Menlo, monospace; text-align: center; }
-.wp-row.on { opacity: 1; }
-.wp-row.on .k { color: var(--accent); }
-/* Bottom centre: grenades as ability tiles (key + pips), ammo beside them. */
-#bottom-centre { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); display: flex; align-items: flex-end; gap: 22px; }
+/* Weapons down the right edge (Valorant layout): icon + keycap; the one in hand on a panel with its name */
+#bottom-right { position: absolute; right: 22px; bottom: 30%; }
+#wp-list { display: grid; justify-items: end; gap: 8px; }
+.wp-row { display: flex; align-items: center; gap: 10px; padding: 6px 8px 6px 12px; border: 1px solid transparent; border-radius: 5px; opacity: 0.42;
+  transition: opacity 0.15s, background 0.15s, border-color 0.15s; }
+.wp-main { display: grid; justify-items: end; gap: 2px; }
+.wp-row .ic { display: flex; justify-content: flex-end; align-items: center; width: 116px; height: 28px; }
+.wp-row .ic img { max-width: 100%; max-height: 28px; object-fit: contain; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.8)); }
+.wp-row .nm { display: none; font-size: 10px; font-weight: 700; letter-spacing: 0.2em; color: #c9c8c4; text-shadow: none; }
+.wp-row .k { opacity: 0.85; }
+.wp-row.on { opacity: 1; background: linear-gradient(180deg, rgba(27, 28, 32, 0.78), rgba(17, 18, 21, 0.78)); border-color: rgba(255, 255, 255, 0.09); }
+.wp-row.on .nm { display: block; }
+.wp-row.on .k { opacity: 1; background: #d8423a; color: #fff; box-shadow: inset 0 -3px 0 #8e241e; }
+
+/* Bottom centre: grenade cards (keycap, banded grenade, count blocks) and the ammo panel */
+#bottom-centre { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); display: flex; align-items: flex-end; gap: 14px; }
 #nade-bar { display: flex; gap: 6px; }
-.nade-tile { position: relative; display: grid; justify-items: center; width: 48px; padding: 6px 0 4px; border-radius: 4px; background: var(--hud-panel); transition: box-shadow 0.15s; }
-.nade-tile .ic { display: flex; justify-content: center; align-items: center; width: 44px; height: 26px; overflow: hidden; }
-.nade-tile .ic img { flex: none; width: 78px; height: 26px; }
-.nade-tile .pp { display: flex; gap: 3px; height: 8px; margin-top: 4px; align-items: center; }
-.nade-tile .pp i { width: 6px; height: 6px; border-radius: 50%; background: #fff; }
-.nade-tile .pp b { font-size: 10px; line-height: 8px; }
-.nade-tile .k { position: absolute; bottom: -15px; font: 800 10px ui-monospace, Menlo, monospace; opacity: 0.7; }
-.nade-tile.on { box-shadow: inset 0 0 0 2px var(--accent); }
+.nade-tile { position: relative; display: grid; justify-items: center; gap: 4px; width: 50px; padding: 6px 0 6px; border-radius: 5px; text-shadow: none;
+  background: linear-gradient(180deg, rgba(27, 28, 32, 0.78), rgba(17, 18, 21, 0.78)); border: 1px solid rgba(255, 255, 255, 0.09);
+  transition: border-color 0.15s, transform 0.15s, opacity 0.15s; }
+.nade-tile .k { position: absolute; top: -9px; left: 50%; transform: translateX(-50%) scale(0.9); }
+.nade-tile .ic { display: flex; justify-content: center; align-items: center; width: 44px; height: 28px; overflow: hidden; margin-top: 4px; }
+.nade-tile .ic img { flex: none; width: 84px; height: 28px; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.7)); }
+.nade-tile .pp { display: flex; gap: 2px; height: 4px; align-items: center; }
+.nade-tile .pp i { width: 10px; height: 4px; background: var(--nc, #fff); }
+.nade-tile .pp b { font-size: 11px; line-height: 4px; color: #c9c8c4; }
+.nade-tile.on { border-color: #d8423a; transform: translateY(-3px); }
+.nade-tile.on .k { background: #d8423a; color: #fff; box-shadow: inset 0 -3px 0 #8e241e; }
 .nade-tile.out { opacity: 0.35; }
-#ammo-box { position: relative; display: grid; justify-items: start; min-width: 110px; }
-#ammo { position: relative; display: flex; align-items: baseline; gap: 8px; height: 40px; font-size: 38px; font-weight: 800; line-height: 40px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-#ammo.none { visibility: hidden; }
-#ammo small { font-size: 16px; opacity: 0.6; font-weight: 700; padding-left: 8px; border-left: 2px solid rgba(255, 255, 255, 0.35); line-height: 18px; }
+#ammo-box { position: relative; display: grid; justify-items: start; gap: 5px; min-width: 120px; padding: 8px 14px 9px; }
+#ammo { display: flex; align-items: baseline; gap: 8px; height: 36px; font-size: 36px; font-weight: 700; line-height: 36px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#ammo-box:has(#ammo.none) { display: none; }
+#ammo small { font-size: 15px; color: #8b8d93; font-weight: 700; padding-left: 8px; border-left: 1px solid rgba(255, 255, 255, 0.2); line-height: 18px; }
 #ammo.low #ammo-mag { color: #e2574c; }
-#reload-bar { position: absolute; left: 0; bottom: -3px; width: 100%; height: 3px; border-radius: 2px; background: rgba(255, 255, 255, 0.15); overflow: hidden; }
-#reload-bar i { display: block; height: 100%; background: var(--accent); }
-#wp-info { display: flex; align-items: center; gap: 6px; height: 16px; margin-top: 4px; }
-#wp-att { display: flex; gap: 3px; opacity: 0.6; }
+#reload-bar { width: 100%; height: 5px; background: rgba(255, 255, 255, 0.1);
+  -webkit-mask: repeating-linear-gradient(90deg, #000 0 calc(10% - 2px), transparent calc(10% - 2px) 10%);
+  mask: repeating-linear-gradient(90deg, #000 0 calc(10% - 2px), transparent calc(10% - 2px) 10%); }
+#reload-bar[hidden] { display: none; }
+#reload-bar i { display: block; height: 100%; background: #ecebe8; }
+#wp-info { display: flex; align-items: center; gap: 8px; height: 14px; }
+#wp-att { display: flex; gap: 4px; color: #8b8d93; }
 #wp-att .glyph { width: 13px; height: 13px; }
-#wp-att .glyph.on { color: #e2574c; opacity: 1; }
-#fire-mode { font-size: 10px; font-weight: 800; letter-spacing: 0.12em; opacity: 0.65; }
-#reload-hint { position: absolute; top: -16px; left: 0; font-size: 11px; color: var(--accent); font-weight: 700; visibility: hidden; white-space: nowrap; }
+#wp-att .glyph.on { color: #e2574c; }
+#fire-mode { font-size: 10px; font-weight: 700; letter-spacing: 0.2em; color: #8b8d93; }
+#reload-hint { position: absolute; left: 50%; top: -30px; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; padding: 3px 8px 3px 4px;
+  border-radius: 4px; background: rgba(58, 21, 23, 0.85); color: #f4d3cf; font-size: 11px; font-weight: 700; letter-spacing: 0.16em; visibility: hidden; white-space: nowrap; text-shadow: none; }
 #reload-hint.show { visibility: visible; }
 #top-right { position: absolute; right: 28px; top: 20px; font-size: 14px; letter-spacing: 0.1em; }
 #score b { color: var(--accent); font-size: 20px; margin-left: 6px; }
@@ -1538,3 +1560,7 @@ select.dd-native { position: absolute; width: 1px; height: 1px; opacity: 0; poin
 .tab-home .tab-kit-i { padding: 6px 10px; }
 .tab-home .tab-kit-i svg { width: 20px; height: 20px; }
 .tab-home .tab-kit-i b { font-size: 14px; }
+/* Practice: the TARGETS counter on the same panel */
+#score { display: flex; align-items: baseline; gap: 8px; padding: 6px 12px; border-radius: 5px; font-size: 10px; font-weight: 700; letter-spacing: 0.22em; color: #8b8d93;
+  background: linear-gradient(180deg, rgba(27, 28, 32, 0.78), rgba(17, 18, 21, 0.78)); border: 1px solid rgba(255, 255, 255, 0.09); text-shadow: none; }
+#score b { margin: 0; color: #ecebe8; font-size: 20px; letter-spacing: 0; font-variant-numeric: tabular-nums; }

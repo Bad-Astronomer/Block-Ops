@@ -6,6 +6,9 @@ import { Minimap } from './Minimap.ts';
 import { ResultsTablet, type ResultsData } from './ResultsTablet.ts';
 import { ScoreTablet } from './Scoreboard.ts';
 
+/** The minimap is off (owner 2026-12-14); its code stays. */
+const MINIMAP_ON = false;
+
 /** 754 → "12:34" */
 const clock = (sec: number) => {
   const s = Math.max(0, Math.ceil(sec));
@@ -79,12 +82,16 @@ export class Hud {
   private attMask = -1;
   private shownReload = -2;
 
-  /** Top-right minimap (docs/design/HUD.md → Minimap). */
-  readonly minimap = new Minimap($('hud'));
+  /**
+   * Top-right minimap (docs/design/HUD.md → Minimap). Off (owner 2026-12-14: nobody used it): the code stays, nothing
+   * builds or draws it. Flip MINIMAP_ON to bring it back.
+   */
+  readonly minimap: Minimap | null = MINIMAP_ON ? new Minimap($('hud')) : null;
 
   constructor() {
     const bl = $('bottom-left');
-    bl.innerHTML = `<div id="hp"><img id="hp-head" alt=""><div id="hp-bar"><i id="hp-chip"></i><i id="hp-fill"></i><i class="ticks"></i></div><b id="hp-num">100</b><small id="hp-max"></small></div>`;
+    // Health in the tablet's style: your head, HEALTH + the number, a segmented bar (owner: no continuous bars).
+    bl.innerHTML = `<div id="hp" class="hud-panel"><img id="hp-head" alt=""><div class="hp-main"><div class="hp-top"><small>HEALTH</small><span><b id="hp-num">100</b><small id="hp-max"></small></span></div><div id="hp-bar"><i id="hp-chip"></i><i id="hp-fill"></i></div></div></div>`;
     this.hpBox = $('hp');
     this.hpHead = $<HTMLImageElement>('hp-head');
     this.hpFill = $('hp-fill');
@@ -95,7 +102,7 @@ export class Hud {
     br.innerHTML = `<div id="wp-list"></div>`;
     const bc = document.createElement('div');
     bc.id = 'bottom-centre';
-    bc.innerHTML = `<div id="nade-bar"></div><div id="ammo-box"><div id="ammo"><span id="ammo-mag">30</span><small id="ammo-unit">30</small><div id="reload-bar" hidden><i></i></div></div><div id="wp-info"><span id="wp-att"></span><span id="fire-mode"></span></div><div id="reload-hint">[R] RELOAD</div></div>`;
+    bc.innerHTML = `<div id="nade-bar"></div><div id="ammo-box" class="hud-panel"><div id="ammo"><span id="ammo-mag">30</span><small id="ammo-unit">30</small></div><div id="reload-bar" hidden><i></i></div><div id="wp-info"><span id="fire-mode"></span><span id="wp-att"></span></div><div id="reload-hint"><i class="key-glyph cap">R</i>RELOAD</div></div>`;
     br.parentElement!.append(bc);
     this.wpList = $('wp-list');
     this.nadeBar = $('nade-bar');
@@ -247,9 +254,10 @@ export class Hud {
       const nade = d.kind === 'grenade';
       el.className = nade ? 'nade-tile' : 'wp-row';
       if (nade) el.dataset.id = d.id; // its colour ring (frag red, smoke pale blue…)
+      // Keycaps like the tablet's; the weapon in hand gets its name under the icon.
       el.innerHTML = nade
-        ? `<span class="ic"><img alt=""></span><span class="pp"></span><span class="k">${i + 1}</span>`
-        : `<span class="ic"><img alt=""></span><span class="k">${i + 1}</span>`;
+        ? `<i class="key-glyph cap k">${i + 1}</i><span class="ic"><img alt=""></span><span class="pp"></span>`
+        : `<span class="wp-main"><span class="ic"><img alt=""></span><span class="nm">${d.name.toUpperCase()}</span></span><i class="key-glyph cap k">${i + 1}</i>`;
       const img = el.querySelector('img')!;
       void weaponSilhouette(d.id, nade).then((u) => (img.src = u));
       this.rows.push(el);

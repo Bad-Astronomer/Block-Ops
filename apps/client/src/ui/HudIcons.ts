@@ -64,13 +64,13 @@ export function glyph(name: GlyphName, cls = 'glyph'): string {
  * Health colour (docs/design/HUD.md → Health): green above 70 %, yellow at 50 %, amber at 30 %, red below 20 %,
  * blended in between. Returns a CSS rgb() string; callers cache by rounded fraction.
  */
+// Palette (owner 2026-12-14: monotone, red only when it matters): off-white while healthy, warming to red as it drops.
 const HP_STOPS: [number, number, number, number][] = [
-  [0, 255, 74, 60],
-  [0.2, 255, 90, 60],
-  [0.3, 255, 150, 40],
-  [0.5, 245, 205, 60],
-  [0.7, 90, 209, 90],
-  [1, 90, 209, 90],
+  [0, 216, 66, 58],
+  [0.25, 216, 66, 58],
+  [0.45, 236, 122, 112],
+  [0.6, 236, 235, 232],
+  [1, 236, 235, 232],
 ];
 export function hpColor(f: number): string {
   f = Math.max(0, Math.min(1, f));
@@ -82,5 +82,5 @@ export function hpColor(f: number): string {
       return `rgb(${Math.round(a[1] + (b[1] - a[1]) * t)},${Math.round(a[2] + (b[2] - a[2]) * t)},${Math.round(a[3] + (b[3] - a[3]) * t)})`;
     }
   }
-  return 'rgb(90,209,90)';
+  return 'rgb(236,235,232)';
 }

@@ -423,7 +423,7 @@ export class Game {
     this.input = new Input(canvas);
     this.renderer = new Renderer(canvas);
     const map = this.map;
-    this.hud.minimap.setMap(map);
+    this.hud.minimap?.setMap(map);
 
     this.scene.fog = new THREE.Fog(map.fog.color, map.fog.near, map.fog.far);
     this.sky = createSky(map);
@@ -513,7 +513,7 @@ export class Game {
   private setMap(map: MapDef) {
     if (map === this.map) return;
     this.map = map;
-    this.hud.minimap.setMap(map);
+    this.hud.minimap?.setMap(map);
     const fog = this.scene.fog as THREE.Fog;
     fog.color.setHex(map.fog.color);
     fog.near = map.fog.near;
@@ -1240,7 +1240,7 @@ export class Game {
       // Minimap: from the camera (follows the killcam too); teammates + enemies who just fired; smoke / fire.
       const cam = this.camera.position;
       const myTeam = s.net?.roster.get(s.net.myId)?.team ?? 0;
-      this.hud.minimap.update(cam.x, cam.z, this.camera.rotation.y, myTeam, s.remotes ? s.remotes.forEachMarker : null, s.nades.areas);
+      this.hud.minimap?.update(cam.x, cam.z, this.camera.rotation.y, myTeam, s.remotes ? s.remotes.forEachMarker : null, s.nades.areas);
       this.hud.setSpread(
         s.weapon.currentSpread({ speed: p.horizontalSpeed, grounded: p.move.grounded, crouched: p.move.crouched }),
         this.camera.fov,
@@ -1904,7 +1904,7 @@ export class Game {
     s.remotes.onShot(shooterId);
     const quiet = s.remotes.suppressedOf(shooterId);
     // Minimap: an enemy firing an unsuppressed gun shows up for a moment (owner).
-    if (!quiet && s.net && s.net.roster.get(shooterId)?.team !== s.net.roster.get(s.net.myId)?.team) this.hud.minimap.ping(shooterId);
+    if (!quiet && s.net && s.net.roster.get(shooterId)?.team !== s.net.roster.get(s.net.myId)?.team) this.hud.minimap?.ping(shooterId);
     this.effects.tracer(start, end, quiet); // suppressed shots: slightly fainter tracer (owner)
     s.nades.carve(start, end); // bullets carve the smoke (visual only)
     if (m[6] !== 0 || m[7] !== 0 || m[8] !== 0) this.effects.impact(end, new THREE.Vector3(m[6], m[7], m[8]));
