@@ -13,6 +13,8 @@ import { skinStore } from './net/Skins.ts';
 import type * as THREE from 'three';
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, type Settings } from './ui/settings.ts';
 import { segSlider } from './ui/Segments.ts';
+import { UiSfx } from './audio/UiSfx.ts';
+import { TabletNav } from './ui/TabletNav.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -298,6 +300,9 @@ const loadoutPanel = new LoadoutPanel({
     }, 300);
   },
 });
+// Tablet feel (owner): every control reachable by keyboard (arrows, Enter, Q / E for tabs) and a sound for each action.
+const uiSfx = new UiSfx(() => game.sfx.musicOut());
+new TabletNav($('loadout'), uiSfx, () => loadoutPanel.open);
 game.onLoadoutChanged = () => {
   saveSettings(game.settings);
   syncStageWeapon();

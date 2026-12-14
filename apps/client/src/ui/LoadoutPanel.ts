@@ -517,6 +517,7 @@ export class LoadoutPanel {
         else this.showCustomize(i as 0 | 1 | 2);
       });
       tile.addEventListener('mouseenter', () => (this.hoverTile = i as 0 | 1 | 2));
+      tile.addEventListener('focus', () => (this.hoverTile = i as 0 | 1 | 2)); // keyboard: F swaps the focused slot
       tile.addEventListener('mouseleave', () => this.hoverTile === i && (this.hoverTile = null));
       this.slotTiles.push(tile);
       slots.append(tile);
