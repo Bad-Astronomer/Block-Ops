@@ -65,8 +65,9 @@ export class CharacterStage {
     this.char = new Character(tex);
     this.char.headPitch = 0.02;
     this.scene.add(this.char.root);
-    this.camera.position.set(0, 1.05, 6.4);
-    this.camera.lookAt(0, 0.88, 0);
+    // Close in: the character fills the CHARACTER tab (owner: larger).
+    this.camera.position.set(0, 1.0, 5.0);
+    this.camera.lookAt(0, 0.93, 0);
 
     // Drag to turn (with a little inertia).
     this.canvas.addEventListener('pointerdown', (e) => {

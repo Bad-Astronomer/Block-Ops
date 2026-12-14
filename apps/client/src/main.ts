@@ -449,7 +449,8 @@ loadoutPanel.attachView('play', playTablet.root, () => playTablet.refresh());
   view.className = 'tab-char';
   const stageCol = document.createElement('div');
   stageCol.className = 'tab-char-stage';
-  stageCol.append($('stage'), document.querySelector('.nameplate')!, $('stage-loadout'), document.querySelector('.stage-hint')!);
+  // (No loadout chip under you here: guns are on the LOADOUT tab, owner.)
+  stageCol.append($('stage'), document.querySelector('.nameplate')!, document.querySelector('.stage-hint')!);
   const side = document.createElement('div');
   side.className = 'tab-char-side';
   const lockerCard = $('locker');
