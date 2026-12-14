@@ -323,7 +323,8 @@ export class MatchRoom extends Room {
     this.mapId = chosen.id;
     const times = timesOf(chosen.def);
     this.time = times.find((t) => t === options?.time) ?? times[0]!;
-    this.weather = weathersOf(chosen.def).find((w) => w === options?.weather) ?? 'clear';
+    // Zombies is Mudline in the storm, always (owner).
+    this.weather = zmode && weathersOf(chosen.def).includes('rain') ? 'rain' : (weathersOf(chosen.def).find((w) => w === options?.weather) ?? 'clear');
     if (this.weather === 'rain') this.scheduleStrike(0);
     this.world = createMapWorld(this.map);
     this.nades = new GrenadeSim(this.world);

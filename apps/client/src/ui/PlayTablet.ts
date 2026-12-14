@@ -48,8 +48,9 @@ interface ModeDef {
 }
 
 const MODES: ModeDef[] = [
-  { id: 'tdm', name: 'TEAM DEATHMATCH', blurb: 'Two teams. First to the kill limit takes it.', art: '/maps/thumbs/saffron-day.jpg', maps: () => true, meta: 'TDM' },
-  { id: 'zombies', name: 'ZOMBIES', blurb: 'Hold the trenches with your squad and see how long the line holds.', art: '/maps/thumbs/mudline-night.jpg', beta: true, maps: (v) => v.map === 'mudline', meta: 'Zombies' },
+  { id: 'tdm', name: 'TEAM DEATHMATCH', blurb: 'Two teams. First to the kill limit takes it.', art: '/modes/tdm.jpg', maps: () => true, meta: 'TDM' },
+  // Zombies plays on Mudline in the storm only (owner).
+  { id: 'zombies', name: 'ZOMBIES', blurb: 'Hold the trenches with your squad and see how long the line holds.', art: '/modes/zombies.jpg', beta: true, maps: (v) => v.map === 'mudline' && v.weather === 'rain', meta: 'Zombies' },
 ];
 
 const ICON = {
@@ -192,16 +193,17 @@ export class PlayTablet {
     return `<span class="pt-live${n ? ' on' : ''}">${ICON.people}${n ? `${n} playing` : 'Nobody on yet'}</span>`;
   }
 
-  /** A column of map rows; `any` adds an "Any map" row on top. */
+  /** The map cards (right side); "Any map" on top when the mode has more than one and `allowAny`. */
   private mapList(mode: ModeDef, allowAny: boolean, onPick: () => void): HTMLElement {
     const list = document.createElement('div');
     list.className = 'pt-maps';
-    const cur = this.choice(mode, allowAny);
-    const row = (id: string, html: string, on: boolean) => {
+    const maps = this.mapsFor(mode);
+    const any = allowAny && maps.length > 1;
+    const cur = this.choice(mode, any);
+    const card = (id: string, on: boolean) => {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'pt-map' + (on ? ' on' : '');
-      b.innerHTML = html;
       b.addEventListener('click', () => {
         this.choose(mode, id);
         onPick();
@@ -209,17 +211,57 @@ export class PlayTablet {
       list.append(b);
       return b;
     };
-    if (allowAny) {
+    if (any) {
       const n = this.playing(mode);
-      row('any', `<span class="pt-map-img any">${ICON.any}</span><span class="pt-map-info"><b>Any map</b><small>Fastest way into a game</small></span><span class="pt-map-n">${n || ''}</span>`, cur === null);
+      card('any', cur === null).innerHTML = `<span class="pt-map-img any">${ICON.any}</span><span class="pt-map-info"><b>Any map</b><small>Fastest way into a game</small></span><span class="pt-map-n">${n ? `${n} on` : ''}</span>`;
     }
-    for (const v of this.mapsFor(mode)) {
+    for (const v of maps) {
       const n = this.playing(mode, v.id);
-      const b = row(v.id, `<span class="pt-map-img"><img alt="" src="${v.thumb}"></span><span class="pt-map-info"><b></b><small></small></span><span class="pt-map-t">${pickIcons(v)}</span><span class="pt-map-n">${n || ''}</span>`, cur?.id === v.id);
+      const b = card(v.id, cur?.id === v.id);
+      b.innerHTML = `<span class="pt-map-img"><img alt="" src="${v.thumb}"></span><span class="pt-map-info"><b></b><small></small></span><span class="pt-map-t">${pickIcons(v)}</span><span class="pt-map-n">${n ? `${n} on` : ''}</span>`;
       b.querySelector('b')!.textContent = v.name;
       b.querySelector('small')!.textContent = v.blurb || `${v.size[0]} × ${v.size[1]} m`;
     }
     return list;
+  }
+
+  /** The big preview (left): the chosen map (or the mode's art for "any map"), its name and a line about it. */
+  private hero(img: string, name: string, line: string, meta: string, icons = ''): HTMLElement {
+    const h = document.createElement('div');
+    h.className = 'pt-hero';
+    h.innerHTML = `<img alt="" src="${img}"><div class="pt-hero-info"><span class="pt-hero-t">${icons}</span><h3></h3><p></p><small></small></div>`;
+    h.querySelector('h3')!.textContent = name;
+    h.querySelector('p')!.textContent = line;
+    h.querySelector('small')!.textContent = meta;
+    return h;
+  }
+
+  /** Page frame: left (hero or form), right (label + map cards + extras), footer (secondary left, primary bottom right). */
+  private page(left: HTMLElement, right: HTMLElement[], secondary: HTMLElement | null, primary: HTMLElement) {
+    const page = document.createElement('div');
+    page.className = 'pt-page';
+    const side = document.createElement('div');
+    side.className = 'pt-side';
+    side.innerHTML = '<div class="pt-label">MAP</div>';
+    side.append(...right);
+    const foot = document.createElement('div');
+    foot.className = 'pt-foot';
+    foot.append(secondary ?? document.createElement('span'), primary);
+    page.append(left, side, foot);
+    this.body.replaceChildren(page);
+  }
+
+  private primary(icon: string, label: string, sub: string, subIcons: string, onClick: () => void, disabled = false): HTMLButtonElement {
+    const go = document.createElement('button');
+    go.type = 'button';
+    go.className = 'pt-go';
+    go.disabled = disabled;
+    go.innerHTML = `${icon}<span><b></b><small></small></span>`;
+    go.querySelector('b')!.textContent = label;
+    go.querySelector('small')!.innerHTML = subIcons ? subIcons + ' ' : '';
+    go.querySelector('small')!.append(sub);
+    go.addEventListener('click', onClick);
+    return go;
   }
 
   // ------------------------------------------------------------------ screens
@@ -231,7 +273,7 @@ export class PlayTablet {
     for (const m of MODES) {
       const card = document.createElement('button');
       card.type = 'button';
-      card.className = 'pt-mode' + (m.id === 'zombies' ? ' dark-art' : '');
+      card.className = 'pt-mode';
       card.innerHTML = `<img class="pt-mode-art" alt="" src="${m.art}"><span class="pt-mode-shade"></span>${m.beta ? '<span class="pt-beta big">BETA</span>' : ''}
         <span class="pt-mode-info"><b>${m.name}</b><small></small>${this.live(this.playing(m))}</span>`;
       card.querySelector('small')!.textContent = m.blurb;
@@ -246,97 +288,77 @@ export class PlayTablet {
     practice.className = 'pt-practice';
     practice.innerHTML = `${ICON.target}<span><b>PRACTICE</b><small>Try the guns on straw dummies, on your own</small></span>`;
     practice.addEventListener('click', () => this.show('practice'));
-    const off = this.host.connected() ? '' : '<p class="pt-off">The game server is offline. Matches come back when it does.</p>';
     home.append(modes, practice);
-    if (off) home.insertAdjacentHTML('beforeend', off);
+    if (!this.host.connected()) home.insertAdjacentHTML('beforeend', '<p class="pt-off">The game server is offline. Matches come back when it does.</p>');
     this.body.replaceChildren(home);
   }
 
   private renderMode() {
     const m = this.mode;
-    const page = document.createElement('div');
-    page.className = 'pt-page';
-    const left = document.createElement('div');
-    left.className = 'pt-col';
-    left.innerHTML = '<div class="pt-label">MAP</div>';
-    left.append(this.mapList(m, true, () => this.show('mode', false)));
-    const right = document.createElement('div');
-    right.className = 'pt-col pt-side';
-    const pick = this.choice(m, true);
+    const maps = this.mapsFor(m);
+    const pick = this.choice(m, maps.length > 1);
     const total = this.playing(m);
-    const find = document.createElement('button');
-    find.type = 'button';
-    find.className = 'pt-find';
-    find.disabled = !this.host.connected();
-    find.innerHTML = `${ICON.find}<span><b>FIND MATCH</b><small>${pick ? pick.name : 'Any map'} · ${total ? 'joins a game in progress' : 'starts a game others can join'}</small></span>`;
-    find.addEventListener('click', () => this.host.findMatch(m.id, pick));
+    const hero = pick
+      ? this.hero(pick.thumb, pick.name, pick.blurb, `${m.name.toLowerCase()} · ${pick.size[0]} × ${pick.size[1]} m`, pickIcons(pick))
+      : this.hero(m.art, 'Any map', 'Drops you into whichever game is busiest, on any of these maps.', m.name.toLowerCase());
+    // Hosted games in this mode (under the maps).
+    const hosted = this.host.rooms().filter((r) => r.metadata?.hosted && r.metadata.mode === m.meta);
+    const extra: HTMLElement[] = [];
+    if (hosted.length) {
+      const lab = document.createElement('div');
+      lab.className = 'pt-label';
+      lab.textContent = 'HOSTED GAMES';
+      const list = document.createElement('div');
+      list.className = 'pt-hosted';
+      for (const r of hosted) {
+        const full = r.clients >= r.maxClients;
+        const v = this.variantOf(r);
+        const el = document.createElement('button');
+        el.type = 'button';
+        el.className = 'pt-room' + (full ? ' full' : '');
+        el.disabled = full;
+        el.innerHTML = `<span class="pt-room-info"><b></b><small></small></span><span class="pt-room-n">${r.clients}/${r.maxClients}</span>`;
+        el.querySelector('b')!.textContent = r.metadata?.roomName ?? 'Game';
+        el.querySelector('small')!.innerHTML = (v ? pickIcons(v) : '') + ' ';
+        el.querySelector('small')!.append(`${v?.name ?? r.metadata?.map ?? ''} · ${r.roomId}`);
+        el.addEventListener('click', () => this.host.join(r.roomId));
+        list.append(el);
+      }
+      extra.push(lab, list);
+    }
     const hostBtn = document.createElement('button');
     hostBtn.type = 'button';
-    hostBtn.className = 'pt-hostbtn';
+    hostBtn.className = 'pt-second';
     hostBtn.disabled = !this.host.connected();
-    hostBtn.innerHTML = `${ICON.host}<span><b>HOST A GAME</b><small>Your rules, your map. Friends join with the code</small></span>`;
+    hostBtn.innerHTML = `${ICON.host}<span><b>HOST A GAME</b><small>Your rules. Friends join with the code</small></span>`;
     hostBtn.addEventListener('click', () => this.show('host'));
-    right.append(find, hostBtn);
-    // Hosted games in this mode.
-    const hosted = this.host.rooms().filter((r) => r.metadata?.hosted && r.metadata.mode === m.meta);
-    const lab = document.createElement('div');
-    lab.className = 'pt-label';
-    lab.textContent = 'HOSTED GAMES';
-    const list = document.createElement('div');
-    list.className = 'pt-hosted';
-    if (!hosted.length) list.innerHTML = '<p class="pt-empty">Nobody is hosting right now.</p>';
-    for (const r of hosted) {
-      const full = r.clients >= r.maxClients;
-      const v = this.variantOf(r);
-      const el = document.createElement('button');
-      el.type = 'button';
-      el.className = 'pt-room' + (full ? ' full' : '');
-      el.disabled = full;
-      el.innerHTML = `<span class="pt-room-info"><b></b><small></small></span><span class="pt-room-n">${r.clients}/${r.maxClients}</span>`;
-      el.querySelector('b')!.textContent = r.metadata?.roomName ?? 'Game';
-      el.querySelector('small')!.innerHTML = (v ? pickIcons(v) : '') + ' ';
-      el.querySelector('small')!.append(`${v?.name ?? r.metadata?.map ?? ''} · ${r.roomId}`);
-      el.addEventListener('click', () => this.host.join(r.roomId));
-      list.append(el);
-    }
-    right.append(lab, list);
-    page.append(left, right);
-    this.body.replaceChildren(page);
+    const find = this.primary(ICON.find, 'FIND MATCH', `${pick ? pick.name : 'Any map'} · ${total ? 'join a game' : 'start a game'}`, pick ? pickIcons(pick) : '', () => this.host.findMatch(m.id, pick), !this.host.connected());
+    this.page(hero, [this.mapList(m, true, () => this.show('mode', false)), ...extra], hostBtn, find);
   }
 
   private renderHost() {
     const m = this.mode;
-    const page = document.createElement('div');
-    page.className = 'pt-page';
-    const left = document.createElement('div');
-    left.className = 'pt-col';
-    left.innerHTML = '<div class="pt-label">MAP</div>';
-    left.append(this.mapList(m, false, () => this.show('host', false)));
-    const right = document.createElement('div');
-    right.className = 'pt-col pt-side';
+    const pick = this.choice(m, false)!;
     const zombies = m.id === 'zombies';
+    // The rules sit over a dimmed preview of the chosen map.
+    const left = document.createElement('div');
+    left.className = 'pt-hero pt-hero-form';
+    left.innerHTML = `<img alt="" src="${pick.thumb}">`;
     const opt = (vals: [string, string][], sel: string) => vals.map(([v, t]) => `<option value="${v}"${v === sel ? ' selected' : ''}>${t}</option>`).join('');
-    right.innerHTML = `<div class="pt-label">RULES</div><div class="pt-form">
+    const form = document.createElement('div');
+    form.className = 'pt-form';
+    form.innerHTML = `<div class="pt-label wide">RULES</div>
       <label class="wide">Game name<input name="name" maxlength="16" autocomplete="off" spellcheck="false"></label>
       <label>Players<select name="max">${opt(zombies ? [['2', '2'], ['4', '4'], ['6', '6'], ['8', '8']] : [['4', '4'], ['8', '8'], ['12', '12'], ['16', '16']], zombies ? '4' : '8')}</select></label>
       <label>Health<select name="hp">${opt(MATCH.hpOptions.map((h) => [String(h), `${h} HP`]), String(MATCH.defaultHp))}</select></label>
       ${zombies ? '' : `<label>Time limit<select name="time">${opt(MATCH.timeLimits.map((t) => [String(t), `${t} min`]), String(MATCH.defaultTimeLimit))}</select></label>
       <label>First to<select name="kills">${opt(MATCH.killLimits.map((k) => [String(k), `${k} kills`]), String(MATCH.defaultKillLimit))}</select></label>
-      <label class="wide" title="Bots fill the empty slots up to the player count; each person who joins takes a bot's place">Bots<select name="bots">${opt([['', 'Off'], ['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']], '')}</select></label>`}
-    </div>`;
-    const form = right.querySelector<HTMLElement>('.pt-form')!;
+      <label class="wide" title="Bots fill the empty slots up to the player count; each person who joins takes a bot's place">Bots<select name="bots">${opt([['', 'Off'], ['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']], '')}</select></label>`}`;
+    left.append(form);
     const nameIn = form.querySelector<HTMLInputElement>('input[name=name]')!;
     nameIn.placeholder = `${this.host.playerName()}'s game`;
     enhanceSelects(form.querySelectorAll('select'));
-    const go = document.createElement('button');
-    go.type = 'button';
-    go.className = 'pt-find';
-    go.disabled = !this.host.connected();
-    const pick = this.choice(m, false)!;
-    go.innerHTML = `${ICON.host}<span><b>START HOSTING</b><small></small></span>`;
-    go.querySelector('small')!.innerHTML = pickIcons(pick) + ' ';
-    go.querySelector('small')!.append(`${pick.name} · you get a code to share`);
-    go.addEventListener('click', () => {
+    const go = this.primary(ICON.host, 'START HOSTING', `${pick.name} · get a code to share`, pickIcons(pick), () => {
       const val = (n: string) => form.querySelector<HTMLSelectElement>(`select[name=${n}]`)?.value ?? '';
       const bots = (['easy', 'normal', 'hard'] as const).find((b) => b === val('bots'));
       this.host.host({
@@ -349,33 +371,15 @@ export class PlayTablet {
         maxHp: Number(val('hp')) || MATCH.defaultHp,
         bots,
       });
-    });
-    right.append(go);
-    page.append(left, right);
-    this.body.replaceChildren(page);
+    }, !this.host.connected());
+    this.page(left, [this.mapList(m, false, () => this.show('host', false))], null, go);
   }
 
   private renderPractice() {
-    const all: ModeDef = { ...MODES[0]!, id: 'tdm', maps: () => true };
-    const page = document.createElement('div');
-    page.className = 'pt-page';
-    const left = document.createElement('div');
-    left.className = 'pt-col';
-    left.innerHTML = '<div class="pt-label">MAP</div>';
-    const key: ModeDef = { ...all, id: 'practice' as ModeId };
-    left.append(this.mapList(key, false, () => this.show('practice', false)));
-    const right = document.createElement('div');
-    right.className = 'pt-col pt-side';
+    const key: ModeDef = { ...MODES[0]!, id: 'practice' as ModeId, maps: () => true };
     const pick = this.choice(key, false)!;
-    const go = document.createElement('button');
-    go.type = 'button';
-    go.className = 'pt-find';
-    go.innerHTML = `${ICON.target}<span><b>START PRACTICE</b><small></small></span>`;
-    go.querySelector('small')!.innerHTML = pickIcons(pick) + ' ';
-    go.querySelector('small')!.append(`${pick.name} · straw dummies, no other players`);
-    go.addEventListener('click', () => this.host.practice(pick));
-    right.append(go);
-    page.append(left, right);
-    this.body.replaceChildren(page);
+    const hero = this.hero(pick.thumb, pick.name, pick.blurb, `practice · ${pick.size[0]} × ${pick.size[1]} m`, pickIcons(pick));
+    const go = this.primary(ICON.target, 'START PRACTICE', `${pick.name} · just you and the dummies`, pickIcons(pick), () => this.host.practice(pick));
+    this.page(hero, [this.mapList(key, false, () => this.show('practice', false))], null, go);
   }
 }

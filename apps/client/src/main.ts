@@ -363,21 +363,12 @@ game.onDisconnected = (reason) => {
 };
 
 // ------------------------------------------------------------------ lobby: the PLAY tablet (modes, then maps)
-const modeChips = $('mode-chips');
 function renderRooms() {
   const rooms = [...lobby.rooms.values()];
-  const count = (mode: 'TDM' | 'Zombies') => rooms.filter((r) => r.metadata?.mode === mode).reduce((n, r) => n + r.clients, 0);
   const players = rooms.reduce((n, r) => n + r.clients, 0);
   $('play-sub').textContent = !lobby.connected ? 'Game server offline' : players ? `${players} playing right now` : 'Pick a mode and a map';
-  modeChips.innerHTML = lobby.connected
-    ? `<button data-mode="tdm"><b>Team Deathmatch</b><span>${count('TDM') || ''}</span></button><button data-mode="zombies"><b>Zombies</b><em>BETA</em><span>${count('Zombies') || ''}</span></button>`
-    : '';
   playTablet.refresh();
 }
-modeChips.addEventListener('click', (e) => {
-  const b = (e.target as HTMLElement).closest<HTMLElement>('[data-mode]');
-  if (b) playTablet.setOpen(true, 'mode', b.dataset.mode as ModeId);
-});
 lobby.onChange = renderRooms;
 
 async function connectLobby() {
