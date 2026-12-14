@@ -106,10 +106,41 @@ export function grenadeIcon(id: string): Promise<string> {
     mesh.rotation.x = -0.12;
     scene.add(mesh);
     r.render(scene, frame(mesh, W, H, 1.12));
-    const url = r.domElement.toDataURL('image/png');
+    const url = withBand(r.domElement, id);
     releaseSoon();
     return url;
   });
+}
+
+/**
+ * Grenade colours (owner): a painted band around the body, like a real grenade's stripe, so the types read at a
+ * glance (HUD tiles, loadout cards). Frag red, flashbang pale yellow, smoke pale blue, molotov orange.
+ */
+export const NADE_BAND: Record<string, string> = { frag: '#e2453c', flash: '#efe3a0', smoke: '#9cc8ec', molotov: '#f08a2c' };
+
+/**
+ * The rendered image as a PNG data URL, with the grenade's band painted across its body (only where the grenade
+ * is: source-atop): a stripe at ~55-70 % of the grenade's height, under the lever and cap.
+ */
+function withBand(src: HTMLCanvasElement, id: string): string {
+  const color = NADE_BAND[id];
+  if (!color) return src.toDataURL('image/png');
+  const c = document.createElement('canvas');
+  c.width = src.width;
+  c.height = src.height;
+  const g = c.getContext('2d')!;
+  g.drawImage(src, 0, 0);
+  // The grenade's vertical extent: first / last rows with any opaque pixel.
+  const px = g.getImageData(0, 0, c.width, c.height).data;
+  let top = -1, bottom = -1;
+  for (let y = 0; y < c.height && top < 0; y++) for (let x = 0; x < c.width; x++) if (px[(y * c.width + x) * 4 + 3]! > 40) { top = y; break; }
+  for (let y = c.height - 1; y >= 0 && bottom < 0; y--) for (let x = 0; x < c.width; x++) if (px[(y * c.width + x) * 4 + 3]! > 40) { bottom = y; break; }
+  if (top < 0 || bottom <= top) return c.toDataURL('image/png');
+  const h = bottom - top;
+  g.globalCompositeOperation = 'source-atop';
+  g.fillStyle = color;
+  g.fillRect(0, Math.round(top + h * 0.52), c.width, Math.max(2, Math.round(h * 0.16)));
+  return c.toDataURL('image/png');
 }
 
 /**
@@ -128,7 +159,7 @@ export function weaponSilhouette(id: string, tight = false): Promise<string> {
     const mesh = new THREE.Mesh(wm.geometry, SILHOUETTE);
     scene.add(mesh);
     r.render(scene, frame(mesh, W, H, 1.02, tight ? 0 : SIL_MIN_SPAN / 2));
-    const url = r.domElement.toDataURL('image/png');
+    const url = tight ? withBand(r.domElement, id) : r.domElement.toDataURL('image/png');
     releaseSoon();
     return url;
   });

@@ -1503,8 +1503,8 @@ select.dd-native { position: absolute; width: 1px; height: 1px; opacity: 0; poin
 @media (max-width: 1100px) { .cz { grid-template-columns: minmax(0, 1fr) 260px; } }
 
 /* ================================================================== grenade colours (owner: tell them apart at a glance)
-   Frag red, flashbang pale yellow, smoke pale blue, molotov orange, drawn as a thin outline that follows the grenade's
-   own shape (stacked 1 px drop-shadows), on the HUD tiles and on the loadout cards. No discs, no side bars. */
+   Frag red, flashbang pale yellow, smoke pale blue, molotov orange, painted as a band around the grenade's
+   body (WeaponIcons NADE_BAND, baked into the images). Here: the HUD pips in the same colour. */
 :root { --nade-frag: #e2453c; --nade-flash: #efe3a0; --nade-smoke: #9cc8ec; --nade-molotov: #f08a2c; }
 .nade-tile[data-id='frag'], .tab-nade[data-id='frag'] { --nc: var(--nade-frag); }
 .nade-tile[data-id='flash'], .tab-nade[data-id='flash'] { --nc: var(--nade-flash); }
@@ -1512,7 +1512,6 @@ select.dd-native { position: absolute; width: 1px; height: 1px; opacity: 0; poin
 .nade-tile[data-id='molotov'], .tab-nade[data-id='molotov'] { --nc: var(--nade-molotov); }
 
 /* HUD: the white grenade with a coloured line around it; pips in the same colour */
-.nade-tile .ic img { filter: drop-shadow(1px 0 0 var(--nc, transparent)) drop-shadow(-1px 0 0 var(--nc, transparent)) drop-shadow(0 1px 0 var(--nc, transparent)) drop-shadow(0 -1px 0 var(--nc, transparent)); }
 .nade-tile .pp i { background: var(--nc, #fff); }
 
 /* LOADOUT home: grenade cards in the weapon cards' style, and they get the room; equipment is a slim strip */
@@ -1524,7 +1523,7 @@ select.dd-native { position: absolute; width: 1px; height: 1px; opacity: 0; poin
 /* the grenade standing up on a portrait plate (rendered tall: never squashed or cropped) */
 .tab-nade-plate { grid-column: 1; grid-row: 1 / -1; position: relative; align-self: stretch; min-height: 96px; overflow: hidden; }
 .tab-nade-plate img { position: absolute; inset: 6px 4px; width: calc(100% - 8px); height: calc(100% - 12px); object-fit: contain;
-  filter: drop-shadow(1px 0 0 var(--nc, transparent)) drop-shadow(-1px 0 0 var(--nc, transparent)) drop-shadow(0 1px 0 var(--nc, transparent)) drop-shadow(0 -1px 0 var(--nc, transparent)) drop-shadow(0 2px 0 rgba(0, 0, 0, 0.25)); }
+  filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.25)); }
 .tab-home .tab-nade-meta { grid-column: 2; align-self: center; }
 .tab-nade-foot { grid-column: 2; display: flex; align-items: center; gap: 6px; }
 .tab-nade-foot .tab-nade-count { margin-right: auto; order: -1; }
