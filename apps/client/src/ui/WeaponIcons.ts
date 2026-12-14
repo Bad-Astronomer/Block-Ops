@@ -94,6 +94,24 @@ export function weaponIcon(id: string): Promise<string> {
   });
 }
 
+/** A grenade standing up, framed tight in a portrait image (loadout grenade cards: taller than wide, never cropped). */
+export function grenadeIcon(id: string): Promise<string> {
+  return queued(`g:${id}`, async () => {
+    const W = 120, H = 170;
+    const r = getRenderer(W, H);
+    const scene = lit();
+    const v = visualFor(id);
+    const wm = await loadWeaponModel(v.file, v.length);
+    const mesh = new THREE.Mesh(wm.geometry, WEAPON_MATERIAL);
+    mesh.rotation.x = -0.12;
+    scene.add(mesh);
+    r.render(scene, frame(mesh, W, H, 1.12));
+    const url = r.domElement.toDataURL('image/png');
+    releaseSoon();
+    return url;
+  });
+}
+
 /**
  * HUD / kill-feed silhouette (docs/design/HUD.md): the real model in flat white, side view, barrel to the right,
  * no tilt. Same cache and renderer queue as the icons.

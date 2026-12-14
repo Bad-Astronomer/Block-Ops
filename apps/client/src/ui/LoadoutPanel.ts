@@ -27,7 +27,7 @@ import {
   type MeleeDef,
   type WeaponDef,
 } from '@blockops/shared';
-import { attachmentIcon, weaponIcon, weaponPreview } from './WeaponIcons.ts';
+import { attachmentIcon, grenadeIcon, weaponIcon, weaponPreview } from './WeaponIcons.ts';
 import { gunStats, statDelta, type GunStat, type StatKey } from './gunStats.ts';
 import { RETICLE_COLORS, RETICLE_SHAPES, colorHex, reticleSvg, type ReticleChoice } from '../render/Reticles.ts';
 
@@ -463,7 +463,7 @@ export class LoadoutPanel {
       const count = t.querySelector<HTMLElement>('.tab-nade-count')!;
       count.textContent = `×${carry}`;
       count.classList.toggle('two', carry > 1);
-      void weaponIcon(id).then((url) => {
+      void grenadeIcon(id).then((url) => {
         if (t.dataset.id === id) t.querySelector('img')!.src = url;
       });
     });
@@ -557,12 +557,12 @@ export class LoadoutPanel {
       const t = document.createElement('button');
       t.type = 'button';
       t.className = 'tab-nade';
-      t.innerHTML = `<span class="tab-nade-k">${i + 4}</span>
-        <span class="tab-nade-arrow prev" role="button" title="Previous">${ICON.back}</span>
-        <span class="tab-nade-ic"><img alt=""></span>
+      // Same card as the weapon slots (owner): label + key on top, the grenade on a plate (outlined in its colour,
+      // arrows at the plate's edges to step through the types), name, what it does and how many you carry.
+      t.innerHTML = `<span class="tab-plate tab-nade-plate"><img alt=""></span>
+        <span class="tab-slot-n">GRENADE</span><span class="tab-slot-k">${i + 4}</span>
         <span class="tab-nade-meta"><b></b><small></small></span>
-        <span class="tab-nade-count"></span>
-        <span class="tab-nade-arrow next" role="button" title="Next">${ICON.fwd}</span>`;
+        <span class="tab-nade-foot"><span class="tab-nade-arrow prev" role="button" title="Previous">${ICON.back}</span><span class="tab-nade-count"></span><span class="tab-nade-arrow next" role="button" title="Next">${ICON.fwd}</span></span>`;
       t.addEventListener('click', (e) => this.cycleNade(i, (e.target as HTMLElement).closest('.prev') ? -1 : 1));
       this.nadeTiles.push(t);
       nadeRow.append(t);
