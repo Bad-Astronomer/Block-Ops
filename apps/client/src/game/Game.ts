@@ -101,6 +101,8 @@ const WORLD_UP = new THREE.Vector3(0, 1, 0);
 const MOUSE_RAD = 0.0011;
 const MAX_PENDING = 180; // 3 s of unacked inputs before we stop recording
 
+/** Zombies fog distance (m) in a trench and with your eyes above ground. */
+const ZFOG_TRENCH = 30, ZFOG_SURFACE = 20;
 const NEUTRAL: Omit<MoveInput, 'yaw'> = { forward: 0, right: 0, jump: false, crouch: false, sprint: false, ads: false };
 
 /** Per-match state. Practice = local targets; online = server-authoritative with prediction. */
@@ -198,6 +200,20 @@ export class Game {
   /** You're down (Zombies): crawl, pistol only (the server applies the same). */
   private zDowned = false;
   private zDownedIds: number[] = [];
+  /** The map's own fog, put back when you leave a Zombies room. */
+  private zFogBase: { near: number; far: number } | null = null;
+
+  /**
+   * Zombies: ground fog (owner, round 4). Thicker than the map's, and thickest once your eyes are above ground, so
+   * long shots from the surface are hard and you can't see to the end of a trench. Blends as you climb out.
+   */
+  private zombieFog() {
+    const fog = this.scene.fog as THREE.Fog;
+    this.zFogBase ??= { near: fog.near, far: fog.far };
+    const up = THREE.MathUtils.clamp((this.camera.position.y + 0.4) / 1.2, 0, 1); // trench eye ~ -0.4, surface ~ 1.6
+    fog.near = Math.min(this.zFogBase.near, THREE.MathUtils.lerp(3, 1.5, up));
+    fog.far = Math.min(this.zFogBase.far, THREE.MathUtils.lerp(ZFOG_TRENCH, ZFOG_SURFACE, up));
+  }
   private viewmodel: Viewmodel;
   private scoped = false;
   /** Loadout slot the player wants (0 = primary, 1 = secondary, 2 = melee). */
@@ -883,6 +899,12 @@ export class Game {
       this.scene.remove(this.zworld.group);
       this.zworld = null;
     }
+    if (this.zFogBase) {
+      const fog = this.scene.fog as THREE.Fog;
+      fog.near = this.zFogBase.near;
+      fog.far = this.zFogBase.far;
+      this.zFogBase = null;
+    }
     this.zDowned = false;
     this.zDownedIds = [];
     if (this.zombies) {
@@ -1015,6 +1037,7 @@ export class Game {
       }
     }
     this.zombies?.update(frameDt, this.camera.position);
+    if (this.zworld) this.zombieFog();
     if (this.zworld && this.s?.net && this.s.alive) {
       // The E prompt: what's in reach (a downed teammate, a gate, a wall-buy).
       const s = this.s;
