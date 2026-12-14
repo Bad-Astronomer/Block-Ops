@@ -130,6 +130,21 @@ export const DOWNED = { speedMul: 0.35, slot: 1, bleedOut: 30, reviveTime: 3, se
 /** How close (m) you need to be to use something or revive someone. */
 export const USE_RANGE = 1.8;
 
+/**
+ * Deep mud (owner, round 4): the surface out on the flanks (|x| past 17 m) bogs you down: no sprint and a bit over
+ * half speed. Zombies wade through it. The middle of no-man's-land (craters, the bunker) stays firm. You sink a
+ * little (drawn only) and the HUD warns you.
+ */
+export const DEEP_MUD = { speedMul: 0.55, sink: 0.12, x: 17 } as const;
+export function inDeepMud(x: number, y: number): boolean {
+  return Math.abs(x) > DEEP_MUD.x && y > -0.7 && y < 1.0;
+}
+/** The same input changes on client (prediction) and server while you're in deep mud. */
+export function applyMud(move: MoveInput) {
+  move.sprint = false;
+  move.speedMul = (move.speedMul ?? 1) * DEEP_MUD.speedMul;
+}
+
 /** The same input changes on client (prediction) and server while you're down. */
 export function applyDowned(move: MoveInput, weapon: WeaponInput) {
   move.crouch = true;

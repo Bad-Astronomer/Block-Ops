@@ -45,6 +45,11 @@ const CSS = `
 #zm-over b { font-size: 56px; font-weight: 900; letter-spacing: .12em; color: #b8231b; text-shadow: 0 3px 8px rgba(0,0,0,.9); }
 #zm-over span { font-size: 16px; font-weight: 700; color: #ecebe8; letter-spacing: .05em; }
 #zm-over small { font-size: 12px; color: #8b8d93; letter-spacing: .12em; margin-top: 14px; }
+#zm-mud { position: absolute; left: 50%; bottom: 17%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px;
+  padding: 5px 12px 5px 8px; border-radius: 4px; background: rgba(20,16,12,.62); color: #d9c9a8; font-size: 13px; font-weight: 700;
+  letter-spacing: .04em; text-shadow: 0 1px 2px rgba(0,0,0,.8); transition: opacity .25s; }
+#zm-mud[hidden] { display: none; }
+#zm-mud svg { width: 22px; height: 22px; flex: none; }
 `;
 
 function roman(n: number): string {
@@ -127,7 +132,7 @@ export class ZombiesHud {
     const root = document.createElement('div');
     root.id = 'zm-hud';
     root.innerHTML = '<div id="zm-wave"></div><div id="zm-break" hidden></div><div id="zm-pts"></div><div id="zm-banner"></div>' +
-      '<div id="zm-prompt" hidden></div><div id="zm-revive" hidden></div><div id="zm-down" hidden></div><div id="zm-over" hidden></div>';
+      '<div id="zm-mud" hidden></div><div id="zm-prompt" hidden></div><div id="zm-revive" hidden></div><div id="zm-down" hidden></div><div id="zm-over" hidden></div>';
     hud.append(root);
     this.root = root;
     this.wave = root.querySelector('#zm-wave')!;
@@ -143,6 +148,17 @@ export class ZombiesHud {
 
   private el(id: string): HTMLElement | null {
     return this.root?.querySelector('#' + id) ?? null;
+  }
+
+  private mud = false;
+  /** Deep mud underfoot (Zombies): a warning while you're in it. */
+  setMud(on: boolean) {
+    if (on === this.mud) return;
+    this.mud = on;
+    const el = this.el('zm-mud');
+    if (!el) return;
+    if (on && !el.innerHTML) el.innerHTML = MUD_ICON + '<span>Deep mud. You can’t run in this</span>';
+    el.hidden = !on;
   }
 
   private promptKey = '';
@@ -213,7 +229,14 @@ export class ZombiesHud {
     this.downed = false;
     this.overShown = false;
     this.promptKey = '';
+    this.mud = false;
   }
 }
 
 const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+
+/** A boot sunk to the ankle in mud. */
+const MUD_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="#d9c9a8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' +
+  '<path d="M9 3v8l-3 3v2h9l2-2v-2l-3-1V3z" fill="rgba(217,201,168,.15)"/>' +
+  '<path d="M2 17c2-1.4 3.5-1.4 5 0s3 1.4 5 0 3.5-1.4 5 0 3 1.4 5 0"/>' +
+  '<path d="M2 21c2-1.4 3.5-1.4 5 0s3 1.4 5 0 3.5-1.4 5 0 3 1.4 5 0"/></svg>';

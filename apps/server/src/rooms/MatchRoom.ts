@@ -59,6 +59,8 @@ import {
   ZOMBIES_START_LOADOUT,
   ZOMBIES_SPARE_MAGS,
   applyDowned,
+  applyMud,
+  inDeepMud,
   type FlashMsg,
   DEFAULT_GRENADES,
   isValidGrenades,
@@ -986,6 +988,7 @@ export class MatchRoom extends Room {
       applyDowned(cmd.move, cmd.weapon); // crawling, pistol only (the client does the same)
       cmd.jumpPressed = false;
     }
+    if (this.zombies && inDeepMud(p.body.feet.x, p.body.feet.y)) applyMud(cmd.move); // slow going (client does the same)
     p.body.tick(cmd.move, cmd.jumpPressed, TICK_DT);
 
     const m = p.body.move;

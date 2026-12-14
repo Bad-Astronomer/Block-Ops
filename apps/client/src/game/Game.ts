@@ -52,7 +52,7 @@ import {
   type SnapshotMsg,
   type SpawnMsg,
   type WeaponInput,
-  applyDowned, NOT_WIRE } from '@blockops/shared';
+  applyDowned, NOT_WIRE, DEEP_MUD, applyMud, inDeepMud } from '@blockops/shared';
 import { Input } from '../input/Input.ts';
 import { Renderer } from '../render/Renderer.ts';
 import { buildMapMeshes } from '../render/MapBuilder.ts';
@@ -202,6 +202,9 @@ export class Game {
   private zDownedIds: number[] = [];
   /** The map's own fog, put back when you leave a Zombies room. */
   private zFogBase: { near: number; far: number } | null = null;
+  /** Standing in deep mud (Zombies): slowed, and drawn sunk in a little. */
+  private inMud = false;
+  private mudSink = 0;
 
   /**
    * Zombies: ground fog (owner, round 4). Thicker than the map's, and thickest once your eyes are above ground, so
@@ -590,6 +593,7 @@ export class Game {
         this.zworld = new ZombiesWorld(this.effects);
         this.scene.add(this.zworld.group);
         this.zworld.attachPhysics(physics.world);
+        if (s.remotes) s.remotes.sinkAt = (x, y) => (inDeepMud(x, y) ? DEEP_MUD.sink : 0); // others sink in deep mud too
       }
       this.zworld.onState(m);
     };
@@ -907,6 +911,9 @@ export class Game {
     }
     this.zDowned = false;
     this.zDownedIds = [];
+    this.inMud = false;
+    this.mudSink = 0;
+    if (s.remotes) s.remotes.sinkAt = null;
     if (this.zombies) {
       this.zombies.clear();
       this.scene.remove(this.zombies.group);
@@ -1177,6 +1184,8 @@ export class Game {
     this.punch = Math.max(0, this.punch - frameDt * 0.25);
     this.camera.position.copy(this.tmpEye);
     this.camera.position.y -= Math.sin(Math.min(1, this.landDip * 6) * Math.PI) * this.landDip;
+    this.mudSink += ((this.inMud ? DEEP_MUD.sink : 0) - this.mudSink) * Math.min(1, frameDt * 4);
+    this.camera.position.y -= this.mudSink;
     const sliding = p.move.slideTime > 0;
     this.camRoll += ((sliding ? -0.05 : 0) - this.camRoll) * Math.min(1, frameDt * 10);
     // CS view punch (recoil kick) is part of the weapon state: the camera shows it, bullets follow it.
@@ -1589,6 +1598,12 @@ export class Game {
         }
       : { ...NEUTRAL, yaw: p.yaw, speedMul: speedMulOf(s.weapon.def, s.weapon.ads) };
     if (this.zDowned && live) applyDowned(move, wInput); // crawling, pistol only (the server does the same)
+    const mud = !!this.zworld && inDeepMud(p.feet.x, p.feet.y);
+    if (mud) applyMud(move); // slow going, no sprint (the server does the same)
+    if (mud !== this.inMud) {
+      this.inMud = mud;
+      this.zhud.setMud(mud);
+    }
     const jumpPressed = live && !this.zDowned && inp.consumePressed('Space');
     p.tick(move, jumpPressed, dt);
 

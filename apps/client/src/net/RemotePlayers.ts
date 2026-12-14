@@ -47,6 +47,8 @@ interface Remote {
   anim: CharacterAnim;
   lastPos: THREE.Vector3;
   swinging: boolean;
+  /** Drawn this far down (deep mud in Zombies). */
+  sink: number;
 }
 
 /**
@@ -57,6 +59,8 @@ interface Remote {
 export class RemotePlayers {
   readonly group = new THREE.Group();
   private remotes = new Map<number, Remote>();
+  /** Zombies: how far to draw a player sunk at (x, y) (deep mud), or null outside Zombies. */
+  sinkAt: ((x: number, y: number) => number) | null = null;
   private tickOffset: number | null = null;
   private pos = new THREE.Vector3();
   private clock = 0;
@@ -88,7 +92,7 @@ export class RemotePlayers {
       let r = this.remotes.get(id);
       if (!r) {
         const info = roster.get(id);
-        r = { id, avatar: new Character(skinStore.look(id, info?.team ?? 0).tex, skinStore.look(id, info?.team ?? 0).slim), buf: [], team: info?.team ?? 0, pos: new THREE.Vector3(x, y, z), crouched: false, dead: false, slot: 0, loadout: info?.loadout ?? [...DEFAULT_LOADOUT], nades: info?.nades ?? [...DEFAULT_GRENADES], suppressed: false, att: info?.att ?? [{}, {}], laser: false, light: false, yaw: 0, pitch: 0, anim: { moveX: 0, moveZ: -1, sprinting: false, ads: false, reloading: false, cooking: false }, lastPos: new THREE.Vector3(x, y, z), swinging: false };
+        r = { id, avatar: new Character(skinStore.look(id, info?.team ?? 0).tex, skinStore.look(id, info?.team ?? 0).slim), buf: [], team: info?.team ?? 0, pos: new THREE.Vector3(x, y, z), crouched: false, dead: false, slot: 0, loadout: info?.loadout ?? [...DEFAULT_LOADOUT], nades: info?.nades ?? [...DEFAULT_GRENADES], suppressed: false, att: info?.att ?? [{}, {}], laser: false, light: false, yaw: 0, pitch: 0, anim: { moveX: 0, moveZ: -1, sprinting: false, ads: false, reloading: false, cooking: false }, lastPos: new THREE.Vector3(x, y, z), swinging: false, sink: 0 };
         this.tags.setIdentity(id, info?.name ?? `Player ${id}`, r.team);
         // Show their real weapon + optic straight away (not only after their first slot switch).
         r.avatar.setWeapon(this.weaponIdOf(r));
@@ -197,6 +201,11 @@ export class RemotePlayers {
       if (swinging && !r.swinging) r.avatar.swing((s.flags & PF.STAB) !== 0);
       r.swinging = swinging;
       r.pos.copy(this.pos);
+      // Zombies: drawn sunk into deep mud (the body itself stays where it is).
+      if (this.sinkAt) {
+        r.sink += (this.sinkAt(this.pos.x, this.pos.y) - r.sink) * Math.min(1, dt * 4);
+        this.pos.y -= r.sink;
+      }
       r.crouched = (s.flags & PF.CROUCHED) !== 0;
       r.dead = (s.flags & PF.DEAD) !== 0;
       // Dead players vanish (the cube burst plays instead); spawn-protected players shimmer.
