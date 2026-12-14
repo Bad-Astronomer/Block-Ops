@@ -337,3 +337,6 @@ trenches (long sightlines, room to kite), and the trench walls hid the horde.
 28. **Fire steps + breaches** (pulled forward from Z2): fire steps along the Home Trench's front wall; the dead only come
     into a trench at breaches (4 in the Home Trench, 6 on the front line), boarded with 5 planks they tear off. Hold E
     below one to nail planks back (+10 each, 20 paid a wave).
+29. A wave doesn't end while any zombie is within 12 m of a standing player: you're still fighting it (owner).
+30. Barricades are a plank fence on posts in a gap in the wire; a red rag marks an open one, and the HUD marks damaged
+    ones near you. Wall-buys are the guns themselves on pegs, bigger than in the hand so they read.
