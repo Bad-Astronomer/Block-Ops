@@ -108,7 +108,7 @@ import { SkinRelay } from './skins.ts';
 import { BotBrain, type BotHost } from '../bots/BotBrain.ts';
 import { navFor } from '@blockops/shared';
 import { BOT_NAMES, BOT_PROFILES, BOT_SKILL_IDS, pickBotLoadout, type BotSkillId } from '../bots/profiles.ts';
-import { ZombieTest } from './ZombieTest.ts';
+import { ZombieTest, ZOMBIE_HEADSHOT } from './ZombieTest.ts';
 
 /** `npm run dev` server (`--dev`): dev-only modes such as the Zombies test are allowed. */
 const DEV_SERVER = process.argv.includes('--dev');
@@ -1150,8 +1150,8 @@ export class MatchRoom extends Room {
       );
     }
     if (zh && this.zombies) {
-      // Headshots ×2 on zombies (docs/design/ZOMBIES.md).
-      const dmg = damageFor('chest', zh.t) * (zh.head ? 2 : 1) * backstabMul;
+      // Headshots ×4 on zombies (owner, after Z1: small ones die to one pistol headshot, body shots take a few).
+      const dmg = damageFor('chest', zh.t) * (zh.head ? ZOMBIE_HEADSHOT : 1) * backstabMul;
       const at = { x: eye.x + dir.x * zh.t, y: eye.y + dir.y * zh.t, z: eye.z + dir.z * zh.t };
       const killed = this.zombies.damage(zh.i, dmg, zh.head, shooter.yaw, at, { id: shooter.id, knife: !visual });
       const hitMsg: HitMsg = [0, Math.round(dmg), zh.head ? 1 : 0, killed ? 1 : 0];

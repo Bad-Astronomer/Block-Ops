@@ -13,8 +13,7 @@ import {
   type ZombiesLayout,
   zombieKindIndex,
   type MapDef,
-  type Vec3,
-} from '@blockops/shared';
+  type Vec3, gateReach } from '@blockops/shared';
 
 /**
  * Zombies **test mode** (dev server only, TRD-006): the shared horde engine running for real in a room — waves on
@@ -78,7 +77,10 @@ export interface ZombieHost {
 const BREAK = 30;
 /** Points (ZOMBIES.md → Points and buying). */
 const START_POINTS = 500;
-const PTS = { hit: 10, kill: 60, head: 100, knife: 130, wave: 50, revive: 50 } as const;
+/** Points (owner, after Z1: kill points cut about 3x with 3x the zombies, so income per wave stays about the same). */
+const PTS = { hit: 5, kill: 20, head: 35, knife: 45, wave: 50, revive: 50 } as const;
+/** Headshot damage multiplier on zombies (the shooting code in MatchRoom uses it). */
+export const ZOMBIE_HEADSHOT = 4;
 /** How close you need to be to pick someone up (m). */
 const DOWNED_RANGE = 1.8;
 const FIRST_BREAK = 10;
@@ -148,7 +150,7 @@ export class ZombieTest {
 
   constructor(private world: RAPIER.World, map: MapDef, private host: ZombieHost) {
     const nav = navFor(map, world);
-    this.horde = new Horde(nav, 128, (ax, ay, az, bx, by, bz) => this.los(ax, ay, az, bx, by, bz));
+    this.horde = new Horde(nav, 256, (ax, ay, az, bx, by, bz) => this.los(ax, ay, az, bx, by, bz));
     this.seeds = new Int32Array(this.horde.cap);
     this.deadT = new Float32Array(this.horde.cap);
     this.bestDist = new Float32Array(this.horde.cap);
@@ -232,9 +234,9 @@ export class ZombieTest {
     if (ids.length && n === ids.length) this.breakT = Math.min(this.breakT, 3);
   }
 
-  /** Alive cap (owner: 75–100): 75 solo, +8 per extra player, at most 100. */
+  /** Alive cap (owner, after Z1: doubled from 75–100): 150 solo, +25 per extra player, at most 200. */
   private cap(): number {
-    return Math.min(100, 75 + 8 * Math.max(0, this.tgt.length - 1));
+    return Math.min(200, 150 + 25 * Math.max(0, this.tgt.length - 1));
   }
 
   tick(dt: number) {
@@ -411,7 +413,7 @@ export class ZombieTest {
     let gate = -1, gateD = USE_RANGE;
     this.layout.gates.forEach((g, i) => {
       if (this.gateOpen[i]) return;
-      const d = Math.hypot(g.use[0] - f.x, (g.use[1] - f.y) * 0.5, g.use[2] - f.z);
+      const d = gateReach(g, f);
       if (d < gateD) { gateD = d; gate = i; }
     });
     let buy = -1, buyD = USE_RANGE;
@@ -425,7 +427,7 @@ export class ZombieTest {
       if (this.pointsOf(p.id) < g.cost) return this.host.sendTo(p.id, 'notice', `You need ${g.cost} points`);
       this.award(p.id, -g.cost);
       this.openGate(gate);
-      this.host.notice(`${p.name} opened the ${g.name}`);
+      this.host.notice(`${p.name} ${g.done}`);
       return;
     }
     if (buy >= 0) {
@@ -451,7 +453,7 @@ export class ZombieTest {
   // ---- the wave: the horde director --------------------------------------------------------------------------------
 
   /**
-   * Plan a wave (owner, ZOMBIES.md → The horde director): ~70 % in surges of 5–10 that climb out together at one spot,
+   * Plan a wave (owner, ZOMBIES.md → The horde director): ~70 % in surges of 15–30 that climb out together at one spot,
    * 15–25 s apart and each from a new direction; ~30 % loners from anywhere in between. Every 10th wave the Major comes
    * with the second surge.
    */
@@ -459,20 +461,21 @@ export class ZombieTest {
     this.wave++;
     this.horde.wave = this.wave;
     const players = Math.max(1, this.tgt.length);
-    const size = Math.round((10 + 8 * this.wave) * (0.6 + 0.2 * players));
+    // 3x the zombies at about a third of the health (owner, after Z1).
+    const size = Math.round(3 * (10 + 8 * this.wave) * (0.6 + 0.2 * players));
     this.leftover = Math.max(2, Math.min(5, Math.round(size * 0.15)));
     const loners = Math.round(size * 0.3);
     let inSurges = size - loners;
     this.plan = [];
     this.surges = [];
-    const surgeCount = Math.max(1, Math.round(inSurges / 7.5));
+    const surgeCount = Math.max(1, Math.round(inSurges / 22.5));
     const gap = Math.max(10, Math.min(25, 26 - surgeCount * 1.2));
     let t = 2;
     for (let g = 0; g < surgeCount; g++) {
-      const n = g === surgeCount - 1 ? inSurges : Math.min(inSurges, 5 + Math.floor(Math.random() * 6));
+      const n = g === surgeCount - 1 ? inSurges : Math.min(inSurges, 15 + Math.floor(Math.random() * 16));
       inSurges -= n;
       this.surges.push({ x: 0, y: 0, z: 0, placed: false });
-      for (let k = 0; k < n; k++) this.plan.push({ at: t + k * 0.15, kind: this.pickKind(false), group: g });
+      for (let k = 0; k < n; k++) this.plan.push({ at: t + k * 0.1, kind: this.pickKind(false), group: g });
       if (g === 1 && this.wave % 10 === 0) this.plan.push({ at: t + 0.5, kind: 'major', group: g });
       t += gap * (0.75 + Math.random() * 0.5);
       if (inSurges <= 0) break;
@@ -576,7 +579,7 @@ export class ZombieTest {
     // Members climb out within ~3 m of the surge's spot.
     const nav = this.horde.nav;
     for (let tries = 0; tries < 6; tries++) {
-      const a = Math.random() * Math.PI * 2, r = Math.random() * 3;
+      const a = Math.random() * Math.PI * 2, r = Math.random() * 4.5;
       const k = nav.nearest(s.x + Math.sin(a) * r, s.y, s.z + Math.cos(a) * r);
       if (k < 0 || !this.isSurface[k]) continue;
       return this.spawnAt(p.kind, nav.px[k]!, nav.py[k]!, nav.pz[k]!);

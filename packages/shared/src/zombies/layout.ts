@@ -7,17 +7,25 @@ import type { WeaponInput } from '../weapons/WeaponState.ts';
  * colliders) and the client (visuals, prompts, prediction). Positions are metres, the south half (players start in
  * the south spawn trench, the "Home Trench", y = −2).
  *
- * Z1 covers the Home Trench and the three communication trenches: one timber gate in each, and five wall-buys.
+ * Every way out of an area has something you pay to get through, so each buy opens one area (owner, after Z1 play:
+ * one gate used to open the whole line, because the comm trenches all join the front line):
+ *   Home Trench → comm trench (gate, 750) → front line (gate at the comm trench's far end, 1000) → saps (sandbag wall)
+ *   and the tunnel (barricade) → cross tunnel (barricade at each end). Every way over the top is wired shut (cut, 1000).
+ * `npx tsx scripts/zombie-areas.ts` floods the nav grid to check nothing leaks.
  */
+
+export type GateKind = 'gate' | 'wire' | 'sandbags' | 'barricade';
 
 export interface GateDef {
   id: string;
-  name: string;
+  kind: GateKind;
+  /** The E prompt ("Open the west trench"). */
+  prompt: string;
+  /** The notice after someone's name ("opened the west trench"). */
+  done: string;
   cost: number;
-  /** The gate's box: [x0, y0, z0, x1, y1, z1] (fills the trench: floor to ground, wall to wall). */
+  /** The blocker's box: [x0, y0, z0, x1, y1, z1] (fills the passage: floor to ground, wall to wall). */
   box: [number, number, number, number, number, number];
-  /** Where you stand to open it (the Home Trench side). */
-  use: [number, number, number];
 }
 
 export interface WallBuyDef {
@@ -34,17 +42,43 @@ export interface ZombiesLayout {
   wallBuys: WallBuyDef[];
 }
 
-/** Comm trenches: west edges at x = −14, −1, 12 (2 m wide), from the Home Trench (z 36) north to the front line. */
-const gate = (id: string, name: string, x0: number): GateDef => ({
-  id,
-  name,
-  cost: 750,
-  box: [x0, -2, 35.35, x0 + 2, 0, 35.65],
-  use: [x0 + 1, -2, 36.4],
+/** How far (m) someone standing at `feet` is from a blocker, for E: either side works. */
+export function gateReach(g: GateDef, feet: { x: number; y: number; z: number }): number {
+  const [x0, y0, z0, x1, y1, z1] = g.box;
+  const dx = Math.max(x0 - feet.x, 0, feet.x - x1);
+  const dz = Math.max(z0 - feet.z, 0, feet.z - z1);
+  const dy = Math.max(y0 - 0.4 - feet.y, 0, feet.y - y1);
+  return Math.hypot(dx, dz, dy) + 0.6; // + 0.6: about where the prompt used to start (a step back from the gate)
+}
+
+const SIDES = [['west', -14], ['middle', -1], ['east', 12]] as const;
+// Comm trenches: west edges at x = −14, −1, 12 (2 m wide), from the Home Trench (z 36) north to the front line (z 26).
+const commGates: GateDef[] = SIDES.flatMap(([name, x0]) => [
+  { id: name, kind: 'gate', prompt: `Open the ${name} trench`, done: `opened the ${name} trench`, cost: 750, box: [x0, -2, 35.35, x0 + 2, 0, 35.65] },
+  { id: name + '-front', kind: 'gate', prompt: 'Open the gate to the front line', done: `opened the ${name} trench to the front line`, cost: 1000, box: [x0, -2, 27.35, x0 + 2, 0, 27.65] },
+] satisfies GateDef[]);
+// Ways over the top from the front line: 2 m stairs at x, climbing north from the bay's fire-step row.
+const exitWire = (x: number, row: number, n: number): GateDef => ({
+  id: 'exit-' + n, kind: 'wire', prompt: 'Cut the wire', done: 'cut a way over the top', cost: 1000,
+  box: [x, -1.4, row - 2.6, x + 2, 0.6, row - 1.4],
 });
 
 export const MUDLINE_ZOMBIES: ZombiesLayout = {
-  gates: [gate('west', 'west trench', -14), gate('mid', 'middle trench', -1), gate('east', 'east trench', 12)],
+  gates: [
+    ...commGates,
+    exitWire(-22, 23, 1), exitWire(-9, 23, 2), exitWire(8, 25, 3), exitWire(21, 25, 4),
+    // Saps from the ends of the front line out to the MG nests, and the nests' own ways out.
+    { id: 'sap-west', kind: 'sandbags', prompt: 'Clear the sandbags', done: 'opened the west sap', cost: 1000, box: [-28, -2, 22.35, -26, 0, 22.65] },
+    { id: 'sap-east', kind: 'sandbags', prompt: 'Clear the sandbags', done: 'opened the east sap', cost: 1000, box: [26, -2, 20.35, 28, 0, 20.65] },
+    { id: 'nest-west', kind: 'wire', prompt: 'Cut the wire', done: 'cut a way out of the west MG nest', cost: 1000, box: [-22.6, -1.4, 11, -21.4, 0.6, 13] },
+    { id: 'nest-east', kind: 'wire', prompt: 'Cut the wire', done: 'cut a way out of the east MG nest', cost: 1000, box: [21.4, -1.4, 11, 22.6, 0.6, 13] },
+    // The tunnel down from behind the middle of the front line, and the cross tunnel's ends beside the saps.
+    { id: 'tunnel', kind: 'barricade', prompt: 'Break the barricade', done: 'opened the tunnel', cost: 1000, box: [-1, -2.8, 21.35, 1, 0, 21.65] },
+    { id: 'cross-west', kind: 'barricade', prompt: 'Break the barricade', done: 'opened the cross tunnel', cost: 1000, box: [-21.7, -4, 14, -21.4, -1.6, 16] },
+    { id: 'cross-east', kind: 'barricade', prompt: 'Break the barricade', done: 'opened the cross tunnel', cost: 1000, box: [21.4, -4, 14, 21.7, -1.6, 16] },
+    // The bunker under the central crater: its door at the tunnel mouth (the collapse in its roof opens onto no-man's-land).
+    { id: 'bunker', kind: 'gate', prompt: 'Open the bunker door', done: 'opened the bunker', cost: 1250, box: [-1, -4, 6.35, 1, -1.6, 6.65] },
+  ],
   wallBuys: [
     // Home Trench, on the back wall between the dugouts.
     { weapon: 'service', cost: 500, p: [-7, -0.9, 40.98], yaw: 0 },

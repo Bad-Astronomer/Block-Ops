@@ -17,6 +17,16 @@ const zt = new ZombieTest(world, MUDLINE, {
   hurt: () => {},
   broadcast: () => {},
   notice: (t) => notices.push(t),
+  // Z1 economy and going down: not part of this check.
+  sendTo: () => {},
+  humans: () => [],
+  giveWeapon: () => {},
+  refillAmmo: () => {},
+  ammoFull: () => false,
+  revive: () => {},
+  bleedOut: () => {},
+  respawnDead: () => {},
+  restart: () => {},
 });
 const h = zt.horde;
 const DT = 1 / 60;

@@ -58,13 +58,13 @@ export interface ZombieKindStats {
 
 /** Kinds in index order (the network will send the index). Speeds are TRD-006 §6 starting points. */
 export const ZOMBIE_STATS: ZombieKindStats[] = [
-  { id: 'shambler', speed: [1.1, 1.8], reach: 1.5, wind: 0.33, cooldown: 0.9, turn: 3.2, radius: 0.38, climb: 0.7, hp: 110 },
-  { id: 'sprinter', speed: [6.2, 7.4], reach: 1.5, wind: 0.28, cooldown: 0.8, turn: 7, radius: 0.36, climb: 0.45, hp: 80 },
-  { id: 'lunger', speed: [2.8, 3.6], reach: 1.5, wind: 0.3, cooldown: 0.9, turn: 6, radius: 0.36, lunge: true, climb: 0.5, hp: 90 },
-  { id: 'crawler', speed: [1.3, 1.8], reach: 1.3, wind: 0.35, cooldown: 1, turn: 2.6, radius: 0.36, climb: 0.9, hp: 70 },
-  { id: 'gasser', speed: [1.3, 1.8], reach: 1.5, wind: 0.4, cooldown: 1.1, turn: 2.8, radius: 0.48, climb: 0.8, hp: 120 },
+  { id: 'shambler', speed: [1.1, 1.8], reach: 1.5, wind: 0.33, cooldown: 0.9, turn: 3.2, radius: 0.38, climb: 0.7, hp: 45 },
+  { id: 'sprinter', speed: [6.2, 7.4], reach: 1.5, wind: 0.28, cooldown: 0.8, turn: 7, radius: 0.36, climb: 0.45, hp: 35 },
+  { id: 'lunger', speed: [2.8, 3.6], reach: 1.5, wind: 0.3, cooldown: 0.9, turn: 6, radius: 0.36, lunge: true, climb: 0.5, hp: 40 },
+  { id: 'crawler', speed: [1.3, 1.8], reach: 1.3, wind: 0.35, cooldown: 1, turn: 2.6, radius: 0.36, climb: 0.9, hp: 30 },
+  { id: 'gasser', speed: [1.3, 1.8], reach: 1.5, wind: 0.4, cooldown: 1.1, turn: 2.8, radius: 0.48, climb: 0.8, hp: 50 },
   { id: 'brute', speed: [1.9, 2.3], reach: 2.1, wind: 0.45, cooldown: 1.5, turn: 2.2, radius: 0.6, climb: 0.9, hp: 450 },
-  { id: 'sapper', speed: [2.4, 2.9], reach: 1.5, wind: 0.33, cooldown: 0.9, turn: 4, radius: 0.38, climb: 0.5, hp: 110 },
+  { id: 'sapper', speed: [2.4, 2.9], reach: 1.5, wind: 0.33, cooldown: 0.9, turn: 4, radius: 0.38, climb: 0.5, hp: 45 },
   { id: 'major', speed: [1.3, 1.3], reach: 4.2, wind: 0.9, cooldown: 3.2, turn: 1.6, radius: 1.3, climb: 1.2, hp: 2600 },
 ];
 export const zombieKindIndex = (id: string) => ZOMBIE_STATS.findIndex((k) => k.id === id);

@@ -81,7 +81,7 @@ the north side by the cross tunnel (door) **or** over the top through cut wire.
 |---|---|---|---|
 | ① | **Home Trench** + dugouts | open at start | 2 wall-buys (Service ammo, Buzz-5), a supply crate; 4 breaches (parapet + dugout roofs); bodies |
 | ② | **Communication trenches** (west / mid / east) | timber gate in each, **750** | Narrow and roofed: the first good place to make a stand. A wall-buy in each (KV-47, Breacher, Sparrow) |
-| ③ | **South front line** | opens with any comm gate | Fire steps and parapet: zombies climb over at 6 breaches. R4, Auto-12 and a supply crate on the walls. **Quartermaster's crate** starts here. Its 4 exits are wired shut |
+| ③ | **South front line** | a second gate at the far end of a comm trench, **1000** (round 3: one gate used to open everything) | Fire steps and parapet: zombies climb over at 6 breaches. R4, Auto-12 and a supply crate on the walls. **Quartermaster's crate** starts here. Its 4 exits are wired shut |
 | ③ | **Saps + MG nests** | sandbag wall, **1000** | Good spots to make a stand; the nest exits are wired shut |
 | ④ | **Tunnel → Bunker** | bunker door **1250** | **Generator** (see "Power"), the **Armourer's bench**, Hornet wall-buy |
 | ④ | **Cross tunnel** | barricaded each end, **1000** | The safe-ish way across: dark, long, and under the gas |
@@ -139,8 +139,8 @@ left behind.
 
 | Earn | Points |
 |---|---|
-| Hit a zombie | +10 |
-| Kill | +60 (headshot +100, knife +130) |
+| Hit a zombie | +5 |
+| Kill | +20 (headshot +35, knife +45) (round 3: 3x the zombies, so a third of the points each) |
 | Repair a barricade plank | +10 (max 20 planks per wave) |
 | Revive a teammate | +50 |
 | Wave survived | +50 each, to everyone alive |
@@ -186,7 +186,7 @@ have a face wound (half the face torn to the skull with the eye still burning, t
 crawlers may drag a thigh stump. Brutes keep their arms. **3D head layers (owner):** the head's outer skin layer is drawn as
 voxels with real depth (like the "3D skin layers" look), and nearly every zombie rolls headgear (burlap hood, bandage
 wraps, balaclava, aviator cap and goggles, dented helmet, cap) and face details (hanging skin flaps, boils, barbed wire,
-matted hair, mud crust, bone brow ridge). Headshots matter: ×2 damage, and a killing headshot knocks the head off.
+matted hair, mud crust, bone brow ridge). Headshots matter: ×4 damage (round 3: one pistol headshot drops a Shambler or a Sprinter), and a killing headshot knocks the head off.
 
 Try them all in the **Zombie Lab**: `/zombies.html` on the dev server (TRD-006 Z0).
 
@@ -210,7 +210,7 @@ the central crater. He slams the ground and calls up Shamblers. Beat him to unlo
 
 Spread-out spawns get picked apart one by one; a mass overwhelms. So the dead come in two ways:
 
-- **Surges (~70 % of a wave):** clumps of **5–10** climb out of the mud **together** at one spawn cluster — a crater
+- **Surges (~70 % of a wave):** clumps of **15–30** (round 3; were 5–10) climb out of the mud **together** at one spawn cluster — a crater
   group, the forest edge, a tunnel mouth, the north trench — **25–40 m** out, and arrive as a mass. A wave is **3–5
   surges, 15–25 s apart, each from a different direction**.
 - **Loners (~30 %):** single zombies from **every** direction, **15–30 m** out, trickling in between the surges, so you
@@ -220,14 +220,16 @@ Spread-out spawns get picked apart one by one; a mass overwhelms. So the dead co
 
 ### Wave rules (owner ✅)
 
-- **Size:** zombies per wave ≈ `(10 + 8 × wave) × (0.6 + 0.2 × players)` — e.g. solo: 14 on wave 1, 40 on wave 5, 72 on
-  wave 10; four players: 25, 70, 126.
-- **Alive cap: 75 solo, +8 per extra player, at most 100** (the rest wait their turn). Performance is not the limit:
+- **Size:** zombies per wave ≈ `3 × (10 + 8 × wave) × (0.6 + 0.2 × players)` (round 3: 3x the zombies at about a third of
+  the health), e.g. solo: 43 on wave 1, 120 on wave 5, 219 on wave 10; four players: 76, 210, 378.
+- **Alive cap: 150 solo, +25 per extra player, at most 200** (round 3; was 75–100) (the rest wait their turn). Performance is not the limit:
   the M4 Air holds 60 fps with 250 alive (owner's stress test); the cap is about the map not turning into soup.
 - **Speed by wave:** every zombie except sprinters gets +7.5 % speed a wave (capped at +75 %, The Major +40 %), so
   shamblers shuffle early and jog late. Sprinters hold their speed to wave 3, then ramp so that from wave 8 they run
   9.0–9.6 m/s — faster than a player sprinting with the knife (8.45 m/s).
-- **Health** rises 10 % a wave. Room setting **Zombie difficulty: Easy / Normal / Hard** scales health, speed and the cap.
+- **Health** stays flat for the small ones (round 3: a pistol headshot always kills a Shambler or Sprinter; waves get
+  harder through numbers and speed). Health: Shambler 45, Sapper 45, Gasser 50, Lunger 40, Sprinter 35, Crawler 30,
+  Brute 450, the Major 2600. Room setting **Zombie difficulty: Easy / Normal / Hard** scales health, speed and the cap.
 - **When a wave ends:** everything has spawned, **every big one is dead (Brutes, the Major — they must be killed)**, and
   at most a handful of small fry is left (15 % of the wave, 2–5: Shamblers, Crawlers, Sprinters, Lungers). Those keep
   hunting into the break and the next wave, so nobody has to hunt the last straggler.
@@ -312,3 +314,11 @@ area, the horde director and wave rules) → **Z2** The whole line (wire, gas, t
 16. **30 s breaks** (+ ready-up to skip)
 17. **Big zombies must die** for a wave to end: ✅
 18. Unlock order: ✅
+
+**Round 3 (2026-12-14, after playing Z1):**
+19. Gates leaked (the comm trenches all join the front line): a **gate at both ends** of each comm trench (750 in,
+    1000 out to the front line); the ways over the top are wired shut now (cut, 1000); sandbag walls on the saps,
+    barricades on the tunnel and the cross tunnel (1000), the bunker door (1250). Each buy opens one area.
+20. Zombie health cut about 3x and headshots ×4: one pistol headshot kills a Shambler or Sprinter, body shots take a few.
+21. About 3x the zombies per wave; the alive cap doubles to **150–200** (not 3x: over 250 clutters the map).
+22. Kill points cut about 3x so income per wave stays about the same.

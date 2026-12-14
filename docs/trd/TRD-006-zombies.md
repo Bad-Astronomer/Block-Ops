@@ -262,4 +262,13 @@ the owner wants to see the zombies first.
   and no swipe lands without a clear line. That seeding also fixed a horde-bench case (trench to top 3/6 to 6/6).
   `scripts/zombie-z1-test.ts` plays it over the network (wall-buy, gate, down, self-revive, game over, new game).
   Left in Z1: the `Mode` split (Zombies rules are still guarded hooks in MatchRoom) and per-client zsnap filtering.
+- **Round 3 (2026-12-14, owner after playing Z1):** one gate opened the whole line (the comm trenches all join the front
+  line). Now every way out of an area has a blocker (`GateKind` gate / wire / sandbags / barricade, 18 in all, E from
+  either side via `gateReach`): comm trenches gated at both ends (750 / 1000), 4 front-line exits and 2 MG-nest exits
+  wired (1000), saps sandbagged, tunnel + cross-tunnel ends barricaded (1000), bunker door (1250).
+  `scripts/zombie-areas.ts` floods the nav grid per unlock set: each buy now opens exactly one area; the surface (cut
+  wire or the bunker's collapsed roof) is the late hub. Balance: small zombies at about a third of the health (Shambler
+  45, Sprinter 35, ...), headshots ×4 (`ZOMBIE_HEADSHOT`), waves 3x, surges 15–30, alive cap 150 + 25 a player (max
+  200), horde capacity 256, kill points a third (hit 5, kill 20, head 35, knife 45). director-sim: 43 on wave 1, 219 on
+  wave 10, tick avg 0.1 ms. Network: 200 alive is about 1 Mbit/s of zsnap per player, so the per-client filter matters more now.
 

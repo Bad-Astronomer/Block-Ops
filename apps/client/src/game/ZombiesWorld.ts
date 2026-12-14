@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { MAP_GROUPS, MUDLINE_ZOMBIES, RAPIER, USE_RANGE, WEAPONS, type ZombiesLayout } from '@blockops/shared';
+import { MAP_GROUPS, MUDLINE_ZOMBIES, RAPIER, USE_RANGE, WEAPONS, gateReach, type GateDef, type ZombiesLayout } from '@blockops/shared';
 import { weaponSilhouette } from '../ui/WeaponIcons.ts';
 import { enableFlashlights } from '../render/Flashlights.ts';
 import type { Effects } from '../render/Effects.ts';
@@ -22,22 +22,15 @@ export class ZombiesWorld {
   constructor(private effects: Effects) {
     const wood = new THREE.MeshLambertMaterial({ color: WOOD });
     const dark = new THREE.MeshLambertMaterial({ color: WOOD_DARK });
-    // Gates: vertical planks with two cross braces and a bit of wire.
+    const mats = {
+      wood,
+      dark,
+      metal: new THREE.MeshLambertMaterial({ color: 0x3b3d42 }),
+      bag: new THREE.MeshLambertMaterial({ color: SANDBAG }),
+      bagDark: new THREE.MeshLambertMaterial({ color: SANDBAG_DARK }),
+    };
     for (const g of this.layout.gates) {
-      const [x0, y0, z0, x1, y1, z1] = g.box;
-      const gate = new THREE.Group();
-      const w = x1 - x0, h = y1 - y0, d = z1 - z0;
-      const n = Math.round(w / 0.22);
-      for (let i = 0; i < n; i++) {
-        const plank = new THREE.Mesh(new THREE.BoxGeometry(w / n - 0.02, h - Math.random() * 0.15, d * 0.6), i % 2 ? wood : dark);
-        plank.position.set(x0 + (i + 0.5) * (w / n), y0 + h / 2, (z0 + z1) / 2);
-        gate.add(plank);
-      }
-      for (const y of [0.35, 0.75]) {
-        const brace = new THREE.Mesh(new THREE.BoxGeometry(w, 0.14, d * 0.4), dark);
-        brace.position.set((x0 + x1) / 2, y0 + h * y, z0 + d * 0.15);
-        gate.add(brace);
-      }
+      const gate = buildBlocker(g, mats);
       this.gateMeshes.push(gate);
       this.open.push(false);
       this.gateBodies.push(null);
@@ -114,8 +107,8 @@ export class ZombiesWorld {
     let best: { key: string; text: string; cost?: number; ok: boolean } | null = null, bestD = USE_RANGE;
     this.layout.gates.forEach((g, i) => {
       if (this.open[i]) return;
-      const d = Math.hypot(g.use[0] - feet.x, (g.use[1] - feet.y) * 0.5, g.use[2] - feet.z);
-      if (d < bestD) { bestD = d; best = { key: 'E', text: `Open the ${g.name}`, cost: g.cost, ok: points >= g.cost }; }
+      const d = gateReach(g, feet);
+      if (d < bestD) { bestD = d; best = { key: 'E', text: g.prompt, cost: g.cost, ok: points >= g.cost }; }
     });
     for (const w of this.layout.wallBuys) {
       if (Math.abs(w.p[1] - (feet.y + 1)) > 1.6) continue;
@@ -139,6 +132,68 @@ export class ZombiesWorld {
     this.world = null;
   }
 }
+
+type Mats = Record<'wood' | 'dark' | 'metal' | 'bag' | 'bagDark', THREE.Material>;
+
+/**
+ * A blocker's look, built along the box's long side: timber gate (vertical planks, two braces), barbed-wire coils,
+ * a sandbag wall, or a barricade (crossed planks). The box is the collider; the look stays inside it.
+ */
+function buildBlocker(g: GateDef, m: Mats): THREE.Group {
+  const [x0, y0, z0, x1, y1, z1] = g.box;
+  const out = new THREE.Group();
+  const alongX = x1 - x0 >= z1 - z0;
+  const len = alongX ? x1 - x0 : z1 - z0, thick = alongX ? z1 - z0 : x1 - x0, h = y1 - y0;
+  out.position.set((x0 + x1) / 2, y0, (z0 + z1) / 2);
+  const inner = new THREE.Group(); // local: x along the blocker, z through it
+  if (!alongX) inner.rotation.y = Math.PI / 2;
+  out.add(inner);
+  const add = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number, rz = 0) => {
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(x, y, z);
+    mesh.rotation.z = rz;
+    inner.add(mesh);
+  };
+  if (g.kind === 'gate') {
+    const n = Math.round(len / 0.22);
+    for (let i = 0; i < n; i++) add(new THREE.BoxGeometry(len / n - 0.02, h - Math.random() * 0.15, thick * 0.6), i % 2 ? m.wood : m.dark, -len / 2 + (i + 0.5) * (len / n), h / 2, 0);
+    for (const y of [0.35, 0.75]) add(new THREE.BoxGeometry(len, 0.14, thick * 0.4), m.dark, 0, h * y, -thick * 0.35);
+  } else if (g.kind === 'barricade') {
+    // Planks nailed across at angles, gaps between: you can see through, you can't get through.
+    for (let i = 0; i < 6; i++) {
+      const y = h * (0.15 + 0.14 * i);
+      add(new THREE.BoxGeometry(len * 1.05, 0.2, 0.06), i % 2 ? m.wood : m.dark, 0, y, (i % 2 ? 1 : -1) * 0.04, (Math.random() - 0.5) * 0.35);
+    }
+    for (const s of [-1, 1]) add(new THREE.BoxGeometry(0.14, h, 0.14), m.dark, s * (len / 2 - 0.1), h / 2, 0);
+  } else if (g.kind === 'sandbags') {
+    // Staggered courses of bags up to ground level.
+    const bagL = 0.5, bagH = 0.22;
+    for (let row = 0, y = 0; y < h - 0.05; row++, y += bagH) {
+      const off = row % 2 ? bagL / 2 : 0;
+      for (let x = -len / 2 - off; x < len / 2; x += bagL) {
+        const a = Math.max(x, -len / 2), b = Math.min(x + bagL, len / 2);
+        if (b - a < 0.08) continue;
+        add(new THREE.BoxGeometry(b - a - 0.03, bagH - 0.02, Math.max(0.3, thick)), (row + Math.round(x * 2)) % 3 ? m.bag : m.bagDark, (a + b) / 2, y + bagH / 2, 0);
+      }
+    }
+  } else {
+    // Wire: coils of thin dark rings with a couple of pickets, across the whole passage.
+    const ring = new THREE.TorusGeometry(0.42, 0.012, 3, 14);
+    const rings = Math.max(4, Math.round(len / 0.16));
+    for (let r = 0; r < 2; r++) {
+      for (let i = 0; i < rings; i++) {
+        const mesh = new THREE.Mesh(ring, m.metal);
+        mesh.position.set(-len / 2 + (i + 0.5) * (len / rings), 0.5 + r * 0.7, (r ? 0.12 : -0.12) + (Math.random() - 0.5) * 0.08);
+        mesh.rotation.set((Math.random() - 0.5) * 0.4, Math.PI / 2 + (Math.random() - 0.5) * 0.5, 0);
+        inner.add(mesh);
+      }
+    }
+    for (const s of [-1, 1]) add(new THREE.BoxGeometry(0.06, h, 0.06), m.dark, s * (len / 2 - 0.15), h / 2, 0);
+  }
+  return out;
+}
+
+const SANDBAG = 0x6b5d45, SANDBAG_DARK = 0x574b37;
 
 /** Same reach as the server's (ZombieTest DOWNED_RANGE). */
 const DOWNED_REACH = 1.8;
