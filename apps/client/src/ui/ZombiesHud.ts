@@ -50,6 +50,13 @@ const CSS = `
   letter-spacing: .04em; text-shadow: 0 1px 2px rgba(0,0,0,.8); transition: opacity .25s; }
 #zm-mud[hidden] { display: none; }
 #zm-mud svg { width: 22px; height: 22px; flex: none; }
+#zm-marks { position: absolute; inset: 0; pointer-events: none; }
+.zm-mark { position: absolute; left: 0; top: 0; display: flex; gap: 3px; padding: 4px 6px; border-radius: 3px;
+  background: rgba(12,10,8,.55); transform: translate(-50%, -100%); }
+.zm-mark i { display: block; width: 5px; height: 12px; border-radius: 1px; background: #ecebe8; opacity: .9; }
+.zm-mark i.gone { background: transparent; box-shadow: inset 0 0 0 1px rgba(236,235,232,.45); }
+.zm-mark.open { background: rgba(120,20,16,.75); }
+.zm-mark.open i { background: transparent; box-shadow: inset 0 0 0 1px rgba(255,190,180,.7); }
 `;
 
 function roman(n: number): string {
@@ -132,7 +139,7 @@ export class ZombiesHud {
     const root = document.createElement('div');
     root.id = 'zm-hud';
     root.innerHTML = '<div id="zm-wave"></div><div id="zm-break" hidden></div><div id="zm-pts"></div><div id="zm-banner"></div>' +
-      '<div id="zm-mud" hidden></div><div id="zm-prompt" hidden></div><div id="zm-revive" hidden></div><div id="zm-down" hidden></div><div id="zm-over" hidden></div>';
+      '<div id="zm-marks"></div><div id="zm-mud" hidden></div><div id="zm-prompt" hidden></div><div id="zm-revive" hidden></div><div id="zm-down" hidden></div><div id="zm-over" hidden></div>';
     hud.append(root);
     this.root = root;
     this.wave = root.querySelector('#zm-wave')!;
@@ -151,6 +158,32 @@ export class ZombiesHud {
   }
 
   private mud = false;
+  private marks: { el: HTMLElement; n: number }[] = [];
+  /**
+   * Barricades that need attention, on screen: one pip per plank left; red once it's open. `list` = screen positions
+   * (px) and planks; the rest of the pool hides.
+   */
+  setBreachMarks(list: readonly { x: number; y: number; n: number }[], count: number) {
+    const box = this.el('zm-marks');
+    if (!box) return;
+    while (this.marks.length < count) {
+      const el = document.createElement('div');
+      el.className = 'zm-mark';
+      box.appendChild(el);
+      this.marks.push({ el, n: -1 });
+    }
+    this.marks.forEach((m, k) => {
+      const item = k < count ? list[k] : undefined;
+      if (!item) { if (m.el.style.display !== 'none') m.el.style.display = 'none'; return; }
+      m.el.style.display = '';
+      m.el.style.transform = `translate(${Math.round(item.x)}px, ${Math.round(item.y)}px) translate(-50%, -100%)`;
+      if (item.n !== m.n) {
+        m.n = item.n;
+        m.el.classList.toggle('open', item.n === 0);
+        m.el.innerHTML = Array.from({ length: 5 }, (_, i) => (i < item.n ? '<i></i>' : '<i class="gone"></i>')).join('');
+      }
+    });
+  }
   /** Deep mud underfoot (Zombies): a warning while you're in it. */
   setMud(on: boolean) {
     if (on === this.mud) return;

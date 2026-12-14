@@ -210,6 +210,30 @@ export class Game {
    * Zombies: ground fog (owner, round 4). Thicker than the map's, and thickest once your eyes are above ground, so
    * long shots from the surface are hard and you can't see to the end of a trench. Blends as you climb out.
    */
+  private zMarks = Array.from({ length: 12 }, () => ({ x: 0, y: 0, n: 0 }));
+  private zMarkPos = new THREE.Vector3();
+  /** Damaged barricades near you (20 m), open ones further (40 m), as HUD markers over them. */
+  private breachMarks() {
+    const w = this.zworld;
+    if (!w) return;
+    const planks = w.breachPlanks;
+    let count = 0;
+    const cam = this.camera;
+    w.layout.breaches.forEach((br, b) => {
+      const n = planks[b] ?? 5;
+      if (n >= 5 || count >= this.zMarks.length) return;
+      const p = this.zMarkPos.set(br.x, br.y + 1.55, br.z);
+      if (cam.position.distanceTo(p) > (n === 0 ? 40 : 20)) return;
+      p.project(cam);
+      if (p.z > 1 || Math.abs(p.x) > 1.1 || Math.abs(p.y) > 1.1) return;
+      const m = this.zMarks[count++]!;
+      m.x = (p.x * 0.5 + 0.5) * innerWidth;
+      m.y = (-p.y * 0.5 + 0.5) * innerHeight;
+      m.n = n;
+    });
+    this.zhud.setBreachMarks(this.zMarks, count);
+  }
+
   private zombieFog() {
     const fog = this.scene.fog as THREE.Fog;
     this.zFogBase ??= { near: fog.near, far: fog.far };
@@ -1071,8 +1095,12 @@ export class Game {
         if (pos) downed.push({ name: net.roster.get(id)?.name ?? 'them', x: pos.x, y: pos.y, z: pos.z });
       }
       this.zworld.tickRepair(s.player.feet, !this.zDowned && this.input.down('KeyE'), frameDt);
+      this.breachMarks();
       this.zhud.setPrompt(this.zworld.prompt(s.player.feet, me?.loadout ?? [], this.zhud.pointsNow, downed), this.zDowned);
-    } else this.zhud.setPrompt(null);
+    } else {
+      this.zhud.setPrompt(null);
+      if (this.zworld) this.zhud.setBreachMarks(this.zMarks, 0);
+    }
     pointLights.update(frameDt);
     this.followShadow();
     this.lightViewmodel();

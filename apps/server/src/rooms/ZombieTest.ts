@@ -82,6 +82,8 @@ const PTS = { hit: 5, kill: 20, head: 35, knife: 45, wave: 50, revive: 50 } as c
 export const ZOMBIE_HEADSHOT = 4;
 /** Share of headshot kills that blow the head off (owner: rare). */
 const HEAD_POP = 0.12;
+/** A wave doesn't end while any zombie is this close (m) to a standing player. */
+const DANGER_R = 12;
 /** How close you need to be to pick someone up (m). */
 const DOWNED_RANGE = 1.8;
 const FIRST_BREAK = 10;
@@ -587,13 +589,18 @@ export class ZombieTest {
         this.spawnAround(t, this.pickKind(true), 8, 16);
       }
     }
-    // Wave end: all spawned, no big one alive, only a handful of small fry left.
+    // Wave end: all spawned, no big one alive, none close to anyone, only a handful of small fry left.
     if (this.plan.length) return;
     let small = 0;
     for (let i = 0; i < h.cap; i++) {
       const st = h.state[i];
       if (st === ZState.Free || st === ZState.Dead) continue;
       if (BIG.has(ZOMBIE_STATS[h.kind[i]!]!.id)) return;
+      // One still close to someone (owner): they're busy fighting it, so the wave isn't over yet.
+      for (const t of this.tgt) {
+        const dx = h.x[i]! - t.x, dz = h.z[i]! - t.z;
+        if (dx * dx + dz * dz < DANGER_R * DANGER_R && Math.abs(h.y[i]! - t.y) < 4) return;
+      }
       small++;
     }
     if (small <= this.leftover) {

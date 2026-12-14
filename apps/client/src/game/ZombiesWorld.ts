@@ -26,6 +26,8 @@ export class ZombiesWorld {
   /** Planks shown on each breach (server truth in 'zstate'). */
   private planks: number[] = [];
   private plankMeshes: THREE.Mesh[][] = [];
+  /** A red rag on the post of a breach that's been torn open (owner: a broken barricade has to be easy to spot). */
+  private rags: THREE.Mesh[] = [];
   /** Nailing a plank back: which breach, and how far into it (s). */
   private repairB = -1;
   private repairT = 0;
@@ -42,7 +44,7 @@ export class ZombiesWorld {
       bag: new THREE.MeshLambertMaterial({ color: SANDBAG }),
       bagDark: new THREE.MeshLambertMaterial({ color: SANDBAG_DARK }),
     };
-    for (const m of buildWire(MUDLINE_LIP_WIRE, new Set(MUDLINE_LIP_WIRE_LOW), new Set(MUDLINE_LIP_WIRE_BRIDGE), wood)) this.group.add(m);
+    for (const m of buildWire(MUDLINE_LIP_WIRE, new Set(MUDLINE_LIP_WIRE_LOW), new Set(MUDLINE_LIP_WIRE_BRIDGE), wood, this.layout.breaches)) this.group.add(m);
     // Fire steps: a timber-faced ledge with a duckboard top.
     for (const [x0, y0, z0, x1, y1, z1] of FIRE_STEPS) {
       const face = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0), dark);
@@ -55,16 +57,32 @@ export class ZombiesWorld {
         this.group.add(slat);
       }
     }
-    // Breaches: planks nailed across the trench-side face of the lip.
+    // Breaches: a barricade standing on the lip in a gap in the wire. Two heavy posts and planks nailed across them
+    // up to chest height: what the dead have to tear down to get in. Torn from the top; a rag on the post once it's open.
+    const plankMat = new THREE.MeshLambertMaterial({ color: 0x6a5238 });
+    const rag = new THREE.MeshLambertMaterial({ color: 0x9e2a22 });
     this.layout.breaches.forEach((br) => {
+      const zf = br.z + br.ground * 0.14; // on the ground side of the edge, where the wire runs
+      for (const sx of [-1, 1]) {
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.75, 0.16), dark);
+        post.position.set(br.x + sx * (BREACH.width / 2 + 0.12), br.y + 0.45, zf);
+        post.rotation.z = sx * 0.04;
+        this.group.add(post);
+      }
       const list: THREE.Mesh[] = [];
       for (let k = 0; k < BREACH.planks; k++) {
-        const p = new THREE.Mesh(new THREE.BoxGeometry(BREACH.width + 0.15, 0.2, 0.06), k % 2 ? wood : dark);
-        p.position.set(br.x + (Math.random() - 0.5) * 0.1, br.y - 0.95 + k * 0.27, br.z - br.ground * 0.06);
-        p.rotation.z = (Math.random() - 0.5) * 0.16;
+        const p = new THREE.Mesh(new THREE.BoxGeometry(BREACH.width + 0.5, 0.2, 0.07), k % 2 ? plankMat : wood);
+        p.position.set(br.x + (Math.random() - 0.5) * 0.12, br.y + 0.14 + k * 0.24, zf - br.ground * 0.1);
+        p.rotation.z = (Math.random() - 0.5) * 0.12;
         this.group.add(p);
         list.push(p);
       }
+      const flag = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.42, 0.2), rag);
+      flag.position.set(br.x - (BREACH.width / 2 + 0.12), br.y + 1.15, zf - br.ground * 0.12);
+      flag.rotation.x = 0.25;
+      flag.visible = false;
+      this.group.add(flag);
+      this.rags.push(flag);
       this.plankMeshes.push(list);
       this.planks.push(BREACH.planks);
     });
@@ -115,6 +133,7 @@ export class ZombiesWorld {
       }
       this.planks[b] = n;
       this.plankMeshes[b]!.forEach((p, k) => (p.visible = k < n));
+      this.rags[b]!.visible = n === 0;
     });
     this.layout.gates.forEach((g, i) => {
       const isOpen = (mask & (1 << i)) !== 0;
@@ -170,7 +189,12 @@ export class ZombiesWorld {
   }
 
   private splinters(br: BreachDef) {
-    this.effects.cubeBurst(new THREE.Vector3(br.x, br.y - 0.3, br.z - br.ground * 0.2), [WOOD, WOOD_DARK, 0x5a4632, WOOD, WOOD_DARK, 0x3a3026], 0.45);
+    this.effects.cubeBurst(new THREE.Vector3(br.x, br.y + 0.6, br.z + br.ground * 0.1), [WOOD, WOOD_DARK, 0x6a5238, WOOD, WOOD_DARK, 0x3a3026], 0.6);
+  }
+
+  /** Planks left on each breach, for the HUD's breach markers. */
+  get breachPlanks(): readonly number[] {
+    return this.planks;
   }
 
   dispose() {
@@ -295,7 +319,7 @@ function picketGeometry(): THREE.BufferGeometry {
  * coil tiles with uneven heights and turns, a picket every few metres; over a fire step a low, small coil you can see
  * over; along a bridge a wooden handrail instead (owner: no wire on the bridges).
  */
-function buildWire(boxes: readonly number[], low: ReadonlySet<number>, bridge: ReadonlySet<number>, wood: THREE.Material): THREE.Object3D[] {
+function buildWire(boxes: readonly number[], low: ReadonlySet<number>, bridge: ReadonlySet<number>, wood: THREE.Material, breaches: readonly BreachDef[]): THREE.Object3D[] {
   const CHUNK = 24;
   type Tile = { x: number; y: number; z: number; len: number; yaw: number; h: number; roll: number };
   const coils = new Map<string, Tile[]>(), pickets = new Map<string, Tile[]>();
@@ -324,11 +348,24 @@ function buildWire(boxes: readonly number[], low: ReadonlySet<number>, bridge: R
       continue;
     }
     const isLow = low.has(run);
-    const n = Math.max(1, Math.round(len / 2));
-    for (let k = 0; k < n; k++) {
-      const p = at((k + 0.5) / n);
-      const h = isLow ? 0.32 + rnd() * 0.06 : 0.8 + rnd() * 0.32;
-      add(coils, { x: p.x, y: y0 - 0.02, z: p.z, len: (len / n) * 1.04, yaw: yaw + (rnd() - 0.5) * 0.08, h, roll: (rnd() - 0.5) * 0.25 });
+    // Leave the breaches clear: split the run around each barricade (lips run along x there).
+    let spans: [number, number][] = [[0, len]];
+    if (alongX) {
+      const zc = (z0 + z1) / 2;
+      for (const br of breaches) {
+        if (Math.abs(zc - br.z) > 0.8) continue;
+        const c0 = br.x - BREACH.width / 2 - 0.3 - x0, c1 = br.x + BREACH.width / 2 + 0.3 - x0;
+        spans = spans.flatMap(([a, b]): [number, number][] => (c1 <= a || c0 >= b ? [[a, b]] : [[a, Math.max(a, c0)], [Math.min(b, c1), b]].filter(([p, q]) => q - p > 0.3) as [number, number][]));
+      }
+    }
+    for (const [a, b] of spans) {
+      const sl = b - a;
+      const n = Math.max(1, Math.round(sl / 2));
+      for (let k = 0; k < n; k++) {
+        const p = at((a + (k + 0.5) * (sl / n)) / len);
+        const h = isLow ? 0.32 + rnd() * 0.06 : 0.8 + rnd() * 0.32;
+        add(coils, { x: p.x, y: y0 - 0.02, z: p.z, len: (sl / n) * 1.04, yaw: yaw + (rnd() - 0.5) * 0.08, h, roll: (rnd() - 0.5) * 0.25 });
+      }
     }
     if (!isLow) for (let k = 0; k <= Math.floor(len / 3); k++) { const p = at(Math.min(1, (k * 3 + 0.3) / len)); add(pickets, { x: p.x, y: y0 - 0.05, z: p.z, len: 1, yaw, h: 0.9 + rnd() * 0.2, roll: (rnd() - 0.5) * 0.3 }); }
   }
@@ -366,7 +403,7 @@ function hangGun(w: WallBuyDef, wood: THREE.Material): THREE.Group {
   const fx = -Math.sin(w.yaw), fz = -Math.cos(w.yaw); // out of the wall, into the trench
   const tx = Math.cos(w.yaw), tz = -Math.sin(w.yaw); // along the wall
   const v = visualFor(w.weapon);
-  const len = v.length;
+  const len = v.length * (v.kind === 'pistol' ? 2.2 : 1.6); // bigger than in the hand (1.2-1.5x there): it has to read on a wall
   // How far things stand out of the wall over the gun's footprint (its length along the wall, ±0.3 m in height).
   let out = 0;
   for (const b of MUDLINE.blocks) {
