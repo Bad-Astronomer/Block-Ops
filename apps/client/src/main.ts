@@ -22,20 +22,12 @@ const lobby = new Lobby();
 
 // ------------------------------------------------------------------ elements
 const menu = $('menu');
-const screenMain = $('screen-main');
-const screenPause = $('screen-pause');
 const nameInput = $<HTMLInputElement>('player-name');
 const serverStatus = $('server-status');
-const matchActions = $('match-actions');
 const switchTeamBtn = $<HTMLButtonElement>('switch-team');
 const restartBtn = $<HTMLButtonElement>('restart-match');
-const joinCode = $<HTMLInputElement>('join-code');
-const joinBtn = $<HTMLButtonElement>('join-room');
-const playOpenBtn = $<HTMLButtonElement>('play-open');
-const menuError = $('menu-error');
 const playBtn = $<HTMLButtonElement>('play');
 const leaveBtn = $<HTMLButtonElement>('leave');
-const pauseRoom = $('pause-room');
 const copyBtn = $<HTMLButtonElement>('copy-code');
 
 // ------------------------------------------------------------------ settings form
@@ -117,8 +109,7 @@ function syncStageWeapon() {
   stageLoadoutText.textContent = `${WEAPONS[p]?.name ?? p} · ${WEAPONS[sec]?.name ?? sec}`;
 }
 syncStageWeapon();
-// The stage renders only while the menu is showing.
-new MutationObserver(() => (menu.hidden ? locker.stage.stop() : locker.stage.start())).observe(menu, { attributes: true, attributeFilter: ['hidden'] });
+// (The stage renders only while the tablet's CHARACTER tab is showing: see the menu tablet below.)
 
 // Settings / help modals.
 const modals = [$('settings-modal'), $('help-modal')];
@@ -129,9 +120,7 @@ const openModal = (m: HTMLElement) => {
 };
 /** The settings form (sliders, graphics, stats): one copy, shown in the Settings window or on the tablet. */
 const settingsForm = document.querySelector<HTMLElement>('#settings-modal .settings')!;
-$('settings-btn').addEventListener('click', () => openModal(modals[0]!));
-$('help-btn').addEventListener('click', () => openModal(modals[1]!));
-$('all-keys').addEventListener('click', () => openModal(modals[1]!));
+void openModal; // the settings / help windows now live on the tablet's tabs
 // Custom dropdowns (tablet style) over every menu <select>; the selects stay the source of truth.
 enhanceSelects(document.querySelectorAll<HTMLSelectElement>('#menu select'));
 for (const m of modals) {
@@ -139,15 +128,6 @@ for (const m of modals) {
     if (e.target === m || (e.target as HTMLElement).closest('[data-close]')) m.hidden = true;
   });
 }
-window.addEventListener('keydown', (e) => {
-  if (e.key !== 'Escape' || menu.hidden) return;
-  // Esc closes the innermost thing first: a modal, then the PLAY tablet one screen at a time.
-  if (modals.some((m) => !m.hidden)) {
-    for (const m of modals) m.hidden = true;
-    return;
-  }
-  if (playTablet.open) playTablet.back();
-});
 
 nameInput.value = settings.playerName;
 nameInput.addEventListener('input', () => {
@@ -156,9 +136,8 @@ nameInput.addEventListener('input', () => {
 });
 const playerName = () => sanitizeName(nameInput.value, `Player${Math.floor(Math.random() * 900 + 100)}`);
 
-// Invite links: ?room=CODE pre-fills the join box.
-const invite = new URLSearchParams(location.search).get('room');
-if (invite) joinCode.value = invite.toUpperCase().slice(0, 5);
+// Invite links: ?room=CODE pre-fills the join box on the PLAY tab.
+const invite = (new URLSearchParams(location.search).get('room') ?? '').toUpperCase().slice(0, 5);
 
 // ------------------------------------------------------------------ menu music
 // The 8-bit theme plays on the main menu (not the pause screen, not in a match). Browsers only allow audio after a
@@ -180,37 +159,29 @@ new MutationObserver(syncMusic).observe(menu, { attributes: true, attributeFilte
 setInterval(syncMusic, 1000); // catches match start / leave without hooking every path
 
 // ------------------------------------------------------------------ menu screens
+/**
+ * Back to the main menu: the tablet, on its PLAY tab (owner, 2026-12-14: everything is on the tablet). In a match the
+ * tablet opens on MATCH from the Esc path instead, so this does nothing there.
+ */
 function showMenu() {
+  if (game.inMatch) return;
   menu.hidden = false;
-  const inMatch = game.inMatch;
-  screenMain.hidden = inMatch;
-  screenPause.hidden = !inMatch;
-  const net = game.session;
-  pauseRoom.hidden = !net;
-  matchActions.hidden = !net;
-  if (net) {
-    $('pause-room-name').textContent = net.roomName;
-    $('pause-room-code').textContent = net.code;
-    restartBtn.hidden = !net.isHost;
-  }
-  leaveBtn.textContent = net ? 'LEAVE ROOM' : 'BACK TO MENU';
-  for (const m of modals) m.hidden = true;
-  // Your name goes to the room when you join; change it from the main menu.
-  nameInput.readOnly = inMatch;
-  nameInput.title = inMatch ? 'Change your name from the main menu' : '';
+  nameInput.readOnly = false;
+  nameInput.title = '';
   locker.refreshTeam();
   syncStageWeapon();
+  playTablet.refresh();
+  loadoutPanel.openTab(loadoutPanel.open ? loadoutPanel.tab : 'play');
 }
 
 function showError(msg: string) {
-  menuError.textContent = msg;
-  menuError.hidden = !msg;
+  playTablet.setError(msg);
+  if (msg && loadoutPanel.open && !game.inMatch) loadoutPanel.showTab('play');
 }
 
 let busy = false;
 function setBusy(b: boolean) {
   busy = b;
-  for (const el of [joinBtn, playOpenBtn]) el.disabled = b;
   playTablet.root.classList.toggle('busy', b);
 }
 
@@ -266,6 +237,12 @@ const loadoutPanel = new LoadoutPanel({
   settingsForm: () => {
     syncForm(game.settings);
     return settingsForm;
+  },
+  menu: () => !game.inMatch,
+  menuBack: () => {
+    if (playTablet.atHome) return false;
+    playTablet.back();
+    return true;
   },
   unlock: () => {
     if (game.inMatch) menu.hidden = true;
@@ -393,7 +370,7 @@ async function enterOnline(open: () => Promise<NetSession>) {
     await game.startOnline(net);
     net.sendSkin(locker.choice());
     history.replaceState(null, '', `?room=${net.code}`);
-    showMenu();
+    loadoutPanel.setOpen(false); // in a game now: the menu tablet goes away (Esc brings it back on MATCH)
     lock();
   } catch (err) {
     showError(friendlyError(err));
@@ -426,7 +403,6 @@ const playTablet = new PlayTablet({
       return !pick || ((m.mapId ?? '') === pick.map && (m.time ?? 'day') === pick.time && (m.weather ?? 'clear') === pick.weather);
     };
     const room = [...lobby.rooms.values()].filter(fits).sort((a, b) => b.clients - a.clients)[0];
-    playTablet.setOpen(false);
     if (room) return void enterOnline(() => lobby.join(room.roomId, joinOpts()));
     // Nobody to join: start one with the usual rules on that map (any map: a random one from this mode).
     const maps = playTablet.mapsOf(mode);
@@ -441,7 +417,6 @@ const playTablet = new PlayTablet({
     );
   },
   host(o: HostOptions) {
-    playTablet.setOpen(false);
     const matchSeconds = Number(new URLSearchParams(location.search).get('matchsecs')) || undefined; // testing
     void enterOnline(() =>
       lobby.create({
@@ -452,23 +427,42 @@ const playTablet = new PlayTablet({
     );
   },
   join(roomId: string) {
-    playTablet.setOpen(false);
     void enterOnline(() => lobby.join(roomId, joinOpts()));
   },
   practice(pick: MapPick) {
-    playTablet.setOpen(false);
     void startPractice(pick);
   },
-});
-playOpenBtn.addEventListener('click', () => playTablet.setOpen(true));
-joinBtn.addEventListener('click', () => {
-  const code = joinCode.value.trim();
-  if (code.length < 5) return showError('Enter the 5-character room code.');
-  void enterOnline(() => lobby.join(code, joinOpts()));
-});
-joinCode.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter') joinBtn.click();
-});
+  joinCode(code: string) {
+    void enterOnline(() => lobby.join(code, joinOpts()));
+  },
+}, invite);
+
+// ── The tablet is the menu: PLAY, LOADOUT, CHARACTER, SETTINGS, HOW TO PLAY on one device (owner, 2026-12-14).
+loadoutPanel.attachView('play', playTablet.root, () => playTablet.refresh());
+{
+  // CHARACTER: you on the pedestal (drag to turn), your name, your guns; the outfits beside you.
+  const view = document.createElement('div');
+  view.className = 'tab-char';
+  const stageCol = document.createElement('div');
+  stageCol.className = 'tab-char-stage';
+  stageCol.append($('stage'), document.querySelector('.nameplate')!, $('stage-loadout'), document.querySelector('.stage-hint')!);
+  const side = document.createElement('div');
+  side.className = 'tab-char-side';
+  const lockerCard = $('locker');
+  lockerCard.querySelector('h2')?.remove();
+  side.append(...lockerCard.childNodes);
+  view.append(stageCol, side);
+  loadoutPanel.attachView('character', view, () => locker.stage.start(), () => locker.stage.stop());
+  $('stage-loadout').addEventListener('click', (e) => {
+    e.stopImmediatePropagation();
+    loadoutPanel.showTab('loadout');
+  }, true);
+  // HOW TO PLAY: the help text and the keys.
+  const help = document.createElement('div');
+  help.className = 'tab-help';
+  help.append(document.querySelector('#help-modal .help')!);
+  loadoutPanel.attachView('help', help);
+}
 async function startPractice(pick: MapPick) {
   if (busy) return;
   setBusy(true);
@@ -476,7 +470,7 @@ async function startPractice(pick: MapPick) {
   await game.startPractice(pick.map, pick.time, pick.weather);
   history.replaceState(null, '', location.pathname);
   setBusy(false);
-  showMenu();
+  loadoutPanel.setOpen(false);
   lock();
 }
 

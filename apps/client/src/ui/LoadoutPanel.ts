@@ -57,6 +57,13 @@ export interface LoadoutHost {
   matchAction(a: 'resume' | 'leave' | 'team' | 'restart' | 'invite'): void;
   /** The settings form (moved into the SETTINGS tab while it's shown). */
   settingsForm(): HTMLElement;
+  /**
+   * On the main menu (not in a match): the tablet IS the menu (owner, 2026-12-14). It can't be closed, and it has
+   * the PLAY and HOW TO PLAY tabs.
+   */
+  menu(): boolean;
+  /** Esc on the PLAY tab: one screen back inside it. Returns false when it's already at its first screen. */
+  menuBack(): boolean;
 }
 
 /** What the MATCH tab shows. */
@@ -66,7 +73,7 @@ export interface MatchTabInfo {
   code: string;
   isHost: boolean;
 }
-export type TabletTab = 'results' | 'vote' | 'match' | 'loadout' | 'settings';
+export type TabletTab = 'results' | 'vote' | 'play' | 'match' | 'loadout' | 'character' | 'settings' | 'help';
 
 /** One line per grenade type on its tablet tile. */
 const NADE_INFO: Partial<Record<GrenadeType, string>> = {
@@ -183,6 +190,8 @@ export class LoadoutPanel {
   // Tabs (owner: Esc, B and settings are one tablet, no second interface).
   tab: TabletTab = 'loadout';
   private tabBtns = new Map<TabletTab, HTMLButtonElement>();
+  /** Pages other code puts on the tablet (PLAY, CHARACTER, HOW TO PLAY), with what to do when they show / hide. */
+  private views = new Map<TabletTab, { el: HTMLElement; onShow?: () => void; onHide?: () => void }>();
   private matchView!: HTMLElement;
   private settingsView!: HTMLElement;
   private tablet!: HTMLElement;
@@ -194,7 +203,21 @@ export class LoadoutPanel {
     window.addEventListener(
       'keydown',
       (e) => {
-        if (e.code === 'KeyB' && (this.open || this.host.enabled())) {
+        const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
+        if (this.open && this.host.menu()) {
+          // The menu tablet never closes: B goes to LOADOUT, Esc steps back (inside PLAY, then to PLAY).
+          if (e.code === 'KeyB' && !typing) {
+            e.preventDefault();
+            this.showTab('loadout');
+          } else if (e.code === 'Escape') {
+            e.preventDefault();
+            if (this.tab === 'loadout' && (this.customSlot !== null || this.home.hidden)) this.showHome();
+            else if (this.tab !== 'play') this.showTab('play');
+            else this.host.menuBack();
+          }
+          return;
+        }
+        if (e.code === 'KeyB' && !typing && (this.open || this.host.enabled())) {
           e.preventDefault();
           this.toggle();
         } else if (e.code === 'KeyF' && this.open) {
@@ -214,6 +237,7 @@ export class LoadoutPanel {
   }
 
   toggle(tab: TabletTab = 'loadout') {
+    if (this.open && this.host.menu()) return this.showTab(tab); // the menu tablet stays up
     // Results are up: nothing to go back to yet, so "close" returns to RESULTS.
     if (this.open && this.res?.active) return this.showTab('results');
     if (!this.open) this.tab = tab;
@@ -230,11 +254,23 @@ export class LoadoutPanel {
     this.host.unlock();
   }
 
+  /** Put another page on the tablet as tab `tab` (PLAY, CHARACTER, HOW TO PLAY). */
+  attachView(tab: TabletTab, el: HTMLElement, onShow?: () => void, onHide?: () => void) {
+    el.hidden = true;
+    this.views.set(tab, { el, onShow, onHide });
+    this.screen.append(el);
+  }
+
   setOpen(v: boolean) {
+    if (!v) for (const [t, view] of this.views) if (t === this.tab) view.onHide?.();
     this.open = v;
     this.root.hidden = !v;
     if (v) {
-      this.showTab(this.tab === 'match' && !this.host.match() ? 'loadout' : this.tab);
+      const menu = this.host.menu();
+      let t = this.tab;
+      if (t === 'match' && !this.host.match()) t = menu ? 'play' : 'loadout';
+      if ((t === 'play' || t === 'help') && !menu) t = this.host.match() ? 'match' : 'loadout';
+      this.showTab(t);
       this.screen.classList.remove('boot');
       void this.screen.offsetWidth;
       this.screen.classList.add('boot'); // little power-on flicker
@@ -256,9 +292,15 @@ export class LoadoutPanel {
   /** Switch tab: RESULTS / MAP VOTE (between matches), MATCH (pause actions), LOADOUT, SETTINGS. */
   showTab(tab: TabletTab) {
     const resUp = !!this.res?.active;
+    const menu = this.host.menu();
     if ((tab === 'results' || tab === 'vote') && !resUp) tab = this.host.match() ? 'match' : 'loadout';
+    const prev = this.tab;
+    if (prev !== tab) this.views.get(prev)?.onHide?.();
     this.tab = tab;
     const m = this.host.match();
+    this.tablet.classList.toggle('menu-mode', menu);
+    this.tabBtns.get('play')!.hidden = !menu;
+    this.tabBtns.get('help')!.hidden = !menu;
     this.tabBtns.get('match')!.hidden = !m;
     this.tabBtns.get('results')!.hidden = !resUp;
     this.tabBtns.get('vote')!.hidden = !resUp;
@@ -271,6 +313,8 @@ export class LoadoutPanel {
     for (const [t, b] of this.tabBtns) b.classList.toggle('on', t === tab);
     this.matchView.hidden = tab !== 'match';
     this.settingsView.hidden = tab !== 'settings';
+    for (const [t, view] of this.views) view.el.hidden = t !== tab;
+    this.views.get(tab)?.onShow?.();
     if (tab === 'loadout') this.showHome();
     else {
       this.home.hidden = this.picker.hidden = this.custom.hidden = true;
@@ -340,14 +384,14 @@ export class LoadoutPanel {
 
     const bar = document.createElement('div');
     bar.className = 'tab-bar';
-    bar.innerHTML = `<nav class="tab-tabs"></nav><b class="tab-sp"></b><span class="tab-bar-r">${ICON.signal}${ICON.battery}<button class="tab-x" title="Close">${ICON.close}</button></span>`;
+    bar.innerHTML = `<b class="tab-brand">BLOCK<span>OPS</span></b><nav class="tab-tabs"></nav><b class="tab-sp"></b><span class="tab-bar-r">${ICON.signal}${ICON.battery}<button class="tab-x" title="Close">${ICON.close}</button></span>`;
     bar.querySelector('.tab-x')!.addEventListener('click', () => this.toggle());
     const tabs = bar.querySelector('.tab-tabs')!;
-    for (const [t, label] of [['results', 'RESULTS'], ['vote', 'MAP VOTE'], ['match', 'MATCH'], ['loadout', 'LOADOUT'], ['settings', 'SETTINGS']] as const) {
+    for (const [t, label] of [['results', 'RESULTS'], ['vote', 'MAP VOTE'], ['play', 'PLAY'], ['match', 'MATCH'], ['loadout', 'LOADOUT'], ['character', 'CHARACTER'], ['settings', 'SETTINGS'], ['help', 'HOW TO PLAY']] as const) {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'tab-tab' + (t === 'results' || t === 'vote' ? ' prime' : '');
-      b.hidden = t === 'results' || t === 'vote';
+      b.hidden = t === 'results' || t === 'vote' || t === 'play' || t === 'help';
       b.textContent = label;
       b.addEventListener('click', () => this.showTab(t));
       this.tabBtns.set(t, b);

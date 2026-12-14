@@ -4,12 +4,13 @@ import { mapVariants, pickIcons, type MapPick, type MapVariant } from './MapPick
 import { enhanceSelects } from './Dropdown.ts';
 
 /**
- * The PLAY tablet (owner, 2026-12-14: "like Bodycam's locked and loaded tablet"): pick a mode first, then a map in it.
+ * The PLAY tab of the menu tablet (owner, 2026-12-14: "like Bodycam's locked and loaded tablet"; everything lives on
+ * the one tablet). Pick a mode first, then a map in it.
  *   home     two big mode cards (Team Deathmatch, Zombies [beta]) + practice
  *   mode     maps for that mode (or any map), FIND MATCH (matchmaking: no room picking), HOST A GAME, hosted games
  *   host     every rule for your own game, shared by code
  *   practice a map, straw dummies
- * Uses the loadout tablet's shell (.tab / .tab-screen / .tab-bar) so the two look like the same device.
+ * It's a page inside the tablet (LoadoutPanel's PLAY tab): its own small back / title row, no shell of its own.
  */
 export type ModeId = 'tdm' | 'zombies';
 
@@ -33,6 +34,8 @@ export interface PlayHost {
   host(opts: HostOptions): void;
   join(roomId: string): void;
   practice(pick: MapPick): void;
+  /** Join a game by its code (from a friend). */
+  joinCode(code: string): void;
 }
 
 interface ModeDef {
@@ -68,9 +71,10 @@ const STORE = 'blockops.play';
 
 export class PlayTablet {
   readonly root: HTMLDivElement;
-  private screen!: HTMLDivElement;
   private title!: HTMLElement;
   private backBtn!: HTMLButtonElement;
+  private status!: HTMLElement;
+  private errorEl!: HTMLElement;
   private body!: HTMLDivElement;
   private view: Screen = 'home';
   private mode: ModeDef = MODES[0]!;
@@ -78,31 +82,47 @@ export class PlayTablet {
   /** Map choice per mode ('any' or a variant id), remembered in this browser. */
   private chosen: Record<string, string> = {};
 
-  constructor(private host: PlayHost) {
+
+  /** @param code an invite code to pre-fill the join box with (from ?room=CODE). */
+  constructor(private host: PlayHost, private code = '') {
     try {
       this.chosen = JSON.parse(localStorage.getItem(STORE) ?? '{}') ?? {};
     } catch {
       this.chosen = {};
     }
     this.root = document.createElement('div');
-    this.root.id = 'play';
-    this.root.hidden = true;
-    this.root.addEventListener('click', (e) => {
-      if (e.target === this.root) this.setOpen(false);
-    });
-    this.build();
-    document.body.append(this.root);
+    this.root.className = 'pt';
+    const bar = document.createElement('div');
+    bar.className = 'pt-bar';
+    bar.innerHTML = `<button class="tab-back" title="Back">${ICON.back}</button><b class="pt-title"></b><span class="pt-status"></span>`;
+    this.backBtn = bar.querySelector('.tab-back')!;
+    this.backBtn.addEventListener('click', () => this.back());
+    this.title = bar.querySelector('.pt-title')!;
+    this.status = bar.querySelector('.pt-status')!;
+    this.errorEl = document.createElement('p');
+    this.errorEl.className = 'pt-error';
+    this.errorEl.hidden = true;
+    this.body = document.createElement('div');
+    this.body.className = 'pt-body';
+    this.root.append(bar, this.errorEl, this.body);
+    this.show('home');
   }
 
-  get open() {
-    return !this.root.hidden;
-  }
-
-  setOpen(on: boolean, screen: Screen = 'home', mode?: ModeId) {
-    this.root.hidden = !on;
-    if (!on) return;
+  /** Open on a screen (and mode). */
+  go(screen: Screen = 'home', mode?: ModeId) {
     if (mode) this.mode = MODES.find((m) => m.id === mode) ?? this.mode;
     this.show(screen);
+  }
+
+  get atHome() {
+    return this.view === 'home';
+  }
+
+  /** Something went wrong joining / hosting: shown over the page until the next try. */
+  setError(msg: string) {
+
+    this.errorEl.textContent = msg;
+    this.errorEl.hidden = !msg;
   }
 
   /** The map cards a mode plays on. */
@@ -110,49 +130,25 @@ export class PlayTablet {
     return this.mapsFor(MODES.find((m) => m.id === mode) ?? MODES[0]!);
   }
 
-  /** The lobby changed (rooms, player counts): redraw what's showing. */
+  /** The lobby changed (rooms, player counts, server up / down): redraw what's showing. */
   refresh() {
-    if (this.open) this.show(this.view, false);
+    this.show(this.view, false);
   }
 
-  /** Esc: one screen back, or close from home. */
+  /** Esc / the back arrow: one screen back. */
   back() {
-    if (this.view === 'home') this.setOpen(false);
-    else this.show(this.view === 'host' ? 'mode' : 'home');
+    if (this.view !== 'home') this.show(this.view === 'host' ? 'mode' : 'home');
   }
 
-  // ------------------------------------------------------------------ shell
-  private build() {
-    const tab = document.createElement('div');
-    tab.className = 'tab pt';
-    tab.innerHTML = '<i class="tab-cam"></i><i class="tab-screw s1"></i><i class="tab-screw s2"></i><i class="tab-screw s3"></i><i class="tab-screw s4"></i>';
-    this.screen = document.createElement('div');
-    this.screen.className = 'tab-screen';
-    const bar = document.createElement('div');
-    bar.className = 'tab-bar';
-    bar.innerHTML = `<button class="tab-back" title="Back">${ICON.back}</button><b class="pt-title"></b><span class="tab-bar-r"><button class="tab-x" title="Close">${ICON.close}</button></span>`;
-    this.backBtn = bar.querySelector('.tab-back')!;
-    this.backBtn.addEventListener('click', () => this.back());
-    bar.querySelector('.tab-x')!.addEventListener('click', () => this.setOpen(false));
-    this.title = bar.querySelector('.pt-title')!;
-    this.body = document.createElement('div');
-    this.body.className = 'pt-body';
-    this.screen.append(bar, this.body);
-    tab.append(this.screen);
-    this.root.append(tab);
-  }
-
-  private show(view: Screen, boot = true) {
-    const changed = view !== this.view;
+  private show(view: Screen, fresh = true) {
+    if (fresh && view !== this.view) this.setError('');
     this.view = view;
     this.backBtn.hidden = view === 'home';
-    if (changed && boot) {
-      this.screen.classList.remove('boot');
-      void this.screen.offsetWidth;
-      this.screen.classList.add('boot');
-    }
+    const on = this.host.connected();
+    this.status.className = 'pt-status' + (on ? ' on' : '');
+    this.status.textContent = on ? 'ONLINE' : 'OFFLINE';
     const beta = this.mode.beta ? ' <span class="pt-beta">BETA</span>' : '';
-    if (view === 'home') { this.title.textContent = 'PLAY'; this.renderHome(); }
+    if (view === 'home') { this.title.textContent = 'CHOOSE A MODE'; this.renderHome(); }
     else if (view === 'mode') { this.title.innerHTML = this.mode.name + beta; this.renderMode(); }
     else if (view === 'host') { this.title.innerHTML = `HOST A GAME <small>${this.mode.name}</small>${beta}`; this.renderHost(); }
     else { this.title.textContent = 'PRACTICE'; this.renderPractice(); }
@@ -288,7 +284,25 @@ export class PlayTablet {
     practice.className = 'pt-practice';
     practice.innerHTML = `${ICON.target}<span><b>PRACTICE</b><small>Try the guns on straw dummies, on your own</small></span>`;
     practice.addEventListener('click', () => this.show('practice'));
-    home.append(modes, practice);
+    const join = document.createElement('div');
+    join.className = 'pt-join';
+    join.innerHTML = `<span><b>GOT A CODE?</b><small>Join a friend's game</small></span><input maxlength="5" placeholder="CODE" autocomplete="off" spellcheck="false"><button type="button">JOIN</button>`;
+    const codeIn = join.querySelector('input')!;
+    codeIn.value = this.code;
+    codeIn.addEventListener('input', () => (this.code = codeIn.value));
+    const doJoin = () => {
+      const code = codeIn.value.trim().toUpperCase();
+      if (code.length < 5) return this.setError('Codes are 5 letters and numbers.');
+      this.host.joinCode(code);
+    };
+    join.querySelector('button')!.addEventListener('click', doJoin);
+    codeIn.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') doJoin();
+    });
+    const row = document.createElement('div');
+    row.className = 'pt-row';
+    row.append(practice, join);
+    home.append(modes, row);
     if (!this.host.connected()) home.insertAdjacentHTML('beforeend', '<p class="pt-off">The game server is offline. Matches come back when it does.</p>');
     this.body.replaceChildren(home);
   }

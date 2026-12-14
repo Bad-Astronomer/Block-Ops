@@ -764,7 +764,7 @@ output { font-variant-numeric: tabular-nums; opacity: 0.8; }
 #menu .modal-card header h2 { border-bottom: 0; padding-bottom: 0; }
 #menu .modal-card header { padding-bottom: 10px; margin-bottom: 12px; border-bottom: 2px solid var(--tline); }
 #menu .mm-right h2 { margin-bottom: 0; }
-#menu .mm-label { color: var(--dim); opacity: 1; font-size: 11px; font-weight: 800; letter-spacing: 0.2em; text-transform: uppercase; }
+#menu .mm-label, #loadout .mm-label { color: var(--dim); opacity: 1; font-size: 11px; font-weight: 800; letter-spacing: 0.2em; text-transform: uppercase; }
 
 /* Big actions = tablet tiles: thin line border, lift + red edge on hover; the main one is red-tinted */
 #menu .btn.big {
@@ -796,31 +796,31 @@ output { font-variant-numeric: tabular-nums; opacity: 0.8; }
 #menu .status.ok::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: #6fc48a; vertical-align: 1px; }
 
 /* Locker: skins stand on the tablet's light grid plates, like the guns do */
-#menu .skin-tile { background: rgba(255, 255, 255, 0.04); border: 2px solid var(--tline); border-radius: 6px; color: var(--ink); transition: transform 0.08s, border-color 0.08s; }
-#menu .skin-tile:hover { transform: translateY(-3px); border-color: var(--red-500); }
-#menu .skin-tile.on { border-color: var(--red-500); background: rgba(216, 66, 58, 0.1); box-shadow: none; }
-#menu .skin-pic {
+#menu .skin-tile, #loadout .skin-tile { background: rgba(255, 255, 255, 0.04); border: 2px solid var(--tline); border-radius: 6px; color: var(--ink); transition: transform 0.08s, border-color 0.08s; }
+#menu .skin-tile:hover, #loadout .skin-tile:hover { transform: translateY(-3px); border-color: var(--red-500); }
+#menu .skin-tile.on, #loadout .skin-tile.on { border-color: var(--red-500); background: rgba(216, 66, 58, 0.1); box-shadow: none; }
+#menu .skin-pic, #loadout .skin-pic {
   width: 100%; height: 72px; border-radius: 4px;
   background-image: linear-gradient(rgba(0, 0, 0, 0.05) 1px, transparent 1px), linear-gradient(90deg, rgba(0, 0, 0, 0.05) 1px, transparent 1px), linear-gradient(180deg, #c9c8c4, #9b9b97);
   background-size: 12px 12px, 12px 12px, auto; box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.12);
 }
-#menu .skin-tile.add .skin-pic { background: rgba(0, 0, 0, 0.2); box-shadow: none; }
-#menu .skin-tile.add { border-style: dashed; }
-#menu .seg { background: rgba(0, 0, 0, 0.28); border: 2px solid var(--tline); border-radius: 5px; }
-#menu .seg button { color: var(--dim); border-radius: 3px; }
-#menu .seg button.on { color: #fff; }
-#menu .locker-tip { color: var(--dim); opacity: 1; }
+#menu .skin-tile.add .skin-pic, #loadout .skin-tile.add .skin-pic { background: rgba(0, 0, 0, 0.2); box-shadow: none; }
+#menu .skin-tile.add, #loadout .skin-tile.add { border-style: dashed; }
+#menu .seg, #loadout .seg { background: rgba(0, 0, 0, 0.28); border: 2px solid var(--tline); border-radius: 5px; }
+#menu .seg button, #loadout .seg button { color: var(--dim); border-radius: 3px; }
+#menu .seg button.on, #loadout .seg button.on { color: #fff; }
+#menu .locker-tip, #loadout .locker-tip { color: var(--dim); opacity: 1; }
 
 /* Centre: name plate + loadout chip in tablet colours */
-#menu .nameplate input { background: rgba(19, 20, 23, 0.85); border: 2px solid var(--tline); border-radius: 6px; color: var(--ink); }
-#menu .nameplate input:placeholder-shown { border-color: var(--red-500); }
-#menu .loadout-chip { background: rgba(19, 20, 23, 0.85); border: 2px solid var(--tline); border-radius: 6px; color: var(--ink); }
-#menu .loadout-chip em { border-radius: 3px; background: rgba(216, 66, 58, 0.15); color: var(--red-500); }
-#menu .loadout-chip:hover { border-color: var(--red-500); }
+#menu .nameplate input, #loadout .nameplate input { background: rgba(19, 20, 23, 0.85); border: 2px solid var(--tline); border-radius: 6px; color: var(--ink); }
+#menu .nameplate input:placeholder-shown, #loadout .nameplate input:placeholder-shown { border-color: var(--red-500); }
+#menu .loadout-chip, #loadout .loadout-chip { background: rgba(19, 20, 23, 0.85); border: 2px solid var(--tline); border-radius: 6px; color: var(--ink); }
+#menu .loadout-chip em, #loadout .loadout-chip em { border-radius: 3px; background: rgba(216, 66, 58, 0.15); color: var(--red-500); }
+#menu .loadout-chip:hover, #loadout .loadout-chip:hover { border-color: var(--red-500); }
 
 /* Keys strip: the tablet's monospace key chips */
 #menu .mm-keys { opacity: 1; color: var(--dim); padding-top: 10px; border-top: 2px solid var(--tline); }
-#menu kbd { background: rgba(255, 255, 255, 0.07); border: 0; border-radius: 3px; color: var(--ink); font: 700 11px ui-monospace, Menlo, monospace; padding: 2px 6px; }
+#menu kbd, #loadout kbd { background: rgba(255, 255, 255, 0.07); border: 0; border-radius: 3px; color: var(--ink); font: 700 11px ui-monospace, Menlo, monospace; padding: 2px 6px; }
 
 /* Map picker: map cards are tiles; the preview is a plate-framed screen */
 #menu .map-card { background: rgba(255, 255, 255, 0.04); border: 2px solid var(--tline); border-radius: 6px; transition: transform 0.08s, border-color 0.08s; }
@@ -1124,3 +1124,51 @@ select.dd-native { position: absolute; width: 1px; height: 1px; opacity: 0; poin
 #menu .mm-right .skin-grid { flex: 1; min-height: 0; overflow-y: auto; align-content: start; padding-right: 4px; }
 .play-big b { font-size: 26px; }
 #screen-main h2 .status { float: right; font-size: 11px; }
+
+/* ---------- The tablet is the main menu (owner 2026-12-14): one device for PLAY, LOADOUT, CHARACTER, SETTINGS, HELP ---------- */
+#menu .mm { display: none; } /* the old three-panel menu: its parts now live on the tablet */
+.tab-brand { display: none; margin-right: 18px; font-family: 'Black Ops One', 'Segoe UI', system-ui, sans-serif; font-weight: 400; font-size: 22px; letter-spacing: 0.04em; color: var(--ink); white-space: nowrap; }
+.tab-brand span { color: var(--acc); }
+.tab.menu-mode .tab-brand { display: block; }
+.tab.menu-mode .tab-x { display: none; }
+.tab.menu-mode { width: min(1160px, calc(100vw - 32px)); transform: none; }
+.tab.menu-mode .tab-screen { height: min(680px, calc(100vh - 70px)); }
+
+/* PLAY: its own small back / title row inside the tab */
+.pt { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.pt[hidden] { display: none; }
+.pt-bar { display: flex; align-items: center; gap: 10px; min-height: 30px; margin-bottom: 12px; }
+.pt-bar .tab-back[hidden] { display: none; }
+.pt-status { margin-left: auto; display: flex; align-items: center; gap: 6px; color: var(--dim); font-size: 10px; font-weight: 800; letter-spacing: 0.18em; }
+.pt-status::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: #6a6c72; }
+.pt-status.on { color: var(--ink); }
+.pt-status.on::before { background: #4fb06a; }
+.pt-error { margin: -4px 0 10px; padding: 8px 12px; border-radius: 4px; background: rgba(216, 66, 58, 0.15); color: #f0b4ae; font-size: 13px; font-weight: 600; }
+.pt-error[hidden] { display: none; }
+.pt-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.pt-join { display: flex; align-items: center; gap: 10px; padding: 10px 12px 10px 16px; border: 2px solid var(--line); border-radius: 6px; background: rgba(255, 255, 255, 0.03); }
+.pt-join span { display: grid; gap: 2px; margin-right: auto; }
+.pt-join b { font-size: 14px; letter-spacing: 0.16em; }
+.pt-join small { color: var(--dim); font-size: 12px; font-weight: 600; }
+.pt-join input { width: 110px; padding: 9px 10px; border: 2px solid var(--line); border-radius: 4px; background: rgba(0, 0, 0, 0.35); color: var(--ink); font: 800 15px/1 inherit; letter-spacing: 0.3em; text-transform: uppercase; text-align: center; }
+.pt-join input:focus { outline: 0; border-color: rgba(236, 235, 232, 0.5); }
+.pt-join button { padding: 10px 16px; border: 0; border-radius: 4px; background: linear-gradient(180deg, #e2554c, #c4362f); color: var(--ink); font: 800 13px/1 inherit; letter-spacing: 0.14em; cursor: pointer; }
+.pt-join button:hover { filter: brightness(1.08); }
+
+/* CHARACTER: you on the pedestal, the outfits beside you */
+.tab-char { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 18px; }
+.tab-char[hidden] { display: none; }
+.tab-char-stage { position: relative; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto auto auto; justify-items: center; gap: 8px; padding: 6px 0 4px; border-radius: 6px; background: radial-gradient(ellipse at 50% 40%, rgba(216, 66, 58, 0.12), rgba(0, 0, 0, 0) 65%), rgba(0, 0, 0, 0.18); }
+.tab-char-stage .stage { position: relative; width: 100%; height: 100%; min-height: 0; }
+.tab-char-stage .stage canvas { position: absolute; inset: 0; width: 100% !important; height: 100% !important; }
+.tab-char-stage .nameplate { position: relative; }
+.tab-char-stage .stage-hint { margin: 0; color: var(--dim); font-size: 11px; }
+.tab-char-side { min-height: 0; display: flex; flex-direction: column; gap: 12px; }
+.tab-char-side .skin-grid { flex: 1; min-height: 0; overflow-y: auto; align-content: start; padding-right: 4px; }
+
+/* HOW TO PLAY */
+.tab-help { flex: 1; min-height: 0; overflow-y: auto; padding-right: 6px; }
+.tab-help[hidden] { display: none; }
+.tab-help .help { display: grid; grid-template-columns: 1.3fr 1fr; gap: 24px; }
+.tab-help .help-text p { margin: 0 0 12px; color: #d6d5d1; font-size: 14px; line-height: 1.5; }
+.tab-help .keys { display: grid; align-content: start; gap: 7px; color: #d6d5d1; font-size: 13px; }
