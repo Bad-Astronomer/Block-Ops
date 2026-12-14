@@ -114,6 +114,7 @@ const svg = (body: string) => `<svg viewBox="0 0 24 24" fill="none" stroke="curr
 const ICON = {
   back: svg('<path d="M15 5l-7 7 7 7"/>'),
   fwd: svg('<path d="M9 5l7 7-7 7"/>'),
+  exit: svg('<path d="M14 4h5v16h-5M10 8l-4 4 4 4M6 12h10"/>'),
   close: svg('<path d="M6 6l12 12M18 6L6 18"/>'),
   damage: svg('<path d="M12 3l2.5 6.5L21 10l-5 4.5 1.5 6.5L12 17.5 6.5 21 8 14.5 3 10l6.5-.5z"/>'),
   rate: svg('<path d="M13 2L5 14h6l-1 8 8-12h-6z"/>'),
@@ -490,8 +491,29 @@ export class LoadoutPanel {
 
     const bar = document.createElement('div');
     bar.className = 'tab-bar';
-    bar.innerHTML = `<b class="tab-brand">BLOCK<span>OPS</span></b><nav class="tab-tabs"></nav><b class="tab-sp"></b><span class="tab-bar-r">${ICON.signal}${ICON.battery}<button class="tab-x" title="Close">${ICON.close}</button></span>`;
-    bar.querySelector('.tab-x')!.addEventListener('click', () => this.toggle());
+    bar.innerHTML = `<b class="tab-brand">BLOCK<span>OPS</span></b><nav class="tab-tabs"></nav><b class="tab-sp"></b><span class="tab-bar-r">${ICON.signal}${ICON.battery}<button class="tab-x" title="Leave to the main menu">${ICON.exit}<span>LEAVE</span></button></span>`;
+    // Owner: the corner button leaves to the main menu (closing is Esc / RESUME). It asks once: the first press arms
+    // it ("LEAVE?"), a second within a few seconds leaves.
+    const exitBtn = bar.querySelector<HTMLButtonElement>('.tab-x')!;
+    let armed = 0;
+    exitBtn.addEventListener('click', () => {
+      if (!this.host.match()) return this.toggle();
+      if (!armed) {
+        exitBtn.classList.add('armed');
+        exitBtn.querySelector('span')!.textContent = 'LEAVE?';
+        armed = window.setTimeout(() => {
+          armed = 0;
+          exitBtn.classList.remove('armed');
+          exitBtn.querySelector('span')!.textContent = 'LEAVE';
+        }, 3000);
+        return;
+      }
+      window.clearTimeout(armed);
+      armed = 0;
+      exitBtn.classList.remove('armed');
+      exitBtn.querySelector('span')!.textContent = 'LEAVE';
+      this.host.matchAction('leave');
+    });
     const tabs = bar.querySelector('.tab-tabs')!;
     for (const [t, label] of [['results', 'RESULTS'], ['vote', 'MAP VOTE'], ['play', 'PLAY'], ['match', 'MATCH'], ['loadout', 'LOADOUT'], ['character', 'CHARACTER'], ['settings', 'SETTINGS'], ['help', 'HOW TO PLAY']] as const) {
       const b = document.createElement('button');

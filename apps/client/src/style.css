@@ -1564,3 +1564,24 @@ select.dd-native { position: absolute; width: 1px; height: 1px; opacity: 0; poin
 #score b { margin: 0; color: #ecebe8; font-size: 20px; letter-spacing: 0; font-variant-numeric: tabular-nums; }
 /* Zombies: points (+ floaters) hold the top-right corner, so the kill feed starts under them */
 body:has(#zm-hud:not([hidden])) #hud #killfeed { top: 74px; }
+
+/* Corner button = LEAVE to the main menu (asks once: LEAVE?) */
+.tab-bar-r .tab-x { display: flex; align-items: center; gap: 6px; width: auto; height: 30px; padding: 0 10px 0 8px; font: inherit; font-size: 11px; font-weight: 800;
+  letter-spacing: 0.16em; color: var(--dim); white-space: nowrap; }
+.tab-bar-r .tab-x svg { width: 16px; height: 16px; }
+.tab-bar-r .tab-x:hover { color: var(--ink); background: rgba(216, 66, 58, 0.2); }
+.tab-bar-r .tab-x.armed { color: #fff; background: var(--red-500); }
+
+/* Results up: seven tabs + the map / countdown chip must fit. Tighter tabs, no status icons, the chip may shrink. */
+.tab-bar { min-width: 0; }
+.tab-tabs { min-width: 0; display: flex; }
+.tab.res-tab .tab-tab { padding: 9px 11px 13px; font-size: 14px; letter-spacing: 0.14em; white-space: nowrap; }
+.tab.res-tab .tab-brand, .tab.res-tab .tab-bar-r > svg { display: none; }
+.tab.res-tab .tab-tabs .tab-keyq { margin-right: 2px; }
+.tab.res-tab .tab-tabs .tab-keye { margin-left: 2px; }
+.tab.res-tab .res-info { display: flex; align-items: center; gap: 8px; min-width: 0; white-space: nowrap; }
+.tab.res-tab .res-map { overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 1180px) {
+  .tab.res-tab .tab-tab { padding: 9px 8px 13px; font-size: 13px; letter-spacing: 0.1em; }
+  .tab.res-tab .res-map { display: none; }
+}
