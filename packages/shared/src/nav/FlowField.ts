@@ -23,15 +23,34 @@ export class FlowField {
   private size = 0;
   private building = false;
   private rev: { start: Int32Array; from: Int32Array; cost: Float32Array };
-  /** Extra cost per node (e.g. a boarded-up breach), 0 = none. Closed gates use Infinity. */
+  /** Extra cost per node, 0 = none. Closed gates use Infinity. */
   readonly penalty: Float32Array;
+  /** Per edge (forward index): 1 = closed (never walked or routed over). See setEdge. */
+  readonly edgeOff: Uint8Array;
+  private baseCost: Float32Array;
+  private revOf: Int32Array;
 
   constructor(readonly nav: NavGrid) {
     const n = nav.count;
     this.dist = new Float32Array(n).fill(Infinity);
     this.work = new Float32Array(n);
     this.done = new Uint8Array(n);
-    this.rev = nav.reverse();
+    // Own copy of the edge costs: setEdge changes them, and the nav grid (and its reverse) is shared between rooms.
+    const shared = nav.reverse();
+    this.rev = { start: shared.start, from: shared.from, cost: Float32Array.from(shared.cost) };
+    this.baseCost = Float32Array.from(shared.cost);
+    this.edgeOff = new Uint8Array(nav.edgeTo.length);
+    // Forward edge → its slot in the reverse lists.
+    this.revOf = new Int32Array(nav.edgeTo.length).fill(-1);
+    const taken = new Uint8Array(shared.from.length);
+    for (let a = 0; a < n; a++) {
+      for (let e = nav.edgeStart[a]!; e < nav.edgeStart[a + 1]!; e++) {
+        const b = nav.edgeTo[e]!;
+        for (let k = shared.start[b]!; k < shared.start[b + 1]!; k++) {
+          if (shared.from[k] === a && !taken[k]) { taken[k] = 1; this.revOf[e] = k; break; }
+        }
+      }
+    }
     this.heap = new Int32Array(this.rev.from.length + n + 8);
     this.heapF = new Float32Array(this.heap.length);
     this.penalty = new Float32Array(n);
@@ -88,6 +107,24 @@ export class FlowField {
     return true;
   }
 
+  /**
+   * Close an edge (forward index), or open it with an extra cost on top of its own (a boarded breach costs more than
+   * an open one, so the horde spreads to whichever is open). Takes effect from the next build.
+   */
+  setEdge(e: number, closed: boolean, extra = 0) {
+    const k = this.revOf[e]!;
+    if (k < 0) return;
+    this.rev.cost[k] = closed ? Infinity : this.baseCost[k]! + extra;
+    this.edgeOff[e] = closed ? 1 : 0;
+  }
+
+  /** The forward index of the edge a → b (−1 if none). */
+  edgeIndex(a: number, b: number): number {
+    const nav = this.nav;
+    for (let e = nav.edgeStart[a]!; e < nav.edgeStart[a + 1]!; e++) if (nav.edgeTo[e] === b) return e;
+    return -1;
+  }
+
   /** The cheapest neighbour to walk to from node `n` (−1 at a goal or when nothing is reachable). */
   next(n: number): number {
     const { nav, dist } = this;
@@ -95,7 +132,7 @@ export class FlowField {
     let best = -1, bestD = Infinity;
     for (let e = nav.edgeStart[n]!; e < nav.edgeStart[n + 1]!; e++) {
       const m = nav.edgeTo[e]!;
-      if (!(dist[m]! < here)) continue; // only ever downhill
+      if (this.edgeOff[e] || !(dist[m]! < here)) continue; // only ever downhill, never over a closed edge
       const d = dist[m]! + nav.edgeCost[e]!;
       if (d < bestD) { bestD = d; best = m; }
     }

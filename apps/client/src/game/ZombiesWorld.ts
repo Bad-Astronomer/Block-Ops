@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { MUDLINE_LIP_WIRE, MUDLINE_ZOMBIES, RAPIER, USE_RANGE, WEAPONS, addLipWire, gateGroups, gateReach, type GateDef, type ZombiesLayout } from '@blockops/shared';
+import { BREACH, FIRE_STEPS, MUDLINE_LIP_WIRE, MUDLINE_LIP_WIRE_LOW, MUDLINE_ZOMBIES, RAPIER, USE_RANGE, WEAPONS, addLipWire, addZombieMapPieces, breachToRepair, gateGroups, gateReach, type BreachDef, type GateDef, type ZombiesLayout } from '@blockops/shared';
 import { weaponSilhouette } from '../ui/WeaponIcons.ts';
 import { enableFlashlights } from '../render/Flashlights.ts';
 import type { Effects } from '../render/Effects.ts';
@@ -19,6 +19,10 @@ export class ZombiesWorld {
   private open: boolean[] = [];
   private world: RAPIER.World | null = null;
   private wireBody: RAPIER.RigidBody | null = null;
+  private stepBody: RAPIER.RigidBody | null = null;
+  /** Planks shown on each breach (server truth in 'zstate'). */
+  private planks: number[] = [];
+  private plankMeshes: THREE.Mesh[][] = [];
 
   constructor(private effects: Effects) {
     const wood = new THREE.MeshLambertMaterial({ color: WOOD });
@@ -30,7 +34,32 @@ export class ZombiesWorld {
       bag: new THREE.MeshLambertMaterial({ color: SANDBAG }),
       bagDark: new THREE.MeshLambertMaterial({ color: SANDBAG_DARK }),
     };
-    this.group.add(buildLipWire(MUDLINE_LIP_WIRE));
+    this.group.add(buildLipWire(MUDLINE_LIP_WIRE, new Set(MUDLINE_LIP_WIRE_LOW)));
+    // Fire steps: a timber-faced ledge with a duckboard top.
+    for (const [x0, y0, z0, x1, y1, z1] of FIRE_STEPS) {
+      const face = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0), dark);
+      face.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+      this.group.add(face);
+      const n = Math.max(1, Math.round((x1 - x0) / 0.3));
+      for (let k = 0; k < n; k++) {
+        const slat = new THREE.Mesh(new THREE.BoxGeometry((x1 - x0) / n - 0.05, 0.04, z1 - z0 - 0.04), k % 2 ? wood : dark);
+        slat.position.set(x0 + (k + 0.5) * ((x1 - x0) / n), y1 + 0.02, (z0 + z1) / 2);
+        this.group.add(slat);
+      }
+    }
+    // Breaches: planks nailed across the trench-side face of the lip.
+    this.layout.breaches.forEach((br) => {
+      const list: THREE.Mesh[] = [];
+      for (let k = 0; k < BREACH.planks; k++) {
+        const p = new THREE.Mesh(new THREE.BoxGeometry(BREACH.width + 0.15, 0.2, 0.06), k % 2 ? wood : dark);
+        p.position.set(br.x + (Math.random() - 0.5) * 0.1, br.y - 0.95 + k * 0.27, br.z - br.ground * 0.06);
+        p.rotation.z = (Math.random() - 0.5) * 0.16;
+        this.group.add(p);
+        list.push(p);
+      }
+      this.plankMeshes.push(list);
+      this.planks.push(BREACH.planks);
+    });
     for (const g of this.layout.gates) {
       const gate = buildBlocker(g, mats);
       this.gateMeshes.push(gate);
@@ -66,6 +95,7 @@ export class ZombiesWorld {
   attachPhysics(world: RAPIER.World) {
     this.world = world;
     this.wireBody = addLipWire(world, MUDLINE_LIP_WIRE);
+    this.stepBody = addZombieMapPieces(world);
     this.layout.gates.forEach((_, i) => { if (!this.open[i]) this.addBody(i); });
   }
 
@@ -80,10 +110,20 @@ export class ZombiesWorld {
     this.gateBodies[i] = body;
   }
 
-  /** 'zstate' [open-gates mask]: knock down opened gates (with a puff of splinters), rebuild closed ones. */
+  /**
+   * 'zstate' [open-gates mask, planks per breach...]: knock down opened gates (with a puff of splinters), rebuild
+   * closed ones, show the planks left on each breach.
+   */
   onState(m: number[]) {
     if (!Array.isArray(m)) return;
     const mask = m[0] ?? 0;
+    this.layout.breaches.forEach((br, b) => {
+      const n = m[1 + b] ?? BREACH.planks;
+      if (n === this.planks[b]) return;
+      if (n < this.planks[b]!) this.splinters(br);
+      this.planks[b] = n;
+      this.plankMeshes[b]!.forEach((p, k) => (p.visible = k < n));
+    });
     this.layout.gates.forEach((g, i) => {
       const isOpen = (mask & (1 << i)) !== 0;
       if (isOpen === this.open[i]) return;
@@ -107,6 +147,7 @@ export class ZombiesWorld {
     for (const d of downed) {
       if (Math.hypot(d.x - feet.x, d.y - feet.y, d.z - feet.z) < DOWNED_REACH) return { key: 'Hold E', text: `Pick up ${d.name}`, ok: true };
     }
+    if (breachToRepair(this.layout.breaches, this.planks, feet) >= 0) return { key: 'Hold E', text: 'Repair the barricade', ok: true };
     let best: { key: string; text: string; cost?: number; ok: boolean } | null = null, bestD = USE_RANGE;
     this.layout.gates.forEach((g, i) => {
       if (this.open[i]) return;
@@ -126,9 +167,15 @@ export class ZombiesWorld {
     return best;
   }
 
+  private splinters(br: BreachDef) {
+    this.effects.cubeBurst(new THREE.Vector3(br.x, br.y - 0.3, br.z - br.ground * 0.2), [WOOD, WOOD_DARK, 0x5a4632, WOOD, WOOD_DARK, 0x3a3026], 0.45);
+  }
+
   dispose() {
     if (this.wireBody && this.world) this.world.removeRigidBody(this.wireBody);
     this.wireBody = null;
+    if (this.stepBody && this.world) this.world.removeRigidBody(this.stepBody);
+    this.stepBody = null;
     for (let i = 0; i < this.gateBodies.length; i++) {
       const b = this.gateBodies[i];
       if (b && this.world) this.world.removeRigidBody(b);
@@ -236,16 +283,17 @@ function wireTexture(): THREE.CanvasTexture {
  * The lip wire: tiles of about a metre along each run, two crossed alpha-tested planes per tile (one upright, one
  * leaning out), in one instanced draw. ~1400 quads for the whole map.
  */
-function buildLipWire(boxes: readonly number[]): THREE.InstancedMesh {
-  const tiles: { x: number; y: number; z: number; len: number; yaw: number }[] = [];
+function buildLipWire(boxes: readonly number[], low: ReadonlySet<number>): THREE.InstancedMesh {
+  const tiles: { x: number; y: number; z: number; len: number; yaw: number; low: boolean }[] = [];
   for (let i = 0; i + 6 <= boxes.length; i += 6) {
+    const isLow = low.has(i / 6); // over a fire step: a low strand you can see over
     const x0 = boxes[i]!, y0 = boxes[i + 1]!, z0 = boxes[i + 2]!, x1 = boxes[i + 3]!, z1 = boxes[i + 5]!;
     const alongX = x1 - x0 >= z1 - z0;
     const len = alongX ? x1 - x0 : z1 - z0;
     const n = Math.max(1, Math.round(len));
     for (let k = 0; k < n; k++) {
       const t = (k + 0.5) / n;
-      tiles.push({ x: alongX ? x0 + (x1 - x0) * t : (x0 + x1) / 2, y: y0, z: alongX ? (z0 + z1) / 2 : z0 + (z1 - z0) * t, len: len / n, yaw: alongX ? 0 : Math.PI / 2 });
+      tiles.push({ x: alongX ? x0 + (x1 - x0) * t : (x0 + x1) / 2, y: y0, z: alongX ? (z0 + z1) / 2 : z0 + (z1 - z0) * t, len: len / n, yaw: alongX ? 0 : Math.PI / 2, low: isLow });
     }
   }
   const geo = new THREE.PlaneGeometry(1, 1.25);
@@ -256,10 +304,11 @@ function buildLipWire(boxes: readonly number[]): THREE.InstancedMesh {
   let j = 0;
   tiles.forEach((tl, i) => {
     for (const lean of [0, 0.5]) {
-      e.set(lean, tl.yaw, 0, 'YXZ');
+      e.set(tl.low ? 1.2 : lean, tl.yaw, 0, 'YXZ');
       q.setFromEuler(e);
       p.set(tl.x, tl.y, tl.z);
-      s.set(tl.len * 1.08, lean ? 0.8 : 1, 1); // a little overlap so the runs look continuous
+      // A little overlap so the runs look continuous; over a fire step the coil lies low along the lip instead.
+      s.set(tl.len * 1.08, tl.low ? 0.45 : lean ? 0.8 : 1, 1);
       m.compose(p, q, s);
       mesh.setMatrixAt(j++, m);
     }

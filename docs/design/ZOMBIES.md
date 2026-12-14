@@ -322,3 +322,18 @@ area, the horde director and wave rules) → **Z2** The whole line (wire, gas, t
 20. Zombie health cut about 3x and headshots ×4: one pistol headshot kills a Shambler or Sprinter, body shots take a few.
 21. About 3x the zombies per wave; the alive cap doubles to **150–200** (not 3x: over 250 clutters the map).
 22. Kill points cut about 3x so income per wave stays about the same.
+
+**Round 4 (2026-12-14, after playing round 3).** The problem: fighting from the surface was easier than from the
+trenches (long sightlines, room to kite), and the trench walls hid the horde.
+23. Heads only come off on about 1 in 8 headshot kills: most fall with the head on, so you're never sure they're dead.
+24. **Barbed wire along every trench lip** (Zombies only): players can't get over it, zombies climb through. From the
+    surface the only ways back down are the exits you've cut, so nobody drops in behind a barricade.
+25. **Shelling** during waves, fair: shells fall among the dead now and then, and on anyone who stays up top (after 5 s
+    the first lands ~13 m off, each next one closer). Each one rushes in for 1.6 s first; none lands within 7.5 m of a
+    trench lip.
+26. **Deep mud** on the outer flanks only (past 17 m from the centre line): no sprint, a bit over half speed, a warning on
+    the HUD, and you sink in a little. The middle of no-man's-land stays firm.
+27. **Thicker ground fog**, thickest with your eyes above ground (about 30 m in a trench, 20 m up top).
+28. **Fire steps + breaches** (pulled forward from Z2): fire steps along the Home Trench's front wall; the dead only come
+    into a trench at breaches (4 in the Home Trench, 6 on the front line), boarded with 5 planks they tear off. Hold E
+    below one to nail planks back (+10 each, 20 paid a wave).

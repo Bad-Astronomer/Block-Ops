@@ -6,14 +6,13 @@ import {
   ZEvent,
   ZOMBIE_STATS,
   ZState,
-  navFor,
   DOWNED,
   MUDLINE_ZOMBIES,
   USE_RANGE,
   type ZombiesLayout,
   zombieKindIndex,
   type MapDef,
-  type Vec3, gateReach, ZSNAP_FULL_EVERY, ZSNAP_REC, writeZRec, zsnapWants, MUDLINE_LIP_WIRE, addLipWire, gateGroups } from '@blockops/shared';
+  type Vec3, gateReach, ZSNAP_FULL_EVERY, ZSNAP_REC, writeZRec, zsnapWants, MUDLINE_LIP_WIRE, addLipWire, gateGroups, BREACH, addZombieMapPieces, breachToRepair, zombieNavFor } from '@blockops/shared';
 
 /**
  * Zombies **test mode** (dev server only, TRD-006): the shared horde engine running for real in a room — waves on
@@ -153,8 +152,9 @@ export class ZombieTest {
   readonly layout: ZombiesLayout = MUDLINE_ZOMBIES;
 
   constructor(private world: RAPIER.World, map: MapDef, private host: ZombieHost) {
-    const nav = navFor(map, world);
+    const nav = zombieNavFor(map); // with the fire steps and the breach drops (owner, round 4)
     this.horde = new Horde(nav, 256, (ax, ay, az, bx, by, bz) => this.los(ax, ay, az, bx, by, bz));
+    this.horde.defineBreaches(this.layout.breaches, BREACH.planks);
     this.shells = new Shelling(nav, world, MUDLINE_LIP_WIRE, {
       broadcast: (type, msg) => this.host.broadcast(type, msg),
       hurt: (id, amount, x, z) => this.host.hurt(id, amount, x, z),
@@ -206,6 +206,8 @@ export class ZombieTest {
       p.zDowned = false;
     }
     for (let i = 0; i < this.layout.gates.length; i++) this.closeGate(i);
+    for (let b = 0; b < this.layout.breaches.length; b++) this.horde.setPlanks(b, BREACH.planks);
+    this.repairs.clear();
     this.host.broadcast('zstate', this.stateMsg());
     this.hudKey = '';
   }
@@ -281,7 +283,7 @@ export class ZombieTest {
         const t = this.tgt[h.evArg[e]!];
         const kind = ZOMBIE_STATS[h.kind[i]!]!.id;
         if (t) this.host.hurt(t.id, SWIPE_DAMAGE[kind] ?? 35, h.x[i]!, h.z[i]!);
-      }
+      } else if (type === ZEvent.Tear) this.tear(h.evArg[e]!, ZOMBIE_STATS[h.kind[i]!]!.id);
     }
     this.recycle(dt);
     // Free dead slots once the death animation has played on clients.
@@ -305,6 +307,7 @@ export class ZombieTest {
   private initGates() {
     for (let i = 0; i < this.layout.gates.length; i++) this.closeGate(i);
     addLipWire(this.world, MUDLINE_LIP_WIRE); // barbed wire along every trench lip (players only; owner, round 4)
+    addZombieMapPieces(this.world); // fire steps
   }
 
   private closeGate(i: number) {
@@ -330,11 +333,47 @@ export class ZombieTest {
     this.host.broadcast('zstate', this.stateMsg());
   }
 
-  /** 'zstate' [open-gates bit mask]. */
+  /** 'zstate' [open-gates bit mask, planks left on each breach...]. */
   stateMsg(): number[] {
     let mask = 0;
     for (let i = 0; i < this.gateOpen.length; i++) if (this.gateOpen[i]) mask |= 1 << i;
-    return [mask];
+    return [mask, ...this.horde.planks];
+  }
+
+  // ---- breaches (owner, round 4): the dead tear the planks off, you nail them back --------------------------------
+
+  /** Per player: seconds into nailing the current plank, and planks paid for this wave. */
+  private repairs = new Map<number, { t: number; paid: number }>();
+
+  /** A zombie ripped a plank off breach `b` (Brutes take two). */
+  private tear(b: number, kind: string) {
+    const left = this.horde.planks[b] ?? 0;
+    if (left <= 0) return;
+    this.horde.setPlanks(b, Math.max(0, left - (kind === 'brute' || kind === 'major' ? 2 : 1)));
+    this.host.broadcast('zstate', this.stateMsg());
+  }
+
+  /** Holding E at a breach: a plank every BREACH.repair s, points for the first BREACH.paidPlanks a wave. */
+  private tickRepairs(ps: ZPlayer[], dt: number) {
+    for (const p of ps) {
+      const r = this.repairs.get(p.id);
+      const b = p.alive && !p.zDowned && p.zUse ? breachToRepair(this.layout.breaches, this.horde.planks, p.body.feet) : -1;
+      if (b < 0) {
+        if (r) r.t = 0;
+        continue;
+      }
+      const st = r ?? { t: 0, paid: 0 };
+      this.repairs.set(p.id, st);
+      st.t += dt;
+      if (st.t < BREACH.repair) continue;
+      st.t = 0;
+      this.horde.setPlanks(b, (this.horde.planks[b] ?? 0) + 1);
+      this.host.broadcast('zstate', this.stateMsg());
+      if (st.paid < BREACH.paidPlanks) {
+        st.paid++;
+        this.award(p.id, BREACH.points);
+      }
+    }
   }
 
   /** A player went down (their health hit zero from a zombie). */
@@ -360,6 +399,7 @@ export class ZombieTest {
       p.zUsePrev = p.zUse;
       if (pressed && p.alive && !p.zDowned) this.use(p);
     }
+    this.tickRepairs(ps, dt);
     // Reviving: a standing teammate holding E next to you.
     for (const d of ps) {
       if (!d.alive || !d.zDowned) continue;
@@ -500,6 +540,7 @@ export class ZombieTest {
     this.waveT = 0;
     this.phase = 'wave';
     this.host.respawnDead();
+    for (const r of this.repairs.values()) r.paid = 0; // a fresh 20 paid planks each wave
     this.ready.clear();
     if (this.wave % 10 === 0) this.host.notice('The Major');
   }

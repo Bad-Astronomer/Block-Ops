@@ -1,7 +1,9 @@
 import type { LoadoutIds } from '../weapons/defs.ts';
 import type { MoveInput } from '../movement.ts';
 import type { WeaponInput } from '../weapons/WeaponState.ts';
-import { MAP_GROUPS, RAPIER, WIRE_GROUPS } from '../physics/world.ts';
+import { MAP_GROUPS, RAPIER, WIRE_GROUPS, createMapWorld } from '../physics/world.ts';
+import { NAV_DROP, NavGrid } from '../nav/NavGrid.ts';
+import type { MapDef } from '../map.ts';
 
 /**
  * Zombies on Mudline: the interactive layout (ZOMBIES.md → The map; TRD-006 §4.2) shared by the server (rules,
@@ -38,9 +40,103 @@ export interface WallBuyDef {
   yaw: number;
 }
 
+/**
+ * A breach (owner, round 4; ZOMBIES.md): a 2 m stretch of trench lip where the dead come in, boarded with planks they
+ * tear off and you nail back. Everywhere else they can't drop in. The lip runs along x at `z`; `ground` = which side
+ * of it is the surface (−1 = smaller z).
+ */
+export interface BreachDef {
+  x: number;
+  z: number;
+  /** Height of the lip (ground level there). */
+  y: number;
+  ground: -1 | 1;
+}
+/** Planks on a full breach; seconds to nail one back; points per plank (at most PAID_PLANKS paid per wave each). */
+/** reach: how close (m, past the ends) you stand below the lip to nail planks. */
+export const BREACH = { planks: 5, repair: 1.0, points: 10, paidPlanks: 20, width: 2, reach: 1.6 } as const;
+
+/** The breach someone at `feet` can repair (in the trench, close below its lip, not full), or −1. Server and client. */
+export function breachToRepair(breaches: readonly BreachDef[], planks: ArrayLike<number>, feet: { x: number; y: number; z: number }): number {
+  let best = -1, bestD: number = BREACH.reach;
+  breaches.forEach((br, b) => {
+    if ((planks[b] ?? 0) >= BREACH.planks || feet.y > br.y - 0.6) return;
+    const dx = Math.max(Math.abs(feet.x - br.x) - BREACH.width / 2, 0), dz = feet.z - br.z;
+    const d = Math.hypot(dx, dz);
+    if (d < bestD) { bestD = d; best = b; }
+  });
+  return best;
+}
+
 export interface ZombiesLayout {
   gates: GateDef[];
   wallBuys: WallBuyDef[];
+  breaches: BreachDef[];
+}
+
+/**
+ * Fire steps along the Home Trench's enemy-side wall (owner, round 4: fight from the trenches): a 0.9 m ledge 0.8 m up,
+ * so standing on it your eyes clear the lip and you can shoot over with cover. Gaps at the comm trench mouths and under
+ * the two bridges. Both halves (the north side opens later). Boxes [x0, y0, z0, x1, y1, z1].
+ */
+export const FIRE_STEPS: readonly (readonly [number, number, number, number, number, number])[] = (() => {
+  const spans = [[-15.8, -14.2], [-11.8, -7.8], [-6.2, -1.2], [1.2, 6.2], [7.8, 11.8], [14.2, 15.8]];
+  const out: [number, number, number, number, number, number][] = [];
+  for (const [a, b] of spans) {
+    out.push([a!, -2, 36, b!, -1.2, 36.9]);
+    out.push([a!, -2, -36.9, b!, -1.2, -36]);
+  }
+  return out;
+})();
+
+/** Zombies-only solid map pieces (the fire steps) added to a physics world: the server's, the client's, the nav's. */
+export function addZombieMapPieces(world: RAPIER.World): RAPIER.RigidBody {
+  const body = world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
+  for (const [x0, y0, z0, x1, y1, z1] of FIRE_STEPS) {
+    world.createCollider(
+      RAPIER.ColliderDesc.cuboid((x1 - x0) / 2, (y1 - y0) / 2, (z1 - z0) / 2).setTranslation((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2).setFriction(0).setCollisionGroups(MAP_GROUPS),
+      body,
+    );
+  }
+  return body;
+}
+
+const zombieNavs = new Map<MapDef, NavGrid>();
+/**
+ * The nav grid for Zombies on a map: its own world with the Zombies pieces (fire steps) in it, plus a drop link at
+ * every breach (the scan leaves no node right against a revetted wall, so a lip has no drop edge of its own).
+ * Built once.
+ */
+export function zombieNavFor(map: MapDef, breaches: readonly BreachDef[] = MUDLINE_ZOMBIES.breaches): NavGrid {
+  let nav = zombieNavs.get(map);
+  if (!nav) {
+    const world = createMapWorld(map);
+    addZombieMapPieces(world);
+    world.step(); // new colliders only show up in queries after a step
+    nav = new NavGrid(world, map);
+    nav.addEdges(breachLinks(nav, breaches));
+    zombieNavs.set(map, nav);
+    console.log(`[zombies] nav grid for ${map.name}: ${nav.count} nodes, ${nav.buildMs.toFixed(0)} ms`);
+  }
+  return nav;
+}
+
+/** Drop links over each breach's lip: from the ground nodes along it to the first floor below on the trench side. */
+function breachLinks(nav: NavGrid, breaches: readonly BreachDef[]) {
+  const links: { a: number; b: number; how: number; cost: number }[] = [];
+  for (const br of breaches) {
+    for (let x = br.x - BREACH.width / 2 + 0.25; x < br.x + BREACH.width / 2; x += 0.5) {
+      let a = -1;
+      for (let d = 0.25; d <= 1.25 && a < 0; d += 0.5) a = nav.nodeAt(x, br.z + br.ground * d, br.y, 0.3, 0.3);
+      let b = -1;
+      for (let d = 0.25; d <= 1.75 && b < 0; d += 0.5) {
+        const k = nav.nodeAt(x, br.z - br.ground * d, br.y - 1.6, 0.6, 0.6);
+        if (k >= 0 && nav.py[k]! < br.y - 1.0) b = k;
+      }
+      if (a >= 0 && b >= 0) links.push({ a, b, how: NAV_DROP, cost: 1.5 + (br.y - nav.py[b]!) * 0.3 });
+    }
+  }
+  return links;
 }
 
 /** Collision groups for a blocker: wire stops players only (shots go through); the rest are solid like the map. */
@@ -108,6 +204,20 @@ export const MUDLINE_ZOMBIES: ZombiesLayout = {
     ...[exitWire(-22, 23, 1), exitWire(-9, 23, 2), exitWire(8, 25, 3), exitWire(21, 25, 4)].map(mirrorNorth),
     mirrorNorth({ id: 'nest-west', kind: 'wire', prompt: 'Cut the wire', done: 'cut a way out of the west MG nest', cost: 1000, box: [-22.6, -1.4, 11, -21.4, 0.6, 13] }),
     mirrorNorth({ id: 'nest-east', kind: 'wire', prompt: 'Cut the wire', done: 'cut a way out of the east MG nest', cost: 1000, box: [21.4, -1.4, 11, 22.6, 0.6, 13] }),
+  ],
+  breaches: [
+    // Home Trench: two over the fire steps on the front wall, two on the back wall between the dugouts.
+    { x: -10, z: 36, y: 0, ground: -1 },
+    { x: 3.5, z: 36, y: 0, ground: -1 },
+    { x: -5, z: 41, y: 0, ground: 1 },
+    { x: 5, z: 41, y: 0, ground: 1 },
+    // Front line: six along the fire-step lips facing no-man's-land.
+    { x: -25.5, z: 24, y: 0, ground: -1 },
+    { x: -10.25, z: 22, y: 0, ground: -1 },
+    { x: -2.75, z: 24, y: 0, ground: -1 },
+    { x: 10.5, z: 24, y: 0, ground: -1 },
+    { x: 13.25, z: 22, y: 0, ground: -1 },
+    { x: 20, z: 24, y: 0, ground: -1 },
   ],
   wallBuys: [
     // Home Trench, on the back wall between the dugouts.

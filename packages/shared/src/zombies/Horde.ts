@@ -35,6 +35,8 @@ export const enum ZEvent {
   Hit = 2,
   Lunge = 3,
   Landed = 4,
+  /** Tearing a plank off a boarded breach: `arg` = breach index. */
+  Tear = 5,
 }
 
 export interface ZombieKindStats {
@@ -93,6 +95,8 @@ const HASH_CELL = 1;
 const HOP = 0.75;
 /** Walkable nodes within this distance of a player seed the flow field (m). */
 const SEED_R = 3;
+/** Extra route cost (m) through a boarded breach: the horde prefers an open one if it's not far out of the way. */
+const BOARDED_COST = 8;
 /** The seed flood starts from nodes this close to a player (m); less than a gate's thickness plus a step back. */
 const START_R = 0.9;
 /** Zombies claw at a player up to this far above them (no perching on walls and crates out of reach). */
@@ -113,6 +117,8 @@ export class Horde {
   readonly hp: Float32Array;
   readonly node: Int32Array;
   private vx: Float32Array;
+  /** A drop's landing node (−1 = free flight: a lunge). */
+  private dropTo: Int32Array;
   private vy: Float32Array;
   private vz: Float32Array;
   private baseSpeed: Float32Array;
@@ -170,6 +176,7 @@ export class Horde {
     this.x = f32(); this.y = f32(); this.z = f32(); this.yaw = f32(); this.speed = f32(); this.hp = f32();
     this.node = new Int32Array(cap).fill(-1);
     this.vx = f32(); this.vy = f32(); this.vz = f32();
+    this.dropTo = new Int32Array(cap).fill(-1);
     this.baseSpeed = f32(); this.timer = f32(); this.cool = f32(); this.lungeCd = f32();
     this.target = new Int8Array(cap);
     this.sight = new Uint8Array(cap);
@@ -452,6 +459,7 @@ export class Horde {
           this.vx[i] = -Math.sin(yaw) * 9.5;
           this.vz[i] = -Math.cos(yaw) * 9.5;
           this.vy[i] = 4.6;
+          this.dropTo[i] = -1;
           this.state[i] = ZState.Air;
         }
         return;
@@ -532,9 +540,13 @@ export class Horde {
         const how = this.flow.how(n, m);
         if (how !== NAV_WALK && Math.abs(nav.py[m]! - nav.py[n]!) > HOP) {
           if (n === cur) {
-            // The edge starts here: take the ledge now.
+            // The edge starts here: take the ledge now (a boarded breach: tear at the planks instead).
             if (how === NAV_JUMP) this.startClimb(i, m, st);
-            else if (how === NAV_DROP) this.startDrop(i, m);
+            else if (how === NAV_DROP) {
+              const b = this.breachOf ? this.breachOf[this.flow.edgeIndex(cur, m)] ?? -1 : -1;
+              if (b >= 0 && this.planks[b]! > 0) this.tear(i, b, m, st, dt, t);
+              else this.startDrop(i, m);
+            }
             return;
           }
           break;
@@ -591,6 +603,49 @@ export class Horde {
       h = this.nav.py[node]!;
     }
     return true;
+  }
+
+  // ---- breaches (owner, round 4): the only places the dead drop into a trench --------------------------------------
+
+  /** Per forward edge: the breach it crosses, or −1. */
+  private breachOf: Int16Array | null = null;
+  /** Planks left on each breach (0 = open). */
+  planks = new Int8Array(0);
+
+  /**
+   * Breaches: points on trench lips (within `r` m). Every drop from ground level into a trench closes except those
+   * at a breach, so the horde has to come in at the breaches; boarded ones cost more to route through, and a zombie
+   * that gets to one tears planks off (ZEvent.Tear) until it's open, then drops in.
+   */
+  defineBreaches(points: readonly { x: number; z: number }[], planks: number, r = 1.1) {
+    const nav = this.nav;
+    this.breachOf = new Int16Array(nav.edgeTo.length).fill(-1);
+    this.planks = new Int8Array(points.length).fill(planks);
+    for (let k = 0; k < nav.count; k++) {
+      const y = nav.py[k]!;
+      if (y < -0.7 || y > 0.7) continue;
+      for (let e = nav.edgeStart[k]!; e < nav.edgeStart[k + 1]!; e++) {
+        const m = nav.edgeTo[e]!;
+        if (nav.py[m]! > y - 1.0) continue; // not a drop into a trench
+        const b = points.findIndex((p) => Math.abs(nav.px[k]! - p.x) <= r && Math.abs(nav.pz[k]! - p.z) <= r);
+        if (b < 0) this.flow.setEdge(e, true);
+        else {
+          this.breachOf[e] = b;
+          this.flow.setEdge(e, false, planks > 0 ? BOARDED_COST : 0);
+        }
+      }
+    }
+    this.flowT = 0;
+  }
+
+  /** A breach's planks changed (torn off, repaired). */
+  setPlanks(b: number, n: number) {
+    if (!this.breachOf || b < 0 || b >= this.planks.length) return;
+    const was = this.planks[b]! > 0;
+    this.planks[b] = n;
+    if (was === n > 0) return;
+    for (let e = 0; e < this.breachOf.length; e++) if (this.breachOf[e] === b) this.flow.setEdge(e, false, n > 0 ? BOARDED_COST : 0);
+    this.flowT = 0;
   }
 
   /** Nodes no zombie may enter (inside a closed gate), and the same as an infinite cost in the flow field. */
@@ -657,6 +712,17 @@ export class Horde {
     return true;
   }
 
+  /** At a boarded breach: face in, and rip a plank off every so often. */
+  private tear(i: number, b: number, m: number, st: ZombieKindStats, dt: number, t: number) {
+    const nav = this.nav;
+    this.face(i, nav.px[m]! - this.x[i]!, nav.pz[m]! - this.z[i]!, st.turn, dt);
+    this.speed[i] = 0;
+    if (this.cool[i]! > 0) return;
+    this.cool[i] = st.cooldown * 1.6;
+    this.emit(ZEvent.Swipe, i, t);
+    this.emit(ZEvent.Tear, i, b);
+  }
+
   private startClimb(i: number, m: number, st: ZombieKindStats) {
     const nav = this.nav;
     this.state[i] = ZState.Climb;
@@ -674,6 +740,7 @@ export class Horde {
     this.vx[i] = (dx / d) * sp;
     this.vz[i] = (dz / d) * sp;
     this.vy[i] = 1.2;
+    this.dropTo[i] = m;
     this.state[i] = ZState.Air;
     this.face(i, dx, dz, 99, 1);
   }
@@ -683,8 +750,29 @@ export class Horde {
     const nav = this.nav;
     const px = this.x[i]!, pz = this.z[i]!;
     this.vy[i]! -= GRAVITY * dt;
-    let nx = px + this.vx[i]! * dt, nz = pz + this.vz[i]! * dt;
     const ny = this.y[i]! + this.vy[i]! * dt;
+    const to = this.dropTo[i]!;
+    if (to >= 0) {
+      // A drop off a ledge: straight to the node it was aimed at (over a lip the wall-side cell has no node, so the
+      // free-flight wall test below would stop it short).
+      const tx = nav.px[to]!, ty = nav.py[to]!, tz = nav.pz[to]!;
+      const dx = tx - px, dz = tz - pz, d = Math.hypot(dx, dz);
+      const step = Math.hypot(this.vx[i]!, this.vz[i]!) * dt;
+      const there = d <= step + 1e-3;
+      this.x[i] = there ? tx : px + (dx / d) * step;
+      this.z[i] = there ? tz : pz + (dz / d) * step;
+      this.speed[i] = there ? 0 : step / dt;
+      if (there && ny <= ty && this.vy[i]! <= 0) {
+        this.y[i] = ty;
+        this.node[i] = to;
+        this.dropTo[i] = -1;
+        this.state[i] = ZState.Chase;
+        this.cool[i] = Math.max(this.cool[i]!, 0.25);
+        this.emit(ZEvent.Landed, i);
+      } else this.y[i] = Math.max(ty, ny);
+      return;
+    }
+    let nx = px + this.vx[i]! * dt, nz = pz + this.vz[i]! * dt;
     // Walls: no node at about this height (or above) → stop going sideways.
     if (nav.nodeAt(nx, nz, Math.max(ny, this.y[i]!), 0.6, 40) < 0) {
       nx = px; nz = pz;

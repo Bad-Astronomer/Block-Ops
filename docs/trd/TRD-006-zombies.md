@@ -271,4 +271,17 @@ the owner wants to see the zombies first.
   45, Sprinter 35, ...), headshots ×4 (`ZOMBIE_HEADSHOT`), waves 3x, surges 15–30, alive cap 150 + 25 a player (max
   200), horde capacity 256, kill points a third (hit 5, kill 20, head 35, knife 45). director-sim: 43 on wave 1, 219 on
   wave 10, tick avg 0.1 ms. Network: 200 alive is about 1 Mbit/s of zsnap per player, so the per-client filter matters more now.
+- **Round 4 (2026-12-14, owner: make the trenches the place to fight).** zsnap went binary and per player (shared
+  zombies/snap.ts: 12 bytes a zombie; near 20 Hz, mid 10, far ~7, full list every 0.3 s), about a quarter of the
+  traffic. Lip wire: scripts/gen-zombie-wire.ts finds every ground-to-trench edge on the Zombies nav grid and writes
+  mudlineWire.ts (453 runs, 677 m); a WIRE collision group stops player bodies only (PLAYER_BODY_FILTER), so bullets,
+  grenades, sight lines and the horde pass through; runs over a fire step are drawn low. Shelling.ts: ambient shells on
+  surface zombies plus a walking barrage on exposed players, 1.6 s warning ('zshell'), never within 7.5 m of a lip
+  (blast 7 m). Deep mud (applyMud, shared) past |x| 17 on the surface. Fog by eye height. Fire steps and breaches:
+  zombieNavFor builds a nav world with the fire steps and adds a drop link at each breach (NavGrid.addEdges: the scan
+  leaves no node against a revetted wall, so lips had no drop edges; the horde used to walk in through stairs and
+  trench ends). Horde.defineBreaches closes every other ground-to-trench drop in the flow field (FlowField.setEdge,
+  per-room edge costs), and a zombie at a boarded breach tears (ZEvent.Tear) until it's open; drops now fly straight to
+  their landing node. In-process: 14/14 zombies came in within ~1 m of a breach. zombie-areas.ts: nothing closed is
+  reachable from the Home Trench or from the surface; players run and jump at every wire run and never get over it.
 

@@ -49,11 +49,11 @@ export class NavGrid {
   readonly colStart: Int32Array;
   readonly colCount: Uint8Array;
   /** CSR adjacency: edges of node i are edgeTo[edgeStart[i] .. edgeStart[i+1]). */
-  readonly edgeStart: Int32Array;
-  readonly edgeTo: Int32Array;
-  readonly edgeCost: Float32Array;
+  edgeStart: Int32Array;
+  edgeTo: Int32Array;
+  edgeCost: Float32Array;
   /** NAV_WALK / NAV_JUMP / NAV_DROP per edge. */
-  readonly edgeHow: Uint8Array;
+  edgeHow: Uint8Array;
   /** Connected component id per node (walk + jump edges both ways; drops ignored). */
   readonly comp: Int32Array;
   /** Nodes of the main component (the one most spawns stand in): roam targets. */
@@ -286,6 +286,34 @@ export class NavGrid {
       }
     }
     return (this.rev = { start, from, cost });
+  }
+
+  /**
+   * Add one-way links the grid scan can't see (Zombies breaches: a drop over a lip whose wall-side cell has no node).
+   * Rebuilds the edge lists; call before anything (flow fields) reads them. Components are left as they were.
+   */
+  addEdges(links: readonly { a: number; b: number; how: number; cost: number }[]) {
+    if (!links.length) return;
+    const n = this.count;
+    const extra = new Map<number, { b: number; how: number; cost: number }[]>();
+    for (const l of links) {
+      const list = extra.get(l.a) ?? [];
+      list.push(l);
+      extra.set(l.a, list);
+    }
+    const start = new Int32Array(n + 1);
+    const to: number[] = [], cost: number[] = [], how: number[] = [];
+    for (let a = 0; a < n; a++) {
+      start[a] = to.length;
+      for (let e = this.edgeStart[a]!; e < this.edgeStart[a + 1]!; e++) { to.push(this.edgeTo[e]!); cost.push(this.edgeCost[e]!); how.push(this.edgeHow[e]!); }
+      for (const l of extra.get(a) ?? []) { to.push(l.b); cost.push(l.cost); how.push(l.how); }
+    }
+    start[n] = to.length;
+    this.edgeStart = start;
+    this.edgeTo = Int32Array.from(to);
+    this.edgeCost = Float32Array.from(cost);
+    this.edgeHow = Uint8Array.from(how);
+    this.rev = null;
   }
 
   /** Is there floor at about height y under (x, z)? (Used to keep string-pulled legs off ledges.) */

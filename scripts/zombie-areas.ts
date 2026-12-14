@@ -5,10 +5,10 @@
  * leaks show up both ways: walking round inside, and dropping in from above.
  *   npx tsx scripts/zombie-areas.ts
  */
-import { MUDLINE, MUDLINE_LIP_WIRE, MUDLINE_ZOMBIES, createMapWorld, initPhysics, navFor } from '@blockops/shared';
+import { MUDLINE, MUDLINE_LIP_WIRE, MUDLINE_ZOMBIES, initPhysics, zombieNavFor } from '@blockops/shared';
 
 await initPhysics();
-const nav = navFor(MUDLINE, createMapWorld(MUDLINE));
+const nav = zombieNavFor(MUDLINE); // with the fire steps (and the breach drops, which the wire keeps players off)
 const gates = MUDLINE_ZOMBIES.gates;
 
 const PLACES: [string, number, number, number][] = [

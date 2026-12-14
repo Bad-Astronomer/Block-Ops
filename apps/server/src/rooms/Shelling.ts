@@ -12,8 +12,8 @@ import { FRAG, blastShare, type GrenadeDef, type NavGrid, type RAPIER } from '@b
 export const SHELL: GrenadeDef = { ...FRAG, name: 'Shell', killRadius: 2.2, radius: 7 };
 /** Seconds of whistle before a shell lands. */
 const WHISTLE = 1.6;
-/** No shell lands within this distance (m) of a trench lip. */
-const SAFE = 5;
+/** No shell lands within this distance (m) of a trench lip: more than the blast radius, so nobody peeking over a fire step gets hit. */
+const SAFE = 7.5;
 /** Shells now and then among the dead: every [min, max] s, 1–2 at a time. */
 const AMBIENT_EVERY: [number, number] = [6, 11];
 /** Above ground this long (s) and the guns start walking shells in on you, one every WALK_EVERY s. */
