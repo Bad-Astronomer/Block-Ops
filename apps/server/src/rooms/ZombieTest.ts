@@ -13,7 +13,7 @@ import {
   type ZombiesLayout,
   zombieKindIndex,
   type MapDef,
-  type Vec3, gateReach } from '@blockops/shared';
+  type Vec3, gateReach, ZSNAP_FULL_EVERY, ZSNAP_REC, writeZRec, zsnapWants } from '@blockops/shared';
 
 /**
  * Zombies **test mode** (dev server only, TRD-006): the shared horde engine running for real in a room — waves on
@@ -21,7 +21,7 @@ import {
  * playable slice of Z1 without the economy (points, gates, barricades, down / revive come with Z1 proper).
  *
  * Network:
- *   'zsnap' [tick, ...per zombie: slot, kind, seed, x·100, y·100, z·100, yaw·1000, state, speed·10]   20 Hz
+ *   'zsnap' binary, per player (shared zombies/snap.ts): near zombies 20 Hz, further ones less often, a full list every 0.3 s
  * Waves are planned by the horde director (surges + loners, ZOMBIES.md); breaks are 30 s, F = ready.
  *   'zev'   [type, slot, ...]  1 swipe · 3 lunge · 9 death (head 0/1, fall dir ±1) · 10 blood (x, y, z, head)
  * The seed makes every client build the same zombie (skin, injuries, headgear).
@@ -81,6 +81,8 @@ const START_POINTS = 500;
 const PTS = { hit: 5, kill: 20, head: 35, knife: 45, wave: 50, revive: 50 } as const;
 /** Headshot damage multiplier on zombies (the shooting code in MatchRoom uses it). */
 export const ZOMBIE_HEADSHOT = 4;
+/** Share of headshot kills that blow the head off (owner: rare). */
+const HEAD_POP = 0.12;
 /** How close you need to be to pick someone up (m). */
 const DOWNED_RANGE = 1.8;
 const FIRST_BREAK = 10;
@@ -699,7 +701,9 @@ export class ZombieTest {
     this.deadT[i] = 0;
     this.kills++;
     const dir = Math.cos(h.yaw[i]! - fromYaw) > 0 ? 1 : -1;
-    this.host.broadcast('zev', [9, i, head ? 1 : 0, dir]);
+    // The head only comes off now and then (owner): most fall with it on, so you can't be sure they're done.
+    const pop = head && Math.random() < HEAD_POP;
+    this.host.broadcast('zev', [9, i, pop ? 1 : 0, dir]);
     return true;
   }
 
@@ -713,16 +717,26 @@ export class ZombieTest {
     }
   }
 
-  /** The snapshot (20 Hz). */
-  snapshot(tick: number): number[] {
+  private snapBuf = new Uint8Array(1 + 256 * ZSNAP_REC);
+  private snapView = new DataView(this.snapBuf.buffer);
+  /**
+   * Snapshot number `n` (20 Hz) for a player standing at (px, pz): the zombies this snap carries for them (by distance,
+   * zsnapWants). The bytes are only valid until the next call (send them straight away).
+   */
+  snapshotFor(n: number, px: number, pz: number): Uint8Array {
     const h = this.horde;
-    const out: number[] = [tick];
-    for (let i = 0; i < h.cap; i++) {
+    const full = n % ZSNAP_FULL_EVERY === 0;
+    this.snapBuf[0] = full ? 1 : 0;
+    let o = 1;
+    for (let i = 0; i < h.cap && o + ZSNAP_REC <= this.snapBuf.length; i++) {
       const st = h.state[i]!;
       if (st === ZState.Free) continue;
-      out.push(i, h.kind[i]!, this.seeds[i]!, Math.round(h.x[i]! * 100), Math.round(h.y[i]! * 100), Math.round(h.z[i]! * 100), Math.round(h.yaw[i]! * 1000), st, Math.round(h.speed[i]! * 10));
+      const dx = h.x[i]! - px, dz = h.z[i]! - pz;
+      if (!zsnapWants(n, dx * dx + dz * dz)) continue;
+      writeZRec(this.snapView, o, i, h.kind[i]!, st, this.seeds[i]!, h.x[i]!, h.y[i]!, h.z[i]!, h.yaw[i]!, h.speed[i]!);
+      o += ZSNAP_REC;
     }
-    return out;
+    return this.snapBuf.subarray(0, o);
   }
 }
 

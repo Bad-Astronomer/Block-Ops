@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ZOMBIE_STATS, ZState } from '@blockops/shared';
+import { ZOMBIE_STATS, ZState, readZSnap, type ZRec } from '@blockops/shared';
 import { Zombie, type ZombieKind } from '../render/zombies/Zombie.ts';
 import { Major } from '../render/zombies/Major.ts';
 import type { Effects } from '../render/Effects.ts';
@@ -45,23 +45,24 @@ export class ZombiesClient {
 
   constructor(private effects: Effects) {}
 
-  onSnap(m: number[]) {
-    if (!Array.isArray(m)) return;
+  /** 'zsnap' (binary, shared zombies/snap.ts): this snap's zombies; only a full list says who's gone. */
+  onSnap(m: Uint8Array) {
+    if (!(m instanceof Uint8Array) || m.byteLength < 1) return;
     const n = ++this.snapN;
-    for (let k = 1; k + 9 <= m.length; k += 9) {
-      const slot = m[k]!, kind = m[k + 1]!, seed = m[k + 2]!;
-      const x = m[k + 3]! / 100, y = m[k + 4]! / 100, z = m[k + 5]! / 100, yaw = m[k + 6]! / 1000;
-      let v = this.views.get(slot);
-      if (v && v.seed !== seed) { this.drop(v); v = undefined; }
-      if (!v) v = this.make(slot, kind, seed, x, y, z, yaw, m[k + 7]!);
-      v.tx = x; v.ty = y; v.tz = z; v.tyaw = yaw;
-      v.state = m[k + 7]!;
-      v.speed = m[k + 8]! / 10;
-      v.seen = n;
-      if (v.state === ZState.Dead && !v.dead) this.kill(v, false, 1); // missed the event: fall anyway
-    }
-    for (const v of this.views.values()) if (v.seen !== n) this.drop(v);
+    const full = readZSnap(m, this.onRec);
+    if (full) for (const v of this.views.values()) if (v.seen !== n) this.drop(v);
   }
+
+  private onRec = (r: ZRec) => {
+    let v = this.views.get(r.slot);
+    if (v && v.seed !== r.seed) { this.drop(v); v = undefined; }
+    if (!v) v = this.make(r.slot, r.kind, r.seed, r.x, r.y, r.z, r.yaw, r.state);
+    v.tx = r.x; v.ty = r.y; v.tz = r.z; v.tyaw = r.yaw;
+    v.state = r.state;
+    v.speed = r.speed;
+    v.seen = this.snapN;
+    if (v.state === ZState.Dead && !v.dead) this.kill(v, false, 1); // missed the event: fall anyway
+  };
 
   private make(slot: number, kindIdx: number, seed: number, x: number, y: number, z: number, yaw: number, state: number): View {
     const kind = ZOMBIE_STATS[kindIdx]?.id ?? 'shambler';

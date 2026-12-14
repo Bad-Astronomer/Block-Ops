@@ -296,6 +296,7 @@ export class MatchRoom extends Room {
   private botHost: BotHost | null = null;
   /** Zombies test mode (dev server only, TRD-006): the horde, waves, zombie hits. */
   private zombies: ZombieTest | null = null;
+  private zsnapN = 0;
   private pathBudget = 0;
   /** Dev: server tick cost with bots (logged every 30 s). */
   private tickMs = { sum: 0, max: 0, n: 0 };
@@ -943,7 +944,14 @@ export class MatchRoom extends Room {
     this.areas.step(TICK_DT, (a, dmg) => this.burn(a, dmg));
     if (this.zombies && this.phase === 'playing') {
       this.zombies.tick(TICK_DT);
-      if (tick % 3 === 0) this.broadcast('zsnap', this.zombies.snapshot(tick));
+      if (tick % 3 === 0) {
+        // Per player: near zombies every time, further ones less often (bandwidth, owner).
+        const n = ++this.zsnapN;
+        for (const p of this.players.values()) {
+          if (p.bot) continue;
+          p.client.send('zsnap', this.zombies.snapshotFor(n, p.body.feet.x, p.body.feet.z));
+        }
+      }
     }
 
     // Record poses for lag compensation.
