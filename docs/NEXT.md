@@ -5,6 +5,7 @@ _Last updated 2026-12-12 (M3 closed out; most of M4 done: CS-based arsenal, load
 
 ## TL;DR
 
+- **Server tick fix (2026-12-14):** the game server ran at ~38-41 Hz, not 60, on Windows (a 16.7 ms interval fires late), so bots, match clocks, respawns, regen, grenades and the horde all ran at ~65 % speed. MatchRoom now runs a fixed 60 Hz step against the real clock. Check with `npx tsx scripts/server-tickrate.ts [port]`.
 - **Zombies (M7, 2026-12-13):** design signed off in [docs/design/ZOMBIES.md](design/ZOMBIES.md); build plan in
   [TRD-006](trd/TRD-006-zombies.md) (phases Z0–Z4) + ADR-0009. Z0 models + the shared horde engine are built; the **Zombies test mode** is playable on the dev server (Room settings →
   Mode, dev builds only) and the Zombie Lab is at `/zombies.html`. **Z1 gameplay is in (2026-12-14):** points, wall-buys

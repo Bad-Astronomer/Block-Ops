@@ -1,15 +1,18 @@
 import * as THREE from 'three';
-import { BREACH, FIRE_STEPS, MUDLINE_LIP_WIRE, MUDLINE_LIP_WIRE_LOW, MUDLINE_ZOMBIES, RAPIER, USE_RANGE, WEAPONS, addLipWire, addZombieMapPieces, breachToRepair, gateGroups, gateReach, type BreachDef, type GateDef, type ZombiesLayout } from '@blockops/shared';
-import { weaponSilhouette } from '../ui/WeaponIcons.ts';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { BREACH, FIRE_STEPS, MUDLINE, MUDLINE_LIP_WIRE, MUDLINE_LIP_WIRE_BRIDGE, MUDLINE_LIP_WIRE_LOW, MUDLINE_ZOMBIES, RAPIER, USE_RANGE, WEAPONS, addLipWire, addZombieMapPieces, breachToRepair, gateGroups, gateReach, type BreachDef, type GateDef, type WallBuyDef, type ZombiesLayout } from '@blockops/shared';
+import { WEAPON_MATERIAL, loadWeaponModel } from '../render/WeaponModels.ts';
+import { visualFor } from './WeaponCatalog.ts';
 import { enableFlashlights } from '../render/Flashlights.ts';
 import type { Effects } from '../render/Effects.ts';
 
 /**
- * Zombies map pieces on the client (TRD-006 Z1): timber gates in the comm trenches (drawn, and solid in the client's
- * physics too so movement prediction matches the server), wall-buy boards with the gun chalked on, and the "E" prompt
- * for whatever's in reach. Server truth comes in 'zstate' (which gates are open).
+ * Zombies map pieces on the client (TRD-006): gates, wire, sandbags and barricades (drawn, and solid in the client's
+ * physics too so movement prediction matches the server), barbed wire along the trench lips, fire steps, boarded
+ * breaches, the guns hanging on the walls to buy, and the "E" prompt for whatever's in reach. Server truth comes in
+ * 'zstate' (which blockers are open, planks left on each breach).
  */
-const WOOD = 0x4a3a2a, WOOD_DARK = 0x33281d, CHALK = 0xcfc8b4;
+const WOOD = 0x4a3a2a, WOOD_DARK = 0x33281d;
 
 export class ZombiesWorld {
   readonly group = enableFlashlights(new THREE.Group(), { deep: true });
@@ -23,6 +26,11 @@ export class ZombiesWorld {
   /** Planks shown on each breach (server truth in 'zstate'). */
   private planks: number[] = [];
   private plankMeshes: THREE.Mesh[][] = [];
+  /** Nailing a plank back: which breach, and how far into it (s). */
+  private repairB = -1;
+  private repairT = 0;
+  /** A plank went back on (for the knock sound). */
+  onPlank: (x: number, y: number, z: number) => void = () => {};
 
   constructor(private effects: Effects) {
     const wood = new THREE.MeshLambertMaterial({ color: WOOD });
@@ -34,7 +42,7 @@ export class ZombiesWorld {
       bag: new THREE.MeshLambertMaterial({ color: SANDBAG }),
       bagDark: new THREE.MeshLambertMaterial({ color: SANDBAG_DARK }),
     };
-    this.group.add(buildLipWire(MUDLINE_LIP_WIRE, new Set(MUDLINE_LIP_WIRE_LOW)));
+    for (const m of buildWire(MUDLINE_LIP_WIRE, new Set(MUDLINE_LIP_WIRE_LOW), new Set(MUDLINE_LIP_WIRE_BRIDGE), wood)) this.group.add(m);
     // Fire steps: a timber-faced ledge with a duckboard top.
     for (const [x0, y0, z0, x1, y1, z1] of FIRE_STEPS) {
       const face = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0), dark);
@@ -67,28 +75,8 @@ export class ZombiesWorld {
       this.gateBodies.push(null);
       this.group.add(gate);
     }
-    // Wall-buys: a dark board on the trench wall, the gun chalked on it.
-    for (const b of this.layout.wallBuys) {
-      const board = new THREE.Group();
-      const plate = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.62, 0.05), dark);
-      board.add(plate);
-      const chalk = new THREE.MeshLambertMaterial({ color: CHALK, transparent: true, alphaTest: 0.4 });
-      const sil = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 0.5), chalk);
-      // The board's front (local −Z, like a character facing yaw) looks into the trench; the chalk sits on it.
-      sil.position.z = -0.03;
-      sil.rotation.y = Math.PI;
-      board.add(sil);
-      void weaponSilhouette(b.weapon).then((url) => {
-        new THREE.TextureLoader().load(url, (t) => {
-          t.colorSpace = THREE.SRGBColorSpace;
-          chalk.map = t;
-          chalk.needsUpdate = true;
-        });
-      });
-      board.position.set(b.p[0], b.p[1], b.p[2]);
-      board.rotation.y = b.yaw;
-      this.group.add(board);
-    }
+    // Wall-buys: the gun itself hanging on two pegs, clear of the boards and posts on the wall.
+    for (const w of this.layout.wallBuys) this.group.add(hangGun(w, dark));
   }
 
   /** The client's own physics world (movement prediction): closed gates get the same colliders as on the server. */
@@ -121,6 +109,10 @@ export class ZombiesWorld {
       const n = m[1 + b] ?? BREACH.planks;
       if (n === this.planks[b]) return;
       if (n < this.planks[b]!) this.splinters(br);
+      else {
+        this.onPlank(br.x, br.y - 0.5, br.z - br.ground * 0.3);
+        if (b === this.repairB) this.repairT = 0; // that one's on: start the next
+      }
       this.planks[b] = n;
       this.plankMeshes[b]!.forEach((p, k) => (p.visible = k < n));
     });
@@ -143,11 +135,11 @@ export class ZombiesWorld {
    * What "E" does where you stand, as the prompt text (null = nothing in reach). Mirrors the server's choice (nearest
    * gate or wall-buy; a downed teammate takes priority while you hold E).
    */
-  prompt(feet: { x: number; y: number; z: number }, owned: readonly string[], points: number, downed: { name: string; x: number; y: number; z: number }[]): { key: string; text: string; cost?: number; ok: boolean } | null {
+  prompt(feet: { x: number; y: number; z: number }, owned: readonly string[], points: number, downed: { name: string; x: number; y: number; z: number }[]): { key: string; text: string; cost?: number; ok: boolean; progress?: number } | null {
     for (const d of downed) {
       if (Math.hypot(d.x - feet.x, d.y - feet.y, d.z - feet.z) < DOWNED_REACH) return { key: 'Hold E', text: `Pick up ${d.name}`, ok: true };
     }
-    if (breachToRepair(this.layout.breaches, this.planks, feet) >= 0) return { key: 'Hold E', text: 'Repair the barricade', ok: true };
+    if (breachToRepair(this.layout.breaches, this.planks, feet) >= 0) return { key: 'Hold E', text: 'Repair the barricade', ok: true, progress: this.repairB >= 0 ? Math.min(1, this.repairT / BREACH.repair) : -1 };
     let best: { key: string; text: string; cost?: number; ok: boolean } | null = null, bestD = USE_RANGE;
     this.layout.gates.forEach((g, i) => {
       if (this.open[i]) return;
@@ -165,6 +157,16 @@ export class ZombiesWorld {
       best = { key: 'E', text: has ? `${name} ammo` : `Buy ${name}`, cost, ok: points >= cost };
     }
     return best;
+  }
+
+  /**
+   * Per frame: holding E under a breach that's missing planks fills the repair bar (the server nails the plank on its
+   * own clock; this only shows the wait). Resets when you let go, move off, or a plank goes on.
+   */
+  tickRepair(feet: { x: number; y: number; z: number }, holding: boolean, dt: number) {
+    const b = holding ? breachToRepair(this.layout.breaches, this.planks, feet) : -1;
+    if (b !== this.repairB) { this.repairB = b; this.repairT = 0; }
+    if (b >= 0) this.repairT += dt;
   }
 
   private splinters(br: BreachDef) {
@@ -229,16 +231,14 @@ function buildBlocker(g: GateDef, m: Mats): THREE.Group {
       }
     }
   } else {
-    // Wire: coils of thin dark rings with a couple of pickets, across the whole passage.
-    const ring = new THREE.TorusGeometry(0.42, 0.012, 3, 14);
-    const rings = Math.max(4, Math.round(len / 0.16));
+    // Wire: two coils stacked across the whole passage (the same coil as along the lips), on a couple of pickets.
+    WIRE_COIL ??= coilGeometry();
     for (let r = 0; r < 2; r++) {
-      for (let i = 0; i < rings; i++) {
-        const mesh = new THREE.Mesh(ring, m.metal);
-        mesh.position.set(-len / 2 + (i + 0.5) * (len / rings), 0.5 + r * 0.7, (r ? 0.12 : -0.12) + (Math.random() - 0.5) * 0.08);
-        mesh.rotation.set((Math.random() - 0.5) * 0.4, Math.PI / 2 + (Math.random() - 0.5) * 0.5, 0);
-        inner.add(mesh);
-      }
+      const coil = new THREE.Mesh(WIRE_COIL, m.metal);
+      coil.scale.set(len / 2, 1.1, 1.1);
+      coil.position.set(0, 0.25 + r * 0.75, r ? 0.1 : -0.1);
+      coil.rotation.x = (r ? 0.6 : -0.4);
+      inner.add(coil);
     }
     for (const s of [-1, 1]) add(new THREE.BoxGeometry(0.06, h, 0.06), m.dark, s * (len / 2 - 0.15), h / 2, 0);
   }
@@ -247,76 +247,159 @@ function buildBlocker(g: GateDef, m: Mats): THREE.Group {
 
 const SANDBAG = 0x6b5d45, SANDBAG_DARK = 0x574b37;
 
-/** A coil of barbed wire seen from the side, drawn once: overlapping loops with barbs, on a clear background. */
-function wireTexture(): THREE.CanvasTexture {
-  const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 128;
-  const g = c.getContext('2d')!;
-  g.strokeStyle = '#2c2e33';
-  g.lineWidth = 2.2;
-  for (let i = -1; i < 9; i++) {
-    g.beginPath();
-    g.ellipse(i * 30 + 15, 70, 26, 50, 0.25, 0, Math.PI * 2);
-    g.stroke();
+/**
+ * One 2 m length of concertina wire along +X: loops of uneven size leaning along the run (so it reads as a coil, not
+ * a spring), with a barb tuft every half loop. Built once; every run is tiles of it.
+ */
+let WIRE_COIL: THREE.BufferGeometry | null = null;
+function coilGeometry(): THREE.BufferGeometry {
+  const L = 2, loops = 7, R = 0.4;
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const radii = Array.from({ length: loops + 1 }, () => R * (0.82 + rnd() * 0.3));
+  const curve = new THREE.CatmullRomCurve3(
+    Array.from({ length: loops * 10 + 1 }, (_, k) => {
+      const t = k / (loops * 10), a = t * loops * Math.PI * 2;
+      const li = Math.min(loops - 1, Math.floor(t * loops));
+      const r = radii[li]! + (radii[li + 1]! - radii[li]!) * (t * loops - li);
+      // Each loop leans forward a little (x runs ahead at the top): the look of a stretched-out coil.
+      return new THREE.Vector3(t * L - L / 2 + Math.sin(a) * 0.09, Math.cos(a) * r + r, Math.sin(a) * r);
+    }),
+  );
+  const parts: THREE.BufferGeometry[] = [new THREE.TubeGeometry(curve, loops * 12, 0.011, 3, false)];
+  for (let k = 0; k < loops * 2; k++) {
+    const p = curve.getPoint((k + 0.25) / (loops * 2));
+    const barb = new THREE.BoxGeometry(0.07, 0.012, 0.012);
+    barb.rotateY(rnd() * Math.PI);
+    barb.rotateZ(rnd() * Math.PI);
+    barb.translate(p.x, p.y, p.z);
+    parts.push(barb.toNonIndexed());
   }
-  g.lineWidth = 2;
-  for (let k = 0; k < 70; k++) {
-    // Barbs: little crossed ticks scattered along the loops.
-    const x = (k * 37) % 256, y = 22 + ((k * 53) % 96);
-    g.beginPath();
-    g.moveTo(x - 4, y - 3); g.lineTo(x + 4, y + 3);
-    g.moveTo(x - 4, y + 3); g.lineTo(x + 4, y - 3);
-    g.stroke();
-  }
-  // Top strand.
-  g.beginPath();
-  g.moveTo(0, 22); g.lineTo(256, 20);
-  g.stroke();
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.wrapS = THREE.RepeatWrapping;
-  return t;
+  parts[0] = parts[0]!.toNonIndexed();
+  return mergeGeometries(parts.map((g) => { g.deleteAttribute('uv'); return g; }))!;
+}
+
+/** An X-shaped picket (two crossed stakes) holding the coil up, across the run (local +X = along it). */
+function picketGeometry(): THREE.BufferGeometry {
+  const parts = [-0.5, 0.5].map((lean) => {
+    const g = new THREE.BoxGeometry(0.05, 1.15, 0.05);
+    g.translate(0, 0.5, 0);
+    g.rotateX(lean);
+    return g;
+  });
+  return mergeGeometries(parts)!;
 }
 
 /**
- * The lip wire: tiles of about a metre along each run, two crossed alpha-tested planes per tile (one upright, one
- * leaning out), in one instanced draw. ~1400 quads for the whole map.
+ * Barbed wire along the trench lips (MUDLINE_LIP_WIRE), in chunks of about 24 m (so what's off screen is culled):
+ * coil tiles with uneven heights and turns, a picket every few metres; over a fire step a low, small coil you can see
+ * over; along a bridge a wooden handrail instead (owner: no wire on the bridges).
  */
-function buildLipWire(boxes: readonly number[], low: ReadonlySet<number>): THREE.InstancedMesh {
-  const tiles: { x: number; y: number; z: number; len: number; yaw: number; low: boolean }[] = [];
+function buildWire(boxes: readonly number[], low: ReadonlySet<number>, bridge: ReadonlySet<number>, wood: THREE.Material): THREE.Object3D[] {
+  const CHUNK = 24;
+  type Tile = { x: number; y: number; z: number; len: number; yaw: number; h: number; roll: number };
+  const coils = new Map<string, Tile[]>(), pickets = new Map<string, Tile[]>();
+  const rails: Tile[] = [];
+  let seed = 11;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const add = (m: Map<string, Tile[]>, t: Tile) => {
+    const key = Math.floor(t.x / CHUNK) + ',' + Math.floor(t.z / CHUNK);
+    let list = m.get(key);
+    if (!list) m.set(key, (list = []));
+    list.push(t);
+  };
   for (let i = 0; i + 6 <= boxes.length; i += 6) {
-    const isLow = low.has(i / 6); // over a fire step: a low strand you can see over
+    const run = i / 6;
     const x0 = boxes[i]!, y0 = boxes[i + 1]!, z0 = boxes[i + 2]!, x1 = boxes[i + 3]!, z1 = boxes[i + 5]!;
     const alongX = x1 - x0 >= z1 - z0;
     const len = alongX ? x1 - x0 : z1 - z0;
-    const n = Math.max(1, Math.round(len));
+    const yaw = alongX ? 0 : Math.PI / 2;
+    const at = (t: number) => ({ x: alongX ? x0 + (x1 - x0) * t : (x0 + x1) / 2, z: alongX ? (z0 + z1) / 2 : z0 + (z1 - z0) * t });
+    if (bridge.has(run)) {
+      // Handrail: a post every ~1.2 m and a rail on top.
+      const n = Math.max(1, Math.round(len / 1.2));
+      for (let k = 0; k <= n; k++) { const p = at(k / n); rails.push({ x: p.x, y: y0, z: p.z, len: 0.08, yaw, h: 1, roll: 0 }); }
+      const c = at(0.5);
+      rails.push({ x: c.x, y: y0 + 0.92, z: c.z, len, yaw, h: 0.08, roll: 0 });
+      continue;
+    }
+    const isLow = low.has(run);
+    const n = Math.max(1, Math.round(len / 2));
     for (let k = 0; k < n; k++) {
-      const t = (k + 0.5) / n;
-      tiles.push({ x: alongX ? x0 + (x1 - x0) * t : (x0 + x1) / 2, y: y0, z: alongX ? (z0 + z1) / 2 : z0 + (z1 - z0) * t, len: len / n, yaw: alongX ? 0 : Math.PI / 2, low: isLow });
+      const p = at((k + 0.5) / n);
+      const h = isLow ? 0.32 + rnd() * 0.06 : 0.8 + rnd() * 0.32;
+      add(coils, { x: p.x, y: y0 - 0.02, z: p.z, len: (len / n) * 1.04, yaw: yaw + (rnd() - 0.5) * 0.08, h, roll: (rnd() - 0.5) * 0.25 });
     }
+    if (!isLow) for (let k = 0; k <= Math.floor(len / 3); k++) { const p = at(Math.min(1, (k * 3 + 0.3) / len)); add(pickets, { x: p.x, y: y0 - 0.05, z: p.z, len: 1, yaw, h: 0.9 + rnd() * 0.2, roll: (rnd() - 0.5) * 0.3 }); }
   }
-  const geo = new THREE.PlaneGeometry(1, 1.25);
-  geo.translate(0, 0.62, 0);
-  const mat = new THREE.MeshLambertMaterial({ map: wireTexture(), transparent: false, alphaTest: 0.4, side: THREE.DoubleSide });
-  const mesh = new THREE.InstancedMesh(geo, mat, tiles.length * 2);
-  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), s = new THREE.Vector3();
-  let j = 0;
-  tiles.forEach((tl, i) => {
-    for (const lean of [0, 0.5]) {
-      e.set(tl.low ? 1.2 : lean, tl.yaw, 0, 'YXZ');
+  const metal = new THREE.MeshLambertMaterial({ color: 0x4b4d52 });
+  const stake = new THREE.MeshLambertMaterial({ color: 0x2b231b });
+  const coilGeo = coilGeometry(), picketGeo = picketGeometry();
+  const out: THREE.Object3D[] = [];
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), pos = new THREE.Vector3(), sc = new THREE.Vector3();
+  const instanced = (geo: THREE.BufferGeometry, mat: THREE.Material, tiles: Tile[], scale: (t: Tile) => [number, number, number]) => {
+    const mesh = new THREE.InstancedMesh(geo, mat, tiles.length);
+    tiles.forEach((t, k) => {
+      e.set(t.roll, t.yaw, 0, 'YXZ');
       q.setFromEuler(e);
-      p.set(tl.x, tl.y, tl.z);
-      // A little overlap so the runs look continuous; over a fire step the coil lies low along the lip instead.
-      s.set(tl.len * 1.08, tl.low ? 0.45 : lean ? 0.8 : 1, 1);
-      m.compose(p, q, s);
-      mesh.setMatrixAt(j++, m);
+      const [sx, sy, sz] = scale(t);
+      m.compose(pos.set(t.x, t.y, t.z), q, sc.set(sx, sy, sz));
+      mesh.setMatrixAt(k, m);
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.computeBoundingSphere();
+    out.push(mesh);
+  };
+  // The coil is 2 m long and ~0.8 m tall at scale 1: stretch to the tile, squash to its height.
+  for (const tiles of coils.values()) instanced(coilGeo, metal, tiles, (t) => [t.len / 2, t.h / 0.8, t.h / 0.8]);
+  for (const tiles of pickets.values()) instanced(picketGeo, stake, tiles, (t) => [1, t.h, 1]);
+  if (rails.length) instanced(new THREE.BoxGeometry(1, 1, 0.08).translate(0, 0.5, 0), wood, rails, (t) => [t.len, t.h, 1]);
+  return out;
+}
+
+/**
+ * A wall-buy: the gun on two pegs on the trench wall, its side to you. Pushed out just past whatever sticks out of the
+ * wall there (revetment boards, posts), measured from the map's blocks (some are drawn only, with no collider).
+ */
+function hangGun(w: WallBuyDef, wood: THREE.Material): THREE.Group {
+  const holder = new THREE.Group();
+  const fx = -Math.sin(w.yaw), fz = -Math.cos(w.yaw); // out of the wall, into the trench
+  const tx = Math.cos(w.yaw), tz = -Math.sin(w.yaw); // along the wall
+  const v = visualFor(w.weapon);
+  const len = v.length;
+  // How far things stand out of the wall over the gun's footprint (its length along the wall, ±0.3 m in height).
+  let out = 0;
+  for (const b of MUDLINE.blocks) {
+    const hy = b.s[1] / 2;
+    if (b.p[1] + hy < w.p[1] - 0.3 || b.p[1] - hy > w.p[1] + 0.3) continue;
+    const r = b.r ? Math.hypot(b.s[0], b.s[2]) / 2 : 0;
+    const hx = r || b.s[0] / 2, hz = r || b.s[2] / 2;
+    let along0 = Infinity, along1 = -Infinity, depth = -Infinity;
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      const cx = b.p[0] + sx * hx - w.p[0], cz = b.p[2] + sz * hz - w.p[2];
+      const a = cx * tx + cz * tz, d = cx * fx + cz * fz;
+      along0 = Math.min(along0, a); along1 = Math.max(along1, a); depth = Math.max(depth, d);
     }
-    void i;
+    if (along1 < -len / 2 - 0.1 || along0 > len / 2 + 0.1) continue; // not behind the gun
+    if (depth > 0.6) continue; // that's something standing in the trench, not the wall
+    out = Math.max(out, depth);
+  }
+  holder.position.set(w.p[0] + fx * out, w.p[1], w.p[2] + fz * out);
+  holder.rotation.y = w.yaw;
+  // Pegs (local −Z = into the trench).
+  for (const px of [-len * 0.28, len * 0.22]) {
+    const peg = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.16), wood);
+    peg.position.set(px, -0.09, -0.08);
+    holder.add(peg);
+  }
+  void loadWeaponModel(v.file, len).then((wm) => {
+    const gun = new THREE.Mesh(wm.geometry, WEAPON_MATERIAL);
+    gun.rotation.y = Math.PI / 2; // barrel along the wall, its side facing the trench
+    const thick = (wm.box.max.x - wm.box.min.x) / 2;
+    gun.position.set(0, 0, -(thick + 0.03)); // sitting on the pegs, just off the wall
+    holder.add(gun);
   });
-  mesh.instanceMatrix.needsUpdate = true;
-  mesh.frustumCulled = false;
-  return mesh;
+  return holder;
 }
 
 /** Same reach as the server's (ZombieTest DOWNED_RANGE). */

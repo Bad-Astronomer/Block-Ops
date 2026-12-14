@@ -163,16 +163,18 @@ export class ZombiesHud {
 
   private promptKey = '';
   /** What E does right here (ZombiesWorld.prompt), or nothing. */
-  setPrompt(p: { key: string; text: string; cost?: number; ok: boolean } | null, hidden = false) {
+  setPrompt(p: { key: string; text: string; cost?: number; ok: boolean; progress?: number } | null, hidden = false) {
     const el = this.el('zm-prompt');
     if (!el) return;
-    const key = p && !hidden ? `${p.key}|${p.text}|${p.cost}|${p.ok}` : '';
+    const prog = p?.progress !== undefined && p.progress >= 0 ? Math.round(p.progress * 20) / 20 : -1;
+    const key = p && !hidden ? `${p.key}|${p.text}|${p.cost}|${p.ok}|${prog}` : '';
     if (key === this.promptKey) return;
     this.promptKey = key;
     el.hidden = !key;
     if (!p || !key) return;
     const cost = p.cost !== undefined ? `<span class="cost${p.ok ? '' : ' no'}">${p.cost.toLocaleString('en-US')}</span>` : '';
-    el.innerHTML = `<kbd>${p.key}</kbd>${esc(p.text)}${cost}`;
+    const bar = prog >= 0 ? `<div class="zm-bar" style="margin:6px auto 0;width:160px"><i style="width:${Math.round(prog * 100)}%"></i></div>` : '';
+    el.innerHTML = `<kbd>${p.key}</kbd>${esc(p.text)}${cost}${bar}`;
   }
 
   /** 'zdown' [down 0/1, seconds left, being picked up 0..1]. */

@@ -54,16 +54,21 @@ export interface BreachDef {
 }
 /** Planks on a full breach; seconds to nail one back; points per plank (at most PAID_PLANKS paid per wave each). */
 /** reach: how close (m, past the ends) you stand below the lip to nail planks. */
-export const BREACH = { planks: 5, repair: 1.0, points: 10, paidPlanks: 20, width: 2, reach: 1.6 } as const;
+/**
+ * tearGap: at most one plank torn off a breach this often (s), however many are at it (owner: repairing has to win).
+ * Repairing: stand anywhere across the trench in front of a breach (up to `reach` m out from the lip, along it no
+ * further than its ends + `side`), below the lip, and hold E.
+ */
+export const BREACH = { planks: 5, repair: 0.7, tearGap: 1.1, points: 10, paidPlanks: 20, width: 2, reach: 2.6, side: 0.3 } as const;
 
-/** The breach someone at `feet` can repair (in the trench, close below its lip, not full), or −1. Server and client. */
+/** The breach someone at `feet` can repair (in the trench in front of it, below its lip, not full), or −1. Server and client. */
 export function breachToRepair(breaches: readonly BreachDef[], planks: ArrayLike<number>, feet: { x: number; y: number; z: number }): number {
-  let best = -1, bestD: number = BREACH.reach;
+  let best = -1, bestD = Infinity;
   breaches.forEach((br, b) => {
     if ((planks[b] ?? 0) >= BREACH.planks || feet.y > br.y - 0.6) return;
-    const dx = Math.max(Math.abs(feet.x - br.x) - BREACH.width / 2, 0), dz = feet.z - br.z;
-    const d = Math.hypot(dx, dz);
-    if (d < bestD) { bestD = d; best = b; }
+    const out = (br.z - feet.z) * br.ground; // metres from the lip into the trench (the trench is opposite the ground)
+    if (out < -0.2 || out > BREACH.reach || Math.abs(feet.x - br.x) > BREACH.width / 2 + BREACH.side) return;
+    if (out < bestD) { bestD = out; best = b; }
   });
   return best;
 }

@@ -521,7 +521,20 @@ export class MatchRoom extends Room {
     });
 
     liveRooms.add(this);
-    this.setSimulationInterval(() => this.update(), 1000 / TICK_RATE);
+    // Fixed 60 Hz against the real clock. A plain 16.7 ms interval fires late on Windows (timer granularity), which ran
+    // the whole server at ~38–41 Hz: bots, match clocks, respawns, regen, grenades and the horde all at ~65 % speed.
+    // Now the interval only wakes us often; each wake runs however many ticks are due (a few at most after a stall).
+    let last = performance.now(), due = 0;
+    const TICK_MS = 1000 / TICK_RATE;
+    this.setSimulationInterval(() => {
+      const now = performance.now();
+      due = Math.min(due + (now - last), TICK_MS * 4);
+      last = now;
+      while (due >= TICK_MS) {
+        due -= TICK_MS;
+        this.update();
+      }
+    }, TICK_MS / 2);
     console.log(`[room ${this.roomId}] created "${this.metadata.roomName}" (max ${this.maxClients}, TDM ${this.timeLimit} min / ${this.killLimit} kills${this.botSkill ? `, ${this.botSkill} bots` : ''})`);
   }
 

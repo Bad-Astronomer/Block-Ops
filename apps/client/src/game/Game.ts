@@ -593,6 +593,10 @@ export class Game {
         this.zworld = new ZombiesWorld(this.effects);
         this.scene.add(this.zworld.group);
         this.zworld.attachPhysics(physics.world);
+        this.zworld.onPlank = (x, y, z) => {
+          // A plank nailed back on: a knock on wood, if you're close enough to hear it.
+          if (this.camera.position.distanceTo(this.boomPos.set(x, y, z)) < 14) this.sfx.land(6, 'wood');
+        };
         if (s.remotes) s.remotes.sinkAt = (x, y) => (inDeepMud(x, y) ? DEEP_MUD.sink : 0); // others sink in deep mud too
       }
       this.zworld.onState(m);
@@ -1066,6 +1070,7 @@ export class Game {
         const pos = s.remotes?.positionOf(id);
         if (pos) downed.push({ name: net.roster.get(id)?.name ?? 'them', x: pos.x, y: pos.y, z: pos.z });
       }
+      this.zworld.tickRepair(s.player.feet, !this.zDowned && this.input.down('KeyE'), frameDt);
       this.zhud.setPrompt(this.zworld.prompt(s.player.feet, me?.loadout ?? [], this.zhud.pointsNow, downed), this.zDowned);
     } else this.zhud.setPrompt(null);
     pointLights.update(frameDt);

@@ -346,15 +346,20 @@ export class ZombieTest {
   private repairs = new Map<number, { t: number; paid: number }>();
 
   /** A zombie ripped a plank off breach `b` (Brutes take two). */
+  /** Seconds until each breach can lose another plank: a crowd at one breach is no faster than one zombie. */
+  private tearCd = new Float32Array(32);
+
   private tear(b: number, kind: string) {
     const left = this.horde.planks[b] ?? 0;
-    if (left <= 0) return;
+    if (left <= 0 || this.tearCd[b]! > 0) return;
+    this.tearCd[b] = BREACH.tearGap;
     this.horde.setPlanks(b, Math.max(0, left - (kind === 'brute' || kind === 'major' ? 2 : 1)));
     this.host.broadcast('zstate', this.stateMsg());
   }
 
   /** Holding E at a breach: a plank every BREACH.repair s, points for the first BREACH.paidPlanks a wave. */
   private tickRepairs(ps: ZPlayer[], dt: number) {
+    for (let b = 0; b < this.layout.breaches.length; b++) this.tearCd[b] = Math.max(0, this.tearCd[b]! - dt);
     for (const p of ps) {
       const r = this.repairs.get(p.id);
       const b = p.alive && !p.zDowned && p.zUse ? breachToRepair(this.layout.breaches, this.horde.planks, p.body.feet) : -1;
