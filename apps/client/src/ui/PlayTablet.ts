@@ -107,6 +107,21 @@ export class PlayTablet {
     this.body.className = 'pt-body';
     this.root.append(bar, this.errorEl, this.body);
     this.show('home');
+    // Space starts it (owner: "pressing space on a map starts it"): on a map card it picks that map and goes; anywhere
+    // else on the page that isn't another control, it presses the big button.
+    window.addEventListener('keydown', (e) => {
+      if (e.code !== 'Space' || e.repeat || this.root.offsetParent === null || this.view === 'home') return;
+      const t = e.target as HTMLElement;
+      const map = t.closest<HTMLElement>('.pt-map');
+      const free = t === document.body || !t.closest('button, input, select, textarea, [tabindex], label');
+      if (!map && !free && !t.closest('.pt-go')) return;
+      if (this.view === 'host' && !free && !t.closest('.pt-go')) return; // the rules form: a map card only picks the map
+      e.preventDefault();
+      e.stopPropagation();
+      if (map && !map.classList.contains('on')) map.click();
+      const go = this.body.querySelector<HTMLButtonElement>('.pt-go');
+      if (go && !go.disabled) go.click();
+    }, true);
   }
 
   /** Open on a screen (and mode). */
@@ -258,7 +273,7 @@ export class PlayTablet {
     go.type = 'button';
     go.className = 'pt-go';
     go.disabled = disabled;
-    go.innerHTML = `<i class="pt-go-ic">${icon}</i><span><b></b><small></small></span><i class="pt-go-arrow">${ICON.next}</i>`;
+    go.innerHTML = `<i class="pt-go-ic">${icon}</i><span><b></b><small></small></span><i class="key-glyph cap pt-go-key">SPACE</i>`;
     go.querySelector('b')!.textContent = label;
     go.querySelector('small')!.innerHTML = subIcons ? subIcons + ' ' : '';
     go.querySelector('small')!.append(sub);

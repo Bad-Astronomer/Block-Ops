@@ -74,6 +74,9 @@ function frame(obj: THREE.Object3D, w: number, h: number, margin = 1.08, minHalf
   return cam;
 }
 
+/** Customize stage: frame at least this half-width (m), so a pistol stays pistol-sized next to the rifles. */
+const PREVIEW_MIN_HALF_W = 0.24;
+
 export function weaponIcon(id: string): Promise<string> {
   return queued(`w:${id}`, async () => {
     const W = 200, H = 100;
@@ -196,7 +199,7 @@ export function weaponPreview(id: string, att: AttachmentSet): Promise<WeaponPre
       }
     }
     scene.add(group);
-    const cam = frame(group, W, H);
+    const cam = frame(group, W, H, 1.08, PREVIEW_MIN_HALF_W);
     r.render(scene, cam);
     const url = r.domElement.toDataURL('image/png');
     releaseSoon();

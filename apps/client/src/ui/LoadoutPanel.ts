@@ -1,3 +1,4 @@
+import { kbdMode } from './TabletNav.ts';
 import { segBar } from './Segments.ts';
 import { mapVariants, pickIcons } from './MapPicker.ts';
 import { boardHead, boardKey, boardTable, type BoardData } from './Scoreboard.ts';
@@ -159,7 +160,7 @@ const STAT_ICON: Record<StatKey, keyof typeof ICON> = {
  * Stat bars. With `to`, each bar shows the change from `from` (Bodycam-style): green = better, red = worse, plus the %.
  * `onlyChanged` lists just the stats that change (attachment info panel), with their names.
  */
-function statRows(from: GunStat[], to?: GunStat[], onlyChanged = false): HTMLElement {
+function statRows(from: GunStat[], to?: GunStat[], onlyChanged = false, labels = onlyChanged): HTMLElement {
   const bars = document.createElement('div');
   bars.className = 'tab-bars' + (onlyChanged ? ' compact' : '');
   from.forEach((a, k) => {
@@ -174,7 +175,7 @@ function statRows(from: GunStat[], to?: GunStat[], onlyChanged = false): HTMLEle
     const blk = (v: number) => Math.round(v * 20) * 5;
     const lo = blk(Math.min(a.bar, b.bar)), diff = Math.max(changed ? 5 : 0, blk(Math.max(a.bar, b.bar)) - lo);
     const seg = changed ? `<i class="${d > 0 ? 'up' : 'down'}" style="width:${diff}%"></i>` : '';
-    row.innerHTML = `${ICON[STAT_ICON[a.key]]}${onlyChanged ? `<small>${a.label.toUpperCase()}</small>` : ''}<div class="tab-bar-t"><i style="width:${lo}%"></i>${seg}</div>${
+    row.innerHTML = `${ICON[STAT_ICON[a.key]]}${labels ? `<small>${a.label.toUpperCase()}</small>` : ''}<div class="tab-bar-t"><i style="width:${lo}%"></i>${seg}</div>${
       changed ? `<em class="${d > 0 ? 'up' : 'down'}">${d > 0 ? '+' : '\u2212'}${Math.round(Math.abs(d) * 100)}%</em>` : ''
     }`;
     bars.append(row);
@@ -236,6 +237,12 @@ export class LoadoutPanel {
       'keydown',
       (e) => {
         const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
+        if (this.open && !typing && this.tab === 'loadout' && this.onLoadoutKey(e)) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          this.root.dispatchEvent(new CustomEvent('tablet-sfx', { detail: e.code.startsWith('Digit') ? 'select' : 'press' }));
+          return;
+        }
         if (e.code === 'KeyF' && this.open && !typing && this.tab === 'loadout') {
           // Bodycam: F swaps the weapon (from its customization screen, or the hovered home slot). Menu and match alike.
           const slot = this.customSlot ?? (this.home.hidden ? null : this.hoverTile);
@@ -581,40 +588,46 @@ export class LoadoutPanel {
     body.append(this.grid, this.detail);
     this.picker.append(head, body);
 
-    // Customization: preview with slot markers, slot list, options for the active slot.
+    // Customization (owner 2026-12-14, Bodycam-style overhaul): the gun big on a lit stage with markers on its slots,
+    // the slots as keyed chips (1-4) under it, the options for the active slot, and a side panel with every stat and
+    // what the focused option changes. Keyboard: 1-4 slot, arrows + Enter / Space pick, R / C reticle, F swap, Esc back.
     this.custom = document.createElement('div');
     this.custom.className = 'tab-custom';
     this.custom.hidden = true;
     const ch = document.createElement('div');
     ch.className = 'tab-pick-head';
-    ch.innerHTML = `<button class="tab-back" title="Back">${ICON.back}</button><b></b><small class="tab-cust-sub"></small><button class="tab-swapbtn" title="Swap weapon">${KEY_F}<span>SWAP</span></button>`;
+    ch.innerHTML = `<button class="tab-back" title="Back (Esc)">${ICON.back}</button><b></b><small class="tab-cust-sub"></small><button class="tab-swapbtn" title="Swap weapon">${KEY_F}<span>SWAP WEAPON</span></button>`;
     ch.querySelector('.tab-back')!.addEventListener('click', () => this.showHome());
     ch.querySelector('.tab-swapbtn')!.addEventListener('click', () => this.customSlot !== null && this.showPicker(this.customSlot));
     this.customTitle = ch.querySelector('b')!;
     this.customSub = ch.querySelector('.tab-cust-sub')!;
     const cb = document.createElement('div');
-    cb.className = 'tab-cust-body';
-    const left = document.createElement('div');
-    left.className = 'tab-cust-left';
+    cb.className = 'cz';
+    const main = document.createElement('div');
+    main.className = 'cz-main';
+    const stage = document.createElement('div');
+    stage.className = 'cz-stage';
+    // The frame has the render's exact aspect (640 x 270), so the whole gun always fits and markers land on it.
     this.previewWrap = document.createElement('div');
-    this.previewWrap.className = 'tab-plate tab-preview';
+    this.previewWrap.className = 'cz-frame';
     this.previewImg = document.createElement('img');
     this.previewImg.alt = '';
     this.previewWrap.append(this.previewImg);
-    this.optionGrid = document.createElement('div');
-    this.optionGrid.className = 'tab-opt-grid';
-    this.reticleRow = document.createElement('div');
-    this.reticleRow.className = 'tab-reticle';
-    this.reticleRow.hidden = true;
-    left.append(this.previewWrap, this.optionGrid, this.reticleRow);
-    const right = document.createElement('div');
-    right.className = 'tab-cust-right';
+    stage.append(this.previewWrap);
     this.slotList = document.createElement('div');
-    this.slotList.className = 'tab-att-slots';
+    this.slotList.className = 'cz-slots';
+    this.optionGrid = document.createElement('div');
+    this.optionGrid.className = 'cz-opts';
+    main.append(stage, this.slotList, this.optionGrid);
+    const side = document.createElement('div');
+    side.className = 'cz-side';
     this.optionInfo = document.createElement('div');
-    this.optionInfo.className = 'tab-opt-info';
-    right.append(this.slotList, this.optionInfo);
-    cb.append(left, right);
+    this.optionInfo.className = 'cz-info';
+    this.reticleRow = document.createElement('div');
+    this.reticleRow.className = 'cz-ret';
+    this.reticleRow.hidden = true;
+    side.append(this.optionInfo, this.reticleRow);
+    cb.append(main, side);
     this.custom.append(ch, cb);
 
     // MATCH tab: the Esc screen (resume, room code + invite, switch team, restart for the host, leave).
@@ -685,100 +698,148 @@ export class LoadoutPanel {
     const w = this.gunInSlot(slot);
     this.customTitle.textContent = w.name;
     this.customSub.textContent = 'cs' in w ? w.cs : '';
-    this.renderCustom();
+    this.renderCustom(true);
   }
 
-  private renderCustom() {
+  /** LOADOUT keys: home 1-3 open a slot; customize 1-4 pick the attachment slot, R / C the reticle. True = handled. */
+  private onLoadoutKey(e: KeyboardEvent): boolean {
+    const digit = /^Digit([1-4])$/.exec(e.code);
+    if (this.customSlot !== null && !this.custom.hidden) {
+      if (digit) {
+        const sl = this.customSlots()[Number(digit[1]) - 1];
+        if (sl) this.pickSlot(sl);
+        return true;
+      }
+      if (e.code === 'KeyR') return this.cycleReticle('shape') || true;
+      if (e.code === 'KeyC') return this.cycleReticle('color') || true;
+      return false;
+    }
+    if (!this.home.hidden && digit && Number(digit[1]) <= 3) {
+      const i = (Number(digit[1]) - 1) as 0 | 1 | 2;
+      if (i === 2) this.showPicker(2);
+      else this.showCustomize(i);
+      return true;
+    }
+    return false;
+  }
+
+  /** Slots this gun has, in their fixed order (keys 1-4). */
+  private customSlots(): AttSlot[] {
+    if (this.customSlot === null) return [];
+    const w = this.gunInSlot(this.customSlot);
+    const slots = w.kind === 'gun' ? w.slots ?? {} : {};
+    return (['optic', 'barrel', 'underbarrel', 'rail'] as AttSlot[]).filter((sl) => slots[sl]);
+  }
+
+  /** Make `sl` the active slot (keyboard 1-4, chips, markers). */
+  private pickSlot(sl: AttSlot) {
+    if (this.activeAttSlot === sl) return;
+    this.activeAttSlot = sl;
+    this.renderCustom(true);
+  }
+
+  /**
+   * Draw the customization view. `focusOpt`: after a keyboard action, put focus back on the active slot's equipped
+   * option so arrows carry on from there.
+   */
+  private renderCustom(focusOpt = false) {
     if (this.customSlot === null) return;
     const w = this.gunInSlot(this.customSlot);
     const slots = w.kind === 'gun' ? w.slots ?? {} : {};
     const att = this.host.attachments(w.id);
-    // Preview (+ slot markers on the gun).
-    const key = `${w.id}:${att.optic ?? ''}:${att.barrel ?? ''}`;
+    const slotIds = this.customSlots();
+    if (slotIds.length && !slots[this.activeAttSlot]) this.activeAttSlot = slotIds[0]!;
+    // Stage: the gun with everything mounted, markers on each slot (click = that slot).
+    const key = `${w.id}:${att.optic ?? ''}:${att.barrel ?? ''}:${att.underbarrel ?? ''}:${att.rail ?? ''}`;
     this.previewWrap.dataset.key = key;
-    void weaponPreview(w.id, att).then((p) => {
-      if (this.previewWrap.dataset.key !== key) return;
-      this.previewImg.src = p.url;
-      this.previewWrap.querySelectorAll('.tab-marker').forEach((m) => m.remove());
-      for (const sl of Object.keys(slots) as AttSlot[]) {
+    const markers = (p: { markers: Partial<Record<AttSlot, [number, number]>> }) => {
+      this.previewWrap.querySelectorAll('.cz-marker').forEach((m) => m.remove());
+      for (const sl of slotIds) {
         const at = p.markers[sl];
         if (!at) continue;
-        const m = document.createElement('button');
-        m.className = 'tab-marker' + (this.activeAttSlot === sl ? ' on' : '');
+        const m = document.createElement('span');
+        m.className = 'cz-marker' + (this.activeAttSlot === sl ? ' on' : '') + (att[sl] ? ' fitted' : '');
         m.title = SLOT_LABEL[sl];
         m.style.left = `${(at[0] * 100).toFixed(1)}%`;
         m.style.top = `${(at[1] * 100).toFixed(1)}%`;
-        m.innerHTML = ICON[sl];
-        m.addEventListener('click', () => {
-          this.activeAttSlot = sl;
-          this.renderCustom();
-        });
+        m.innerHTML = `<i>${ICON[sl]}</i>`;
+        m.addEventListener('click', () => this.pickSlot(sl));
         this.previewWrap.append(m);
       }
+    };
+    void weaponPreview(w.id, att).then((p) => {
+      if (this.previewWrap.dataset.key !== key) return;
+      if (this.previewImg.src !== p.url) this.previewImg.src = p.url;
+      markers(p);
     });
-    // Slot list (fixed slots for this gun).
+    // Slot chips (keys 1-4).
     this.slotList.replaceChildren();
-    const slotIds = Object.keys(slots) as AttSlot[];
     if (!slotIds.length) {
       this.slotList.innerHTML = `<div class="tab-att-none">${ICON.iron}<span>NO ATTACHMENT SLOTS</span></div>`;
       this.optionGrid.replaceChildren();
       this.optionInfo.replaceChildren();
+      this.reticleRow.hidden = true;
       return;
     }
-    if (!slots[this.activeAttSlot]) this.activeAttSlot = slotIds[0]!;
-    for (const sl of slotIds) {
+    slotIds.forEach((sl, i) => {
       const b = document.createElement('button');
-      b.className = 'tab-att-slot' + (sl === this.activeAttSlot ? ' on' : '');
+      b.type = 'button';
+      b.className = 'cz-slot' + (sl === this.activeAttSlot ? ' on' : '');
       const cur = att[sl] ? ATTACHMENTS[att[sl]!]?.name : NONE_LABEL[sl];
-      b.innerHTML = `${ICON[sl]}<div><small>${SLOT_LABEL[sl].toUpperCase()}</small><b></b></div>`;
+      b.innerHTML = `<i class="key-glyph cap">${i + 1}</i>${ICON[sl]}<span><small>${SLOT_LABEL[sl].toUpperCase()}</small><b></b></span>`;
       b.querySelector('b')!.textContent = cur ?? '';
-      b.addEventListener('click', () => {
-        this.activeAttSlot = sl;
-        this.renderCustom();
-      });
+      b.addEventListener('click', () => this.pickSlot(sl));
       this.slotList.append(b);
-    }
+    });
     // Options for the active slot: none + every attachment that fits.
     this.optionGrid.replaceChildren();
     const choose = (id: string | null) => {
       this.host.pickAttachment(w.id, this.activeAttSlot, id);
-      this.renderCustom();
+      this.renderCustom(true);
     };
     const opts: (string | null)[] = [null, ...(slots[this.activeAttSlot] ?? [])];
+    let equipped: HTMLElement | null = null;
     for (const id of opts) {
+      const on = (att[this.activeAttSlot] ?? null) === id;
       const c = document.createElement('button');
-      c.className = 'tab-opt' + ((att[this.activeAttSlot] ?? null) === id ? ' selected' : '');
+      c.type = 'button';
+      c.className = 'tab-opt cz-opt' + (on ? ' selected on' : '');
       const def = id ? ATTACHMENTS[id] : null;
-      c.innerHTML = `<div class="tab-plate"></div><b></b>${def?.zoom ? `<em>${def.zoom}</em>` : ''}`;
+      c.innerHTML = `<div class="cz-opt-pic"></div><b></b>${def?.zoom ? `<em>${def.zoom}</em>` : ''}${on ? `<span class="cz-eq">${ICON.check}</span>` : ''}`;
       c.querySelector('b')!.textContent = def?.name ?? NONE_LABEL[this.activeAttSlot];
-      const plate = c.querySelector('.tab-plate')!;
+      const pic = c.querySelector('.cz-opt-pic')!;
       if (id) {
         const img = document.createElement('img');
         img.alt = '';
         void attachmentIcon(id, w.id).then((u) => (img.src = u));
-        plate.append(img);
-      } else plate.innerHTML = this.activeAttSlot === 'optic' ? ICON.iron : ICON.close;
+        pic.append(img);
+      } else pic.innerHTML = this.activeAttSlot === 'optic' ? ICON.iron : ICON.close;
+      // Hover or keyboard focus previews what it changes; click / Enter / Space fits it.
       c.addEventListener('mouseenter', () => this.showOptionInfo(id, w));
+      c.addEventListener('focus', () => this.showOptionInfo(id, w));
+      c.addEventListener('mouseleave', () => this.showOptionInfo(this.host.attachments(w.id)[this.activeAttSlot] ?? null, w));
       c.addEventListener('click', () => choose(id));
+      if (on) equipped = c;
       this.optionGrid.append(c);
     }
     this.showOptionInfo(att[this.activeAttSlot] ?? null, w);
-    this.renderReticle(this.activeAttSlot === 'optic' ? (att.optic ?? null) : null);
+    this.renderReticle(att.optic ?? null);
+    if (focusOpt && equipped && kbdMode()) (equipped as HTMLElement).focus({ preventScroll: true });
   }
 
-  /** Reticle shape + colour for the equipped optic (Bodycam-style), shown under the optic options. */
+  /** Reticle shape + colour for the fitted optic (Bodycam-style): in the side panel, R / C cycle them. */
   private renderReticle(opticId: string | null) {
     const row = this.reticleRow;
     const cur = opticId ? this.host.reticle(opticId) : null;
-    row.hidden = !cur;
+    row.hidden = !cur || this.activeAttSlot !== 'optic';
     row.replaceChildren();
-    if (!opticId || !cur) return;
-    const head = document.createElement('small');
-    head.textContent = 'RETICLE';
+    if (!opticId || !cur || row.hidden) return;
+    row.innerHTML = `<div class="cz-ret-h"><small>RETICLE</small><span class="cz-ret-k"><i class="key-glyph cap">R</i>shape <i class="key-glyph cap">C</i>colour</span></div>`;
     const shapes = document.createElement('div');
     shapes.className = 'tab-ret-shapes';
     for (const sh of RETICLE_SHAPES) {
       const b = document.createElement('button');
+      b.type = 'button';
       b.className = 'tab-ret-shape' + (sh.id === cur.shape ? ' on' : '');
       b.title = sh.name;
       b.innerHTML = reticleSvg(sh.id, cur.color, 40, 1.15, false);
@@ -792,6 +853,7 @@ export class LoadoutPanel {
     colors.className = 'tab-ret-colors';
     for (const c of RETICLE_COLORS) {
       const b = document.createElement('button');
+      b.type = 'button';
       b.className = 'tab-ret-color' + (c.id === cur.color ? ' on' : '');
       b.title = c.name;
       b.style.setProperty('--c', '#' + colorHex(c.id).toString(16).padStart(6, '0'));
@@ -801,7 +863,26 @@ export class LoadoutPanel {
       });
       colors.append(b);
     }
-    row.append(head, shapes, colors);
+    row.append(shapes, colors);
+  }
+
+  /** R / C: step the fitted optic's reticle shape / colour. */
+  private cycleReticle(what: 'shape' | 'color') {
+    if (this.customSlot === null) return false;
+    const w = this.gunInSlot(this.customSlot);
+    const opticId = this.host.attachments(w.id).optic;
+    const cur = opticId ? this.host.reticle(opticId) : null;
+    if (!opticId || !cur) return false;
+    if (what === 'shape') {
+      const i = RETICLE_SHAPES.findIndex((x) => x.id === cur.shape);
+      this.host.pickReticle(opticId, { shape: RETICLE_SHAPES[(i + 1) % RETICLE_SHAPES.length]!.id });
+    } else {
+      const i = RETICLE_COLORS.findIndex((x) => x.id === cur.color);
+      this.host.pickReticle(opticId, { color: RETICLE_COLORS[(i + 1) % RETICLE_COLORS.length]!.id });
+    }
+    if (this.activeAttSlot !== 'optic') this.activeAttSlot = 'optic';
+    this.renderCustom(true);
+    return true;
   }
 
   private showOptionInfo(id: string | null, w: WeaponDef) {
@@ -809,27 +890,28 @@ export class LoadoutPanel {
     const def = id ? ATTACHMENTS[id] : null;
     const kindLabel: Record<string, string> = { dot: 'Red dot', holo: 'Holographic', magnified: 'Magnified', suppressor: 'Barrel', grip: 'Underbarrel', laser: 'Laser', light: 'Flashlight' };
     const note: Record<string, string> = {
-      suppressor: 'Quiet shots · no tracer or flash',
-      grip: '',
-      laser: 'Tighter hip fire · beam visible to everyone',
-      light: 'T toggles the light',
+      suppressor: 'Quiet shots, no tracer or flash',
+      grip: 'Steadier hands',
+      laser: 'Tighter hip fire. Everyone sees the beam',
+      light: 'T switches it on and off',
     };
     const info = this.optionInfo;
-    info.innerHTML = `<b></b><small></small>`;
-    info.querySelector('b')!.textContent = def?.name ?? (slot === 'optic' ? 'Iron sights' : 'None');
-    info.querySelector('small')!.textContent = def ? (note[def.kind] || kindLabel[def.kind] || '') : slot === 'optic' ? 'Iron sights' : 'No attachment';
+    const cur = w.kind === 'gun' ? this.host.attachments(w.id) : {};
+    const fitted = (cur[slot] ?? null) === id;
+    info.innerHTML = `<div class="cz-info-h"><b></b>${fitted ? '<span class="tab-chip">FITTED</span>' : '<span class="cz-try"><i class="key-glyph cap">↵</i>FIT</span>'}</div><small></small>`;
+    info.querySelector('b')!.textContent = def?.name ?? (slot === 'optic' ? 'Iron sights' : 'Nothing fitted');
+    info.querySelector('small')!.textContent = def ? (note[def.kind] || kindLabel[def.kind] || '') : slot === 'optic' ? 'Just the gun\u2019s own sights' : 'Empty slot';
     if (slot === 'optic') info.insertAdjacentHTML('beforeend', `<div class="tab-zoom">${ICON.accuracy}<span>${def?.zoom ?? '1\u00d7'}</span><small>AIM ZOOM</small></div>`);
-    // What this option changes vs what's on the gun now (Bodycam-style pros / cons).
+    // Every stat, with what this option would change against what's fitted now (green better, red worse).
     if (w.kind === 'gun') {
-      const cur = this.host.attachments(w.id);
       const cand: AttachmentSet = { ...cur };
       if (id) cand[slot] = id;
       else delete cand[slot];
-      const rows = statRows(gunStats(w, cur), gunStats(w, cand), true);
-      if (rows.childElementCount) info.append(rows);
-      else info.insertAdjacentHTML('beforeend', `<small class="tab-att-note">${cur[slot] === (id ?? undefined) ? 'Equipped' : 'No stat change'}</small>`);
+      const rows = statRows(gunStats(w, cur), gunStats(w, cand), false, true);
+      rows.classList.add('cz-stats');
+      info.append(rows);
     }
-    if (slot !== 'optic') info.insertAdjacentHTML('beforeend', `<small class="tab-att-note">Applies now if you just spawned and haven\u2019t fired, otherwise on respawn</small>`);
+    if (slot !== 'optic') info.insertAdjacentHTML('beforeend', `<small class="tab-att-note">In a match: right away if you just spawned and haven\u2019t fired, otherwise on your next life</small>`);
   }
 
   private showPicker(slot: 0 | 1 | 2) {

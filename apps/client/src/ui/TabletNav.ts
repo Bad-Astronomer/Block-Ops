@@ -23,6 +23,15 @@ const SELECT = '.pt-mode, .pt-map, .pt-room, .vote-card, .dd-opt, .set-choice bu
 /** Distance between two 1-D ranges (0 when they overlap). */
 const gap = (a0: number, a1: number, b0: number, b1: number) => Math.max(0, Math.max(a0, b0) - Math.min(a1, b1));
 
+/** Is the player driving with the keyboard right now? (Last input was a key, not the mouse.) */
+let kbd = false;
+window.addEventListener('keydown', () => (kbd = true), true);
+window.addEventListener('pointerdown', () => (kbd = false), true);
+window.addEventListener('pointermove', (e) => {
+  if (Math.abs(e.movementX) + Math.abs(e.movementY) > 3) kbd = false;
+}, true);
+export const kbdMode = () => kbd;
+
 export class TabletNav {
   private hovered: Element | null = null;
   private wasOpen: boolean;
@@ -45,6 +54,26 @@ export class TabletNav {
       if (el && !(el as HTMLButtonElement).disabled) this.sfx.hover();
     });
     root.addEventListener('pointerleave', () => (this.hovered = null));
+    // Keys LoadoutPanel handles itself (1-4, R, C) ask for their sound this way.
+    root.addEventListener('tablet-sfx', (e) => {
+      const k = (e as CustomEvent<string>).detail;
+      if (k === 'select') this.sfx.select();
+      else this.sfx.press();
+    });
+    // A page redrew under keyboard focus (picked something, switched view): land on what's selected there, silently,
+    // so the arrows carry on without a first press to find your place again.
+    let pending = 0;
+    new MutationObserver(() => {
+      if (pending || !kbd || !this.isOpen()) return;
+      pending = requestAnimationFrame(() => {
+        pending = 0;
+        const a = document.activeElement as HTMLElement | null;
+        if (!kbd || !this.isOpen() || (a && a !== document.body && this.root.contains(a) && this.visible(a))) return;
+        const all = this.candidates();
+        const pick = all.find((el) => el.matches('.on, .selected, [aria-selected=true]'));
+        pick?.focus({ preventScroll: true });
+      });
+    }).observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
     root.addEventListener('click', (e) => this.onClick(e), true);
     root.addEventListener('change', (e) => {
       const t = e.target as HTMLInputElement;
