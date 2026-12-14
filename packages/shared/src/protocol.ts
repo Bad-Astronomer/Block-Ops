@@ -354,7 +354,7 @@ export interface CreateRoomOptions extends JoinRoomOptions {
   killLimit: number;
   /** Health per player (one of MATCH.hpOptions). */
   maxHp: number;
-  /** Game mode. 'zombies' = the Zombies test mode, dev server only (TRD-006); forces Mudline. Default TDM. */
+  /** Game mode. 'zombies' = Zombies (TRD-006); forces Mudline. Default TDM. */
   mode?: 'tdm' | 'zombies';
   /** Bot fill (docs/design/BOTS.md): bots take empty slots up to maxPlayers at this skill. Omitted = no bots (default). */
   bots?: 'easy' | 'normal' | 'hard';

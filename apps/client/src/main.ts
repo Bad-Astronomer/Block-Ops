@@ -34,7 +34,6 @@ const newRoomHp = $<HTMLSelectElement>('new-room-hp');
 const newRoomBots = $<HTMLSelectElement>('new-room-bots');
 const newRoomMode = $<HTMLSelectElement>('new-room-mode');
 // Dev builds only: the Zombies test mode (TRD-006). The playtest build never offers it (and its server refuses it).
-if (import.meta.env.DEV) $('new-room-mode-wrap').hidden = false;
 const matchActions = $('match-actions');
 const switchTeamBtn = $<HTMLButtonElement>('switch-team');
 const restartBtn = $<HTMLButtonElement>('restart-match');
@@ -467,7 +466,7 @@ createBtn.addEventListener('click', () => {
   const matchSeconds = Number(new URLSearchParams(location.search).get('matchsecs')) || undefined; // testing
   const maxHp = Number(newRoomHp.value) || MATCH.defaultHp;
   const bots = (['easy', 'normal', 'hard'] as const).find((b) => b === newRoomBots.value); // '' = off (default)
-  const mode = import.meta.env.DEV && newRoomMode.value === 'zombies' ? ('zombies' as const) : undefined;
+  const mode = newRoomMode.value === 'zombies' ? ('zombies' as const) : undefined;
   void enterOnline(() => lobby.create({ roomName, maxPlayers, map: picker.pick.map, time: picker.pick.time, weather: picker.pick.weather, playerName: name, timeLimit, killLimit, maxHp, bots, mode, matchSeconds, loadout: game.settings.loadout, nades: game.settings.nades, att: game.loadoutAtt() }));
 });
 /** Quick play: the busiest room that has space, or a new room with the default settings. */

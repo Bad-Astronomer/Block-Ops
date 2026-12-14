@@ -112,8 +112,6 @@ import { navFor } from '@blockops/shared';
 import { BOT_NAMES, BOT_PROFILES, BOT_SKILL_IDS, pickBotLoadout, type BotSkillId } from '../bots/profiles.ts';
 import { ZombieTest, ZOMBIE_HEADSHOT } from './ZombieTest.ts';
 
-/** `npm run dev` server (`--dev`): dev-only modes such as the Zombies test are allowed. */
-const DEV_SERVER = process.argv.includes('--dev');
 
 /** A* searches allowed per room per server tick (all bots together): path planning never spikes a tick. */
 const PATHS_PER_TICK = 1;
@@ -312,7 +310,7 @@ export class MatchRoom extends Room {
     this.movedUntil = options?.moved ? Date.now() + 30_000 : 0;
     if (options?.moved) this.clock.setTimeout(() => { if (!this.humanCount()) void this.disconnect(); }, 30_000);
     await initPhysics();
-    const zmode = options?.mode === 'zombies' && DEV_SERVER;
+    const zmode = options?.mode === 'zombies'; // owner, 2026-12-14: Zombies goes to the playtest build too
     const chosen = mapById(zmode ? 'mudline' : options?.map);
     this.map = chosen.def;
     this.mapId = chosen.id;
