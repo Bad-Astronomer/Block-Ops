@@ -240,6 +240,8 @@ export type DamageMsg = [number, number, number, number, number];
  */
 export const mapVariantId = (map: string, time: TimeOfDay, weather: Weather) => `${map}-${time}${weather === 'rain' ? '-rain' : ''}`;
 export type VotesMsg = Record<string, number[]>;
+/** 'pings' (every 2 s): player id → round trip in ms, as each client measured it (bots left out). Scoreboard. */
+export type PingsMsg = Record<number, number>;
 export interface MigrateMsg {
   code: string;
   map: string;

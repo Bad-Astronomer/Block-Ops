@@ -30,8 +30,10 @@
       .ld-brand-big { font-family: 'Black Ops One', 'Segoe UI', system-ui, sans-serif; font-size: clamp(40px, 7vw, 76px); letter-spacing: 0.04em; line-height: 1; }
       .ld-status { display: flex; justify-content: space-between; width: min(460px, 70vw); color: #8b8d93; font-size: 11px; font-weight: 700; letter-spacing: 0.22em; text-transform: uppercase; }
       .ld-status b { color: #ecebe8; font-weight: 700; }
-      .ld-track { width: min(460px, 70vw); height: 10px; padding: 2px; box-sizing: border-box; border-radius: 3px; background: rgba(0, 0, 0, 0.45); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08); }
-      .ld-fill { display: block; width: 0; height: 100%; border-radius: 2px; background: linear-gradient(180deg, #e2554c, #c4362f); transition: width 0.25s ease-out; }
+      .ld-track { display: grid; grid-template-columns: repeat(24, 1fr); gap: 3px; width: min(460px, 70vw); height: 16px; padding: 3px; box-sizing: border-box; border-radius: 3px; background: rgba(0, 0, 0, 0.45); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08); }
+      .ld-track i { display: block; border-radius: 1px; background: rgba(255, 255, 255, 0.06); }
+      .ld-track i.on { background: #c4362f; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18); }
+      .ld-track i.head { background: #ec7a70; }
       .ld-tip { max-width: min(520px, 76vw); margin: 8px 0 0; color: #8b8d93; font-size: 13px; line-height: 1.45; }
       .ld-tip b { color: #c9c8c4; }
     </style>
@@ -42,7 +44,7 @@
           <div class="ld-mid">
             <div class="ld-brand-big">BLOCK<span>OPS</span></div>
             <div class="ld-status"><span id="ld-label">Loading the game</span><b id="ld-pct">0%</b></div>
-            <div class="ld-track"><i class="ld-fill" id="ld-fill"></i></div>
+            <div class="ld-track" id="ld-track"></div>
             <p class="ld-tip" id="ld-tip"></p>
           </div>
         </div>
@@ -63,10 +65,17 @@
           'Got a code from a friend? Type it on the <b>Play</b> tab to join their game.'
         ];
         document.getElementById('ld-tip').innerHTML = tips[Math.floor(Math.random() * tips.length)];
-        var fill = document.getElementById('ld-fill'), pct = document.getElementById('ld-pct'), label = document.getElementById('ld-label');
+        var track = document.getElementById('ld-track'), pct = document.getElementById('ld-pct'), label = document.getElementById('ld-label');
         var p = 0.04, floor = 0, t0 = performance.now(), closed = false;
+        // The classic segmented bar: whole blocks light up, never a smooth fill (owner).
+        var SEGS = 24, blocks = [], lit = -1;
+        for (var i = 0; i < SEGS; i++) { var b = document.createElement('i'); track.appendChild(b); blocks.push(b); }
         function show() {
-          fill.style.width = (p * 100).toFixed(1) + '%';
+          var n = Math.round(p * SEGS);
+          if (n !== lit) {
+            for (var j = 0; j < SEGS; j++) blocks[j].className = j < n ? (j === n - 1 && p < 1 ? 'on head' : 'on') : '';
+            lit = n;
+          }
           pct.textContent = Math.round(p * 100) + '%';
         }
         function tick() {
@@ -141,11 +150,6 @@
       </div>
       <div id="killfeed"></div>
       <div id="death-card" hidden><small>ELIMINATED BY</small><b id="death-killer"></b><span id="death-weapon"></span><em id="death-timer"></em><small class="dc-hint"><kbd>B</kbd> loadout</small></div>
-      <div id="scoreboard" hidden>
-        <h3>PLAYERS</h3>
-        <ol id="scoreboard-list"></ol>
-        <p class="hint">Hold <kbd>Tab</kbd></p>
-      </div>
     </div>
 
     <div id="menu" hidden>
@@ -230,19 +234,36 @@
         <div class="modal-card">
           <header><h2>Settings</h2><button class="icon-btn close" data-close>✕</button></header>
           <div class="settings">
-            <label>Mouse sensitivity <output id="sens-out"></output><input id="sens" type="range" min="0.2" max="5" step="0.05" /></label>
-            <label>Field of view <output id="fov-out"></output><input id="fov" type="range" min="70" max="110" step="1" /></label>
-            <label>Volume <output id="vol-out"></output><input id="vol" type="range" min="0" max="1" step="0.05" /></label>
-            <label>Menu music <output id="music-out"></output><input id="music" type="range" min="0" max="1" step="0.05" /></label>
-            <label>Graphics
-              <select id="quality">
-                <option value="auto">Auto (keeps it smooth)</option>
-                <option value="high">High</option>
-                <option value="medium">Medium</option>
-                <option value="low">Low</option>
-              </select>
-            </label>
-            <label class="row-check"><input id="showfps" type="checkbox" /> Show performance stats (F3)</label>
+            <section class="set-sec">
+              <h4><svg viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="5"/><path d="M12 7v4"/></svg>CONTROLS</h4>
+              <label class="set-row"><span class="set-l"><b>Mouse sensitivity</b><small>How far you turn for each move of the mouse</small></span><output id="sens-out"></output><input id="sens" type="range" min="0.2" max="5" step="0.05" /></label>
+              <label class="set-row"><span class="set-l"><b>Field of view</b><small>Wider shows more around you, narrower feels closer</small></span><output id="fov-out"></output><input id="fov" type="range" min="70" max="110" step="1" /></label>
+            </section>
+            <section class="set-sec">
+              <h4><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg>AUDIO</h4>
+              <label class="set-row"><span class="set-l"><b>Volume</b><small>Everything in a game: guns, steps, the shelling</small></span><output id="vol-out"></output><input id="vol" type="range" min="0" max="1" step="0.05" /></label>
+              <label class="set-row"><span class="set-l"><b>Menu music</b><small>Plays here on the menu, never in a match</small></span><output id="music-out"></output><input id="music" type="range" min="0" max="1" step="0.05" /></label>
+            </section>
+            <section class="set-sec set-wide">
+              <h4><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>VIDEO</h4>
+              <div class="set-row set-q">
+                <span class="set-l"><b>Graphics</b><small id="quality-note"></small></span>
+                <div class="set-choice" id="quality-choice">
+                  <button type="button" data-v="auto"><b>AUTO</b><span class="seg-bar mini"><i class="on"></i><i class="on"></i><i class="half"></i></span></button>
+                  <button type="button" data-v="high"><b>HIGH</b><span class="seg-bar mini"><i class="on"></i><i class="on"></i><i class="on"></i></span></button>
+                  <button type="button" data-v="medium"><b>MEDIUM</b><span class="seg-bar mini"><i class="on"></i><i class="on"></i><i></i></span></button>
+                  <button type="button" data-v="low"><b>LOW</b><span class="seg-bar mini"><i class="on"></i><i></i><i></i></span></button>
+                </div>
+                <select id="quality" hidden>
+                  <option value="auto">Auto</option>
+                  <option value="high">High</option>
+                  <option value="medium">Medium</option>
+                  <option value="low">Low</option>
+                </select>
+              </div>
+              <label class="set-row row-check"><span class="set-l"><b>Performance stats</b><small>Frame rate and timings in the corner. <kbd>F3</kbd> in a game</small></span><input id="showfps" type="checkbox" /></label>
+            </section>
+            <div class="set-foot"><button type="button" id="settings-reset" class="set-reset">RESET TO DEFAULTS</button></div>
           </div>
         </div>
       </div>
@@ -251,30 +272,51 @@
         <div class="modal-card wide">
           <header><h2>How to play</h2><button class="icon-btn close" data-close>✕</button></header>
           <div class="help">
-            <div class="help-text">
-              <p><b>Pick a mode, then a map.</b> Find Match drops you into a game in that mode, or starts one others can join. Host a Game lets you set the rules and gives you a code to send your friends.</p>
-              <p><b>Team Deathmatch.</b> Orange vs Teal. Every kill is a point for your team. First team to the kill limit wins, or whoever has more when time runs out.</p>
-              <p><b>Zombies</b> (beta). Hold the trenches with your squad. Buy guns off the walls, open gates with points, nail the barricades back with <kbd>E</kbd> and pick up downed friends. Stay out of the open: the guns are shelling it.</p>
-              <p><b>Health comes back</b> on its own a few seconds after you stop taking damage. Headshots hit hardest.</p>
-              <p><b>Your guns</b> are on the Loadout tab (or <kbd>B</kbd> in a game). Click a gun to add sights, grips, lasers and more. <b>Character</b> is where you change your look.</p>
-              <p><b>New?</b> Try Practice first: the guns on straw dummies, just you.</p>
+            <div class="help-main">
+              <h4>MODES</h4>
+              <div class="help-modes">
+                <div class="help-mode"><img src="/modes/tdm.jpg" alt="" /><div><b>TEAM DEATHMATCH</b><p>Alpha against Bravo. Every kill scores for your team. First to the kill limit wins, or whoever leads when time runs out.</p></div></div>
+                <div class="help-mode"><img src="/modes/zombies.jpg" alt="" /><div><b>ZOMBIES <em>BETA</em></b><p>Hold the trenches with your squad. Buy guns off the walls, open gates, nail the planks back with <kbd>E</kbd> and pick up downed friends.</p></div></div>
+                <div class="help-mode"><img src="/maps/thumbs/saffron-day.jpg" alt="" /><div><b>PRACTICE</b><p>Just you and every gun, on straw dummies. The best place to try a new loadout.</p></div></div>
+              </div>
+              <h4>GOOD TO KNOW</h4>
+              <div class="help-tips">
+                <div class="help-tip"><svg viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg><p><b>Health comes back</b> a few seconds after you stop getting hit. Break line of sight and wait.</p></div>
+                <div class="help-tip"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg><p><b>Aim for the head.</b> Headshots hit hardest, and the kill feed shows them off.</p></div>
+                <div class="help-tip"><svg viewBox="0 0 24 24"><path d="M3 9h14l2 3v3H3z"/><path d="M7 15v3M13 15v3"/></svg><p><b>Your guns</b> are on LOADOUT, or <kbd>B</kbd> in a game. Click a gun for sights, grips and lasers.</p></div>
+                <div class="help-tip"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><p><b>Your look</b> is on CHARACTER. Upload any 64 by 64 skin PNG.</p></div>
+                <div class="help-tip"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H8l-4 4z"/></svg><p><b>Got a code?</b> Type it on PLAY to join a friend. Hosting gives you a code to send.</p></div>
+                <div class="help-tip"><svg viewBox="0 0 24 24"><path d="M12 3l9 16H3z"/><path d="M12 10v4M12 17v.01"/></svg><p><b>Zombies:</b> stay out of the open. The guns are shelling no-man's-land.</p></div>
+              </div>
             </div>
-            <div class="keys">
-              <span><kbd>WASD</kbd> move</span>
-              <span><kbd>Space</kbd> jump</span>
-              <span><kbd>Shift</kbd> sprint</span>
-              <span><kbd>C</kbd>/<kbd>Ctrl</kbd> crouch (while sprinting: slide)</span>
-              <span><kbd>LMB</kbd> fire</span>
-              <span><kbd>RMB</kbd> / <kbd>Z</kbd> aim (Z toggles: handy on a trackpad)</span>
-              <span><kbd>R</kbd> reload</span>
-              <span><kbd>1</kbd> primary · <kbd>2</kbd> pistol · <kbd>3</kbd> knife · <kbd>Q</kbd> last</span>
-              <span><kbd>V</kbd> fire mode</span>
-              <span><kbd>T</kbd> laser / flashlight</span>
-              <span><kbd>B</kbd> loadout</span>
-              <span><kbd>Tab</kbd> scoreboard</span>
-              <span><kbd>E</kbd> use, buy, repair, revive (Zombies)</span>
-              <span><kbd>F</kbd> ready up (Zombies)</span>
-              <span><kbd>Esc</kbd> menu</span>
+            <div class="help-keys">
+              <h4>CONTROLS</h4>
+              <div class="keygrp"><small>MOVE</small>
+                <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><em>move</em></span>
+                <span><kbd>Space</kbd><em>jump</em></span>
+                <span><kbd>Shift</kbd><em>sprint</em></span>
+                <span><kbd>C</kbd><kbd>Ctrl</kbd><em>crouch, slide while sprinting</em></span>
+              </div>
+              <div class="keygrp"><small>FIGHT</small>
+                <span><kbd>LMB</kbd><em>fire</em></span>
+                <span><kbd>RMB</kbd><kbd>Z</kbd><em>aim (Z toggles, handy on a trackpad)</em></span>
+                <span><kbd>R</kbd><em>reload</em></span>
+                <span><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><em>primary, pistol, knife</em></span>
+                <span><kbd>4</kbd><kbd>5</kbd><em>grenades, hold to cook</em></span>
+                <span><kbd>Q</kbd><em>last weapon</em></span>
+                <span><kbd>V</kbd><em>fire mode</em></span>
+                <span><kbd>T</kbd><em>laser or flashlight</em></span>
+              </div>
+              <div class="keygrp"><small>GAME</small>
+                <span><kbd>Tab</kbd><em>scoreboard</em></span>
+                <span><kbd>B</kbd><em>loadout</em></span>
+                <span><kbd>/</kbd><em>chat</em></span>
+                <span><kbd>Esc</kbd><em>match menu</em></span>
+              </div>
+              <div class="keygrp"><small>ZOMBIES</small>
+                <span><kbd>E</kbd><em>buy, repair, revive, open</em></span>
+                <span><kbd>F</kbd><em>ready up</em></span>
+              </div>
             </div>
           </div>
         </div>

@@ -11,7 +11,8 @@ import { LoadoutPanel } from './ui/LoadoutPanel.ts';
 import { Locker } from './ui/Locker.ts';
 import { skinStore } from './net/Skins.ts';
 import type * as THREE from 'three';
-import { loadSettings, saveSettings, type Settings } from './ui/settings.ts';
+import { DEFAULT_SETTINGS, loadSettings, saveSettings, type Settings } from './ui/settings.ts';
+import { segSlider } from './ui/Segments.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -42,6 +43,33 @@ const vol = $<HTMLInputElement>('vol');
 const musicVol = $<HTMLInputElement>('music');
 const showfps = $<HTMLInputElement>('showfps');
 const outs = { sens: $('sens-out'), fov: $('fov-out'), vol: $('vol-out'), music: $('music-out') };
+// Sliders as rows of blocks (owner: segmented bars everywhere); the range inputs stay underneath.
+const segSync = [sens, fov, vol, musicVol].map((el) => segSlider(el, 20));
+// Graphics: four buttons instead of a dropdown; the hidden select stays the source of truth.
+const qualityChoice = $('quality-choice');
+const qualityNote = $('quality-note');
+const QUALITY_NOTE: Record<Settings['quality'], string> = {
+  auto: 'Turns detail down on its own to stay smooth',
+  high: 'Everything on: shadows, rain, the works',
+  medium: 'Fewer shadows and effects',
+  low: 'For older laptops: smooth over pretty',
+};
+qualityChoice.addEventListener('click', (e) => {
+  const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-v]');
+  if (!b || quality.value === b.dataset.v) return;
+  quality.value = b.dataset.v!;
+  quality.dispatchEvent(new Event('input'));
+});
+$('settings-reset').addEventListener('click', () => {
+  const d = DEFAULT_SETTINGS;
+  sens.value = String(d.sensitivity);
+  fov.value = String(d.fov);
+  quality.value = d.quality;
+  vol.value = String(d.volume);
+  musicVol.value = String(d.musicVolume);
+  showfps.checked = d.showStats;
+  onSettingsChange();
+});
 
 function syncForm(s: Settings) {
   sens.value = String(s.sensitivity);
@@ -54,6 +82,9 @@ function syncForm(s: Settings) {
   outs.fov.textContent = `${s.fov}°`;
   outs.vol.textContent = `${Math.round(s.volume * 100)}%`;
   outs.music.textContent = s.musicVolume > 0 ? `${Math.round(s.musicVolume * 100)}%` : 'Off';
+  for (const sync of segSync) sync();
+  for (const b of qualityChoice.querySelectorAll<HTMLElement>('button')) b.classList.toggle('on', b.dataset.v === s.quality);
+  qualityNote.textContent = QUALITY_NOTE[s.quality];
 }
 function onSettingsChange() {
   const s: Settings = {
@@ -126,7 +157,7 @@ const openModal = (m: HTMLElement) => {
 const settingsForm = document.querySelector<HTMLElement>('#settings-modal .settings')!;
 void openModal; // the settings / help windows now live on the tablet's tabs
 // Custom dropdowns (tablet style) over every menu <select>; the selects stay the source of truth.
-enhanceSelects(document.querySelectorAll<HTMLSelectElement>('#menu select'));
+enhanceSelects(document.querySelectorAll<HTMLSelectElement>('#menu select:not(#quality)'));
 for (const m of modals) {
   m.addEventListener('click', (e) => {
     if (e.target === m || (e.target as HTMLElement).closest('[data-close]')) m.hidden = true;
@@ -220,6 +251,7 @@ const loadoutPanel = new LoadoutPanel({
   reticle: (opticId) => game.reticleFor(opticId),
   pickReticle: (opticId, r) => game.pickReticle(opticId, r),
   enabled: () => true,
+  board: () => (game.inMatch ? game.scoreboard() : null),
   match: () => {
     if (!game.inMatch) return null;
     const net = game.session;

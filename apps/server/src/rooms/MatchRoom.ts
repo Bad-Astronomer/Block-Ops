@@ -49,6 +49,7 @@ import {
   KILL_MOD,
   type KillcamMsg,
   type VotesMsg,
+  type PingsMsg,
   type MigrateMsg,
   MAPS,
   mapVariantId,
@@ -208,6 +209,8 @@ interface ServerPlayer {
   yaw: number;
   pitch: number;
   ads: boolean;
+  /** Round trip the client measured (ms), reported with 'rtt'; scoreboard. */
+  ping?: number;
   /** Kills in a row without dying; quick-kill chain and when its last kill was (HUD streaks). */
   streak: number;
   multi: number;
@@ -531,6 +534,11 @@ export class MatchRoom extends Room {
 
     this.onMessage('ping', (client, t: unknown) => {
       if (Number.isFinite(t)) client.send('pong', t);
+    });
+    // Each client's own smoothed round trip, for everyone's scoreboard.
+    this.onMessage('rtt', (client, ms: unknown) => {
+      const p = this.players.get(client.sessionId);
+      if (p && typeof ms === 'number' && Number.isFinite(ms)) p.ping = Math.max(0, Math.min(9999, Math.round(ms)));
     });
 
     liveRooms.add(this);
@@ -938,6 +946,7 @@ export class MatchRoom extends Room {
       else this.finishVote();
     }
     if (tick % (5 * TICK_RATE) === 0) this.sendMatch(); // keep clocks in sync
+    if (tick % (2 * TICK_RATE) === 0) this.sendPings();
     if (tick >= this.nextStrikeTick) {
       // Lightning: decided here so every player sees the same flash at the same moment
       const strike: StrikeMsg = [Math.round(Math.random() * 360), Math.round(Math.random() * 100) / 100, Math.floor(Math.random() * 1e6)];
@@ -1505,6 +1514,18 @@ export class MatchRoom extends Room {
       const ack: AckMsg = [p.lastSeq, p.body.getState(), Math.round(p.hp), p.weapon.mags[p.weapon.slot] ?? 0];
       p.client.send('ack', ack);
     }
+  }
+
+  /** Everyone's ping (scoreboard). */
+  private sendPings() {
+    const m: PingsMsg = {};
+    let any = false;
+    for (const p of this.players.values()) {
+      if (p.bot || p.ping === undefined) continue;
+      m[p.id] = p.ping;
+      any = true;
+    }
+    if (any) this.broadcast('pings', m);
   }
 
   private broadcastRoster() {

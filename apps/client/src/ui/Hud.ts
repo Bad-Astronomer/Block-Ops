@@ -1,12 +1,11 @@
 import { reticleSvg, type ReticleChoice } from '../render/Reticles.ts';
-import { CHAT_MAX, TEAMS, type WeaponDef } from '@blockops/shared';
+import { CHAT_MAX, type WeaponDef } from '@blockops/shared';
 import { glyph, hpColor } from './HudIcons.ts';
 import { weaponSilhouette } from './WeaponIcons.ts';
 import { Minimap } from './Minimap.ts';
-import { teamCss } from './teamColors.ts';
 import { ResultsTablet, type ResultsData } from './ResultsTablet.ts';
+import { ScoreTablet } from './Scoreboard.ts';
 
-const hex = (c: number) => '#' + c.toString(16).padStart(6, '0');
 /** 754 → "12:34" */
 const clock = (sec: number) => {
   const s = Math.max(0, Math.ceil(sec));
@@ -39,8 +38,8 @@ export class Hud {
   private roomBadgeName = $('room-badge-name');
   private roomBadgeCode = $('room-badge-code');
   private roomBadgePing = $('room-badge-ping');
-  private scoreboard = $('scoreboard');
-  private scoreboardList = $('scoreboard-list');
+  /** Hold Tab: the scoreboard tablet (ui/Scoreboard.ts). */
+  readonly board = new ScoreTablet($('hud'));
   private toastTimer = 0;
   private lastGap = -1;
   private glowTimer = 0;
@@ -368,7 +367,7 @@ export class Hud {
     this.roomBadge.hidden = mode !== 'online';
     $('match-bar').hidden = mode !== 'online';
     if (mode !== 'online') {
-      this.scoreboard.hidden = true;
+      this.board.show(false);
       this.hideResults();
     }
   }
@@ -415,33 +414,6 @@ export class Hud {
 
   setPing(ms: number, players: number) {
     this.set(this.roomBadgePing, 'ping', `${Math.round(ms)} ms · ${players} player${players === 1 ? '' : 's'}`);
-  }
-
-  setRoster(list: { id: number; name: string; color: number; team: number; kills: number; deaths: number; assists: number }[], myId: number) {
-    const nodes: HTMLElement[] = [];
-    const myTeam = list.find((p) => p.id === myId)?.team ?? 0;
-    // Your team first, then the enemy; colours relative (off-white / red).
-    for (const team of [...TEAMS].sort((a, b) => (a.id === myTeam ? -1 : b.id === myTeam ? 1 : 0))) {
-      const members = list.filter((p) => p.team === team.id).sort((a, b) => b.kills - a.kills || a.deaths - b.deaths);
-      const kills = members.reduce((n, p) => n + p.kills, 0);
-      const head = document.createElement('div');
-      head.className = 'team';
-      head.style.color = teamCss(team.id, myTeam);
-      head.textContent = `${team.id === myTeam ? 'YOUR TEAM' : 'ENEMIES'} · ${kills}`;
-      nodes.push(head);
-      for (const p of members) {
-        const li = document.createElement('li');
-        if (p.id === myId) li.className = 'me';
-        const sw = document.createElement('i');
-        sw.style.background = hex(p.color);
-        const kda = document.createElement('span');
-        kda.className = 'kda';
-        kda.textContent = `${p.kills} / ${p.deaths} / ${p.assists}`;
-        li.append(sw, document.createTextNode(p.name + (p.id === myId ? ' (you)' : '')), kda);
-        nodes.push(li);
-      }
-    }
-    this.scoreboardList.replaceChildren(...nodes);
   }
 
   /** Health bar + low-health vignette (relative to the room's max health). */
@@ -608,8 +580,7 @@ export class Hud {
   }
 
   showScoreboard(v: boolean) {
-    if (this.scoreboard.hidden === !v) return;
-    this.scoreboard.hidden = !v;
+    this.board.show(v);
   }
 
   setScoped(scoped: boolean) {

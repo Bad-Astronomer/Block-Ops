@@ -12,6 +12,7 @@ import {
   type KillcamMsg,
   type ChatMsg,
   type VotesMsg,
+  type PingsMsg,
   type MigrateMsg,
   type GrenadeIds,
   type CreateRoomOptions,
@@ -112,6 +113,7 @@ export class NetSession {
   roomName = '';
   roster = new Map<number, RosterEntry>();
   pingMs = 0;
+  private pongs = 0;
   welcome: Promise<WelcomeMsg>;
 
   onSnapshot: (s: SnapshotMsg) => void = () => {};
@@ -154,6 +156,8 @@ export class NetSession {
   onChat: (m: ChatMsg) => void = () => {};
   /** Map vote tally (results phase). */
   onVotes: (m: VotesMsg) => void = () => {};
+  /** Everyone's ping (ms) by player id, from the server every 2 s (scoreboard). Bots aren't in it. */
+  readonly pings = new Map<number, number>();
   /** The vote moved the room to another map: rejoin the same code with this team / host flag. */
   onMigrate: (m: MigrateMsg & { team: number; wasHost: boolean }) => void = () => {};
   /** Set once a move is announced: the room closing next is expected, not an error. */
@@ -202,6 +206,10 @@ export class NetSession {
     this.on('killcam', (m: KillcamMsg) => this.onKillcam(m));
     this.on('chat', (m: ChatMsg) => this.onChat(m));
     this.on('votes', (m: VotesMsg) => this.onVotes(m));
+    this.on('pings', (m: PingsMsg) => {
+      this.pings.clear();
+      for (const [id, ms] of Object.entries(m)) this.pings.set(Number(id), ms);
+    });
     this.on('migrate', (m: MigrateMsg & { team: number; wasHost: boolean }) => {
       this.migrating = true;
       this.onMigrate(m);
@@ -243,6 +251,8 @@ export class NetSession {
     this.on('pong', (t: number) => {
       const rtt = performance.now() - t;
       this.pingMs = this.pingMs ? this.pingMs * 0.7 + rtt * 0.3 : rtt;
+      // Tell the server every other second, for everyone's scoreboard.
+      if (++this.pongs % 2 === 1) this.send('rtt', Math.round(this.pingMs));
     });
     room.onLeave((code: number) => {
       this.closed = true;

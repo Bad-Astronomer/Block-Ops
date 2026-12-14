@@ -103,7 +103,7 @@ export class ResultsTablet {
         .map(
           (x) =>
             `<div class="res-duel"><img src="${x.head}" alt=""><span class="n">${esc(x.name)}</span>` +
-            `<span class="bar"><i style="width:${(x.count / max) * 100}%;background:${color}"></i></span><b>×${x.count}</b></div>`,
+            `<span class="bar"><i style="width:${Math.max(10, Math.round((x.count / max) * 10) * 10)}%;background:${color}"></i></span><b>×${x.count}</b></div>`,
         )
         .join('');
     };

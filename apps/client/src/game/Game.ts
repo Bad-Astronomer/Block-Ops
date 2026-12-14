@@ -72,6 +72,7 @@ import { Sfx, stepKindOf } from '../audio/Sfx.ts';
 import { ATT_BIT, Hud } from '../ui/Hud.ts';
 import { headUrl } from '../ui/HudIcons.ts';
 import type { ResultsData } from '../ui/ResultsTablet.ts';
+import type { BoardData, BoardRow } from '../ui/Scoreboard.ts';
 import { Announcer } from '../ui/Announcer.ts';
 import type { Settings } from '../ui/settings.ts';
 import type { NetSession } from '../net/Net.ts';
@@ -282,6 +283,40 @@ export class Game {
    * results tablet. `due` = real-time ms per explosion; `show` = when the tablet comes up.
    */
   private finale: { s: Session; t: number; queue: { id: number; at: number }[]; show: number; data: ResultsData; me: boolean } | null = null;
+
+  private boardT = 0;
+
+  /** The live scoreboard (Tab tablet, MATCH tab): everyone's K / D / A, HS %, ping, who's dead. Null outside a match. */
+  scoreboard(): BoardData | null {
+    const s = this.s;
+    const net = s?.net;
+    if (!s || !net) return null;
+    const myTeam = net.roster.get(net.myId)?.team ?? 0;
+    const m = net.match;
+    const zombies = net.lastZHud !== null; // (the horde client exists in every online game; only Zombies sends 'zhud')
+    const wave = net.lastZHud?.[0] ?? 0;
+    const rows: BoardRow[] = [];
+    for (const r of net.roster.values()) {
+      rows.push({
+        id: r.id, name: r.name, team: r.team, kills: r.kills, deaths: r.deaths, assists: r.assists, hs: r.hs ?? 0,
+        head: headUrl(skinStore.look(r.id, r.team).tex), bot: r.bot,
+        dead: r.id === net.myId ? !s.alive : (s.remotes?.isDead(r.id) ?? false),
+        ping: r.id === net.myId ? Math.round(net.pingMs) : (net.pings.get(r.id) ?? -1),
+      });
+    }
+    const secs = Math.ceil(net.remaining);
+    return {
+      zombies,
+      mode: zombies ? 'ZOMBIES' : 'TEAM DEATHMATCH',
+      map: this.map.name,
+      myId: net.myId,
+      myTeam,
+      scores: !zombies && m ? m.scores : null,
+      clock: zombies ? (wave ? `WAVE ${wave}` : 'GET READY') : m?.phase === 'results' ? 'END' : `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`,
+      goal: zombies ? `${rows.length} IN THE SQUAD` : m ? `FIRST TO ${m.killLimit}` : '',
+      rows,
+    };
+  }
 
   /** Results screen up (between matches)? main.ts frees the mouse for it and keeps the Esc tablet away. */
   get inResults(): boolean {
@@ -695,7 +730,6 @@ export class Game {
       this.announcer.onRoster(net.roster, net.myId);
       remotes.myTeam = net.roster.get(net.myId)?.team ?? 0;
       remotes.onRoster(net.roster);
-      this.hud.setRoster([...net.roster.values()], net.myId);
       this.teamHeadsKey = ''; // line-up changed: rebuild the heads beside the score
     };
     net.onAck = ([seq, state, hp]: AckMsg) => {
@@ -1020,7 +1054,14 @@ export class Game {
         this.settings.showStats = this.showStats;
         this.hud.showDebug(this.showStats);
       }
-      this.hud.showScoreboard(s.kind === 'online' && this.input.down('Tab'));
+      const board = s.kind === 'online' && this.input.down('Tab');
+      this.hud.showScoreboard(board);
+      // Live while held, a few times a second (the key check skips the DOM when nothing changed).
+      if (board && (this.boardT -= frameDt) <= 0) {
+        this.boardT = 0.25;
+        const d = this.scoreboard();
+        if (d) this.hud.board.update(d);
+      } else if (!board) this.boardT = 0;
       if (this.input.consumePressed('Slash')) this.openChat(s);
       const wheel = this.input.consumeWheel();
       if (!this.frozen(s)) {

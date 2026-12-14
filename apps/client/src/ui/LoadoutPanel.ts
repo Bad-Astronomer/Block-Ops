@@ -1,3 +1,4 @@
+import { boardHead, boardKey, boardTable, type BoardData } from './Scoreboard.ts';
 import type { ResultsTablet } from './ResultsTablet.ts';
 import {
   ATTACHMENTS,
@@ -54,6 +55,8 @@ export interface LoadoutHost {
   pickReticle(opticId: string, r: Partial<ReticleChoice>): void;
   /** In a match: the MATCH tab (the Esc screen) — room info + actions. null = not in a match (no MATCH tab). */
   match(): MatchTabInfo | null;
+  /** The live scoreboard for the MATCH tab (null: none, e.g. practice). */
+  board(): BoardData | null;
   matchAction(a: 'resume' | 'leave' | 'team' | 'restart' | 'invite'): void;
   /** The settings form (moved into the SETTINGS tab while it's shown). */
   settingsForm(): HTMLElement;
@@ -148,9 +151,11 @@ function statRows(from: GunStat[], to?: GunStat[], onlyChanged = false): HTMLEle
     const row = document.createElement('div');
     row.className = 'tab-barrow';
     row.title = a.label;
-    const lo = Math.min(a.bar, b.bar), diff = Math.abs(b.bar - a.bar);
-    const seg = changed ? `<i class="${d > 0 ? 'up' : 'down'}" style="width:${Math.max(2, Math.round(diff * 100))}%"></i>` : '';
-    row.innerHTML = `${ICON[STAT_ICON[a.key]]}${onlyChanged ? `<small>${a.label.toUpperCase()}</small>` : ''}<div class="tab-bar-t"><i style="width:${Math.round(lo * 100)}%"></i>${seg}</div>${
+    // Segmented (owner): whole blocks of 5 % only; a real change always shows at least one block.
+    const blk = (v: number) => Math.round(v * 20) * 5;
+    const lo = blk(Math.min(a.bar, b.bar)), diff = Math.max(changed ? 5 : 0, blk(Math.max(a.bar, b.bar)) - lo);
+    const seg = changed ? `<i class="${d > 0 ? 'up' : 'down'}" style="width:${diff}%"></i>` : '';
+    row.innerHTML = `${ICON[STAT_ICON[a.key]]}${onlyChanged ? `<small>${a.label.toUpperCase()}</small>` : ''}<div class="tab-bar-t"><i style="width:${lo}%"></i>${seg}</div>${
       changed ? `<em class="${d > 0 ? 'up' : 'down'}">${d > 0 ? '+' : '\u2212'}${Math.round(Math.abs(d) * 100)}%</em>` : ''
     }`;
     bars.append(row);
@@ -193,6 +198,9 @@ export class LoadoutPanel {
   /** Pages other code puts on the tablet (PLAY, CHARACTER, HOW TO PLAY), with what to do when they show / hide. */
   private views = new Map<TabletTab, { el: HTMLElement; onShow?: () => void; onHide?: () => void }>();
   private matchView!: HTMLElement;
+  private boardEl!: HTMLElement;
+  private boardKey = '';
+  private boardTimer = 0;
   private settingsView!: HTMLElement;
   private tablet!: HTMLElement;
   /** End-of-match RESULTS / MAP VOTE pages (attached by main.ts). */
@@ -321,7 +329,28 @@ export class LoadoutPanel {
       this.customSlot = null;
     }
     if (tab === 'match') this.fillMatch(m);
+    // MATCH: the scoreboard stays live while it's showing.
+    window.clearInterval(this.boardTimer);
+    if (tab === 'match') {
+      this.boardKey = '';
+      this.fillBoard();
+      this.boardTimer = window.setInterval(() => {
+        if (!this.open || this.tab !== 'match') return window.clearInterval(this.boardTimer);
+        this.fillBoard();
+      }, 500);
+    }
     if (tab === 'settings') this.settingsView.replaceChildren(this.host.settingsForm());
+  }
+
+  private fillBoard() {
+    const d = this.host.board();
+    this.boardEl.hidden = !d;
+    this.matchView.classList.toggle('no-board', !d);
+    if (!d) return;
+    const k = boardKey(d);
+    if (k === this.boardKey) return;
+    this.boardKey = k;
+    this.boardEl.innerHTML = boardHead(d) + boardTable(d);
   }
 
   private fillMatch(m: MatchTabInfo | null) {
@@ -522,6 +551,8 @@ export class LoadoutPanel {
     this.matchView.className = 'tab-match';
     this.matchView.hidden = true;
     this.matchView.innerHTML = `
+      <div class="tm-board"></div>
+      <div class="tm-side">
       <div class="tm-actions">
         <button type="button" class="tm-btn main" data-a="resume"><b>RESUME</b><small>Back into the match</small></button>
         <button type="button" class="tm-btn" data-a="team"><b>SWITCH TEAM</b><small>If it keeps the teams even</small></button>
@@ -532,7 +563,9 @@ export class LoadoutPanel {
         <span class="tab-slot-n">ROOM</span><b class="tm-name"></b>
         <span class="tab-slot-n">CODE</span><b class="tm-code"></b>
         <button type="button" class="tm-btn small" data-a="invite"><b>COPY INVITE</b></button>
+      </div>
       </div>`;
+    this.boardEl = this.matchView.querySelector('.tm-board')!;
     this.matchView.addEventListener('click', (e) => {
       const b = (e.target as HTMLElement).closest<HTMLElement>('[data-a]');
       if (b) this.host.matchAction(b.dataset.a as 'resume' | 'leave' | 'team' | 'restart' | 'invite');
