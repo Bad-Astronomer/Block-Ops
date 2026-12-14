@@ -309,7 +309,6 @@ export class PlayTablet {
     row.className = 'pt-row';
     row.append(practice, join);
     home.append(modes, row);
-    if (!this.host.connected()) home.insertAdjacentHTML('beforeend', '<p class="pt-off">The game server is offline. Matches come back when it does.</p>');
     this.body.replaceChildren(home);
   }
 
