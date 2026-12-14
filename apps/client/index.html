@@ -75,23 +75,16 @@
         <!-- Left: how to get into a game (main menu) or match actions (paused) -->
         <aside class="mm-left card">
           <section id="screen-main">
-            <h2>Play</h2>
-            <button id="quick-play" class="btn big"><b>QUICK PLAY</b><small id="quick-play-sub">Jump into a game</small></button>
-            <button id="practice" class="btn big secondary"><b>PRACTICE</b><small>Try the guns on straw dummies</small></button>
+            <h2>Play <span id="server-status" class="status">connecting…</span></h2>
+            <button id="play-open" class="btn big play-big"><b>PLAY</b><small id="play-sub">Pick a mode and a map</small></button>
+            <div id="mode-chips" class="mode-chips"></div>
             <p id="menu-error" class="error" hidden></p>
 
             <div class="mm-label">Got a code from a friend?</div>
             <div class="row">
-              <input id="join-code" maxlength="5" placeholder="ROOM CODE" autocomplete="off" class="code" />
+              <input id="join-code" maxlength="5" placeholder="GAME CODE" autocomplete="off" class="code" />
               <button id="join-room" class="btn">JOIN</button>
             </div>
-
-            <details class="fold" id="rooms-fold" open>
-              <summary><span>Open rooms <b id="rooms-count"></b></span><span id="server-status" class="status">connecting…</span></summary>
-              <div id="room-list" class="room-list"><p class="empty">Looking for rooms…</p></div>
-            </details>
-
-            <button id="create-open" class="btn big secondary"><b>CREATE ROOM</b><small>Pick a map, invite your friends</small></button>
           </section>
 
           <section id="screen-pause" hidden>
@@ -143,54 +136,6 @@
       </div>
 
       <div id="drop-hint">Drop your skin PNG to wear it</div>
-
-      <!-- Map picker: create a room (or start practice) on one map. Each time of day is its own card. -->
-      <div id="create-modal" class="modal" hidden>
-        <div class="modal-card picker">
-          <header><h2 id="create-title">Create a room</h2><button class="icon-btn close" data-close>✕</button></header>
-          <div class="picker-body">
-            <section class="picker-hero">
-              <img id="hero-img" alt="" />
-              <div class="hero-info">
-                <span id="hero-time" class="hero-time"></span>
-                <h3 id="hero-name"></h3>
-                <p id="hero-blurb"></p>
-                <p id="hero-meta" class="hero-meta"></p>
-              </div>
-            </section>
-            <aside class="picker-side">
-              <div class="mm-label">Choose a map</div>
-              <div id="map-grid" class="map-grid" role="listbox" aria-label="Map"></div>
-            </aside>
-          </div>
-          <footer class="create-foot">
-            <button id="room-settings-btn" class="room-settings-btn" type="button" title="Room settings" aria-label="Room settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span><b>Room settings</b><small id="room-settings-sum"></small></span></button>
-            <button id="create-go" class="btn big"><b id="create-go-text">CREATE ROOM</b><small id="create-go-map"></small></button>
-          </footer>
-          <div id="room-settings" class="room-settings" hidden>
-            <header><h2>Room settings</h2></header>
-            <label class="wide">Room name<input id="new-room-name" maxlength="16" placeholder="Your name's room" autocomplete="off" /></label>
-            <label>Time limit<select id="new-room-time">
-              <option value="5">5 min</option><option value="10">10 min</option><option value="15" selected>15 min</option><option value="20">20 min</option><option value="30">30 min</option>
-            </select></label>
-            <label>First to<select id="new-room-kills">
-              <option value="25" selected>25 kills</option><option value="50">50 kills</option><option value="75">75 kills</option><option value="100">100 kills</option><option value="150">150 kills</option>
-            </select></label>
-            <label>Health<select id="new-room-hp">
-              <option value="50">50 HP</option><option value="75">75 HP</option><option value="100" selected>100 HP</option><option value="150">150 HP</option><option value="200">200 HP</option>
-            </select></label>
-            <label>Max players<select id="new-room-max">
-              <option value="4">4 players</option><option value="8" selected>8 players</option><option value="12">12 players</option><option value="16">16 players</option>
-            </select></label>
-            <label id="new-room-mode-wrap">Mode<select id="new-room-mode">
-              <option value="tdm" selected>Team deathmatch</option><option value="zombies">Zombies (Mudline, early build)</option>
-            </select></label>
-            <label title="Bots fill the empty slots up to max players; each human who joins takes a bot's place">Bots<select id="new-room-bots">
-              <option value="" selected>Off</option><option value="easy">Easy</option><option value="normal">Normal</option><option value="hard">Hard</option>
-            </select></label>
-          </div>
-        </div>
-      </div>
 
       <div id="settings-modal" class="modal" hidden>
         <div class="modal-card">

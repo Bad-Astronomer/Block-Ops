@@ -409,6 +409,8 @@ export class MatchRoom extends Room {
       maxHp: this.maxHp,
     };
     if (this.botSkill) meta.bots = this.botSkill;
+    if (options?.hosted) meta.hosted = true; // a hosted (custom) game: matchmaking never drops people into it
+    meta.mapId = this.mapId;
     await this.setMetadata(meta);
     const secs = Number(options?.matchSeconds);
     this.matchSeconds = Number.isFinite(secs) && secs >= 10 && secs <= 3600 ? Math.round(secs) : this.timeLimit * 60;

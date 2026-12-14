@@ -5,6 +5,7 @@ _Last updated 2026-12-12 (M3 closed out; most of M4 done: CS-based arsenal, load
 
 ## TL;DR
 
+- **PLAY tablet (2026-12-14, owner):** Zombies is an official mode (tagged BETA). The menu's PLAY opens a tablet (ui/PlayTablet.ts, same shell as the loadout tablet): pick a mode (Team Deathmatch / Zombies) or Practice, then a map. FIND MATCH = matchmaking (joins the busiest matchmade game in that mode and map, else starts one; TDM fills with normal bots); HOST A GAME = every rule, shared by code (room metadata `hosted: true`, which matchmaking never joins). The old open-rooms list and create-room modal are gone; join by code stays on the menu.
 - **Server tick fix (2026-12-14):** the game server ran at ~38-41 Hz, not 60, on Windows (a 16.7 ms interval fires late), so bots, match clocks, respawns, regen, grenades and the horde all ran at ~65 % speed. MatchRoom now runs a fixed 60 Hz step against the real clock. Check with `npx tsx scripts/server-tickrate.ts [port]`.
 - **Zombies (M7, 2026-12-13):** design signed off in [docs/design/ZOMBIES.md](design/ZOMBIES.md); build plan in
   [TRD-006](trd/TRD-006-zombies.md) (phases Z0–Z4) + ADR-0009. Z0 models + the shared horde engine are built; the **Zombies test mode** is playable on the dev server (Room settings →

@@ -360,6 +360,8 @@ export interface CreateRoomOptions extends JoinRoomOptions {
   bots?: 'easy' | 'normal' | 'hard';
   /** Testing only (`?matchsecs=N` URL): match clock in seconds instead of timeLimit minutes. */
   matchSeconds?: number;
+  /** Made with HOST A GAME (custom rules, shared by code): matchmaking leaves it alone. */
+  hosted?: boolean;
 }
 
 export interface JoinRoomOptions {
@@ -386,6 +388,10 @@ export interface RoomMetadata {
   maxHp: number;
   /** Bot skill when the room fills empty slots with bots. */
   bots?: 'easy' | 'normal' | 'hard';
+  /** A hosted (custom) game rather than a matchmade one. */
+  hosted?: boolean;
+  /** Map id (see MAPS); `map` is its display name. */
+  mapId?: string;
 }
 
 export type MatchPhase = 'playing' | 'results';

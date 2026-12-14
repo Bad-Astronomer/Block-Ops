@@ -1,7 +1,8 @@
 import './style.css';
 import './render/DarkDesat.ts'; // darkness desaturation: patches the shared shader chunk before anything compiles
-import { MATCH, MAX_PLAYERS, WEAPONS, mapById, sanitizeName } from '@blockops/shared';
-import { MapPicker, pickIcons } from './ui/MapPicker.ts';
+import { MATCH, MAX_PLAYERS, WEAPONS, sanitizeName } from '@blockops/shared';
+import { PlayTablet, type HostOptions, type ModeId } from './ui/PlayTablet.ts';
+import type { MapPick } from './ui/MapPicker.ts';
 import { enhanceSelects } from './ui/Dropdown.ts';
 import { MenuMusic } from './audio/MenuMusic.ts';
 import { Game } from './game/Game.ts';
@@ -24,25 +25,13 @@ const menu = $('menu');
 const screenMain = $('screen-main');
 const screenPause = $('screen-pause');
 const nameInput = $<HTMLInputElement>('player-name');
-const roomList = $('room-list');
 const serverStatus = $('server-status');
-const newRoomName = $<HTMLInputElement>('new-room-name');
-const newRoomMax = $<HTMLSelectElement>('new-room-max');
-const newRoomTime = $<HTMLSelectElement>('new-room-time');
-const newRoomKills = $<HTMLSelectElement>('new-room-kills');
-const newRoomHp = $<HTMLSelectElement>('new-room-hp');
-const newRoomBots = $<HTMLSelectElement>('new-room-bots');
-const newRoomMode = $<HTMLSelectElement>('new-room-mode');
-// Dev builds only: the Zombies test mode (TRD-006). The playtest build never offers it (and its server refuses it).
 const matchActions = $('match-actions');
 const switchTeamBtn = $<HTMLButtonElement>('switch-team');
 const restartBtn = $<HTMLButtonElement>('restart-match');
-const createBtn = $<HTMLButtonElement>('create-go');
-const createOpenBtn = $<HTMLButtonElement>('create-open');
 const joinCode = $<HTMLInputElement>('join-code');
 const joinBtn = $<HTMLButtonElement>('join-room');
-const practiceBtn = $<HTMLButtonElement>('practice');
-const quickBtn = $<HTMLButtonElement>('quick-play');
+const playOpenBtn = $<HTMLButtonElement>('play-open');
 const menuError = $('menu-error');
 const playBtn = $<HTMLButtonElement>('play');
 const leaveBtn = $<HTMLButtonElement>('leave');
@@ -132,8 +121,7 @@ syncStageWeapon();
 new MutationObserver(() => (menu.hidden ? locker.stage.stop() : locker.stage.start())).observe(menu, { attributes: true, attributeFilter: ['hidden'] });
 
 // Settings / help modals.
-const createModal = $('create-modal');
-const modals = [$('settings-modal'), $('help-modal'), createModal];
+const modals = [$('settings-modal'), $('help-modal')];
 const openModal = (m: HTMLElement) => {
   // The settings form may be on the tablet's SETTINGS tab: bring it home first.
   if (m === modals[0] && !m.contains(settingsForm)) m.querySelector('.modal-card')!.append(settingsForm);
@@ -153,14 +141,12 @@ for (const m of modals) {
 }
 window.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape' || menu.hidden) return;
-  // Esc closes the innermost thing first: the room settings panel, then the picker / modal.
-  const rs = document.getElementById('room-settings');
-  if (rs && !rs.hidden) {
-    rs.hidden = true;
-    document.getElementById('room-settings-btn')?.classList.remove('open');
+  // Esc closes the innermost thing first: a modal, then the PLAY tablet one screen at a time.
+  if (modals.some((m) => !m.hidden)) {
+    for (const m of modals) m.hidden = true;
     return;
   }
-  for (const m of modals) m.hidden = true;
+  if (playTablet.open) playTablet.back();
 });
 
 nameInput.value = settings.playerName;
@@ -224,7 +210,8 @@ function showError(msg: string) {
 let busy = false;
 function setBusy(b: boolean) {
   busy = b;
-  for (const el of [createBtn, joinBtn, practiceBtn, quickBtn]) el.disabled = b;
+  for (const el of [joinBtn, playOpenBtn]) el.disabled = b;
+  playTablet.root.classList.toggle('busy', b);
 }
 
 const lock = () => {
@@ -375,45 +362,22 @@ game.onDisconnected = (reason) => {
   showError(reason);
 };
 
-// ------------------------------------------------------------------ lobby / room list
+// ------------------------------------------------------------------ lobby: the PLAY tablet (modes, then maps)
+const modeChips = $('mode-chips');
 function renderRooms() {
   const rooms = [...lobby.rooms.values()];
+  const count = (mode: 'TDM' | 'Zombies') => rooms.filter((r) => r.metadata?.mode === mode).reduce((n, r) => n + r.clients, 0);
   const players = rooms.reduce((n, r) => n + r.clients, 0);
-  $('rooms-count').textContent = rooms.length ? String(rooms.length) : '';
-  $('quick-play-sub').textContent = !lobby.connected
-    ? 'Game server offline'
-    : players > 0
-      ? `${players} player${players === 1 ? '' : 's'} on: join the busiest room`
-      : 'Nobody on yet: starts a room your friends can join';
-  if (!lobby.connected) {
-    roomList.innerHTML = '<p class="empty">Game server is offline. Start it with <code>npm run dev</code>.</p>';
-    return;
-  }
-  if (rooms.length === 0) {
-    roomList.innerHTML = '<p class="empty">No rooms yet. Create one and share the code!</p>';
-    return;
-  }
-  roomList.replaceChildren(
-    ...rooms.map((r) => {
-      const el = document.createElement('div');
-      const full = r.clients >= r.maxClients;
-      el.className = 'room' + (full ? ' full' : '');
-      el.innerHTML = `<div><div class="name"></div><div class="meta"></div></div><span class="count"></span><button class="btn tiny">JOIN</button>`;
-      el.querySelector('.name')!.textContent = r.metadata?.roomName ?? 'Room';
-      const m = r.metadata;
-      const meta = el.querySelector('.meta')!;
-      // The server lists the map's display name (older code expected an id): accept either.
-      const mapName = m?.map ? (mapById(m.map).id === m.map ? mapById(m.map).def.name : m.map) : '';
-      meta.textContent = m?.timeLimit
-        ? `${m.mode ?? 'TDM'} · ${mapName} · ${m.timeLimit} min · ${m.killLimit} kills${m.maxHp && m.maxHp !== 100 ? ` · ${m.maxHp} HP` : ''}${m.bots ? ` · ${m.bots} bots` : ''} · ${r.roomId}`
-        : `${mapName} · ${r.roomId}`;
-      if (m?.time) meta.insertAdjacentHTML('afterbegin', pickIcons({ time: m.time === 'night' ? 'night' : 'day', weather: m.weather }));
-      el.querySelector('.count')!.textContent = `${r.clients}/${r.maxClients}`;
-      if (!full) el.addEventListener('click', () => void enterOnline(() => lobby.join(r.roomId, { playerName: playerName(), loadout: game.settings.loadout, nades: game.settings.nades, att: game.loadoutAtt() })));
-      return el;
-    }),
-  );
+  $('play-sub').textContent = !lobby.connected ? 'Game server offline' : players ? `${players} playing right now` : 'Pick a mode and a map';
+  modeChips.innerHTML = lobby.connected
+    ? `<button data-mode="tdm"><b>Team Deathmatch</b><span>${count('TDM') || ''}</span></button><button data-mode="zombies"><b>Zombies</b><em>BETA</em><span>${count('Zombies') || ''}</span></button>`
+    : '';
+  playTablet.refresh();
 }
+modeChips.addEventListener('click', (e) => {
+  const b = (e.target as HTMLElement).closest<HTMLElement>('[data-mode]');
+  if (b) playTablet.setOpen(true, 'mode', b.dataset.mode as ModeId);
+});
 lobby.onChange = renderRooms;
 
 async function connectLobby() {
@@ -455,115 +419,75 @@ function friendlyError(err: unknown): string {
   return msg;
 }
 
-createBtn.addEventListener('click', () => {
-  if (pickerMode === 'practice') return void startPractice();
-  createModal.hidden = true;
-  const name = playerName();
-  const roomName = sanitizeName(newRoomName.value, `${name}'s room`);
-  const maxPlayers = Math.min(MAX_PLAYERS, Number(newRoomMax.value) || 8);
-  const timeLimit = Number(newRoomTime.value) || MATCH.defaultTimeLimit;
-  const killLimit = Number(newRoomKills.value) || MATCH.defaultKillLimit;
-  const matchSeconds = Number(new URLSearchParams(location.search).get('matchsecs')) || undefined; // testing
-  const maxHp = Number(newRoomHp.value) || MATCH.defaultHp;
-  const bots = (['easy', 'normal', 'hard'] as const).find((b) => b === newRoomBots.value); // '' = off (default)
-  const mode = newRoomMode.value === 'zombies' ? ('zombies' as const) : undefined;
-  void enterOnline(() => lobby.create({ roomName, maxPlayers, map: picker.pick.map, time: picker.pick.time, weather: picker.pick.weather, playerName: name, timeLimit, killLimit, maxHp, bots, mode, matchSeconds, loadout: game.settings.loadout, nades: game.settings.nades, att: game.loadoutAtt() }));
+const joinOpts = () => ({ playerName: playerName(), loadout: game.settings.loadout, nades: game.settings.nades, att: game.loadoutAtt() });
+/** Matchmaking defaults per mode (owner: no room picking; matchmade TDM fills with bots so it's never empty). */
+const MATCHMADE: Record<ModeId, { maxPlayers: number; bots?: 'normal' }> = { tdm: { maxPlayers: 8, bots: 'normal' }, zombies: { maxPlayers: 4 } };
+const playTablet = new PlayTablet({
+  rooms: () => [...lobby.rooms.values()],
+  connected: () => lobby.connected,
+  playerName: () => playerName(),
+  findMatch(mode: ModeId, pick: MapPick | null) {
+    if (!lobby.connected) return showError('Could not reach the game server.');
+    const meta = mode === 'zombies' ? 'Zombies' : 'TDM';
+    const fits = (r: (typeof lobby.rooms extends Map<string, infer R> ? R : never)) => {
+      const m = r.metadata;
+      if (!m || m.hosted || m.mode !== meta || r.clients >= r.maxClients) return false;
+      return !pick || ((m.mapId ?? '') === pick.map && (m.time ?? 'day') === pick.time && (m.weather ?? 'clear') === pick.weather);
+    };
+    const room = [...lobby.rooms.values()].filter(fits).sort((a, b) => b.clients - a.clients)[0];
+    playTablet.setOpen(false);
+    if (room) return void enterOnline(() => lobby.join(room.roomId, joinOpts()));
+    // Nobody to join: start one with the usual rules on that map (any map: a random one from this mode).
+    const maps = playTablet.mapsOf(mode);
+    const p = pick ?? maps[Math.floor(Math.random() * maps.length)]!;
+    const d = MATCHMADE[mode];
+    void enterOnline(() =>
+      lobby.create({
+        roomName: mode === 'zombies' ? 'Zombies' : 'Team Deathmatch', maxPlayers: d.maxPlayers, map: p.map, time: p.time, weather: p.weather,
+        timeLimit: MATCH.defaultTimeLimit, killLimit: MATCH.defaultKillLimit, maxHp: MATCH.defaultHp, bots: d.bots,
+        mode: mode === 'zombies' ? 'zombies' : undefined, ...joinOpts(),
+      }),
+    );
+  },
+  host(o: HostOptions) {
+    playTablet.setOpen(false);
+    const matchSeconds = Number(new URLSearchParams(location.search).get('matchsecs')) || undefined; // testing
+    void enterOnline(() =>
+      lobby.create({
+        roomName: sanitizeName(o.roomName, `${playerName()}'s game`), maxPlayers: Math.min(MAX_PLAYERS, o.maxPlayers), map: o.pick.map, time: o.pick.time, weather: o.pick.weather,
+        timeLimit: o.timeLimit, killLimit: o.killLimit, maxHp: o.maxHp, bots: o.mode === 'zombies' ? undefined : o.bots, mode: o.mode === 'zombies' ? 'zombies' : undefined,
+        hosted: true, matchSeconds, ...joinOpts(),
+      }),
+    );
+  },
+  join(roomId: string) {
+    playTablet.setOpen(false);
+    void enterOnline(() => lobby.join(roomId, joinOpts()));
+  },
+  practice(pick: MapPick) {
+    playTablet.setOpen(false);
+    void startPractice(pick);
+  },
 });
-/** Quick play: the busiest room that has space, or a new room with the default settings. */
-quickBtn.addEventListener('click', () => {
-  if (!lobby.connected) return showError('Could not reach the game server.');
-  const room = [...lobby.rooms.values()].filter((r) => r.clients < r.maxClients).sort((a, b) => b.clients - a.clients)[0];
-  const name = playerName();
-  if (room) return void enterOnline(() => lobby.join(room.roomId, { playerName: name, loadout: game.settings.loadout, nades: game.settings.nades, att: game.loadoutAtt() }));
-  void enterOnline(() =>
-    lobby.create({
-      roomName: `${name}'s room`, maxPlayers: 8, map: 'saffron', time: 'day', playerName: name,
-      timeLimit: MATCH.defaultTimeLimit, killLimit: MATCH.defaultKillLimit, maxHp: MATCH.defaultHp,
-      loadout: game.settings.loadout, nades: game.settings.nades, att: game.loadoutAtt(),
-    }),
-  );
-});
+playOpenBtn.addEventListener('click', () => playTablet.setOpen(true));
 joinBtn.addEventListener('click', () => {
   const code = joinCode.value.trim();
   if (code.length < 5) return showError('Enter the 5-character room code.');
-  void enterOnline(() => lobby.join(code, { playerName: playerName(), loadout: game.settings.loadout, nades: game.settings.nades, att: game.loadoutAtt() }));
+  void enterOnline(() => lobby.join(code, joinOpts()));
 });
 joinCode.addEventListener('keydown', (e) => {
   if (e.key === 'Enter') joinBtn.click();
 });
-async function startPractice() {
+async function startPractice(pick: MapPick) {
   if (busy) return;
   setBusy(true);
   showError('');
-  createModal.hidden = true;
-  await game.startPractice(picker.pick.map, picker.pick.time, picker.pick.weather);
+  await game.startPractice(pick.map, pick.time, pick.weather);
   history.replaceState(null, '', location.pathname);
   setBusy(false);
   showMenu();
   lock();
 }
-
-// ── Map picker (create room / practice): one card per map and time of day, room rules behind a settings panel
-const roomSettings = $('room-settings');
-const roomSettingsSum = $('room-settings-sum');
-const roomSettingsBtn = $<HTMLButtonElement>('room-settings-btn');
-const createGoText = $('create-go-text');
-const createGoMap = $('create-go-map');
-let pickerMode: 'create' | 'practice' = 'create';
-let heroSize = '';
-const heroImg = $<HTMLImageElement>('hero-img');
-const heroTime = $('hero-time');
-const heroName = $('hero-name');
-const heroBlurb = $('hero-blurb');
-const heroMeta = $('hero-meta');
-const picker = new MapPicker(
-  $('map-grid'),
-  (v) => {
-    createGoMap.innerHTML = pickIcons(v);
-    createGoMap.append(` ${v.name}`);
-    // The big preview on the left
-    heroImg.src = v.thumb;
-    heroTime.className = `hero-time t-${v.time}`;
-    heroTime.innerHTML = pickIcons(v);
-    heroTime.append(`${v.time === 'day' ? 'Day' : 'Night'}${v.weather === 'rain' ? ' · Storm' : ''}`);
-    heroName.textContent = v.name;
-    heroBlurb.textContent = v.blurb;
-    heroSize = `${v.size[0]} × ${v.size[1]} m`;
-    syncHeroMeta();
-  },
-  () => createBtn.click(),
-);
-const syncRoomSettings = () => {
-  const opt = (s: HTMLSelectElement) => s.selectedOptions[0]?.textContent ?? '';
-  roomSettingsSum.textContent = `${opt(newRoomTime)} · first to ${opt(newRoomKills)} · ${opt(newRoomHp)} · ${opt(newRoomMax)}${newRoomBots.value ? ` · ${opt(newRoomBots).toLowerCase()} bots` : ''}`;
-  syncHeroMeta();
-};
-/** Under the map name: mode + size, and (creating a room) the room rules, so they're visible without opening the gear. */
-function syncHeroMeta() {
-  const base = `Team deathmatch · ${heroSize}`;
-  heroMeta.textContent = pickerMode === 'create' ? `${base} · ${roomSettingsSum.textContent}` : base;
-}
-/** Room settings (gear over the preview): shown in the preview's place; the gear (or Esc) toggles back. */
-function setRoomSettings(open: boolean) {
-  roomSettings.hidden = !open;
-  roomSettingsBtn.classList.toggle('open', open);
-  roomSettingsBtn.setAttribute('aria-expanded', String(open));
-}
-for (const s of [newRoomTime, newRoomKills, newRoomHp, newRoomMax, newRoomBots]) s.addEventListener('change', syncRoomSettings);
-syncRoomSettings();
-function openPicker(mode: 'create' | 'practice') {
-  pickerMode = mode;
-  $('create-title').textContent = mode === 'create' ? 'Create a room' : 'Practice';
-  createGoText.textContent = mode === 'create' ? 'CREATE ROOM' : 'START PRACTICE';
-  roomSettingsBtn.hidden = mode !== 'create'; // practice has no room rules
-  setRoomSettings(false);
-  syncHeroMeta();
-  openModal(createModal);
-}
-createOpenBtn.addEventListener('click', () => openPicker('create'));
-practiceBtn.addEventListener('click', () => openPicker('practice'));
-roomSettingsBtn.addEventListener('click', () => setRoomSettings(roomSettings.hidden));
-
 
 playBtn.addEventListener('click', lock);
 canvas.addEventListener('click', () => {
