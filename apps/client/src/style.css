@@ -86,7 +86,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0f1013; col
 @keyframes hplow { 50% { opacity: 0.55; } }
 
 /* Weapons down the right edge: silhouettes and their number, the one in hand bright */
-#bottom-right { position: absolute; right: 26px; bottom: 112px; }
+#bottom-right { position: absolute; right: 26px; bottom: 30%; }
 #wp-list { display: grid; justify-items: end; gap: 12px; }
 .wp-row { display: flex; align-items: center; gap: 10px; padding: 0; border: 0; opacity: 0.3; transition: opacity 0.2s; }
 .wp-main { display: grid; justify-items: end; }
@@ -107,9 +107,9 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0f1013; col
 .nade-tile.on { opacity: 0.95; }
 .nade-tile.on .k { color: #fff; }
 .nade-tile.out { opacity: 0.12; }
-/* Ammo alone in the bottom-right corner */
-#bottom-ammo { position: absolute; right: 26px; bottom: 24px; }
-#ammo-box { position: relative; display: grid; justify-items: end; gap: 4px; min-width: 110px; padding: 0; }
+/* Ammo at the bottom centre (Valorant); the grenades stay in the weapon column */
+#bottom-ammo { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); }
+#ammo-box { position: relative; display: grid; justify-items: center; gap: 4px; min-width: 110px; padding: 0; }
 #ammo { display: flex; align-items: baseline; gap: 6px; height: 44px; font-size: 44px; font-weight: 700; line-height: 44px; font-variant-numeric: tabular-nums; white-space: nowrap; text-shadow: var(--hud-shadow); }
 #ammo-box:has(#ammo.none) { display: none; }
 #ammo small { font-size: 17px; color: rgba(255, 255, 255, 0.5); font-weight: 700; padding-left: 0; border: 0; line-height: 18px; }
@@ -125,7 +125,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0f1013; col
 #wp-att .glyph { width: 12px; height: 12px; }
 #wp-att .glyph.on { color: #e2574c; }
 #fire-mode { font-size: 9px; font-weight: 700; letter-spacing: 0.22em; color: rgba(255, 255, 255, 0.5); text-shadow: var(--hud-shadow); }
-#reload-hint { position: absolute; right: 0; top: -18px; display: flex; align-items: center; gap: 5px; padding: 0; background: none;
+#reload-hint { position: absolute; left: 50%; transform: translateX(-50%); top: -18px; display: flex; align-items: center; gap: 5px; padding: 0; background: none;
   color: #ec7a70; font-size: 10px; font-weight: 700; letter-spacing: 0.2em; visibility: hidden; white-space: nowrap; text-shadow: var(--hud-shadow); }
 #hud #reload-hint .key-glyph.cap { color: #ec7a70; }
 #reload-hint.show { visibility: visible; }
