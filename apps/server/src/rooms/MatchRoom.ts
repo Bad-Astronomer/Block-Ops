@@ -135,6 +135,8 @@ const HISTORY = 64;
  * module-level objects, so overrides are process-wide: every room gets the same values (and the broadcast).
  */
 const DEV_TUNING = process.env.NODE_ENV !== 'production';
+/** Seconds the dead can't hurt you after you get back up (picked up or self-revived; owner). */
+const ZOMBIES_REVIVE_SAFE = 3;
 let tuneOverrides: Record<string, number> = {};
 const liveRooms = new Set<MatchRoom>();
 /** Every map × time × weather a vote can pick (same ids as the client's map cards). */
@@ -242,6 +244,8 @@ interface ServerPlayer {
   zRevive: number;
   zReviver: number;
   zSelfRevived: boolean;
+  /** Zombies: just got back up; the dead can't hurt you until this tick. */
+  zSafeUntil: number;
   /** Set for bots (docs/design/BOTS.md): their AI. `client` is then a stand-in that drops messages. */
   bot: BotBrain | null;
 }
@@ -366,7 +370,10 @@ export class MatchRoom extends Room {
           p.zDowned = false;
           p.hp = this.maxHp;
           p.lastDamageTick = this.serverTick;
-          p.protectedUntil = this.serverTick + TICK_RATE; // a second to get your bearings
+          // Back up (picked up or self-revived): a few seconds the dead can't hurt you, shooting or not (owner). The
+          // shimmer (spawn protection) shows it to everyone, though firing ends that part early.
+          p.zSafeUntil = this.serverTick + Math.round(ZOMBIES_REVIVE_SAFE * TICK_RATE);
+          p.protectedUntil = p.zSafeUntil;
           p.client.send('zdown', [0, 0, 0]);
         },
         bleedOut: (id) => {
@@ -615,6 +622,7 @@ export class MatchRoom extends Room {
       zRevive: 0,
       zReviver: 0,
       zSelfRevived: false,
+      zSafeUntil: 0,
       bot: null,
     };
     if (bot) p.bot = new BotBrain(p, BOT_PROFILES[bot], id);
@@ -742,7 +750,7 @@ export class MatchRoom extends Room {
   /** A zombie's swipe landed (test mode): like damage(), with no attacking player. */
   private zombieHurt(v: ServerPlayer, amount: number, zx: number, zz: number) {
     if (v.zDowned) return; // already down: a second swipe in the same moment does nothing
-    if (!v.alive || this.serverTick < v.protectedUntil || this.phase !== 'playing') return;
+    if (!v.alive || this.serverTick < v.protectedUntil || this.serverTick < v.zSafeUntil || this.phase !== 'playing') return;
     const dealt = Math.min(v.hp, amount);
     v.hp -= amount;
     v.lastDamageTick = this.serverTick;
