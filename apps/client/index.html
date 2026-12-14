@@ -25,9 +25,7 @@
         background: linear-gradient(180deg, #1b1c20, #131417); box-shadow: inset 0 0 0 2px #0b0b0c, inset 0 0 40px rgba(216, 66, 58, 0.05); }
       .ld-screen::after { content: ''; position: absolute; inset: 0; pointer-events: none;
         background: repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.025) 0 1px, transparent 1px 3px), radial-gradient(ellipse at 50% 40%, transparent 55%, rgba(0, 0, 0, 0.35) 100%); }
-      .ld-bar-top { display: flex; align-items: center; padding-bottom: 10px; border-bottom: 2px solid rgba(255, 255, 255, 0.09); }
-      .ld-brand { font-family: 'Black Ops One', 'Segoe UI', system-ui, sans-serif; font-size: 22px; letter-spacing: 0.04em; }
-      .ld-brand span, .ld-brand-big span { color: #d8423a; }
+      .ld-brand-big span { color: #d8423a; }
       .ld-mid { flex: 1; display: grid; place-content: center; justify-items: center; gap: 16px; text-align: center; }
       .ld-brand-big { font-family: 'Black Ops One', 'Segoe UI', system-ui, sans-serif; font-size: clamp(40px, 7vw, 76px); letter-spacing: 0.04em; line-height: 1; }
       .ld-status { display: flex; justify-content: space-between; width: min(460px, 70vw); color: #8b8d93; font-size: 11px; font-weight: 700; letter-spacing: 0.22em; text-transform: uppercase; }
@@ -41,7 +39,6 @@
       <div class="ld-tab">
         <i class="ld-cam"></i><i class="ld-screw" style="top:10px;left:12px"></i><i class="ld-screw" style="top:10px;right:12px"></i><i class="ld-screw" style="bottom:10px;left:12px"></i><i class="ld-screw" style="bottom:10px;right:12px"></i>
         <div class="ld-screen">
-          <div class="ld-bar-top"><b class="ld-brand">BLOCK<span>OPS</span></b></div>
           <div class="ld-mid">
             <div class="ld-brand-big">BLOCK<span>OPS</span></div>
             <div class="ld-status"><span id="ld-label">Loading the game</span><b id="ld-pct">0%</b></div>
