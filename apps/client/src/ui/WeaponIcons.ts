@@ -106,7 +106,8 @@ export function grenadeIcon(id: string): Promise<string> {
     mesh.rotation.x = -0.12;
     scene.add(mesh);
     r.render(scene, frame(mesh, W, H, 1.12));
-    const url = withBand(r.domElement, id);
+    // Flashbang / smoke: their model's own light ring takes the colour. Frag / molotov have none: a painted band.
+    const url = MODEL_RING.has(id) ? tintRing(r.domElement, id) : withBand(r.domElement, id);
     releaseSoon();
     return url;
   });
@@ -118,11 +119,78 @@ export function grenadeIcon(id: string): Promise<string> {
  */
 export const NADE_BAND: Record<string, string> = { frag: '#e2453c', flash: '#efe3a0', smoke: '#9cc8ec', molotov: '#f08a2c' };
 
+/** Grenades whose model already has a light ring around it (owner: reuse it rather than painting a new one). */
+const MODEL_RING = new Set(['flash', 'smoke']);
+
+const toCanvas = (src: HTMLCanvasElement) => {
+  const c = document.createElement('canvas');
+  c.width = src.width;
+  c.height = src.height;
+  const g = c.getContext('2d', { willReadFrequently: true })!;
+  g.drawImage(src, 0, 0);
+  return { c, g };
+};
+/** A light, unsaturated pixel: the model's ring (pale band) rather than its dark body. */
+const isRing = (r: number, g: number, b: number) => {
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+  return mx > 150 && (mx - mn) / mx < 0.3;
+};
+
+/** Rows [top, bottom] of the model's light ring in a lit render (the longest run of mostly-light rows), or null. */
+function findRing(px: Uint8ClampedArray, w: number, h: number): [number, number] | null {
+  let best: [number, number] | null = null, start = -1, gap = 0;
+  for (let y = 0; y <= h; y++) {
+    let solid = 0, light = 0;
+    if (y < h) {
+      for (let x = 0; x < w; x++) {
+        const i = (y * w + x) * 4;
+        if (px[i + 3]! < 40) continue;
+        solid++;
+        if (isRing(px[i]!, px[i + 1]!, px[i + 2]!)) light++;
+      }
+    }
+    const ring = solid > 0 && light >= 2 && light / solid > 0.35;
+    if (ring) {
+      if (start < 0) start = y;
+      gap = 0;
+    } else if (start >= 0 && ++gap > 1) {
+      const end = y - gap;
+      if (!best || end - start > best[1] - best[0]) best = [start, end];
+      start = -1;
+      gap = 0;
+    }
+  }
+  return best;
+}
+
+/** Colour the model's own ring: its light pixels in the ring rows become the grenade's colour, keeping their shading. */
+function tintRing(src: HTMLCanvasElement, id: string): string {
+  const { c, g } = toCanvas(src);
+  const img = g.getImageData(0, 0, c.width, c.height);
+  const px = img.data;
+  const rows = findRing(px, c.width, c.height);
+  const col = new THREE.Color(NADE_BAND[id] ?? '#ffffff');
+  if (!rows) return withBand(src, id);
+  for (let y = Math.max(0, rows[0] - 1); y <= Math.min(c.height - 1, rows[1] + 1); y++) {
+    for (let x = 0; x < c.width; x++) {
+      const i = (y * c.width + x) * 4;
+      if (px[i + 3]! < 40 || !isRing(px[i]!, px[i + 1]!, px[i + 2]!)) continue;
+      const shade = Math.min(1.1, Math.max(px[i]!, px[i + 1]!, px[i + 2]!) / 175);
+      px[i] = Math.min(255, col.r * 255 * shade);
+      px[i + 1] = Math.min(255, col.g * 255 * shade);
+      px[i + 2] = Math.min(255, col.b * 255 * shade);
+    }
+  }
+  g.putImageData(img, 0, 0);
+  return c.toDataURL('image/png');
+}
+
 /**
  * The rendered image as a PNG data URL, with the grenade's band painted across its body (only where the grenade
- * is: source-atop): a stripe at ~55-70 % of the grenade's height, under the lever and cap.
+ * is: source-atop). `rows`: exactly where (the model's ring, for the HUD silhouette); otherwise a stripe at
+ * ~52-68 % of the grenade's height, under the lever and cap.
  */
-function withBand(src: HTMLCanvasElement, id: string): string {
+function withBand(src: HTMLCanvasElement, id: string, rows: [number, number] | null = null): string {
   const color = NADE_BAND[id];
   if (!color) return src.toDataURL('image/png');
   const c = document.createElement('canvas');
@@ -139,7 +207,12 @@ function withBand(src: HTMLCanvasElement, id: string): string {
   const h = bottom - top;
   g.globalCompositeOperation = 'source-atop';
   g.fillStyle = color;
-  g.fillRect(0, Math.round(top + h * 0.52), c.width, Math.max(2, Math.round(h * 0.16)));
+  if (rows) {
+    // At HUD size the model's ring is only a pixel or two: widen it around its middle so it reads.
+    const mid = (rows[0] + rows[1]) / 2, bh = Math.max(rows[1] - rows[0] + 1, Math.round(h * 0.14), 3);
+    g.fillRect(0, Math.round(mid - bh / 2), c.width, bh);
+  }
+  else g.fillRect(0, Math.round(top + h * 0.52), c.width, Math.max(2, Math.round(h * 0.16)));
   return c.toDataURL('image/png');
 }
 
@@ -158,8 +231,19 @@ export function weaponSilhouette(id: string, tight = false): Promise<string> {
     const wm = await loadWeaponModel(v.file, v.kind === 'knife' ? SIL_KNIFE_LENGTH : v.length);
     const mesh = new THREE.Mesh(wm.geometry, SILHOUETTE);
     scene.add(mesh);
-    r.render(scene, frame(mesh, W, H, 1.02, tight ? 0 : SIL_MIN_SPAN / 2));
-    const url = tight ? withBand(r.domElement, id) : r.domElement.toDataURL('image/png');
+    const cam = frame(mesh, W, H, 1.02, tight ? 0 : SIL_MIN_SPAN / 2);
+    // HUD grenade tiles: the band goes where the model's own ring is (flashbang / smoke), found in a lit render
+    // with the same framing; the others get the painted band.
+    let rows: [number, number] | null = null;
+    if (tight && MODEL_RING.has(id)) {
+      const lscene = lit();
+      lscene.add(new THREE.Mesh(wm.geometry, WEAPON_MATERIAL));
+      r.render(lscene, cam);
+      const { c, g } = toCanvas(r.domElement);
+      rows = findRing(g.getImageData(0, 0, c.width, c.height).data, c.width, c.height);
+    }
+    r.render(scene, cam);
+    const url = tight ? withBand(r.domElement, id, rows) : r.domElement.toDataURL('image/png');
     releaseSoon();
     return url;
   });
