@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { MAP_GROUPS, MUDLINE_ZOMBIES, RAPIER, USE_RANGE, WEAPONS, gateReach, type GateDef, type ZombiesLayout } from '@blockops/shared';
+import { MUDLINE_LIP_WIRE, MUDLINE_ZOMBIES, RAPIER, USE_RANGE, WEAPONS, addLipWire, gateGroups, gateReach, type GateDef, type ZombiesLayout } from '@blockops/shared';
 import { weaponSilhouette } from '../ui/WeaponIcons.ts';
 import { enableFlashlights } from '../render/Flashlights.ts';
 import type { Effects } from '../render/Effects.ts';
@@ -18,6 +18,7 @@ export class ZombiesWorld {
   private gateBodies: (RAPIER.RigidBody | null)[] = [];
   private open: boolean[] = [];
   private world: RAPIER.World | null = null;
+  private wireBody: RAPIER.RigidBody | null = null;
 
   constructor(private effects: Effects) {
     const wood = new THREE.MeshLambertMaterial({ color: WOOD });
@@ -29,6 +30,7 @@ export class ZombiesWorld {
       bag: new THREE.MeshLambertMaterial({ color: SANDBAG }),
       bagDark: new THREE.MeshLambertMaterial({ color: SANDBAG_DARK }),
     };
+    this.group.add(buildLipWire(MUDLINE_LIP_WIRE));
     for (const g of this.layout.gates) {
       const gate = buildBlocker(g, mats);
       this.gateMeshes.push(gate);
@@ -63,6 +65,7 @@ export class ZombiesWorld {
   /** The client's own physics world (movement prediction): closed gates get the same colliders as on the server. */
   attachPhysics(world: RAPIER.World) {
     this.world = world;
+    this.wireBody = addLipWire(world, MUDLINE_LIP_WIRE);
     this.layout.gates.forEach((_, i) => { if (!this.open[i]) this.addBody(i); });
   }
 
@@ -71,7 +74,7 @@ export class ZombiesWorld {
     const [x0, y0, z0, x1, y1, z1] = this.layout.gates[i]!.box;
     const body = this.world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
     this.world.createCollider(
-      RAPIER.ColliderDesc.cuboid((x1 - x0) / 2, (y1 - y0) / 2, (z1 - z0) / 2).setTranslation((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2).setCollisionGroups(MAP_GROUPS),
+      RAPIER.ColliderDesc.cuboid((x1 - x0) / 2, (y1 - y0) / 2, (z1 - z0) / 2).setTranslation((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2).setCollisionGroups(gateGroups(this.layout.gates[i]!)),
       body,
     );
     this.gateBodies[i] = body;
@@ -124,6 +127,8 @@ export class ZombiesWorld {
   }
 
   dispose() {
+    if (this.wireBody && this.world) this.world.removeRigidBody(this.wireBody);
+    this.wireBody = null;
     for (let i = 0; i < this.gateBodies.length; i++) {
       const b = this.gateBodies[i];
       if (b && this.world) this.world.removeRigidBody(b);
@@ -194,6 +199,76 @@ function buildBlocker(g: GateDef, m: Mats): THREE.Group {
 }
 
 const SANDBAG = 0x6b5d45, SANDBAG_DARK = 0x574b37;
+
+/** A coil of barbed wire seen from the side, drawn once: overlapping loops with barbs, on a clear background. */
+function wireTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 128;
+  const g = c.getContext('2d')!;
+  g.strokeStyle = '#2c2e33';
+  g.lineWidth = 2.2;
+  for (let i = -1; i < 9; i++) {
+    g.beginPath();
+    g.ellipse(i * 30 + 15, 70, 26, 50, 0.25, 0, Math.PI * 2);
+    g.stroke();
+  }
+  g.lineWidth = 2;
+  for (let k = 0; k < 70; k++) {
+    // Barbs: little crossed ticks scattered along the loops.
+    const x = (k * 37) % 256, y = 22 + ((k * 53) % 96);
+    g.beginPath();
+    g.moveTo(x - 4, y - 3); g.lineTo(x + 4, y + 3);
+    g.moveTo(x - 4, y + 3); g.lineTo(x + 4, y - 3);
+    g.stroke();
+  }
+  // Top strand.
+  g.beginPath();
+  g.moveTo(0, 22); g.lineTo(256, 20);
+  g.stroke();
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = THREE.RepeatWrapping;
+  return t;
+}
+
+/**
+ * The lip wire: tiles of about a metre along each run, two crossed alpha-tested planes per tile (one upright, one
+ * leaning out), in one instanced draw. ~1400 quads for the whole map.
+ */
+function buildLipWire(boxes: readonly number[]): THREE.InstancedMesh {
+  const tiles: { x: number; y: number; z: number; len: number; yaw: number }[] = [];
+  for (let i = 0; i + 6 <= boxes.length; i += 6) {
+    const x0 = boxes[i]!, y0 = boxes[i + 1]!, z0 = boxes[i + 2]!, x1 = boxes[i + 3]!, z1 = boxes[i + 5]!;
+    const alongX = x1 - x0 >= z1 - z0;
+    const len = alongX ? x1 - x0 : z1 - z0;
+    const n = Math.max(1, Math.round(len));
+    for (let k = 0; k < n; k++) {
+      const t = (k + 0.5) / n;
+      tiles.push({ x: alongX ? x0 + (x1 - x0) * t : (x0 + x1) / 2, y: y0, z: alongX ? (z0 + z1) / 2 : z0 + (z1 - z0) * t, len: len / n, yaw: alongX ? 0 : Math.PI / 2 });
+    }
+  }
+  const geo = new THREE.PlaneGeometry(1, 1.25);
+  geo.translate(0, 0.62, 0);
+  const mat = new THREE.MeshLambertMaterial({ map: wireTexture(), transparent: false, alphaTest: 0.4, side: THREE.DoubleSide });
+  const mesh = new THREE.InstancedMesh(geo, mat, tiles.length * 2);
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), s = new THREE.Vector3();
+  let j = 0;
+  tiles.forEach((tl, i) => {
+    for (const lean of [0, 0.5]) {
+      e.set(lean, tl.yaw, 0, 'YXZ');
+      q.setFromEuler(e);
+      p.set(tl.x, tl.y, tl.z);
+      s.set(tl.len * 1.08, lean ? 0.8 : 1, 1); // a little overlap so the runs look continuous
+      m.compose(p, q, s);
+      mesh.setMatrixAt(j++, m);
+    }
+    void i;
+  });
+  mesh.instanceMatrix.needsUpdate = true;
+  mesh.frustumCulled = false;
+  return mesh;
+}
 
 /** Same reach as the server's (ZombieTest DOWNED_RANGE). */
 const DOWNED_REACH = 1.8;

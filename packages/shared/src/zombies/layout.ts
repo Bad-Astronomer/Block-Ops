@@ -1,6 +1,7 @@
 import type { LoadoutIds } from '../weapons/defs.ts';
 import type { MoveInput } from '../movement.ts';
 import type { WeaponInput } from '../weapons/WeaponState.ts';
+import { MAP_GROUPS, RAPIER, WIRE_GROUPS } from '../physics/world.ts';
 
 /**
  * Zombies on Mudline: the interactive layout (ZOMBIES.md → The map; TRD-006 §4.2) shared by the server (rules,
@@ -42,6 +43,25 @@ export interface ZombiesLayout {
   wallBuys: WallBuyDef[];
 }
 
+/** Collision groups for a blocker: wire stops players only (shots go through); the rest are solid like the map. */
+export const gateGroups = (g: GateDef) => (g.kind === 'wire' ? WIRE_GROUPS : MAP_GROUPS);
+
+/**
+ * The lip wire (MUDLINE_LIP_WIRE boxes) as colliders on one fixed body: players can't get over it, everything else
+ * ignores it. Same on the server and in the client's prediction physics.
+ */
+export function addLipWire(world: RAPIER.World, boxes: readonly number[]): RAPIER.RigidBody {
+  const body = world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
+  for (let i = 0; i + 6 <= boxes.length; i += 6) {
+    const x0 = boxes[i]!, y0 = boxes[i + 1]!, z0 = boxes[i + 2]!, x1 = boxes[i + 3]!, y1 = boxes[i + 4]!, z1 = boxes[i + 5]!;
+    world.createCollider(
+      RAPIER.ColliderDesc.cuboid((x1 - x0) / 2, (y1 - y0) / 2, (z1 - z0) / 2).setTranslation((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2).setCollisionGroups(WIRE_GROUPS),
+      body,
+    );
+  }
+  return body;
+}
+
 /** How far (m) someone standing at `feet` is from a blocker, for E: either side works. */
 export function gateReach(g: GateDef, feet: { x: number; y: number; z: number }): number {
   const [x0, y0, z0, x1, y1, z1] = g.box;
@@ -63,6 +83,9 @@ const exitWire = (x: number, row: number, n: number): GateDef => ({
   box: [x, -1.4, row - 2.6, x + 2, 0.6, row - 1.4],
 });
 
+/** The same blocker on the north side (the map is mirrored in z). */
+const mirrorNorth = (g: GateDef): GateDef => ({ ...g, id: g.id + '-north', done: g.done + ' on the north side', box: [g.box[0], g.box[1], -g.box[5], g.box[3], g.box[4], -g.box[2]] });
+
 export const MUDLINE_ZOMBIES: ZombiesLayout = {
   gates: [
     ...commGates,
@@ -78,6 +101,13 @@ export const MUDLINE_ZOMBIES: ZombiesLayout = {
     { id: 'cross-east', kind: 'barricade', prompt: 'Break the barricade', done: 'opened the cross tunnel', cost: 1000, box: [21.4, -4, 14, 21.7, -1.6, 16] },
     // The bunker under the central crater: its door at the tunnel mouth (the collapse in its roof opens onto no-man's-land).
     { id: 'bunker', kind: 'gate', prompt: 'Open the bunker door', done: 'opened the bunker', cost: 1250, box: [-1, -4, 6.35, 1, -1.6, 6.65] },
+    // The north tunnel's mouth into the bunker: the north side opens later (Z3), so this stays shut for now.
+    { id: 'bunker-north', kind: 'gate', prompt: 'Open the north tunnel', done: 'opened the north tunnel', cost: 1500, box: [-1, -4, -6.65, 1, -1.6, -6.35] },
+    // The north side (Z3) is the mirror of the south: its ways over the top are wired shut too, so nobody walks in
+    // from no-man's-land early.
+    ...[exitWire(-22, 23, 1), exitWire(-9, 23, 2), exitWire(8, 25, 3), exitWire(21, 25, 4)].map(mirrorNorth),
+    mirrorNorth({ id: 'nest-west', kind: 'wire', prompt: 'Cut the wire', done: 'cut a way out of the west MG nest', cost: 1000, box: [-22.6, -1.4, 11, -21.4, 0.6, 13] }),
+    mirrorNorth({ id: 'nest-east', kind: 'wire', prompt: 'Cut the wire', done: 'cut a way out of the east MG nest', cost: 1000, box: [21.4, -1.4, 11, 22.6, 0.6, 13] }),
   ],
   wallBuys: [
     // Home Trench, on the back wall between the dugouts.

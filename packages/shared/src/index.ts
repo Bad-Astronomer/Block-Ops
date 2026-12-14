@@ -21,3 +21,4 @@ export * from './nav/FlowField.ts';
 export * from './zombies/Horde.ts';
 export * from './zombies/layout.ts';
 export * from './zombies/snap.ts';
+export * from './zombies/mudlineWire.ts';

@@ -1,7 +1,7 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { PLAYER } from '../constants.ts';
 import { createMoveState, stepMovement, type MoveInput, type MoveState } from '../movement.ts';
-import { PLAYER_GROUPS, PLAYER_MOVE_FILTER } from './world.ts';
+import { PLAYER_BODY_FILTER, PLAYER_GROUPS } from './world.ts';
 
 /** Max ledge height the player walks up without jumping (stairs are 0.4 m). */
 export const STEP_HEIGHT = 0.45;
@@ -145,7 +145,7 @@ export class PlayerBody {
       extra,
       true,
       undefined,
-      PLAYER_MOVE_FILTER,
+      PLAYER_BODY_FILTER,
       this.col,
     );
     return hit === null;
@@ -167,13 +167,13 @@ export class PlayerBody {
 
     const v = this.move.vel;
     const desired = { x: v.x * dt, y: v.y * dt, z: v.z * dt };
-    this.controller.computeColliderMovement(this.col, desired, undefined, PLAYER_MOVE_FILTER);
+    this.controller.computeColliderMovement(this.col, desired, undefined, PLAYER_BODY_FILTER);
     let moved = this.controller.computedMovement();
 
     // Rapier quirk: the downward "stick to ground" push occasionally makes the controller
     // treat the floor itself as an obstacle. If blocked and every contact was floor-like, retry flat.
     if (desired.y < 0 && this.move.grounded && Math.hypot(moved.x, moved.z) < Math.hypot(desired.x, desired.z) * 0.9 && this.onlyFloorContacts()) {
-      this.controller.computeColliderMovement(this.col, { x: desired.x, y: 0, z: desired.z }, undefined, PLAYER_MOVE_FILTER);
+      this.controller.computeColliderMovement(this.col, { x: desired.x, y: 0, z: desired.z }, undefined, PLAYER_BODY_FILTER);
       moved = this.controller.computedMovement();
     }
 
@@ -187,12 +187,12 @@ export class PlayerBody {
           ? moved.y > desired.y * 0.5 && !this.floorContact()
           : false;
     if (vBlocked) {
-      this.controller.computeColliderMovement(this.col, { x: 0, y: desired.y, z: 0 }, undefined, PLAYER_MOVE_FILTER);
+      this.controller.computeColliderMovement(this.col, { x: 0, y: desired.y, z: 0 }, undefined, PLAYER_BODY_FILTER);
       const upY = this.controller.computedMovement().y;
       if (Math.abs(upY) > Math.abs(moved.y)) {
         const c = this.col.translation();
         this.col.setTranslation({ x: c.x, y: c.y + upY, z: c.z });
-        this.controller.computeColliderMovement(this.col, { x: desired.x, y: 0, z: desired.z }, undefined, PLAYER_MOVE_FILTER);
+        this.controller.computeColliderMovement(this.col, { x: desired.x, y: 0, z: desired.z }, undefined, PLAYER_BODY_FILTER);
         const side = this.controller.computedMovement();
         moved = { x: side.x, y: upY, z: side.z } as typeof moved;
         this.col.setTranslation(c); // sync() below puts it at the final position
@@ -253,7 +253,7 @@ export class PlayerBody {
   private groundProbe(reach: number): number | null {
     const c = { x: this.feet.x, y: this.feet.y + this.height / 2, z: this.feet.z };
     const cast = (stopAtPenetration: boolean) =>
-      this.world.castShape(c, { x: 0, y: 0, z: 0, w: 1 }, { x: 0, y: -1, z: 0 }, this.col.shape, 0, reach, stopAtPenetration, undefined, PLAYER_MOVE_FILTER, this.col);
+      this.world.castShape(c, { x: 0, y: 0, z: 0, w: 1 }, { x: 0, y: -1, z: 0 }, this.col.shape, 0, reach, stopAtPenetration, undefined, PLAYER_BODY_FILTER, this.col);
     // First count a contact we're already touching (resting on a stair edge right after a step-up); if that contact
     // isn't floor-like (touching a wall), look past it for a floor further down.
     let hit = cast(true);
@@ -299,7 +299,7 @@ export class PlayerBody {
     const c = { x: this.feet.x, y: this.feet.y + this.height / 2, z: this.feet.z };
     const cast = (from: V3, dir: V3, dist: number) =>
       // stopAtPenetration=false: ignore overlaps we are moving out of (e.g. sunk 1 cm into the floor).
-      this.world.castShape(from, rot, dir, shape, 0.01, dist, false, undefined, PLAYER_MOVE_FILTER, this.col);
+      this.world.castShape(from, rot, dir, shape, 0.01, dist, false, undefined, PLAYER_BODY_FILTER, this.col);
 
     const upHit = cast(c, { x: 0, y: 1, z: 0 }, STEP_HEIGHT);
     const up = upHit ? upHit.time_of_impact : STEP_HEIGHT;

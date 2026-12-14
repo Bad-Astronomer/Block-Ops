@@ -20,12 +20,20 @@ export const GROUP = {
   MAP: 0x0001,
   PLAYER: 0x0002,
   HITBOX: 0x0004,
+  /** Zombies: barbed wire. Stops players walking; bullets, grenades and the horde go through. */
+  WIRE: 0x0008,
 } as const;
 export const groups = (membership: number, filter: number) => (membership << 16) | filter;
 export const MAP_GROUPS = groups(GROUP.MAP, 0xffff);
 export const PLAYER_GROUPS = groups(GROUP.PLAYER, GROUP.MAP);
-/** Query filter for player movement: only hits the map. */
+/** Query filter for line-of-sight, bullets, grenades and nav: only hits the map (not wire). */
 export const PLAYER_MOVE_FILTER = groups(GROUP.PLAYER, GROUP.MAP);
+/** The player's own body when moving: the map and barbed wire. */
+export const PLAYER_BODY_FILTER = groups(GROUP.PLAYER, GROUP.MAP | GROUP.WIRE);
+/** Barbed wire colliders: only player bodies bump into them. */
+export const WIRE_GROUPS = groups(GROUP.WIRE, GROUP.PLAYER);
+/** For otherwise unfiltered queries (client shots, camera): everything except wire. */
+export const NOT_WIRE = groups(0xffff, 0xffff & ~GROUP.WIRE);
 
 /** Quaternion from Euler angles in degrees, XYZ order (matches three.js). */
 export function eulerDegToQuat(r: [number, number, number]): { x: number; y: number; z: number; w: number } {

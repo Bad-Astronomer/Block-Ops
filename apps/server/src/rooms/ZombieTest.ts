@@ -7,13 +7,12 @@ import {
   ZState,
   navFor,
   DOWNED,
-  MAP_GROUPS,
   MUDLINE_ZOMBIES,
   USE_RANGE,
   type ZombiesLayout,
   zombieKindIndex,
   type MapDef,
-  type Vec3, gateReach, ZSNAP_FULL_EVERY, ZSNAP_REC, writeZRec, zsnapWants } from '@blockops/shared';
+  type Vec3, gateReach, ZSNAP_FULL_EVERY, ZSNAP_REC, writeZRec, zsnapWants, MUDLINE_LIP_WIRE, addLipWire, gateGroups } from '@blockops/shared';
 
 /**
  * Zombies **test mode** (dev server only, TRD-006): the shared horde engine running for real in a room — waves on
@@ -294,6 +293,7 @@ export class ZombieTest {
 
   private initGates() {
     for (let i = 0; i < this.layout.gates.length; i++) this.closeGate(i);
+    addLipWire(this.world, MUDLINE_LIP_WIRE); // barbed wire along every trench lip (players only; owner, round 4)
   }
 
   private closeGate(i: number) {
@@ -302,7 +302,7 @@ export class ZombieTest {
     const [x0, y0, z0, x1, y1, z1] = g.box;
     const body = this.world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
     this.world.createCollider(
-      RAPIER.ColliderDesc.cuboid((x1 - x0) / 2, (y1 - y0) / 2, (z1 - z0) / 2).setTranslation((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2).setCollisionGroups(MAP_GROUPS),
+      RAPIER.ColliderDesc.cuboid((x1 - x0) / 2, (y1 - y0) / 2, (z1 - z0) / 2).setTranslation((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2).setCollisionGroups(gateGroups(g)),
       body,
     );
     this.gateBodies[i] = body;

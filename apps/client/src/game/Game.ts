@@ -52,8 +52,7 @@ import {
   type SnapshotMsg,
   type SpawnMsg,
   type WeaponInput,
-  applyDowned,
-} from '@blockops/shared';
+  applyDowned, NOT_WIRE } from '@blockops/shared';
 import { Input } from '../input/Input.ts';
 import { Renderer } from '../render/Renderer.ts';
 import { buildMapMeshes } from '../render/MapBuilder.ts';
@@ -769,7 +768,7 @@ export class Game {
     const r = this.occRay;
     r.origin.x = c.x; r.origin.y = c.y; r.origin.z = c.z;
     r.dir.x = dx / len; r.dir.y = dy / len; r.dir.z = dz / len;
-    return s.physics.world.castRay(r, len - 0.3, true, undefined, undefined, s.player.colliderHandle) !== null;
+    return s.physics.world.castRay(r, len - 0.3, true, undefined, NOT_WIRE, s.player.colliderHandle) !== null;
   }
 
   private losFor(s: Session) {
@@ -784,7 +783,7 @@ export class Game {
         r.origin.x = from.x; r.origin.y = from.y; r.origin.z = from.z;
         r.dir.x = d.x; r.dir.y = d.y; r.dir.z = d.z;
         if (s.nades.smokeBlocks(from, to)) return false; // smoke hides name tags too
-        return s.physics.world.castRay(r, len - 0.05, true, undefined, undefined, s.player.colliderHandle) === null;
+        return s.physics.world.castRay(r, len - 0.05, true, undefined, NOT_WIRE, s.player.colliderHandle) === null;
       };
     }
     return this.losFn;
@@ -1769,7 +1768,7 @@ export class Game {
     const r = this.railRay;
     r.origin.x = from.x; r.origin.y = from.y; r.origin.z = from.z;
     r.dir.x = dir.x; r.dir.y = dir.y; r.dir.z = dir.z;
-    const hit = s.physics.world.castRayAndGetNormal(r, 120, true, undefined, undefined, s.player.colliderHandle);
+    const hit = s.physics.world.castRayAndGetNormal(r, 120, true, undefined, NOT_WIRE, s.player.colliderHandle);
     out.copy(from).addScaledVector(dir, hit ? hit.timeOfImpact : 120);
     if (hit && normal) normal.set(hit.normal.x, hit.normal.y, hit.normal.z);
     return hit ? hit.timeOfImpact : -1;

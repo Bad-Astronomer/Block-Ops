@@ -23,8 +23,7 @@ import {
   type WeaponInput,
   type WeaponState,
   modsFor,
-  type WeaponMods,
-} from '@blockops/shared';
+  type WeaponMods, NOT_WIRE } from '@blockops/shared';
 import type { Physics } from './Physics.ts';
 
 export interface ShotResult {
@@ -190,7 +189,7 @@ export class Weapon {
   ): ShotResult {
     const origin = ctx.eye.clone();
     const ray = new RAPIER.Ray(origin, dir);
-    const hit = this.physics.world.castRayAndGetNormal(ray, range, true, undefined, undefined, ctx.exclude);
+    const hit = this.physics.world.castRayAndGetNormal(ray, range, true, undefined, NOT_WIRE, ctx.exclude);
     const r: ShotResult = { origin, dir, end: origin.clone().addScaledVector(dir, range), normal: null, targetId: null, playerId: null, head: false, killed: false, melee };
     let mapT = range;
     if (hit) {
@@ -206,7 +205,7 @@ export class Weapon {
     }
     if (melee && r.targetId === null) {
       // Practice dummies: the same forgiving hit volume as players get (a ball swept along the swing).
-      const sweep = this.physics.world.castShape(origin, { x: 0, y: 0, z: 0, w: 1 }, dir, new RAPIER.Ball(pad), 0, mapT, false, undefined, undefined, ctx.exclude);
+      const sweep = this.physics.world.castShape(origin, { x: 0, y: 0, z: 0, w: 1 }, dir, new RAPIER.Ball(pad), 0, mapT, false, undefined, NOT_WIRE, ctx.exclude);
       const tag = sweep ? this.physics.tags.get(sweep.collider.handle) : undefined;
       if (sweep && tag?.kind === 'target') {
         r.targetId = tag.id;
