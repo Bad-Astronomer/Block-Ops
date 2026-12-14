@@ -26,6 +26,8 @@ interface View {
 }
 
 const BLOOD = [0x4a0c0c, 0x6e1010, 0x2a0606];
+/** Share of ordinary (head-on) deaths that still burst into blocks (owner: far rarer than before; head pops always do). */
+const BODY_BURST = 0.08;
 const UP = new THREE.Vector3(0, 1, 0);
 
 /** Spread the server's small sequential seeds over the whole RNG range (so skins etc. vary). */
@@ -100,7 +102,8 @@ export class ZombiesClient {
       if (head) {
         this.effects.cubeBurst(at, pal, 0.7);
         this.effects.cubeBurst(at.setY(v.y + 1.25 * v.root.scale.x), [0x6e1010, 0x4a0c0c, 0x6e1010, 0x2a0606, 0x6e1010, 0x4a0c0c], 0.5);
-      } else this.effects.cubeBurst(at, pal, 0.5);
+      } else if (Math.random() < BODY_BURST) this.effects.cubeBurst(at, pal, 0.4);
+      // Otherwise they just tumble and lie there (owner): you can't be sure it's dead.
     } else if (v.boss) {
       v.boss.die();
       this.effects.cubeBurst(at, [...BLOOD, 0x33342b, 0x3f3833, 0x6e1010], 2);

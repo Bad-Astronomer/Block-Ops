@@ -1096,6 +1096,7 @@ export class Game {
       }
       this.zworld.tickRepair(s.player.feet, !this.zDowned && this.input.down('KeyE'), frameDt);
       this.breachMarks();
+      this.zworld.aimAt(this.camera);
       this.zhud.setPrompt(this.zworld.prompt(s.player.feet, me?.loadout ?? [], this.zhud.pointsNow, downed), this.zDowned);
     } else {
       this.zhud.setPrompt(null);

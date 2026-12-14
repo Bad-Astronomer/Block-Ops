@@ -80,8 +80,8 @@ const START_POINTS = 500;
 const PTS = { hit: 5, kill: 20, head: 35, knife: 45, wave: 50, revive: 50 } as const;
 /** Headshot damage multiplier on zombies (the shooting code in MatchRoom uses it). */
 export const ZOMBIE_HEADSHOT = 4;
-/** Share of headshot kills that blow the head off (owner: rare). */
-const HEAD_POP = 0.12;
+/** Share of headshot kills that blow the head off (owner, round 5: more often than 1 in 8; the rest just tumble). */
+const HEAD_POP = 0.35;
 /** A wave doesn't end while any zombie is this close (m) to a standing player. */
 const DANGER_R = 12;
 /** How close you need to be to pick someone up (m). */

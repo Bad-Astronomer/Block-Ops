@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { BREACH, FIRE_STEPS, MUDLINE, MUDLINE_LIP_WIRE, MUDLINE_LIP_WIRE_BRIDGE, MUDLINE_LIP_WIRE_LOW, MUDLINE_ZOMBIES, RAPIER, USE_RANGE, WEAPONS, addLipWire, addZombieMapPieces, breachToRepair, gateGroups, gateReach, type BreachDef, type GateDef, type WallBuyDef, type ZombiesLayout } from '@blockops/shared';
 import { WEAPON_MATERIAL, loadWeaponModel } from '../render/WeaponModels.ts';
 import { visualFor } from './WeaponCatalog.ts';
@@ -28,6 +28,10 @@ export class ZombiesWorld {
   private plankMeshes: THREE.Mesh[][] = [];
   /** A red rag on the post of a breach that's been torn open (owner: a broken barricade has to be easy to spot). */
   private rags: THREE.Mesh[] = [];
+  /** The guns on the walls: outlined while you aim at one. */
+  private wallGuns: WallGun[] = [];
+  private aimRay = new THREE.Ray();
+  private aimHit = new THREE.Vector3();
   /** Nailing a plank back: which breach, and how far into it (s). */
   private repairB = -1;
   private repairT = 0;
@@ -94,7 +98,11 @@ export class ZombiesWorld {
       this.group.add(gate);
     }
     // Wall-buys: the gun itself hanging on two pegs, clear of the boards and posts on the wall.
-    for (const w of this.layout.wallBuys) this.group.add(hangGun(w, dark));
+    for (const w of this.layout.wallBuys) {
+      const g = hangGun(w, dark);
+      this.wallGuns.push(g);
+      this.group.add(g.holder);
+    }
   }
 
   /** The client's own physics world (movement prediction): closed gates get the same colliders as on the server. */
@@ -190,6 +198,19 @@ export class ZombiesWorld {
 
   private splinters(br: BreachDef) {
     this.effects.cubeBurst(new THREE.Vector3(br.x, br.y + 0.6, br.z + br.ground * 0.1), [WOOD, WOOD_DARK, 0x6a5238, WOOD, WOOD_DARK, 0x3a3026], 0.6);
+  }
+
+  /** Per frame: outline the wall gun you're pointing at (within reach of buying it, a few metres). */
+  aimAt(camera: THREE.Camera) {
+    camera.getWorldPosition(this.aimRay.origin);
+    camera.getWorldDirection(this.aimRay.direction);
+    let best: WallGun | null = null, bestD = 4.5;
+    for (const g of this.wallGuns) {
+      if (!g.box || !this.aimRay.intersectBox(g.box, this.aimHit)) continue;
+      const d = this.aimHit.distanceTo(this.aimRay.origin);
+      if (d < bestD) { bestD = d; best = g; }
+    }
+    for (const g of this.wallGuns) if (g.outline) g.outline.visible = g === best;
   }
 
   /** Planks left on each breach, for the HUD's breach markers. */
@@ -398,14 +419,15 @@ function buildWire(boxes: readonly number[], low: ReadonlySet<number>, bridge: R
  * A wall-buy: the gun on two pegs on the trench wall, its side to you. Pushed out just past whatever sticks out of the
  * wall there (revetment boards, posts), measured from the map's blocks (some are drawn only, with no collider).
  */
-function hangGun(w: WallBuyDef, wood: THREE.Material): THREE.Group {
+function hangGun(w: WallBuyDef, wood: THREE.Material): WallGun {
   const holder = new THREE.Group();
+  const out: WallGun = { holder, outline: null, box: null };
   const fx = -Math.sin(w.yaw), fz = -Math.cos(w.yaw); // out of the wall, into the trench
   const tx = Math.cos(w.yaw), tz = -Math.sin(w.yaw); // along the wall
   const v = visualFor(w.weapon);
-  const len = v.length * (v.kind === 'pistol' ? 2.2 : 1.6); // bigger than in the hand (1.2-1.5x there): it has to read on a wall
+  const len = v.length * (v.kind === 'pistol' ? 3.3 : 2.4); // well over in-hand size (1.2-1.5x there): it has to read on a wall at night
   // How far things stand out of the wall over the gun's footprint (its length along the wall, ±0.3 m in height).
-  let out = 0;
+  let stand = 0;
   for (const b of MUDLINE.blocks) {
     const hy = b.s[1] / 2;
     if (b.p[1] + hy < w.p[1] - 0.3 || b.p[1] - hy > w.p[1] + 0.3) continue;
@@ -419,24 +441,77 @@ function hangGun(w: WallBuyDef, wood: THREE.Material): THREE.Group {
     }
     if (along1 < -len / 2 - 0.1 || along0 > len / 2 + 0.1) continue; // not behind the gun
     if (depth > 0.6) continue; // that's something standing in the trench, not the wall
-    out = Math.max(out, depth);
+    stand = Math.max(stand, depth);
   }
-  holder.position.set(w.p[0] + fx * out, w.p[1], w.p[2] + fz * out);
+  holder.position.set(w.p[0] + fx * stand, w.p[1], w.p[2] + fz * stand);
   holder.rotation.y = w.yaw;
   // Pegs (local −Z = into the trench).
   for (const px of [-len * 0.28, len * 0.22]) {
-    const peg = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.16), wood);
-    peg.position.set(px, -0.09, -0.08);
+    const peg = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.2), wood);
+    peg.position.set(px, -0.12, -0.1);
     holder.add(peg);
   }
+  // A soft warm glow on the wall behind it (drawn, no light: cheap), so it shows up in the dark.
+  const glow = new THREE.Mesh(new THREE.PlaneGeometry(len * 1.5, Math.max(0.7, len * 0.55)), glowMaterial());
+  glow.rotation.y = Math.PI; // face the trench (local −Z)
+  glow.position.set(0, 0, -0.015);
+  holder.add(glow);
   void loadWeaponModel(v.file, len).then((wm) => {
-    const gun = new THREE.Mesh(wm.geometry, WEAPON_MATERIAL);
+    const gun = new THREE.Mesh(wm.geometry, WALL_GUN_MATERIAL);
     gun.rotation.y = Math.PI / 2; // barrel along the wall, its side facing the trench
     const thick = (wm.box.max.x - wm.box.min.x) / 2;
-    gun.position.set(0, 0, -(thick + 0.03)); // sitting on the pegs, just off the wall
+    gun.position.set(0, 0, -(thick + 0.04)); // sitting on the pegs, just off the wall
     holder.add(gun);
+    // Outline: the same gun, back faces only, pushed out along smoothed normals (shown while you aim at it).
+    const hull = mergeVertices(new THREE.BufferGeometry().setAttribute('position', wm.geometry.getAttribute('position').clone()), 1e-4);
+    hull.computeVertexNormals();
+    const outline = new THREE.Mesh(hull, OUTLINE_MATERIAL);
+    outline.rotation.copy(gun.rotation);
+    outline.position.copy(gun.position);
+    outline.visible = false;
+    holder.add(outline);
+    out.outline = outline;
+    holder.updateMatrixWorld(true);
+    out.box = new THREE.Box3().setFromObject(gun).expandByScalar(0.08);
   });
-  return holder;
+  return out;
+}
+
+interface WallGun { holder: THREE.Group; outline: THREE.Mesh | null; box: THREE.Box3 | null }
+
+/** Wall guns: the shared weapon colours with a little warmth of their own, so they read at night. */
+const WALL_GUN_MATERIAL = (() => {
+  const m = WEAPON_MATERIAL.clone();
+  m.emissive = new THREE.Color(0x2a2520);
+  return m;
+})();
+
+/** Soft off-white hull for the aimed-at wall gun (red is kept for danger). */
+const OUTLINE_MATERIAL = (() => {
+  const m = new THREE.MeshBasicMaterial({ color: 0xecebe8, side: THREE.BackSide, fog: false });
+  m.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', 'vec3 transformed = vec3( position ) + normal * 0.022;');
+  };
+  return m;
+})();
+
+let GLOW: THREE.MeshBasicMaterial | null = null;
+/** A warm radial glow, additive, drawn once. */
+function glowMaterial(): THREE.MeshBasicMaterial {
+  if (GLOW) return GLOW;
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d')!;
+  const grad = g.createRadialGradient(64, 64, 4, 64, 64, 64);
+  grad.addColorStop(0, 'rgba(255,214,160,0.55)');
+  grad.addColorStop(0.5, 'rgba(255,190,130,0.18)');
+  grad.addColorStop(1, 'rgba(255,170,110,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 128, 128);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  GLOW = new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: true });
+  return GLOW;
 }
 
 /** Same reach as the server's (ZombieTest DOWNED_RANGE). */
