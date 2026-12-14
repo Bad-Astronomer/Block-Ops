@@ -457,7 +457,7 @@ function hangGun(w: WallBuyDef, wood: THREE.Material): WallGun {
   glow.position.set(0, 0, -0.015);
   holder.add(glow);
   void loadWeaponModel(v.file, len).then((wm) => {
-    const gun = new THREE.Mesh(wm.geometry, WALL_GUN_MATERIAL);
+    const gun = new THREE.Mesh(wm.geometry, WEAPON_MATERIAL) // plain and dark (owner): the glow behind is what shows it;
     gun.rotation.y = Math.PI / 2; // barrel along the wall, its side facing the trench
     const thick = (wm.box.max.x - wm.box.min.x) / 2;
     gun.position.set(0, 0, -(thick + 0.04)); // sitting on the pegs, just off the wall
@@ -478,13 +478,6 @@ function hangGun(w: WallBuyDef, wood: THREE.Material): WallGun {
 }
 
 interface WallGun { holder: THREE.Group; outline: THREE.Mesh | null; box: THREE.Box3 | null }
-
-/** Wall guns: the shared weapon colours with a little warmth of their own, so they read at night. */
-const WALL_GUN_MATERIAL = (() => {
-  const m = WEAPON_MATERIAL.clone();
-  m.emissive = new THREE.Color(0x2a2520);
-  return m;
-})();
 
 /** Soft off-white hull for the aimed-at wall gun (red is kept for danger). */
 const OUTLINE_MATERIAL = (() => {
