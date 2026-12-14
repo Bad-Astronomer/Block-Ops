@@ -58,6 +58,9 @@ import {
   WEAPONS,
   ZOMBIES_START_LOADOUT,
   ZOMBIES_SPARE_MAGS,
+  ZOMBIES_SOLO,
+  ZOMBIE_GUN_MUL,
+  SHOTGUN_PIERCE,
   applyDowned,
   applyMud,
   inDeepMud,
@@ -774,7 +777,8 @@ export class MatchRoom extends Room {
   private zFillAmmo(p: ServerPlayer, slot: number) {
     const d = p.loadout[slot];
     if (d?.kind !== 'gun') return;
-    p.weapon.reserve[slot] = d.magSize * (d.class === 'pistol' ? ZOMBIES_SPARE_MAGS.pistol : ZOMBIES_SPARE_MAGS.other);
+    const mags = (d.class === 'pistol' ? ZOMBIES_SPARE_MAGS.pistol : ZOMBIES_SPARE_MAGS.other) + (this.humanCount() === 1 ? ZOMBIES_SOLO.extraMags : 0);
+    p.weapon.reserve[slot] = d.magSize * mags;
   }
 
   /** Zombies: tell the player their ammo ('zammo' [reserve 1, reserve 2] (+ [mag 1, mag 2] after a swap)). */
@@ -1160,7 +1164,11 @@ export class MatchRoom extends Room {
     // Zombies (test mode): no rewind yet (they are server-side, there is no lag to compensate for their own moves).
     const zh = this.zombies ? this.zombies.rayHit(eye, dir, best ? best.t : mapT, visual ? 0 : meleePad) : null;
     if (zh) best = null;
-    const endT = zh ? zh.t : best ? best.t : mapT;
+    // Shotgun pellets go on through the crowd (owner): every zombie along the pellet's path, up to a few.
+    const gunDef = WEAPONS[weapon];
+    const gunClass = gunDef?.kind === 'gun' ? gunDef.class : '';
+    const pierced = zh && this.zombies && gunClass === 'shotgun' ? this.zombies.rayHitAll(eye, dir, best ? best.t : mapT, SHOTGUN_PIERCE.pierce) : null;
+    const endT = pierced?.length ? pierced[pierced.length - 1]!.t : zh ? zh.t : best ? best.t : mapT;
     if (visual) {
       shooter.lastShotTick = this.serverTick;
       this.botsHear(shooter, eye, WEAPONS[weapon]);
@@ -1172,17 +1180,25 @@ export class MatchRoom extends Room {
       );
     }
     if (zh && this.zombies) {
-      // Headshots ×4 on zombies (owner, after Z1: small ones die to one pistol headshot, body shots take a few).
-      const dmg = damageFor('chest', zh.t) * (zh.head ? ZOMBIE_HEADSHOT : 1) * backstabMul;
-      const at = { x: eye.x + dir.x * zh.t, y: eye.y + dir.y * zh.t, z: eye.z + dir.z * zh.t };
-      const killed = this.zombies.damage(zh.i, dmg, zh.head, shooter.yaw, at, { id: shooter.id, knife: !visual });
-      const hitMsg: HitMsg = [0, Math.round(dmg), zh.head ? 1 : 0, killed ? 1 : 0];
-      shooter.client.send('hit', hitMsg);
-      if (killed) {
-        shooter.kills++;
-        if (zh.head) shooter.headshots++;
-        this.broadcastRoster();
+      // Headshots ×4 on zombies (owner, after Z1: small ones die to one pistol headshot, body shots take a few);
+      // by gun class (owner, round 5: SMGs softer, shotguns harder and through the crowd).
+      const mul = ZOMBIE_GUN_MUL[gunClass] ?? 1;
+      const hits = pierced?.length ? pierced : [zh];
+      let fall = 1, anyKill = false;
+      for (const h of hits) {
+        const dmg = damageFor('chest', h.t) * (h.head ? ZOMBIE_HEADSHOT : 1) * backstabMul * mul * fall;
+        fall *= SHOTGUN_PIERCE.falloff;
+        const at = { x: eye.x + dir.x * h.t, y: eye.y + dir.y * h.t, z: eye.z + dir.z * h.t };
+        const killed = this.zombies.damage(h.i, dmg, h.head, shooter.yaw, at, { id: shooter.id, knife: !visual });
+        const hitMsg: HitMsg = [0, Math.round(dmg), h.head ? 1 : 0, killed ? 1 : 0];
+        shooter.client.send('hit', hitMsg);
+        if (killed) {
+          shooter.kills++;
+          if (h.head) shooter.headshots++;
+          anyKill = true;
+        }
       }
+      if (anyKill) this.broadcastRoster();
       return;
     }
     if (!best) return;

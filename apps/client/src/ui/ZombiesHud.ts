@@ -200,7 +200,7 @@ export class ZombiesHud {
     const el = this.el('zm-prompt');
     if (!el) return;
     const prog = p?.progress !== undefined && p.progress >= 0 ? Math.round(p.progress * 20) / 20 : -1;
-    const key = p && !hidden ? `${p.key}|${p.text}|${p.cost}|${p.ok}|${prog}` : '';
+    const key = p && !hidden && !this.overShown ? `${p.key}|${p.text}|${p.cost}|${p.ok}|${prog}` : '';
     if (key === this.promptKey) return;
     this.promptKey = key;
     el.hidden = !key;
@@ -217,7 +217,7 @@ export class ZombiesHud {
     if (!el) return;
     const [down = 0, secs = 0, prog = 0] = m;
     this.downed = down === 1;
-    el.hidden = !this.downed;
+    el.hidden = !this.downed || this.overShown;
     if (!this.downed) return;
     el.innerHTML = prog > 0
       ? `<b>YOU'RE DOWN</b><span>Someone's getting you up</span><div class="zm-bar"><i style="width:${Math.round(prog * 100)}%"></i></div>`
@@ -244,6 +244,9 @@ export class ZombiesHud {
     el.innerHTML = `<b>THE LINE FELL</b><span>${held}</span><span>${kills} dead put back in the ground</span><small>A NEW GAME STARTS IN A FEW SECONDS</small>`;
     el.hidden = false;
     this.overShown = true;
+    // The end screen stands alone: no "you're down", prompts or warnings under it.
+    for (const id of ['zm-down', 'zm-prompt', 'zm-revive', 'zm-mud']) { const o = this.el(id); if (o) o.hidden = true; }
+    this.promptKey = '';
   }
   private overShown = false;
   /** A new game started (wave back to 0): clear the end screen. */

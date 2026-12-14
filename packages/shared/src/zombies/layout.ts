@@ -239,6 +239,14 @@ export const MUDLINE_ZOMBIES: ZombiesLayout = {
 export const ZOMBIES_START_LOADOUT: LoadoutIds = ['karambit', 'service'];
 /** Spare magazines a gun comes with in Zombies (pistols fewer). */
 export const ZOMBIES_SPARE_MAGS = { pistol: 3, other: 4 } as const;
+/** Playing alone (owner, round 5: solo needs a hand): extra spare magazines per gun, and points × this. */
+export const ZOMBIES_SOLO = { extraMags: 2, points: 1.5 } as const;
+/**
+ * Damage to zombies by gun class (owner, round 5): SMGs hit softer, shotguns chew through a crowd. Shotgun pellets go
+ * on through up to `pierce` zombies, each one after the first taking `pierceFalloff` less.
+ */
+export const ZOMBIE_GUN_MUL: Record<string, number> = { smg: 0.7, shotgun: 1.6, rifle: 1, sniper: 1, pistol: 1 };
+export const SHOTGUN_PIERCE = { pierce: 4, falloff: 0.75 } as const;
 
 /** Going down (ZOMBIES.md → the loop): crawl at this share of normal speed, pistol only, 30 s to be picked up. */
 export const DOWNED = { speedMul: 0.35, slot: 1, bleedOut: 30, reviveTime: 3, selfRevive: 4 } as const;

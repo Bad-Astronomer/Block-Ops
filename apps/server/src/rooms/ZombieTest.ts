@@ -12,7 +12,7 @@ import {
   type ZombiesLayout,
   zombieKindIndex,
   type MapDef,
-  type Vec3, gateReach, ZSNAP_FULL_EVERY, ZSNAP_REC, writeZRec, zsnapWants, MUDLINE_LIP_WIRE, addLipWire, gateGroups, BREACH, addZombieMapPieces, breachToRepair, zombieNavFor } from '@blockops/shared';
+  type Vec3, gateReach, ZSNAP_FULL_EVERY, ZSNAP_REC, writeZRec, zsnapWants, MUDLINE_LIP_WIRE, addLipWire, gateGroups, BREACH, ZOMBIES_SOLO, addZombieMapPieces, breachToRepair, zombieNavFor } from '@blockops/shared';
 
 /**
  * Zombies **test mode** (dev server only, TRD-006): the shared horde engine running for real in a room — waves on
@@ -220,6 +220,7 @@ export class ZombieTest {
 
   /** Give (or take, if negative) points; tells that player (the HUD shows the change). */
   award(id: number, n: number) {
+    if (n > 0 && this.host.humans().length === 1) n = Math.round(n * ZOMBIES_SOLO.points); // solo bonus (owner)
     const v = this.pointsOf(id) + n;
     this.points.set(id, v);
     this.host.sendTo(id, 'zpts', [v, n]);
@@ -737,7 +738,23 @@ export class ZombieTest {
    * Nearest zombie a ray hits before `maxT` (rotated boxes: head, body; scaled per kind; a crawler lies flat).
    * `pad` widens the boxes (knife swings).
    */
-  rayHit(o: Vec3, d: Vec3, maxT: number, pad = 0): { i: number; t: number; head: boolean } | null {
+  private pierceHits: { i: number; t: number; head: boolean }[] = [];
+  /** Every zombie along the ray (nearest first, at most `max`): shotgun pellets go through the crowd. */
+  rayHitAll(o: Vec3, d: Vec3, maxT: number, max: number): readonly { i: number; t: number; head: boolean }[] {
+    const out = this.pierceHits;
+    out.length = 0;
+    let t0 = 0;
+    // Walk along: find the nearest, then the nearest past it, and so on (a handful at most).
+    for (let k = 0; k < max; k++) {
+      const hit = this.rayHit(o, d, maxT, 0, t0, out);
+      if (!hit) break;
+      out.push(hit);
+      t0 = hit.t;
+    }
+    return out;
+  }
+
+  rayHit(o: Vec3, d: Vec3, maxT: number, pad = 0, minT = 0, skip: readonly { i: number }[] = []): { i: number; t: number; head: boolean } | null {
     const h = this.horde;
     let best: { i: number; t: number; head: boolean } | null = null;
     for (let i = 0; i < h.cap; i++) {
@@ -758,7 +775,7 @@ export class ZombieTest {
       const tl = th !== null && (tb === null || th <= tb) ? th : tb;
       if (tl === null) continue;
       const tw = tl * s;
-      if (tw < maxT && (!best || tw < best.t)) best = { i, t: tw, head: tl === th };
+      if (tw < maxT && tw >= minT && (!best || tw < best.t) && !skip.some((s) => s.i === i)) best = { i, t: tw, head: tl === th };
     }
     return best;
   }

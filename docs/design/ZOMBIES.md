@@ -340,3 +340,10 @@ trenches (long sightlines, room to kite), and the trench walls hid the horde.
 29. A wave doesn't end while any zombie is within 12 m of a standing player: you're still fighting it (owner).
 30. Barricades are a plank fence on posts in a gap in the wire; a red rag marks an open one, and the HUD marks damaged
     ones near you. Wall-buys are the guns themselves on pegs, bigger than in the hand so they read.
+
+**Round 5 (2026-12-14):**
+31. Solo players get 1.5x points and two extra spare magazines per gun.
+32. Against zombies SMGs do 0.7x damage and shotguns 1.6x; shotgun pellets go on through up to 4 zombies (each one after
+    the first takes 25 % less), so a shot chews through a crowd.
+33. Head pops on about 35 % of headshot kills and always burst into blocks; other deaths only burst 8 % of the time and
+    otherwise just tumble (the "is it dead?" doubt).
