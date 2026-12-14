@@ -613,6 +613,16 @@ export class Game {
     net.onZRevive = (m) => this.zhud.onRevive(m, net.roster.get(m[0]!)?.name ?? 'them');
     net.onZDownedList = (m) => (this.zDownedIds = Array.isArray(m) ? m : []);
     net.onZOver = (m) => this.zhud.onOver(m);
+    net.onZShell = ([phase = 0, x = 0, y = 0, z = 0]) => {
+      const at = this.boomPos.set(x, y, z);
+      const d = this.camera.position.distanceTo(at);
+      if (phase === 0) this.sfx.incoming(x, y, z, d);
+      else {
+        // The blast itself comes as a normal 'boom'; a shell throws up far more mud.
+        this.effects.cubeBurst(at, [0x3a3128, 0x2c251e, 0x4a3d30, 0x3a3128, 0x241e18, 0x4a3d30], 1.8);
+        if (d < 14) this.landDip = Math.max(this.landDip, 0.12 * (1 - d / 14)); // a thump through your boots
+      }
+    };
     player.spawn(welcome.spawn.x, welcome.spawn.y, welcome.spawn.z, welcome.spawn.yaw);
     const weapon = new Weapon(physics);
     weapon.setLoadout(welcome.spawn.loadout, welcome.spawn.mods, welcome.spawn.nades);

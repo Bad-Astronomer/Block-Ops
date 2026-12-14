@@ -136,6 +136,8 @@ export class NetSession {
   onZRevive: (m: number[]) => void = () => {};
   onZDownedList: (m: number[]) => void = () => {};
   onZOver: (m: number[]) => void = () => {};
+  /** Zombies artillery: [0 incoming / 1 impact, x, y, z]. */
+  onZShell: (m: number[]) => void = () => {};
   lastZState: number[] | null = null;
   lastZAmmo: number[] | null = null;
   lastZDown: number[] | null = null;
@@ -219,6 +221,7 @@ export class NetSession {
     this.on('zrev', (m: number[]) => this.onZRevive(m));
     this.on('zdl', (m: number[]) => this.onZDownedList(m));
     this.on('zover', (m: number[]) => this.onZOver(m));
+    this.on('zshell', (m: number[]) => this.onZShell(m));
     this.on('spawn', (m: SpawnMsg) => this.onSpawn(m));
     this.on('match', (m: MatchMsg) => {
       this.match = m;

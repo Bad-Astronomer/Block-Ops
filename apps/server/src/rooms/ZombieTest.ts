@@ -1,3 +1,4 @@
+import { Shelling } from './Shelling.ts';
 import {
   Horde,
   PLAYER_MOVE_FILTER,
@@ -119,6 +120,8 @@ interface Surge {
 
 export class ZombieTest {
   readonly horde: Horde;
+  /** Artillery on the surface during waves (owner, round 4). */
+  private shells: Shelling;
   private seeds: Int32Array;
   private deadT: Float32Array;
   private seedSeq = 1;
@@ -152,6 +155,12 @@ export class ZombieTest {
   constructor(private world: RAPIER.World, map: MapDef, private host: ZombieHost) {
     const nav = navFor(map, world);
     this.horde = new Horde(nav, 256, (ax, ay, az, bx, by, bz) => this.los(ax, ay, az, bx, by, bz));
+    this.shells = new Shelling(nav, world, MUDLINE_LIP_WIRE, {
+      broadcast: (type, msg) => this.host.broadcast(type, msg),
+      hurt: (id, amount, x, z) => this.host.hurt(id, amount, x, z),
+      blastZombies: (x, y, z, r, dmg) => this.blast(x, y, z, r, dmg, 0),
+      surfaceZombie: () => this.randomSurfaceZombie(),
+    });
     this.seeds = new Int32Array(this.horde.cap);
     this.deadT = new Float32Array(this.horde.cap);
     this.bestDist = new Float32Array(this.horde.cap);
@@ -179,6 +188,7 @@ export class ZombieTest {
 
   /** New game: clear the horde, back to the first break. */
   reset() {
+    this.shells.reset();
     for (let i = 0; i < this.horde.cap; i++) this.horde.remove(i);
     this.wave = 0;
     this.horde.wave = 1;
@@ -254,6 +264,7 @@ export class ZombieTest {
     } else if (this.phase === 'break') this.tickBreak(dt);
     else this.tickWave(dt);
     this.tickPlayers(dt);
+    this.shells.tick(dt, this.tgt, EXPOSED_Y, this.phase === 'wave' && this.over < 0);
     const hud = this.hudMsg();
     const key = hud.join(',');
     if (key !== this.hudKey) {
@@ -491,6 +502,19 @@ export class ZombieTest {
     this.host.respawnDead();
     this.ready.clear();
     if (this.wave % 10 === 0) this.host.notice('The Major');
+  }
+
+  /** A random zombie up on the surface (for the shells), or null. */
+  private randomSurfaceZombie(): { x: number; y: number; z: number } | null {
+    const h = this.horde;
+    const start = Math.floor(Math.random() * h.cap);
+    for (let n = 0; n < h.cap; n++) {
+      const i = (start + n) % h.cap;
+      const st = h.state[i];
+      if (st === ZState.Free || st === ZState.Dead || st === ZState.Rise || h.y[i]! <= EXPOSED_Y) continue;
+      return { x: h.x[i]!, y: h.y[i]!, z: h.z[i]! };
+    }
+    return null;
   }
 
   private tickWave(dt: number) {

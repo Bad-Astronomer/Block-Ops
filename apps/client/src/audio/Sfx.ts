@@ -418,6 +418,33 @@ export class Sfx {
     }
   }
 
+  /**
+   * A shell coming in (Zombies artillery): a rushing, falling noise that swells for 1.6 s and cuts off at the impact
+   * (the explosion is played separately). Band-passed noise sweeping down, no whistle tone (owner: no shrill foley).
+   */
+  incoming(x: number, y: number, z: number, dist: number) {
+    if (!this.ok) return;
+    const c = this.ctx!;
+    const dest = this.spatial(x, y, z, Math.min(1, dist / 120));
+    const t = c.currentTime, dur = 1.6;
+    const src = c.createBufferSource();
+    src.buffer = this.noiseBuf;
+    src.loop = true;
+    const f = c.createBiquadFilter();
+    f.type = 'bandpass';
+    f.Q.value = 1.4;
+    f.frequency.setValueAtTime(950, t);
+    f.frequency.exponentialRampToValueAtTime(260, t + dur);
+    const g = c.createGain();
+    const peak = Math.max(0.05, 0.42 - dist / 160);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(peak, t + dur - 0.05);
+    g.gain.linearRampToValueAtTime(0, t + dur);
+    src.connect(f).connect(g).connect(dest);
+    src.start(t, Math.random() * 0.5);
+    src.stop(t + dur + 0.05);
+  }
+
   /** Grenade explosion at a world position: crack + long low rumble, muffled with distance. */
   explosion(x: number, y: number, z: number, dist: number) {
     if (!this.ok) return;
