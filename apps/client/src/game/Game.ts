@@ -73,6 +73,7 @@ import { ATT_BIT, Hud } from '../ui/Hud.ts';
 import { headUrl } from '../ui/HudIcons.ts';
 import type { ResultsData } from '../ui/ResultsTablet.ts';
 import type { BoardData, BoardRow } from '../ui/Scoreboard.ts';
+import type { PracticeInfo } from '../ui/LoadoutPanel.ts';
 import { Announcer } from '../ui/Announcer.ts';
 import type { Settings } from '../ui/settings.ts';
 import type { NetSession } from '../net/Net.ts';
@@ -285,6 +286,24 @@ export class Game {
   private finale: { s: Session; t: number; queue: { id: number; at: number }[]; show: number; data: ResultsData; me: boolean } | null = null;
 
   private boardT = 0;
+  /** Practice session counters (MATCH tab): bullets fired, bullets that hit a dummy, of those in the head. */
+  private prac = { shots: 0, hits: 0, heads: 0, t0: 0 };
+
+  /** Practice: what the MATCH tab shows instead of a scoreboard. Null outside practice. */
+  practiceInfo(): PracticeInfo | null {
+    const s = this.s;
+    if (!s || s.kind !== 'practice') return null;
+    return {
+      map: this.map.name,
+      variant: mapVariantId(this.mapId, this.map.time ?? 'day', this.map.weather ?? 'clear'),
+      targets: this.score,
+      shots: this.prac.shots,
+      hits: this.prac.hits,
+      heads: this.prac.heads,
+      seconds: (performance.now() - this.prac.t0) / 1000,
+      loadout: [this.settings.loadout[0], this.settings.loadout[1]],
+    };
+  }
 
   /** The live scoreboard (Tab tablet, MATCH tab): everyone's K / D / A, HS %, ping, who's dead. Null outside a match. */
   scoreboard(): BoardData | null {
@@ -623,6 +642,9 @@ export class Game {
     this.scene.add(nades.group);
     this.s = { kind: 'practice', physics, player, weapon, targets, net: null, remotes: null, pending: [], seq: 0, alive: true, hp: COMBAT.maxHp, death: null, lastKiller: 0, kills: [], maxHp: COMBAT.maxHp, spawnedAt: performance.now(), firedSinceSpawn: false, nades };
     this.score = 0;
+    this.mapId = mapById(mapId).id;
+    this.prac.shots = this.prac.hits = this.prac.heads = 0;
+    this.prac.t0 = performance.now();
     this.hud.setMode('practice');
     this.wantSlot = SLOT.primary;
     this.selectSlot(SLOT.primary, true);
@@ -1780,6 +1802,13 @@ export class Game {
           pointLights.flash(muzzle.x, muzzle.y, muzzle.z, MUZZLE_COLOR, s.weapon.suppressed ? 0.5 : 3.2, s.weapon.suppressed ? 4 : 9, 0.07);
         this.effects.tracer(muzzle, shot.end, s.weapon.suppressed); // suppressed: slightly fainter (owner)
         s.nades.carve(muzzle, shot.end); // bullets carve the smoke (visual only)
+      }
+      if (s.kind === 'practice' && !shot.melee) {
+        this.prac.shots++;
+        if (shot.targetId !== null) {
+          this.prac.hits++;
+          if (shot.head) this.prac.heads++;
+        }
       }
       // Dummies move and fall over: a hit puff, but no bullet hole stuck in the air.
       if (shot.normal) this.effects.impact(shot.end, shot.normal, shot.targetId !== null ? 0xe8553e : 0xd8d2c4, shot.targetId === null);

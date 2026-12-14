@@ -660,6 +660,18 @@ output { font-variant-numeric: tabular-nums; opacity: 0.8; }
   color: var(--acc); font: inherit; font-size: 11px; font-weight: 800; letter-spacing: 0.14em; cursor: pointer; }
 .tab-swapbtn:hover { background: rgba(216, 66, 58, 0.24); }
 .tab-swapbtn kbd { background: rgba(0, 0, 0, 0.3); color: var(--ink); }
+/* Input glyphs on the actions (Minecraft-style): the button you press, then what it does. */
+.key-glyph { display: inline-grid; place-items: center; flex: none; font-style: normal; }
+.key-glyph.cap { min-width: 20px; height: 20px; padding: 0 4px; box-sizing: border-box; border-radius: 3px; background: #ecebe8; color: #17181b;
+  font: 800 12px/1 ui-monospace, Menlo, monospace; box-shadow: inset 0 -3px 0 #a9a8a4; padding-bottom: 2px; }
+.key-glyph.mouse svg { width: 15px !important; height: 20px !important; fill: none; stroke: #ecebe8; stroke-width: 1.6; }
+.key-glyph.mouse .lb { fill: var(--red-500); stroke: none; }
+.tab-act { gap: 7px; padding: 5px 9px 5px 6px; font-weight: 800; letter-spacing: 0.1em; }
+.tab-act-mod { color: var(--ink); }
+.tab-act-swap { color: var(--ink); background: rgba(255, 255, 255, 0.07); }
+.tab-act:hover { color: var(--ink); background: rgba(216, 66, 58, 0.28); }
+.tab-slot:hover .tab-act-mod { background: rgba(216, 66, 58, 0.2); }
+.tab-swapbtn .key-glyph.cap { margin-right: 2px; }
 .tab-cust-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 240px; gap: 14px; }
 .tab-cust-left { min-height: 0; display: flex; flex-direction: column; gap: 10px; }
 .tab-preview { position: relative; height: 230px; flex: none; }
@@ -1046,7 +1058,7 @@ select.dd-native { position: absolute; width: 1px; height: 1px; opacity: 0; poin
 .pt-off { margin: 0; color: var(--dim); font-size: 12px; }
 
 /* a page: big preview left, map cards right, footer with the main action always bottom right */
-.pt-page { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 300px; grid-template-rows: minmax(0, 1fr) auto; gap: 14px 16px; }
+.pt-page { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 300px; grid-template-rows: minmax(0, 1fr); gap: 14px 16px; }
 .pt-hero { position: relative; min-height: 0; overflow: hidden; border-radius: 6px; background: #0c0d0f; border: 2px solid var(--line); }
 .pt-hero img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .pt-hero::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 45%, rgba(7, 7, 9, 0.92)); pointer-events: none; }
@@ -1090,18 +1102,31 @@ select.dd-native { position: absolute; width: 1px; height: 1px; opacity: 0; poin
 .pt-room-info small svg { width: 13px; height: 13px; stroke-width: 1.6; }
 .pt-room-n { font-size: 12px; font-weight: 800; }
 
-.pt-foot { grid-column: 1 / -1; display: flex; align-items: stretch; justify-content: space-between; gap: 12px; padding-top: 12px; border-top: 2px solid var(--line); }
-.pt-go, .pt-second { display: flex; align-items: center; gap: 14px; padding: 12px 18px; border-radius: 6px; color: var(--ink); cursor: pointer; text-align: left; }
-.pt-go { width: 300px; border: 0; background: linear-gradient(180deg, #e2554c, #c4362f); box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.25); }
-.pt-go:hover { filter: brightness(1.08); }
-.pt-go b { font-size: 19px; letter-spacing: 0.12em; }
-.pt-go small { display: flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; opacity: 0.85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pt-go small svg { width: 14px; height: 14px; flex: none; }
+/* All actions at the bottom of the right column (owner): secondary above, the primary last. */
+.pt-acts { margin-top: auto; display: grid; gap: 10px; padding-top: 14px; }
+.pt-go, .pt-second { display: flex; align-items: center; gap: 14px; width: 100%; box-sizing: border-box; padding: 12px 16px; border-radius: 6px; color: var(--ink); cursor: pointer; text-align: left; font: inherit; }
+/* Primary: one solid red slab, crisp white type, a darker icon well and an arrow (no washed-out gradient). */
+.pt-go { position: relative; gap: 12px; padding: 10px 12px 10px 10px; border: 0; overflow: hidden; color: #fff;
+  background: #c3362e; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 0 -3px 0 #8e241e, 0 6px 18px rgba(195, 54, 46, 0.25);
+  transition: background 0.1s, transform 0.1s, box-shadow 0.1s; }
+.pt-go::before { content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.045) 0 6px, transparent 6px 12px); }
+.pt-go:hover { background: #d23c33; transform: translateY(-1px); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.26), inset 0 -3px 0 #8e241e, 0 10px 24px rgba(210, 60, 51, 0.35); }
+.pt-go:active { transform: translateY(1px); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), inset 0 -1px 0 #8e241e; }
+.pt-go-ic { position: relative; display: grid; place-items: center; flex: none; width: 44px; height: 44px; border-radius: 4px; background: rgba(0, 0, 0, 0.22); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.15); }
+.pt-go-ic svg { width: 24px !important; height: 24px !important; stroke: #fff; }
+.pt-go > span { position: relative; flex: 1; }
+.pt-go b { font-size: 18px; letter-spacing: 0.14em; color: #fff; text-shadow: 0 1px 0 rgba(0, 0, 0, 0.25); }
+.pt-go small { display: flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; color: #f6d9d6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pt-go small svg { width: 14px; height: 14px; flex: none; stroke: #f6d9d6; }
+.pt-go-arrow { position: relative; display: grid; place-items: center; flex: none; transition: transform 0.12s; }
+.pt-go-arrow svg { width: 20px !important; height: 20px !important; stroke: #fff; stroke-width: 2.6; }
+.pt-go:hover .pt-go-arrow { transform: translateX(3px); }
 .pt-second { border: 2px solid var(--line); background: rgba(255, 255, 255, 0.05); }
 .pt-second:hover { background: rgba(255, 255, 255, 0.1); }
 .pt-second b { font-size: 14px; letter-spacing: 0.14em; }
 .pt-second small { color: var(--dim); font-size: 12px; font-weight: 600; }
-.pt-go:disabled, .pt-second:disabled { opacity: 0.45; cursor: default; filter: none; }
+.pt-go:disabled, .pt-second:disabled { opacity: 0.45; cursor: default; filter: none; transform: none; }
 
 /* main menu: the side cards are the same height; the outfits scroll inside theirs */
 #menu .mm-left, #menu .mm-right { height: min(600px, 100%); box-sizing: border-box; }
@@ -1299,3 +1324,27 @@ select.dd-native { position: absolute; width: 1px; height: 1px; opacity: 0; poin
   .settings .set-sec.set-wide { grid-template-columns: 1fr; }
   .tab-match { grid-template-columns: 1fr; }
 }
+
+/* ================================================================== MATCH tab in practice: the session card */
+.pr-hero { position: relative; flex: 1 1 180px; min-height: 150px; overflow: hidden; border: 2px solid var(--line); border-radius: 6px; background: #0c0d0f; }
+.pr-hero img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.pr-hero::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 35%, rgba(7, 7, 9, 0.92)); }
+.pr-hero-info { position: absolute; left: 16px; right: 16px; bottom: 12px; z-index: 1; display: grid; justify-items: start; gap: 6px; }
+.pr-hero-info > b { font-size: 30px; line-height: 1; letter-spacing: 0.08em; }
+.pr-hero-t { display: flex; align-items: center; gap: 6px; color: #c9c8c4; font-size: 13px; }
+.pr-hero-t svg { width: 16px; height: 16px; }
+.pr-hero-t em { font-style: normal; }
+.pr-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.pr-stat { display: grid; gap: 5px; align-content: start; padding: 10px 12px; border: 2px solid var(--line); border-radius: 6px; background: rgba(0, 0, 0, 0.18); }
+.pr-stat small { font-size: 10px; font-weight: 700; letter-spacing: 0.2em; color: var(--dim); }
+.pr-stat b { font: 700 24px/1 ui-monospace, Menlo, monospace; }
+.pr-stat .seg-bar { width: 100%; height: 6px; }
+.pr-stat span { font-size: 11px; color: var(--dim); }
+.pr-kit { display: grid; gap: 8px; padding: 10px 12px; border: 2px solid var(--line); border-radius: 6px; background: rgba(0, 0, 0, 0.18); }
+.pr-guns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.pr-gun { display: grid; grid-template-columns: 1fr; justify-items: start; gap: 2px; padding: 8px 10px; border-radius: 5px; background: rgba(255, 255, 255, 0.04); }
+.pr-gun small { font-size: 9px; font-weight: 700; letter-spacing: 0.2em; color: var(--dim); }
+.pr-gun img, .pr-gun > i { display: block; width: 100%; height: 52px; object-fit: contain; }
+.pr-gun b { font-size: 14px; letter-spacing: 0.04em; }
+.pr-hint { color: var(--dim); font-size: 11px; }
+.pr-hint b { color: var(--ink); font-weight: 700; }

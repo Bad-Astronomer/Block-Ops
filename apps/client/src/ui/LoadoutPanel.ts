@@ -1,3 +1,5 @@
+import { segBar } from './Segments.ts';
+import { mapVariants, pickIcons } from './MapPicker.ts';
 import { boardHead, boardKey, boardTable, type BoardData } from './Scoreboard.ts';
 import type { ResultsTablet } from './ResultsTablet.ts';
 import {
@@ -57,6 +59,8 @@ export interface LoadoutHost {
   match(): MatchTabInfo | null;
   /** The live scoreboard for the MATCH tab (null: none, e.g. practice). */
   board(): BoardData | null;
+  /** Practice: the session card for the MATCH tab instead of a scoreboard. */
+  practice(): PracticeInfo | null;
   matchAction(a: 'resume' | 'leave' | 'team' | 'restart' | 'invite'): void;
   /** The settings form (moved into the SETTINGS tab while it's shown). */
   settingsForm(): HTMLElement;
@@ -70,6 +74,19 @@ export interface LoadoutHost {
 }
 
 /** What the MATCH tab shows. */
+/** Practice session, for the MATCH tab (Game.practiceInfo). */
+export interface PracticeInfo {
+  map: string;
+  /** mapVariantId: picks the thumbnail and the time / weather icons. */
+  variant: string;
+  targets: number;
+  shots: number;
+  hits: number;
+  heads: number;
+  seconds: number;
+  loadout: [string, string];
+}
+
 export interface MatchTabInfo {
   online: boolean;
   roomName: string;
@@ -163,6 +180,11 @@ function statRows(from: GunStat[], to?: GunStat[], onlyChanged = false): HTMLEle
   return bars;
 }
 
+/** Input glyphs for the action hints: a mouse with the left button lit, and a keycap. */
+const KEY_LMB =
+  '<i class="key-glyph mouse"><svg viewBox="0 0 16 22"><rect x="1.5" y="1.5" width="13" height="19" rx="6.5"/><path class="lb" d="M8 1.5A6.5 6.5 0 0 0 1.5 8V9h6.5z"/><path d="M8 1.5V9M1.5 9h13"/></svg></i>';
+const KEY_F = '<i class="key-glyph cap">F</i>';
+
 export class LoadoutPanel {
   private root = document.getElementById('loadout')!;
   private screen!: HTMLElement;
@@ -212,6 +234,15 @@ export class LoadoutPanel {
       'keydown',
       (e) => {
         const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
+        if (e.code === 'KeyF' && this.open && !typing && this.tab === 'loadout') {
+          // Bodycam: F swaps the weapon (from its customization screen, or the hovered home slot). Menu and match alike.
+          const slot = this.customSlot ?? (this.home.hidden ? null : this.hoverTile);
+          if (slot !== null) {
+            e.preventDefault();
+            this.showPicker(slot);
+          }
+          return;
+        }
         if (this.open && this.host.menu()) {
           // The menu tablet never closes: B goes to LOADOUT, Esc steps back (inside PLAY, then to PLAY).
           if (e.code === 'KeyB' && !typing) {
@@ -228,11 +259,6 @@ export class LoadoutPanel {
         if (e.code === 'KeyB' && !typing && (this.open || this.host.enabled())) {
           e.preventDefault();
           this.toggle();
-        } else if (e.code === 'KeyF' && this.open) {
-          // Bodycam: F swaps the weapon (from its customization screen, or the hovered home slot).
-          e.preventDefault();
-          const slot = this.customSlot ?? (this.home.hidden ? null : this.hoverTile);
-          if (slot !== null) this.showPicker(slot);
         } else if (e.code === 'Escape' && this.open) {
           // Esc's home is the MATCH tab (owner): from any other tab or sub-screen, Esc goes there; on MATCH it
           // resumes (or, between matches, goes back to RESULTS). Outside a match there's no MATCH tab: Esc closes.
@@ -344,13 +370,52 @@ export class LoadoutPanel {
 
   private fillBoard() {
     const d = this.host.board();
-    this.boardEl.hidden = !d;
-    this.matchView.classList.toggle('no-board', !d);
+    const p = d ? null : this.host.practice();
+    this.boardEl.hidden = !d && !p;
+    this.matchView.classList.toggle('no-board', !d && !p);
+    if (p) return this.fillPractice(p);
     if (!d) return;
     const k = boardKey(d);
     if (k === this.boardKey) return;
     this.boardKey = k;
     this.boardEl.innerHTML = boardHead(d) + boardTable(d);
+  }
+
+  /** Gun pictures for the practice card (async renders, kept once made). */
+  private gunPics = new Map<string, string>();
+
+  private fillPractice(p: PracticeInfo) {
+    const acc = p.shots ? Math.round((p.hits / p.shots) * 100) : 0;
+    const t = Math.floor(p.seconds);
+    const k = `p|${p.variant}|${p.targets}|${p.shots}|${p.hits}|${p.heads}|${t}|${p.loadout}|${this.gunPics.size}`;
+    if (k === this.boardKey) return;
+    this.boardKey = k;
+    const v = mapVariants().find((x) => x.id === p.variant);
+    const tile = (label: string, value: string, sub: string, frac = -1) =>
+      `<div class="pr-stat"><small>${label}</small><b>${value}</b>${frac >= 0 ? segBar(frac, 10) : ''}<span>${sub}</span></div>`;
+    const gun = (id: string, slot: string) => {
+      const pic = this.gunPics.get(id);
+      if (pic === undefined) {
+        this.gunPics.set(id, '');
+        void weaponIcon(id).then((url) => {
+          this.gunPics.set(id, url);
+          this.boardKey = '';
+          if (this.open && this.tab === 'match') this.fillBoard();
+        });
+      }
+      return `<div class="pr-gun"><small>${slot}</small>${pic ? `<img alt="" src="${pic}">` : '<i></i>'}<b>${WEAPONS[id]?.name ?? id}</b></div>`;
+    };
+    this.boardEl.innerHTML =
+      `<div class="pr-hero"><img alt="" src="${v?.thumb ?? ''}"><div class="pr-hero-info"><span class="tab-chip">PRACTICE</span><b>${p.map.toUpperCase()}</b>` +
+      `<span class="pr-hero-t">${v ? pickIcons(v) : ''}<em>Just you and the straw dummies</em></span></div></div>` +
+      `<div class="pr-stats">` +
+      tile('DUMMIES DOWN', String(p.targets), 'they get back up') +
+      tile('ACCURACY', `${acc}%`, `${p.hits} of ${p.shots} rounds hit`, acc / 100) +
+      tile('HEADSHOTS', String(p.heads), p.hits ? `${Math.round((p.heads / p.hits) * 100)}% of your hits` : 'aim a little higher') +
+      tile('TIME', `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`, 'this session') +
+      `</div>` +
+      `<div class="pr-kit"><div class="tab-slot-n">IN YOUR HANDS</div><div class="pr-guns">${gun(p.loadout[0], 'PRIMARY')}${gun(p.loadout[1], 'SECONDARY')}</div>` +
+      `<small class="pr-hint">Change guns on <b>LOADOUT</b>. They swap in on the spot here.</small></div>`;
   }
 
   private fillMatch(m: MatchTabInfo | null) {
@@ -444,8 +509,8 @@ export class LoadoutPanel {
       // (Spans, not buttons: the tile itself is a button.)
       tile.innerHTML = `<span class="tab-slot-k">${i + 1}</span><span class="tab-slot-n">${SLOT_NAMES[i]}</span><div class="tab-plate"><img alt=""></div>
         <div class="tab-slot-foot"><div class="tab-slot-meta"><b></b><small></small></div><div class="tab-slot-acts">
-          <span class="tab-act tab-act-mod" role="button" title="Modify: attachments">${ICON.wrench}<span>MODIFY</span></span>
-          <span class="tab-act tab-act-swap" role="button" title="Swap weapon (F)">${ICON.swap}<span>SWAP</span></span></div></div>`;
+          <span class="tab-act tab-act-mod" role="button" title="Click: attachments">${KEY_LMB}<span>MODIFY</span></span>
+          <span class="tab-act tab-act-swap" role="button" title="F: pick another weapon">${KEY_F}<span>SWAP</span></span></div></div>`;
       // SWAP (or F) = pick a different weapon; MODIFY or anywhere else on the tile = customize this weapon.
       tile.addEventListener('click', (e) => {
         if ((e.target as HTMLElement).closest('.tab-act-swap')) this.showPicker(i as 0 | 1 | 2);
@@ -516,7 +581,7 @@ export class LoadoutPanel {
     this.custom.hidden = true;
     const ch = document.createElement('div');
     ch.className = 'tab-pick-head';
-    ch.innerHTML = `<button class="tab-back" title="Back">${ICON.back}</button><b></b><small class="tab-cust-sub"></small><button class="tab-swapbtn" title="Swap weapon">${ICON.swap}<span>SWAP</span><kbd>F</kbd></button>`;
+    ch.innerHTML = `<button class="tab-back" title="Back">${ICON.back}</button><b></b><small class="tab-cust-sub"></small><button class="tab-swapbtn" title="Swap weapon">${KEY_F}<span>SWAP</span></button>`;
     ch.querySelector('.tab-back')!.addEventListener('click', () => this.showHome());
     ch.querySelector('.tab-swapbtn')!.addEventListener('click', () => this.customSlot !== null && this.showPicker(this.customSlot));
     this.customTitle = ch.querySelector('b')!;

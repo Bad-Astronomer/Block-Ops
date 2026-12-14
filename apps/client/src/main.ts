@@ -252,6 +252,7 @@ const loadoutPanel = new LoadoutPanel({
   pickReticle: (opticId, r) => game.pickReticle(opticId, r),
   enabled: () => true,
   board: () => (game.inMatch ? game.scoreboard() : null),
+  practice: () => (game.inMatch ? game.practiceInfo() : null),
   match: () => {
     if (!game.inMatch) return null;
     const net = game.session;

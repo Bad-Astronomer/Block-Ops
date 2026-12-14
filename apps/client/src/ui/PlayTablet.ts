@@ -58,6 +58,7 @@ const MODES: ModeDef[] = [
 
 const ICON = {
   back: '<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>',
+  next: '<svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>',
   close: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>',
   people: '<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3 19c.6-3.4 3-5.2 6-5.2s5.4 1.8 6 5.2"/><circle cx="17" cy="9" r="2.4"/><path d="M16.5 13.9c2.4.2 4 1.7 4.5 4.6"/></svg>',
   find: '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M15.5 15.5L20 20"/></svg>',
@@ -232,7 +233,10 @@ export class PlayTablet {
     return h;
   }
 
-  /** Page frame: left (hero or form), right (label + map cards + extras), footer (secondary left, primary bottom right). */
+  /**
+   * Page frame: left (hero or form, full height), right column (label + map cards + extras, then every action stacked
+   * at the bottom: secondary above the primary). Owner: all actionables on the right.
+   */
   private page(left: HTMLElement, right: HTMLElement[], secondary: HTMLElement | null, primary: HTMLElement) {
     const page = document.createElement('div');
     page.className = 'pt-page';
@@ -240,10 +244,12 @@ export class PlayTablet {
     side.className = 'pt-side';
     side.innerHTML = '<div class="pt-label">MAP</div>';
     side.append(...right);
-    const foot = document.createElement('div');
-    foot.className = 'pt-foot';
-    foot.append(secondary ?? document.createElement('span'), primary);
-    page.append(left, side, foot);
+    const acts = document.createElement('div');
+    acts.className = 'pt-acts';
+    if (secondary) acts.append(secondary);
+    acts.append(primary);
+    side.append(acts);
+    page.append(left, side);
     this.body.replaceChildren(page);
   }
 
@@ -252,7 +258,7 @@ export class PlayTablet {
     go.type = 'button';
     go.className = 'pt-go';
     go.disabled = disabled;
-    go.innerHTML = `${icon}<span><b></b><small></small></span>`;
+    go.innerHTML = `<i class="pt-go-ic">${icon}</i><span><b></b><small></small></span><i class="pt-go-arrow">${ICON.next}</i>`;
     go.querySelector('b')!.textContent = label;
     go.querySelector('small')!.innerHTML = subIcons ? subIcons + ' ' : '';
     go.querySelector('small')!.append(sub);
