@@ -347,3 +347,8 @@ trenches (long sightlines, room to kite), and the trench walls hid the horde.
     the first takes 25 % less), so a shot chews through a crowd.
 33. Head pops on about 35 % of headshot kills and always burst into blocks; other deaths only burst 8 % of the time and
     otherwise just tumble (the "is it dead?" doubt).
+
+**Round 6 (2026-12-14):**
+34. No loadouts in Zombies: the game hands out its own guns, all set up the same (a flashlight on every gun, a vertical
+    grip and the Holo Hood sight where they fit). The LOADOUT page is hidden in a Zombies game.
+35. The east comm trench sells the Auto-12 (1500) instead of the Sparrow sniper (useless against a horde).

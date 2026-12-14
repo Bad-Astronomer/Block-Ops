@@ -231,9 +231,27 @@ export const MUDLINE_ZOMBIES: ZombiesLayout = {
     // One in each comm trench, on its east wall under the roof.
     { weapon: 'breacher', cost: 1000, p: [-12.02, -0.9, 31.5], yaw: Math.PI / 2 },
     { weapon: 'kv47', cost: 1200, p: [0.98, -0.9, 31.5], yaw: Math.PI / 2 },
-    { weapon: 'sparrow', cost: 1100, p: [13.98, -0.9, 31.5], yaw: Math.PI / 2 },
+    // An automatic shotgun in the east trench (owner: the Sparrow sniper was useless against a horde).
+    { weapon: 'auto12', cost: 1500, p: [13.98, -0.9, 31.5], yaw: Math.PI / 2 },
   ],
 };
+
+/**
+ * Zombies hands out its own guns, set up the same for everyone (owner, round 6: your loadout's attachments don't carry
+ * over): a flashlight on every gun (pistols the compact one), a vertical grip and the Holo Hood sight where they fit.
+ */
+export function zombieKit(slots: Partial<Record<string, string[]>> | undefined): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!slots) return out;
+  const first = (slot: string, prefs: string[]) => {
+    const id = prefs.find((p) => slots[slot]?.includes(p));
+    if (id) out[slot] = id;
+  };
+  first('rail', ['flashlight-a', 'flashlight-b']);
+  first('underbarrel', ['foregrip-a']);
+  first('optic', ['holo-b', 'holo-a', 'reflex-a']);
+  return out;
+}
 
 /** Everyone starts with the knife in slot 1 (until they buy a gun) and a Service pistol in slot 2. */
 export const ZOMBIES_START_LOADOUT: LoadoutIds = ['karambit', 'service'];

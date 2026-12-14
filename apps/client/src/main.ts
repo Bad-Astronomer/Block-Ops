@@ -278,6 +278,7 @@ const loadoutPanel = new LoadoutPanel({
     return settingsForm;
   },
   menu: () => !game.inMatch,
+  noLoadout: () => game.inZombies,
   menuBack: () => {
     if (playTablet.atHome) return false;
     playTablet.back();

@@ -465,6 +465,11 @@ export class Game {
     return this.s !== null;
   }
 
+  /** In a Zombies game (its map pieces are up). */
+  get inZombies() {
+    return this.s !== null && this.zworld !== null;
+  }
+
   get session(): NetSession | null {
     return this.s?.net ?? null;
   }
@@ -1583,6 +1588,8 @@ export class Game {
   private opticInSlot(slot: number): string | null {
     const s = this.s;
     if (!s || slot > 1) return null;
+    // Zombies: the sight the game put on it (server mods), not your saved loadout's.
+    if (this.zworld) return s.weapon.mods.optic[slot] || null;
     return this.attachmentsFor(s.weapon.loadout[slot]!.id).optic ?? null;
   }
 
@@ -1610,6 +1617,7 @@ export class Game {
     void this.viewmodel.setSuppressed(s.weapon.suppressed);
     void this.viewmodel.setGrip(s.weapon.grip || null);
     void this.viewmodel.setRail(s.weapon.rail || null);
+    if (this.zworld) void this.viewmodel.setOptic(this.opticInSlot(this.wantSlot)); // a bought gun comes with its sight
     const supChanged = s.weapon.suppressed !== !!before.suppressed[slot];
     const gripChanged = s.weapon.grip !== (before.grip[slot] ?? '');
     const railChanged = s.weapon.rail !== (before.rail[slot] ?? '');

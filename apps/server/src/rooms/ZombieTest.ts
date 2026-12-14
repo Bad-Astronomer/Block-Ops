@@ -211,6 +211,7 @@ export class ZombieTest {
     for (let b = 0; b < this.layout.breaches.length; b++) this.horde.setPlanks(b, BREACH.planks);
     this.repairs.clear();
     this.host.broadcast('zstate', this.stateMsg());
+    this.host.broadcast('zdl', []); // nobody's down any more
     this.hudKey = '';
   }
 

@@ -71,6 +71,8 @@ export interface LoadoutHost {
   menu(): boolean;
   /** Esc on the PLAY tab: one screen back inside it. Returns false when it's already at its first screen. */
   menuBack(): boolean;
+  /** In a Zombies game: no LOADOUT page (the game hands out its own guns, owner). */
+  noLoadout(): boolean;
 }
 
 /** What the MATCH tab shows. */
@@ -328,6 +330,8 @@ export class LoadoutPanel {
     const resUp = !!this.res?.active;
     const menu = this.host.menu();
     if ((tab === 'results' || tab === 'vote') && !resUp) tab = this.host.match() ? 'match' : 'loadout';
+    const noLoadout = this.host.noLoadout();
+    if (tab === 'loadout' && noLoadout) tab = this.host.match() ? 'match' : 'play';
     const prev = this.tab;
     if (prev !== tab) this.views.get(prev)?.onHide?.();
     this.tab = tab;
@@ -336,6 +340,7 @@ export class LoadoutPanel {
     this.tabBtns.get('play')!.hidden = !menu;
     this.tabBtns.get('help')!.hidden = !menu;
     this.tabBtns.get('match')!.hidden = !m;
+    this.tabBtns.get('loadout')!.hidden = noLoadout;
     this.tabBtns.get('results')!.hidden = !resUp;
     this.tabBtns.get('vote')!.hidden = !resUp;
     this.root.classList.toggle('results-up', resUp);

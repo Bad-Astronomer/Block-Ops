@@ -58,6 +58,7 @@ import {
   CHAT_MAX,
   WEAPONS,
   ZOMBIES_START_LOADOUT,
+  zombieKit,
   ZOMBIES_SPARE_MAGS,
   ZOMBIES_SOLO,
   ZOMBIE_GUN_MUL,
@@ -878,6 +879,8 @@ export class MatchRoom extends Room {
       p.loadoutIds = [ZOMBIES_START_LOADOUT[0], ZOMBIES_START_LOADOUT[1]];
       p.pendingLoadout = null;
       p.zDowned = false;
+      // Tell them they're up (a new game after the line fell: otherwise their client stays crawling, prompts hidden).
+      if (notify) p.client.send('zdown', [0, 0, 0]);
     }
     p.loadout = makeLoadout(p.loadoutIds, p.nadeIds);
     p.protectedUntil = this.serverTick + Math.round(COMBAT.spawnProtection * TICK_RATE);
@@ -904,7 +907,9 @@ export class MatchRoom extends Room {
   /** A player's attachments for loadout slot 0/1, keeping only what fits the gun in that slot. */
   private attFor(p: ServerPlayer, slot: 0 | 1): AttachmentSet {
     const d = p.loadout[slot];
-    return d?.kind === 'gun' ? sanitizeAttachments(d.slots, p.att[slot]) : {};
+    if (d?.kind !== 'gun') return {};
+    // Zombies: the game's own set-up (flashlight etc.), not the player's loadout (owner).
+    return sanitizeAttachments(d.slots, this.zombies ? zombieKit(d.slots) : p.att[slot]);
   }
 
   /** The attachments currently applied to a player's weapons (sent to them). */
