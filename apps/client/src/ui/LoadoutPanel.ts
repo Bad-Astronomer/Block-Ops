@@ -616,9 +616,30 @@ export class LoadoutPanel {
     stage.append(this.previewWrap);
     this.slotList = document.createElement('div');
     this.slotList.className = 'cz-slots';
+    // Options: one row that scrolls sideways (owner): no scrollbar, arrow buttons at the ends when there's more.
+    const optRow = document.createElement('div');
+    optRow.className = 'cz-optrow';
     this.optionGrid = document.createElement('div');
     this.optionGrid.className = 'cz-opts';
-    main.append(stage, this.slotList, this.optionGrid);
+    const arrow = (dir: -1 | 1) => {
+      const a = document.createElement('span');
+      a.className = 'cz-arrow ' + (dir < 0 ? 'l' : 'r');
+      a.setAttribute('role', 'button');
+      a.title = dir < 0 ? 'More to the left' : 'More to the right';
+      a.innerHTML = dir < 0 ? ICON.back : ICON.fwd;
+      a.addEventListener('click', () => this.optionGrid.scrollBy({ left: dir * this.optionGrid.clientWidth * 0.8, behavior: 'smooth' }));
+      return a;
+    };
+    optRow.append(arrow(-1), this.optionGrid, arrow(1));
+    this.optionGrid.addEventListener('scroll', () => this.syncOptArrows(), { passive: true });
+    // A plain mouse wheel scrolls the row sideways.
+    this.optionGrid.addEventListener('wheel', (e) => {
+      if (Math.abs(e.deltaY) <= Math.abs(e.deltaX) || this.optionGrid.scrollWidth <= this.optionGrid.clientWidth) return;
+      e.preventDefault();
+      this.optionGrid.scrollBy({ left: e.deltaY });
+    }, { passive: false });
+    new ResizeObserver(() => this.syncOptArrows()).observe(this.optionGrid);
+    main.append(stage, this.slotList, optRow);
     const side = document.createElement('div');
     side.className = 'cz-side';
     this.optionInfo = document.createElement('div');
@@ -824,7 +845,24 @@ export class LoadoutPanel {
     }
     this.showOptionInfo(att[this.activeAttSlot] ?? null, w);
     this.renderReticle(att.optic ?? null);
+    // Keep the fitted option in view (the row scrolls), then the arrows match what's off-screen.
+    if (equipped) {
+      const e = equipped as HTMLElement, row = this.optionGrid;
+      const x = e.offsetLeft - row.offsetLeft;
+      if (x < row.scrollLeft || x + e.offsetWidth > row.scrollLeft + row.clientWidth) row.scrollLeft = Math.max(0, x - 24);
+    } else this.optionGrid.scrollLeft = 0;
+    this.syncOptArrows();
     if (focusOpt && equipped && kbdMode()) (equipped as HTMLElement).focus({ preventScroll: true });
+  }
+
+  /** Show the row's left / right arrows only when there's more that way. */
+  private syncOptArrows() {
+    const row = this.optionGrid;
+    const wrap = row.parentElement;
+    if (!wrap) return;
+    const more = row.scrollWidth - row.clientWidth;
+    wrap.classList.toggle('more-l', more > 1 && row.scrollLeft > 1);
+    wrap.classList.toggle('more-r', more > 1 && row.scrollLeft < more - 1);
   }
 
   /** Reticle shape + colour for the fitted optic (Bodycam-style): in the side panel, R / C cycle them. */

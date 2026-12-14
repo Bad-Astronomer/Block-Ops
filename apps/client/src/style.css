@@ -909,8 +909,8 @@ select.dd-native { position: absolute; width: 1px; height: 1px; opacity: 0; poin
 /* ---------- Results tablet (end of match): over the whole HUD ---------- */
 /* Results are pages of the one tablet (LoadoutPanel): darker backdrop over the HUD while they're up. */
 #loadout.results-up { background: radial-gradient(ellipse at center, rgba(9, 9, 11, 0.55), rgba(9, 9, 11, 0.88)); }
-.res-tab { width: min(1040px, calc(100vw - 32px)); }
-.res-tab .tab-screen { height: min(620px, calc(100vh - 70px)); gap: 12px; }
+.res-tab { width: min(1160px, calc(100vw - 32px)); }
+.res-tab .tab-screen { height: min(680px, calc(100vh - 70px)); gap: 12px; }
 .res-map { font-size: 11px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; }
 .res-head { display: flex; align-items: center; gap: 20px; padding: 2px 0 12px; border-bottom: 2px solid var(--line); }
 .res-title { margin: 0; font-size: 46px; line-height: 1; letter-spacing: 0.08em; font-weight: 700; color: var(--ink); }
@@ -1474,3 +1474,30 @@ select.dd-native { position: absolute; width: 1px; height: 1px; opacity: 0; poin
 }
 /* Map list: a gutter so the bar doesn't hug the cards */
 .pt-maps { padding-right: 6px; }
+
+/* In a match the tablet is the same size as the menu one (owner: one layout everywhere) */
+#loadout .tab { width: min(1160px, calc(100vw - 32px)); }
+#loadout .tab .tab-screen { height: min(680px, calc(100vh - 70px)); }
+
+/* Attachment options: one sideways row, no scrollbar; arrows (like the grenade tiles') when there's more */
+.cz-optrow { position: relative; flex: none; }
+#loadout .cz-opts { display: flex; gap: 8px; max-height: none; overflow-x: auto; overflow-y: hidden; padding: 4px 2px 4px; scroll-padding: 0 28px;
+  scrollbar-width: none !important; }
+#loadout .cz-opts::-webkit-scrollbar { display: none; width: 0; height: 0; }
+.cz-opts .cz-opt { flex: 0 0 120px; }
+.cz-arrow { position: absolute; top: 4px; bottom: 4px; z-index: 2; display: none; place-items: center; width: 30px; cursor: pointer; color: var(--ink);
+  border-radius: 5px; background: rgba(23, 24, 27, 0.92); border: 2px solid var(--line); box-shadow: 0 0 18px 8px rgba(19, 20, 23, 0.85); transition: background 0.1s, color 0.1s; }
+.cz-arrow svg { width: 18px; height: 18px; stroke-width: 2.6; }
+.cz-arrow.l { left: 0; }
+.cz-arrow.r { right: 0; }
+.cz-arrow:hover { color: #fff; background: var(--red-700); border-color: var(--red-500); }
+.cz-optrow.more-l .cz-arrow.l, .cz-optrow.more-r .cz-arrow.r { display: grid; }
+
+/* Narrow tablets / small windows: tighter side panel, compact slot chips */
+.cz-main { container-type: inline-size; }
+@container (max-width: 660px) {
+  .cz-slot { gap: 6px; padding: 7px 8px; }
+  .cz-slot > svg { display: none; }
+  .cz-slot b { font-size: 12px; }
+}
+@media (max-width: 1100px) { .cz { grid-template-columns: minmax(0, 1fr) 260px; } }

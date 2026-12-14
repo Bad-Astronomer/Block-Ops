@@ -234,7 +234,7 @@ export class TabletNav {
 
   private focus(el: HTMLElement) {
     el.focus({ preventScroll: true });
-    el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: el.closest('.cz-opts') ? 'smooth' : 'auto' });
     this.sfx.move();
   }
 }
