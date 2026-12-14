@@ -246,6 +246,7 @@ export class Hud {
       const el = document.createElement('div');
       const nade = d.kind === 'grenade';
       el.className = nade ? 'nade-tile' : 'wp-row';
+      if (nade) el.dataset.id = d.id; // its colour ring (frag red, smoke pale blue…)
       el.innerHTML = nade
         ? `<span class="ic"><img alt=""></span><span class="pp"></span><span class="k">${i + 1}</span>`
         : `<span class="ic"><img alt=""></span><span class="k">${i + 1}</span>`;

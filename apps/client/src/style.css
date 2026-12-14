@@ -1501,3 +1501,42 @@ select.dd-native { position: absolute; width: 1px; height: 1px; opacity: 0; poin
   .cz-slot b { font-size: 12px; }
 }
 @media (max-width: 1100px) { .cz { grid-template-columns: minmax(0, 1fr) 260px; } }
+
+/* ================================================================== grenade colours (owner: tell them apart at a glance)
+   Frag red, flashbang pale yellow, smoke pale blue, molotov orange: a ring on the HUD tiles, an accent on the
+   loadout tiles. */
+:root { --nade-frag: #e2453c; --nade-flash: #efe3a0; --nade-smoke: #9cc8ec; --nade-molotov: #f08a2c; }
+.nade-tile[data-id='frag'], .tab-nade[data-id='frag'] { --nc: var(--nade-frag); --nc-soft: rgba(226, 69, 60, 0.2); --nc-mid: rgba(226, 69, 60, 0.6); }
+.nade-tile[data-id='flash'], .tab-nade[data-id='flash'] { --nc: var(--nade-flash); --nc-soft: rgba(239, 227, 160, 0.18); --nc-mid: rgba(239, 227, 160, 0.6); }
+.nade-tile[data-id='smoke'], .tab-nade[data-id='smoke'] { --nc: var(--nade-smoke); --nc-soft: rgba(156, 200, 236, 0.2); --nc-mid: rgba(156, 200, 236, 0.6); }
+.nade-tile[data-id='molotov'], .tab-nade[data-id='molotov'] { --nc: var(--nade-molotov); --nc-soft: rgba(240, 138, 44, 0.2); --nc-mid: rgba(240, 138, 44, 0.6); }
+
+/* HUD: the grenade inside a coloured ring; pips in the same colour; the one in hand glows */
+.nade-tile { width: 50px; padding: 6px 0 5px; }
+.nade-tile .ic { width: 36px; height: 36px; border-radius: 50%; overflow: hidden;
+  background: radial-gradient(circle, var(--nc-soft, rgba(255, 255, 255, 0.15)), rgba(0, 0, 0, 0.25) 70%);
+  box-shadow: inset 0 0 0 2px var(--nc, #fff); }
+.nade-tile .ic img { width: 72px; height: 24px; }
+.nade-tile .pp i { background: var(--nc, #fff); }
+.nade-tile.on { box-shadow: inset 0 0 0 2px var(--nc, var(--accent)); }
+.nade-tile.on .ic { box-shadow: inset 0 0 0 3px var(--nc, #fff), 0 0 10px var(--nc-mid, rgba(255, 255, 255, 0.5)); }
+
+/* LOADOUT home: grenades get the room, equipment is a slim strip */
+.tab-home .tab-nades { flex: 1 1 auto; min-height: 0; gap: 8px; padding: 10px 12px 12px; }
+.tab-home .tab-nade-row { flex: 1; align-items: stretch; gap: 12px; }
+.tab-home .tab-nade { grid-template-columns: auto 22px 92px 1fr auto 22px; gap: 10px; padding: 10px 10px 10px 12px;
+  border-left: 3px solid var(--nc, var(--line)); }
+.tab-home .tab-nade-ic { height: 100%; min-height: 64px; border-radius: 5px;
+  background: radial-gradient(ellipse at 50% 50%, var(--nc-soft, rgba(255, 255, 255, 0.12)), rgba(0, 0, 0, 0.28) 75%);
+  box-shadow: inset 0 0 0 2px var(--nc-mid, rgba(255, 255, 255, 0.4)); }
+.tab-home .tab-nade-ic img { width: 92px; height: 68px; transform: scale(1.35); }
+.tab-home .tab-nade-meta b { font-size: 19px; }
+.tab-home .tab-nade-meta small { font-size: 12px; margin-top: 2px; }
+.tab-home .tab-nade-k { font-size: 12px; }
+.tab-home .tab-nade-arrow { width: 22px; height: 40px; }
+.tab-home .tab-nade-arrow svg { width: 18px; height: 18px; }
+.tab-home .tab-kit { flex: none; gap: 6px; padding: 8px 12px; }
+.tab-home .tab-kit-row { flex: none; }
+.tab-home .tab-kit-i { padding: 6px 10px; }
+.tab-home .tab-kit-i svg { width: 20px; height: 20px; }
+.tab-home .tab-kit-i b { font-size: 14px; }
