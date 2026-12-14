@@ -1509,7 +1509,7 @@ export class Game {
     if (gun) {
       const full = w.reloading > 0 && !st.shellReloading; // shell reloads count up round by round instead
       const spare = w.st.reserve[w.st.slot] ?? -1; // Zombies: spare rounds instead of the magazine size
-      this.hud.setAmmo(w.mag, spare >= 0 ? spare : gun.magSize, full ? Math.min(1, 1 - w.reloading / gun.reloadTime) : -1);
+      this.hud.setAmmo(w.mag, spare >= 0 ? spare : gun.magSize, full ? Math.min(1, 1 - w.reloading / gun.reloadTime) : -1, gun.magSize);
       this.hud.setFireMode(w.mode);
     } else if (def?.kind === 'grenade') {
       this.hud.setAmmo(practice ? -1 : (st.mags[slot] ?? 0), -1);

@@ -68,7 +68,6 @@ export class Hud {
   // Weapon HUD, Valorant layout (owner): weapons as a vertical icon list on the right edge; grenades as ability-style
   // tiles at the bottom centre with the ammo beside them.
   private wpList!: HTMLElement;
-  private nadeBar!: HTMLElement;
   private wpAtt!: HTMLElement;
   private reloadBar!: HTMLElement;
   private reloadFill!: HTMLElement;
@@ -100,12 +99,12 @@ export class Hud {
     this.hpMaxEl = $('hp-max');
     const br = $('bottom-right');
     br.innerHTML = `<div id="wp-list"></div>`;
+    // Ammo in the bottom-right corner on its own; the weapon column (1-6, grenades under the guns) sits above it.
     const bc = document.createElement('div');
-    bc.id = 'bottom-centre';
-    bc.innerHTML = `<div id="nade-bar"></div><div id="ammo-box" class="hud-panel"><div id="ammo"><span id="ammo-mag">30</span><small id="ammo-unit">30</small></div><div id="reload-bar" hidden><i></i></div><div id="wp-info"><span id="fire-mode"></span><span id="wp-att"></span></div><div id="reload-hint"><i class="key-glyph cap">R</i>RELOAD</div></div>`;
+    bc.id = 'bottom-ammo';
+    bc.innerHTML = `<div id="ammo-box" class="hud-panel"><div id="ammo"><span id="ammo-mag">30</span><small id="ammo-unit">30</small></div><div id="reload-bar" hidden><i></i></div><div id="wp-info"><span id="fire-mode"></span><span id="wp-att"></span></div><div id="reload-hint"><i class="key-glyph cap">R</i>RELOAD</div></div>`;
     br.parentElement!.append(bc);
     this.wpList = $('wp-list');
-    this.nadeBar = $('nade-bar');
     this.wpAtt = $('wp-att');
     this.reloadBar = $('reload-bar');
     this.reloadFill = this.reloadBar.firstElementChild as HTMLElement;
@@ -222,12 +221,14 @@ export class Hud {
    * Ammo under the weapon. Guns: `mag / max`, `reload` = 0..1 progress of a full-magazine reload (−1 = none).
    * Melee: max 0 (hidden). Grenades: max −1, `mag` = how many left (−1 = unlimited, practice).
    */
-  setAmmo(mag: number, max: number, reload = -1) {
+  /** `max`: the number beside the magazine (spare rounds in Zombies, else the magazine size); `magSize`: for "low". */
+  setAmmo(mag: number, max: number, reload = -1, magSize = max) {
     const nade = max < 0;
     this.toggle(this.ammo, 'none', max === 0);
     this.set(this.ammoMag, 'mag', nade && mag < 0 ? '∞' : String(mag));
     this.set(this.ammoUnit, 'unit', nade ? 'LEFT' : String(max));
-    const low = max > 0 && mag <= max * 0.25;
+    // Low = a quarter of a magazine or less (was measured against the spare rounds: red on a full gun in Zombies).
+    const low = magSize > 0 && mag >= 0 && mag <= magSize * 0.25;
     this.toggle(this.ammo, 'low', low);
     this.toggle(this.reloadHint, 'show', low && reload < 0);
     const r = reload < 0 ? -1 : Math.round(reload * 50) / 50;
@@ -248,7 +249,7 @@ export class Hud {
     this.rows = [];
     this.pips = [];
     this.nadeCounts = [];
-    const list: HTMLElement[] = [], tiles: HTMLElement[] = [];
+    const list: HTMLElement[] = [];
     defs.forEach((d, i) => {
       const el = document.createElement('div');
       const nade = d.kind === 'grenade';
@@ -256,17 +257,16 @@ export class Hud {
       if (nade) el.dataset.id = d.id; // its colour ring (frag red, smoke pale blue…)
       // Keycaps like the tablet's; the weapon in hand gets its name under the icon.
       el.innerHTML = nade
-        ? `<i class="key-glyph cap k">${i + 1}</i><span class="ic"><img alt=""></span><span class="pp"></span>`
+        ? `<span class="pp"></span><span class="ic"><img alt=""></span><i class="key-glyph cap k">${i + 1}</i>`
         : `<span class="wp-main"><span class="ic"><img alt=""></span><span class="nm">${d.name.toUpperCase()}</span></span><i class="key-glyph cap k">${i + 1}</i>`;
       const img = el.querySelector('img')!;
       void weaponSilhouette(d.id, nade).then((u) => (img.src = u));
       this.rows.push(el);
       this.pips.push(nade ? (el.querySelector('.pp') as HTMLElement) : null);
-      (nade ? tiles : list).push(el);
+      list.push(el); // one column, in key order: guns, knife, then grenades
       this.nadeCounts.push(-2);
     });
     this.wpList.replaceChildren(...list);
-    this.nadeBar.replaceChildren(...tiles);
     const cur = this.slot;
     this.slot = -1;
     if (cur >= 0) this.setSlot(cur, false);
