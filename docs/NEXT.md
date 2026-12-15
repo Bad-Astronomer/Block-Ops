@@ -160,7 +160,7 @@ auto ≈ 10/s, reload → 30.
   Send it on every change, plus a 1 Hz timer sync (or compute client-side from `endsAt` and the snapshot tick offset).
 - **Results screen** (client overlay): winning team banner, top fragger, best K/D, most headshots (track headshot kills on the
   server). Auto-hides when the next match starts.
-- **Team switch** (Esc menu): a "Switch team" button sends `team` to the server. The server allows it if the team sizes stay within ±1,
+- **Team switch** (Esc menu): a "Switch team" button sends `team` to the server. The server always allows it (uneven teams are fine, owner 2026-12-15),
   then respawns that player.
 - **Host:** the first player in the room is host (`hostId` in `match`). Host-only "Restart match" and later "Change settings" in the Esc menu.
 

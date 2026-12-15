@@ -28,7 +28,7 @@ Host tuning via the F4 panel applies silently. **No "custom rules" badge** (owne
 ## Team Deathmatch (first mode)
 
 - Two teams: **Orange** and **Teal** (confirmed for now). New players are auto-balanced onto the smaller team. You can switch team from the Esc menu
-  if it doesn't unbalance teams by more than one player.
+  any time, even if it makes the teams uneven (owner 2026-12-15: no restriction).
 - +1 team score per kill. Suicides (own grenade, falling off) cost nothing but give no point.
 - **Scoreboard (Tab):** per team, sorted by score. Columns: name, kills, deaths, assists, ping.
 - **End of match:** about 10 s results screen (winning team, top fragger, best K/D, most headshots), then the next match starts

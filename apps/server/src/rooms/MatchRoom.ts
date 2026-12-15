@@ -1527,17 +1527,13 @@ export class MatchRoom extends Room {
     this.sendMatch();
   }
 
-  /** Switch to the other team if that keeps the teams within one player of each other; respawn there. */
+  /**
+   * Switch to the other team and respawn there. Always allowed, even if it makes the teams uneven (owner 2026-12-15:
+   * friends pick their own sides). With bots, a bot still changes sides to even the numbers out.
+   */
   private switchTeam(p: ServerPlayer) {
     if (this.zombies) return; // one squad against the dead
-    const counts = [0, 0];
-    for (const o of this.players.values()) if (!o.bot) counts[o.team]!++;
     const to = 1 - p.team;
-    // With bots, humans can always switch: a bot changes sides to even it out.
-    if (!this.botSkill && counts[to]! + 1 - (counts[p.team]! - 1) > 1) {
-      p.client.send('notice', 'Teams would be unbalanced');
-      return;
-    }
     p.team = to;
     if (this.phase === 'playing') this.respawn(p);
     this.rebalanceBots();
