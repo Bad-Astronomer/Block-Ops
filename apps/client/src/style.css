@@ -1585,3 +1585,9 @@ body:has(#zm-hud:not([hidden])) #hud #killfeed { top: 74px; }
   .tab.res-tab .tab-tab { padding: 9px 8px 13px; font-size: 13px; letter-spacing: 0.1em; }
   .tab.res-tab .res-map { display: none; }
 }
+
+/* Weapon icons drawn from the 3D models (ui/WeaponIcons.ts showIcon): hidden until drawn, then a quick fade.
+   Usually they're warmed in the menu and paint at once with neither class. */
+img.icon-wait { opacity: 0; }
+img.icon-in { animation: icon-in 0.18s ease-out; }
+@keyframes icon-in { from { opacity: 0; } to { opacity: 1; } }

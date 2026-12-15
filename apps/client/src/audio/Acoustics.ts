@@ -1,3 +1,4 @@
+import { fetchBytes, fetchJson } from '../assets/Cache.ts';
 import { OPEN_AIR, acousticsSignature, sampleAcoustics, type AcousticEnv, type AcousticsHeader, type MapDef } from '@blockops/shared';
 
 /**
@@ -9,15 +10,12 @@ export class Acoustics {
   private data: Uint8Array | null = null;
   private loading = 0;
 
-  /** Load `/maps/<id>.sound.*` for this map (ignored if the bake is older than the map's geometry). */
-  load(id: string, map: MapDef) {
+  /** Load `/maps/<id>.sound.*` for this map (ignored if the bake is older than the map's geometry). Never rejects. */
+  load(id: string, map: MapDef): Promise<void> {
     const token = ++this.loading;
     this.head = null;
     this.data = null;
-    void Promise.all([
-      fetch(`/maps/${id}.sound.json`).then((r) => (r.ok ? (r.json() as Promise<AcousticsHeader>) : null)),
-      fetch(`/maps/${id}.sound.bin`).then((r) => (r.ok ? r.arrayBuffer() : null)),
-    ])
+    return preloadAcoustics(id)
       .then(([head, bin]) => {
         if (token !== this.loading || !head || !bin) return;
         if (head.signature !== acousticsSignature(map)) {
@@ -35,4 +33,9 @@ export class Acoustics {
     if (!this.head || !this.data) return Object.assign(out, OPEN_AIR);
     return sampleAcoustics(this.head, this.data, x, y, z, out);
   }
+}
+
+/** A map's sound files, downloaded once per page (the .bin is stored gzipped; Cache unpacks it). */
+export function preloadAcoustics(id: string): Promise<[AcousticsHeader | null, ArrayBuffer | null]> {
+  return Promise.all([fetchJson<AcousticsHeader>(`/maps/${id}.sound.json`), fetchBytes(`/maps/${id}.sound.bin`)]);
 }

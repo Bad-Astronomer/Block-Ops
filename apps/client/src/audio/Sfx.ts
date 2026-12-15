@@ -1,4 +1,5 @@
 import { OPEN_AIR, type AcousticEnv, type Surface } from '@blockops/shared';
+import { fetchBytes, takeBytes } from '../assets/Cache.ts';
 import { ZombieBank, ZombieVoiceKit, type DarkStyle, type ZPool } from './ZombieVoice.ts';
 
 /** What a footstep sounds like, by the map surface under it. */
@@ -837,12 +838,9 @@ export class Sfx {
 
   private loadSteps() {
     const c = this.ctx!;
-    const names = new Set<string>();
-    for (const s of Object.values(STEP_SOUNDS)) for (const n of [...s.takes, ...(s.layer?.takes ?? [])]) names.add(n);
-    for (const n of names)
-      void fetch(`/audio/steps/${n}.mp3`)
-        .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(n))))
-        .then((b) => c.decodeAudioData(b))
+    for (const n of stepNames())
+      void takeBytes(stepUrl(n))
+        .then((b) => (b ? c.decodeAudioData(b) : Promise.reject(new Error(n))))
         .then((buf) => this.stepBufs.set(n, buf))
         .catch(() => {}); // missing file: that take is skipped
   }
@@ -1053,12 +1051,14 @@ export class Sfx {
   /** Zombie voices playing now, per cap group: ambient moans (ZOMBIE_VOICES) and runners' screams (RUN_SCREAMS). */
   private zActive = { amb: 0, run: 0 };
 
-  /** Load the zombie recordings (only in a Zombies game: ~0.7 MB). Safe to call often. */
-  zombiesOn() {
-    if (!this.ctx || this.zkit) return;
+  private zLoad: Promise<void> | null = null;
+  /** Load the zombie recordings (only in a Zombies game: ~0.9 MB). Safe to call often; resolves once decoded. */
+  zombiesOn(): Promise<void> {
+    if (!this.ctx) return Promise.resolve();
+    if (this.zLoad) return this.zLoad;
     const bank = new ZombieBank(this.ctx);
     this.zkit = new ZombieVoiceKit(this.ctx, bank);
-    void bank.load();
+    return (this.zLoad = bank.load());
   }
 
   /**
@@ -1256,4 +1256,16 @@ export class Sfx {
       this.tone(52, 1.8, 0.55, 'sine', 28, 0, this.master!);
     }
   }
+}
+
+const stepUrl = (n: string) => `/audio/steps/${n}.mp3`;
+function stepNames(): Set<string> {
+  const names = new Set<string>();
+  for (const s of Object.values(STEP_SOUNDS)) for (const n of [...s.takes, ...(s.layer?.takes ?? [])]) names.add(n);
+  return names;
+}
+
+/** Downloads the footstep recordings before the audio is unlocked (decoded on unlock). Never rejects. */
+export function preloadSteps(): Promise<void> {
+  return Promise.all([...stepNames()].map((n) => fetchBytes(stepUrl(n)))).then(() => {});
 }

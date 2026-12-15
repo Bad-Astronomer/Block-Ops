@@ -5,6 +5,11 @@ _Last updated 2026-12-12 (M3 closed out; most of M4 done: CS-based arsenal, load
 
 ## TL;DR
 
+- **Loading (2026-12-15, owner):** everything preloads in tiers behind the HTML loading tablet, which now also shows
+  for every match (map card, real progress). Lightmaps are lossless WebP, sound maps gzipped, models gzipped by the
+  playtest server, libraries cached separately. Read [docs/design/LOADING.md](design/LOADING.md) + ADR-0010 before adding
+  assets: new files should go through `assets/Cache.ts` (or the model / map caches) and into `warmUp()` in main.ts.
+
 - **The tablet is the main menu (2026-12-14, owner):** one device for everything. On the menu the loadout tablet (LoadoutPanel) is always up with PLAY, LOADOUT, CHARACTER, SETTINGS and HOW TO PLAY tabs; in a match Esc opens it on MATCH (+ LOADOUT, CHARACTER, SETTINGS). PLAY is ui/PlayTablet.ts as an embedded page; CHARACTER holds the pedestal stage, your name and the outfits (moved in from the old side cards, which are hidden). The old #menu panels and the settings / help windows are no longer shown.
 - **PLAY tablet (2026-12-14, owner):** Zombies is an official mode (tagged BETA). The menu's PLAY opens a tablet (ui/PlayTablet.ts, same shell as the loadout tablet): pick a mode (Team Deathmatch / Zombies) or Practice, then a map. FIND MATCH = matchmaking (joins the busiest matchmade game in that mode and map, else starts one; TDM fills with normal bots); HOST A GAME = every rule, shared by code (room metadata `hosted: true`, which matchmaking never joins). The old open-rooms list and create-room modal are gone; join by code stays on the menu.
 - **Server tick fix (2026-12-14):** the game server ran at ~38-41 Hz, not 60, on Windows (a 16.7 ms interval fires late), so bots, match clocks, respawns, regen, grenades and the horde all ran at ~65 % speed. MatchRoom now runs a fixed 60 Hz step against the real clock. Check with `npx tsx scripts/server-tickrate.ts [port]`.
@@ -431,7 +436,7 @@ Models already exist (`WeaponCatalog.ts`). Replace the `?dev` hotbar with real l
   **Not yet seen on screen by anyone**: prop scale and facing were set from the models' measured sizes, so expect a tuning pass.
 - **Baked lighting (owner request, same day):** `MapDef.lightmap: { file, density }`. `npm run bake:maps`
   (`scripts/bake-lightmap.ts`, ~25 s for Saffron) ray-traces sun (soft cone) + sky occlusion for every block-face texel
-  against ALL blocks and writes `apps/client/public/maps/<file>.light.png` + `.light.json`. `shared/lightmap.ts` holds the
+  against ALL blocks and writes `apps/client/public/maps/<file>.light.webp` + `.light.json`. `shared/lightmap.ts` holds the
   atlas layout both sides compute, so no UVs are shipped. The client draws blocks as one unlit mesh × lightmap, lights props
   per vertex from the JSON (sun + sky share per prop), and **turns the realtime sun shadow off** on baked maps.
   **Re-run the bake after any change to a baked map's blocks or props**; if the files are stale the client warns in the
@@ -502,7 +507,7 @@ Full design, layout table, screenshots and what's open: **[docs/design/MAP_MUDLI
 Design and how it works: **[docs/design/WEATHER.md](design/WEATHER.md)**. A storm is its own map card (Mudline ☾🌧).
 - `MapDef.storm` + `mapAt(def, time, weather)` + `weathersOf()`; `weather` in room options, metadata and welcome; the
   server broadcasts `'strike'` on the storm's schedule (practice schedules locally).
-- `render/Storm.ts`: flash uniform patched into lightmapped surfaces (via the bake's new `<map>.sky.png`), props
+- `render/Storm.ts`: flash uniform patched into lightmapped surfaces (via the bake's new `<map>.sky.webp`), props
   (`aSky`), forest/wire and sky; rain is one GPU-driven `LineSegments`, culled under roofs with a once-per-load roof map.
 - `audio/Sfx.ts`: rain loop that ducks under cover, thunder, footsteps ×0.5 in rain. No global muffling (owner).
 - Verified in practice: flash lights open ground, tunnels stay dark, no rain under cover, rain lit by the flashlight,

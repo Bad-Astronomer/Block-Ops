@@ -18,7 +18,7 @@ export const stormUniforms = {
 
 const FLASH_DECL = 'uniform float uStormFlash;\nuniform vec3 uStormColor;\n';
 
-/** Baked map surfaces: the flash × how much open sky the texel sees (`<map>.sky.png`, same layout as the lightmap). */
+/** Baked map surfaces: the flash × how much open sky the texel sees (`<map>.sky.webp`, same layout as the lightmap). */
 export function patchStormLightmap(mat: THREE.MeshBasicMaterial, skyMap: THREE.Texture) {
   if (mat.userData.stormPatched) return; // materials can be shared between meshes
   mat.userData.stormPatched = true;

@@ -5,6 +5,7 @@ import { lightmapLayout, type Block, type LightmapMeta, type LmRect, type MapDef
 import { buildBackdrop } from './Backdrop.ts';
 import { PROP_FLASH, patchStormLightmap, stormUniforms } from './Storm.ts';
 import { MINIMAL_SCALE, SURFACE_SCALE, minimalTexture, surfaceTexture } from './textures.ts';
+import { fetchJson } from '../assets/Cache.ts';
 
 /**
  * Turns a MapDef's block list into ONE mesh per surface type (≈5 draw calls for the
@@ -109,6 +110,11 @@ const propCache = new Map<string, Promise<{ geometry: THREE.BufferGeometry; map:
 
 /** One model flattened to a single non-indexed geometry in its own space (cached per file). */
 function loadProp(model: string) {
+  const hit = loadPropOnce(model);
+  hit.catch(() => propCache.delete(model)); // a failed download can be retried next time
+  return hit;
+}
+function loadPropOnce(model: string) {
   let hit = propCache.get(model);
   if (!hit) {
     hit = propLoader.loadAsync(`/models/props/${model}.glb`).then((gltf) => {
@@ -235,52 +241,20 @@ export function buildMapMeshes(
   map: MapDef,
   anisotropy: number,
   opts: { only?: (b: Block) => boolean; props?: boolean } = {},
-): THREE.Group {
-  const group = new THREE.Group();
+): MapGroup {
+  const group = new THREE.Group() as MapGroup;
   group.name = 'map';
   const toon = map.look === 'toon';
   // Baked lighting: one unlit mesh × lightmap. If the baked files are missing or older than the map, fall back to live lighting.
   const layout = map.lightmap ? lightmapLayout(map, map.lightmap.density) : null;
-  const meta: Promise<LightmapMeta | null> | undefined = map.lightmap && layout
-    ? fetch(`/maps/${map.lightmap.file}.light.json`)
-        .then((r) => (r.ok ? (r.json() as Promise<LightmapMeta>) : null))
-        .then((m) => {
-          if (m && m.signature === layout.signature) return m;
-          console.warn(`${map.name}: baked lighting is missing or stale; run "npm run bake:maps". Using live lighting.`);
-          return null;
-        })
-        .catch(() => null)
-    : undefined;
-  if (map.props?.length && opts.props !== false) void addProps(group, map.props, meta, map.propTint).catch((e) => console.error('map props failed to load', e));
-  // One lightmap texture shared by every surface mesh (uses the second UV set).
-  const lightTex = meta?.then((m) =>
-    m
-      ? new THREE.TextureLoader().loadAsync(`/maps/${map.lightmap!.file}.light.png`).then((tex) => {
-          tex.colorSpace = THREE.SRGBColorSpace;
-          tex.generateMipmaps = false;
-          tex.minFilter = tex.magFilter = THREE.LinearFilter;
-          tex.channel = 1;
-          tex.needsUpdate = true;
-          return { tex, range: m.range };
-        })
-      : null,
-  );
+  const baked = layout ? bakedFiles(map, layout.signature) : null;
+  const meta = baked?.meta;
+  const waits: Promise<unknown>[] = [];
+  if (map.props?.length && opts.props !== false)
+    waits.push(addProps(group, map.props, meta, map.propTint).catch((e) => console.error('map props failed to load', e)));
+  const lightTex = baked?.light;
   // Storms: open-sky map for the lightning (written by the bake next to the lightmap)
-  const skyTex = map.weather === 'rain' && lightTex
-    ? lightTex.then((l) =>
-        l
-          ? new THREE.TextureLoader()
-              .loadAsync(`/maps/${map.lightmap!.file}.sky.png`)
-              .then((t) => {
-                t.colorSpace = THREE.NoColorSpace;
-                t.generateMipmaps = false;
-                t.minFilter = t.magFilter = THREE.LinearFilter;
-                return t;
-              })
-              .catch(() => null)
-          : null,
-      )
-    : null;
+  const skyTex = baked?.sky;
   if (map.lampsOn && map.lights?.length && opts.props !== false) group.add(lampGlows(map));
   const backdrop = opts.props !== false ? buildBackdrop(map) : null;
   if (backdrop) group.add(backdrop);
@@ -316,17 +290,91 @@ export function buildMapMeshes(
     mesh.matrixAutoUpdate = false;
     group.add(mesh);
     if (lightTex) {
-      void lightTex.then((l) => {
+      waits.push(lightTex.then(async (l) => {
         if (!l) return;
         // Unlit: block colour × minimal texture × baked light. (three scales a basic material's lightmap by 1/π.)
         const lit = new THREE.MeshBasicMaterial({ map: minimalTexture(surface, anisotropy), lightMap: l.tex, lightMapIntensity: l.range * Math.PI, vertexColors: true });
         mesh.material.dispose();
         mesh.material = lit;
-        void skyTex?.then((sky) => sky && patchStormLightmap(lit, sky));
         mesh.castShadow = false;
         mesh.receiveShadow = false;
-      });
+        const sky = await skyTex;
+        if (sky) patchStormLightmap(lit, sky);
+      }));
     }
   }
+  group.ready = Promise.all(waits).then(() => {});
   return group;
+}
+
+/** A built map: `ready` resolves once its baked light, storm map and props are in (never rejects). */
+export type MapGroup = THREE.Group & { ready: Promise<void> };
+
+interface BakedFiles {
+  meta: Promise<LightmapMeta | null>;
+  light: Promise<{ tex: THREE.Texture; range: number } | null>;
+  sky: Promise<THREE.Texture | null> | null;
+}
+const bakedCache = new Map<string, BakedFiles>();
+const texLoader = new THREE.TextureLoader();
+
+/**
+ * A map's baked files (`<file>.light.json` / `.light.webp`, plus `.sky.webp` for storms), loaded once per page and
+ * shared by every build of that map. Missing or stale bakes resolve null (live lighting).
+ */
+function bakedFiles(map: MapDef, signature: string): BakedFiles {
+  const file = map.lightmap!.file;
+  const storm = map.weather === 'rain' && !!map.storm;
+  const key = `${file}|${signature}|${storm}`;
+  let hit = bakedCache.get(key);
+  if (hit) return hit;
+  const meta = fetchJson<LightmapMeta>(`/maps/${file}.light.json`).then((m) => {
+    if (m && m.signature === signature) return m;
+    console.warn(`${map.name}: baked lighting is missing or stale; run "npm run bake:maps". Using live lighting.`);
+    return null;
+  });
+  // One lightmap texture shared by every surface mesh (uses the second UV set).
+  const light = meta.then((m) =>
+    m
+      ? texLoader.loadAsync(`/maps/${file}.light.webp`).then((tex) => {
+          tex.colorSpace = THREE.SRGBColorSpace;
+          tex.generateMipmaps = false;
+          tex.minFilter = tex.magFilter = THREE.LinearFilter;
+          tex.channel = 1;
+          tex.needsUpdate = true;
+          return { tex, range: m.range };
+        })
+      : null,
+  ).catch(() => null);
+  const sky = storm
+    ? light.then((l) =>
+        l
+          ? texLoader.loadAsync(`/maps/${file}.sky.webp`).then((t) => {
+              t.colorSpace = THREE.NoColorSpace;
+              t.generateMipmaps = false;
+              t.minFilter = t.magFilter = THREE.LinearFilter;
+              return t;
+            })
+          : null,
+      ).catch(() => null)
+    : null;
+  hit = { meta, light, sky };
+  // A failed download shouldn't stick for the rest of the page: forget it so the next build tries again.
+  void light.then((l) => l || bakedCache.get(key) !== hit || bakedCache.delete(key));
+  bakedCache.set(key, hit);
+  return hit;
+}
+
+/**
+ * Downloads and decodes everything a map needs (baked light, storm map, props) without building it, so the build
+ * later is instant (the loading tablet / idle warm-up, docs/design/LOADING.md). Never rejects.
+ */
+export function preloadMapAssets(map: MapDef): Promise<void> {
+  const jobs: Promise<unknown>[] = (map.props ?? []).map((p) => loadProp(p.model).catch(() => null));
+  if (map.lightmap) {
+    const b = bakedFiles(map, lightmapLayout(map, map.lightmap.density).signature);
+    jobs.push(b.light);
+    if (b.sky) jobs.push(b.sky);
+  }
+  return Promise.all(jobs).then(() => {});
 }

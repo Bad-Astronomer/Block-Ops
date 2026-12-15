@@ -17,6 +17,7 @@
  * Geometry is the same at every time of day / weather, so there is one sound map per map.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
+import { gzipSync } from 'node:zlib';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import RAPIER from '@dimforge/rapier3d-compat';
@@ -168,7 +169,8 @@ function bake(id: string, map: MapDef) {
   const head: AcousticsHeader = { signature: acousticsSignature(map), origin, step: [STEP_XZ, STEP_Y, STEP_XZ], n };
   mkdirSync(OUT_DIR, { recursive: true });
   writeFileSync(resolve(OUT_DIR, `${id}.sound.json`), JSON.stringify(head));
-  writeFileSync(resolve(OUT_DIR, `${id}.sound.bin`), bytes);
+  // Stored gzipped (a quarter of the size; the client unpacks it, whatever the server does): docs/design/LOADING.md.
+  writeFileSync(resolve(OUT_DIR, `${id}.sound.bin`), gzipSync(bytes, { level: 9 }));
   console.log(`${id}: ${n.join('×')} points (${free} in free space), ${(bytes.length / 1024).toFixed(0)} KB, ${((Date.now() - t0) / 1000).toFixed(1)} s`);
   world.free();
 }

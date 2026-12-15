@@ -12,6 +12,7 @@ import {
   SLOT_COUNT,
   copyNades,
   WEAPONS,
+  initPhysics,
   GRENADES,
   eyeOf,
   throwStart,
@@ -57,7 +58,11 @@ import {
 const NO_HIDDEN_NADES: readonly string[] = [];
 import { Input } from '../input/Input.ts';
 import { Renderer } from '../render/Renderer.ts';
-import { buildMapMeshes } from '../render/MapBuilder.ts';
+import { buildMapMeshes, preloadMapAssets } from '../render/MapBuilder.ts';
+import { preloadWeaponFiles } from '../render/WeaponModels.ts';
+import { preloadAcoustics } from '../audio/Acoustics.ts';
+import { preloadZombieVoices } from '../audio/ZombieVoice.ts';
+import { runJobs, type Job, type Progress } from '../assets/Preload.ts';
 import { createSky } from '../render/Sky.ts';
 import { StormFx } from '../render/Storm.ts';
 import { Acoustics } from '../audio/Acoustics.ts';
@@ -90,7 +95,7 @@ import { ZombiesHud } from '../ui/ZombiesHud.ts';
 import { ZombiesWorld } from './ZombiesWorld.ts';
 import { ShellArcs } from './ShellArcs.ts';
 import { skinStore } from '../net/Skins.ts';
-import { ATT_VISUALS, visualFor, type WeaponVisual } from './WeaponCatalog.ts';
+import { ATT_VISUALS, modelFilesFor, visualFor, type WeaponVisual } from './WeaponCatalog.ts';
 
 const MAX_PITCH = Math.PI / 2 - 0.01;
 /** Flashlights also light other players and the practice dummies (and whatever they hold). */
@@ -198,6 +203,10 @@ export class Game {
   private effects = new Effects();
   /** Zombies test mode: the server's horde, drawn (online sessions). */
   private zombies: ZombiesClient | null = null;
+  /** The current map's baked light, storm map, props and sound map are in (setMap). */
+  private mapReady: Promise<void> = Promise.resolve();
+  /** The gun in your hands is built (selectSlot). */
+  private vmReady: Promise<void> = Promise.resolve();
   /** Zombies HUD (wave, points, break); switches itself on when the room sends Zombies state. */
   private zhud = new ZombiesHud();
   /** Zombies map pieces (gates, wall-buys); made when the room first sends Zombies state. */
@@ -459,7 +468,7 @@ export class Game {
     this.scene.add(this.effects.group);
     this.scene.add(this.beams.group);
     this.viewmodel = new Viewmodel(sunDir);
-    void this.viewmodel.setWeapon(visualFor('kv47'));
+    this.vmReady = this.viewmodel.setWeapon(visualFor('kv47'));
     this.scene.add(this.camera);
     // The menu backdrop: stormy Mudline (owner). setMap builds its meshes, lamps, acoustics and the storm.
     this.setMap(MENU_MAP);
@@ -558,7 +567,7 @@ export class Game {
     const mapRoot = enableFlashlights(buildMapMeshes(map, this.renderer.maxAnisotropy));
     this.scene.add(mapRoot);
     this.setupLamps(map);
-    this.loadAcoustics(map);
+    this.mapReady = Promise.all([mapRoot.ready, this.loadAcoustics(map)]).then(() => {});
     this.smokeBase = smokeBaseOf(map);
     pointLights.clear();
     // Thunderstorm (rain card): rain + lightning. Practice schedules its own strikes; online ones come from the server.
@@ -639,10 +648,10 @@ export class Game {
 
   // ---------------------------------------------------------------- sessions
 
-  async startPractice(mapId?: string, time?: string, weather?: string) {
+  async startPractice(mapId?: string, time?: string, weather?: string, progress?: Progress) {
     await this.leave();
     this.setMap(mapAt(mapById(mapId).def, time, weather));
-    const physics = await Physics.create(this.map);
+    const physics = await this.loadWorld(progress, false);
     const player = new Player(physics);
     const sp = this.map.spawns[0]!;
     player.spawn(...sp.p, THREE.MathUtils.degToRad(sp.yaw));
@@ -663,15 +672,17 @@ export class Game {
     this.selectSlot(SLOT.primary, true);
     this.hud.setScore(0);
     this.hud.setHealth(COMBAT.maxHp, COMBAT.maxHp);
+    await this.settle(progress);
   }
 
-  async startOnline(net: NetSession) {
+  /** `zombieRoom`: known to be a Zombies room (main.ts knows from the mode or the room list), so its sounds load now. */
+  async startOnline(net: NetSession, progress?: Progress, zombieRoom = false) {
     await this.leave();
     const welcome = await net.welcome;
     this.mapId = mapById(welcome.map).id;
     this.setMap(mapAt(mapById(welcome.map).def, welcome.time, welcome.weather));
     if (this.storm) this.storm.local = false; // online: the server decides when lightning strikes
-    const physics = await Physics.create(this.map);
+    const physics = await this.loadWorld(progress, zombieRoom || net.lastZHud !== null);
     const player = new Player(physics);
     const remotes = new RemotePlayers();
     this.scene.add(enableFlashlights(remotes.group, FL_CHARACTERS));
@@ -905,6 +916,69 @@ export class Game {
     // The first roster can arrive before these handlers exist: apply it now (my team drives tag logic).
     net.onRoster();
     if (net.match) this.onMatch(s, net.match, nameOf);
+    await this.settle(progress);
+  }
+
+  // ---------------------------------------------------------------- loading (docs/design/LOADING.md)
+
+  /** Model files a match can show: every gun (anyone can carry anything) plus your guns' attachments. */
+  private matchModelFiles(): string[] {
+    const files = Object.values(WEAPONS)
+      .filter((w) => w.kind !== 'grenade')
+      .flatMap((w) => modelFilesFor(w.id, false));
+    for (const id of this.settings.loadout) files.push(...modelFilesFor(id));
+    return files;
+  }
+
+  /**
+   * Downloads a match's files before joining it (main.ts, while the loading tablet is up): the map's baked light,
+   * storm map, props and sound map, the guns, and the horde's voices in Zombies. Building later is then instant.
+   */
+  matchJobs(pick: { map: string; time?: string; weather?: string }, zombies: boolean): Job[] {
+    const entry = mapById(pick.map);
+    const def = mapAt(entry.def, pick.time, pick.weather);
+    const jobs: Job[] = [
+      { label: 'Loading the map', weight: 4, run: () => Promise.all([preloadMapAssets(def), preloadAcoustics(entry.id)]) },
+      { label: 'Loading the guns', weight: 2, run: () => preloadWeaponFiles(this.matchModelFiles()) },
+      { label: 'Warming up physics', weight: 1, run: () => initPhysics() },
+    ];
+    if (zombies) jobs.push({ label: 'Waking the dead', weight: 2, run: () => preloadZombieVoices() });
+    return jobs;
+  }
+
+  /** Waits (with the tablet's bar) for the map just set to be complete, then builds its physics. */
+  private async loadWorld(progress: Progress | undefined, zombies: boolean): Promise<Physics> {
+    const jobs: Job[] = [
+      { label: 'Building the map', weight: 4, run: () => this.mapReady },
+      { label: 'Loading the guns', weight: 2, run: () => preloadWeaponFiles(this.matchModelFiles()) },
+    ];
+    if (zombies) jobs.push({ label: 'Waking the dead', weight: 2, run: () => this.sfx.zombiesOn() });
+    await runJobs(jobs, (f, label) => progress?.(f * 0.85, label), 25_000);
+    progress?.(0.88, 'Building the world');
+    return Physics.create(this.map);
+  }
+
+  /** Last step of a start: your gun is in your hands and every shader is compiled (no hitch on the first frames). */
+  private async settle(progress?: Progress) {
+    progress?.(0.92, 'Almost there');
+    await runJobs([{ label: 'Almost there', weight: 1, run: () => this.vmReady }], undefined, 5000);
+    await this.compileScene();
+    progress?.(1);
+  }
+
+  /** Compiles every material in the scene now rather than on the first frame that draws it. */
+  async compileScene() {
+    try {
+      await this.renderer.gl.compileAsync(this.scene, this.camera);
+    } catch {
+      /* not supported: compiles on first draw as before */
+    }
+  }
+
+  /** The menu backdrop is complete (map, its light and sound, the gun) and compiled: the boot loading tablet waits for this. */
+  async menuReady(): Promise<void> {
+    await Promise.all([this.mapReady, this.vmReady.catch(() => {})]);
+    await this.compileScene();
   }
 
   private losRay = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 });
@@ -934,9 +1008,9 @@ export class Game {
   }
 
   /** The sound map for this map (one per map: the same at every time of day and weather). */
-  private loadAcoustics(map: MapDef) {
+  private loadAcoustics(map: MapDef): Promise<void> {
     const entry = MAPS.find((m) => m.def.name === map.name);
-    if (entry) this.acoustics.load(entry.id, entry.def);
+    return entry ? this.acoustics.load(entry.id, entry.def) : Promise.resolve();
   }
 
   /**
@@ -1220,7 +1294,7 @@ export class Game {
         pointLights.steady(`fire${a.id}`, a.x, a.y + 0.7, a.z, FIRE_COLOR, 5 * flick * Math.max(0, fade), 10);
       }
     }
-    if (this.zworld) this.sfx.zombiesOn(); // loads the horde's voices once (Zombies games only)
+    if (this.zworld) void this.sfx.zombiesOn(); // loads the horde's voices once (Zombies games only)
     this.zombies?.update(frameDt, this.camera.position);
     this.shellArcs?.update(frameDt, this.zhud.inWave, this.mapMid);
     this.zworld?.updateDrops(frameDt);
@@ -1441,7 +1515,7 @@ export class Game {
     const id = s ? s.weapon.loadout[slot]!.id : 'kv47';
     const optic = this.opticInSlot(slot);
     this.viewmodel.setReticle(optic ? this.reticleFor(optic) : null);
-    void this.viewmodel.setWeapon(visualFor(id), !!s?.weapon.st.suppressed[slot], optic, s?.weapon.st.grip[slot] || null, s?.weapon.st.rail[slot] || null);
+    this.vmReady = this.viewmodel.setWeapon(visualFor(id), !!s?.weapon.st.suppressed[slot], optic, s?.weapon.st.grip[slot] || null, s?.weapon.st.rail[slot] || null);
     if (s) this.hud.setLoadout(s.weapon.loadout);
     this.hud.setSlot(slot, !silent);
     if (!silent) this.sfx.dry();

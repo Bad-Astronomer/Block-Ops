@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { SUPPRESSOR, type AttSlot, type AttachmentSet } from '@blockops/shared';
 import { ATT_VISUALS, attFile, visualFor } from '../game/WeaponCatalog.ts';
-import { WEAPON_MATERIAL, loadWeaponModel } from '../render/WeaponModels.ts';
+import { WEAPON_MATERIAL, loadWeaponModel, preloadWeaponFiles } from '../render/WeaponModels.ts';
+import { idle } from '../assets/Preload.ts';
 import { mountGrip, mountOptic, mountRail } from '../render/Optics.ts';
 
 /**
@@ -13,16 +14,58 @@ import { mountGrip, mountOptic, mountRail } from '../render/Optics.ts';
  * Renders are queued so only one WebGL context exists at a time.
  */
 const cache = new Map<string, Promise<unknown>>();
+/** Finished renders by promise, so a card can paint a ready icon in the same frame (showIcon). */
+const resolved = new WeakMap<Promise<unknown>, unknown>();
 let queue: Promise<unknown> = Promise.resolve();
 
-function queued<T>(key: string, job: () => Promise<T>): Promise<T> {
+/**
+ * Renders run one at a time (one WebGL context), but the model files they need start downloading as soon as the
+ * render is asked for (`files`), so a queue of icons never waits on the network one file at a time.
+ */
+function queued<T>(key: string, job: () => Promise<T>, files: string[] = []): Promise<T> {
   let p = cache.get(key) as Promise<T> | undefined;
   if (!p) {
+    void preloadWeaponFiles(files);
     p = queue.then(job);
     queue = p.catch(() => {});
+    const q = p;
+    q.then((v) => resolved.set(q, v)).catch(() => cache.delete(key));
     cache.set(key, p);
   }
   return p;
+}
+
+/**
+ * Puts an icon on an <img>: at once if it's already rendered (no flash of an empty card), otherwise it fades in
+ * when ready. `isCurrent`: still wanted when it arrives (a reused card may show another gun by then).
+ */
+export function showIcon(img: HTMLImageElement, p: Promise<string>, isCurrent: () => boolean = () => true) {
+  const now = resolved.get(p) as string | undefined;
+  if (now !== undefined) {
+    img.classList.remove('icon-wait');
+    if (img.src !== now) img.src = now;
+    return;
+  }
+  img.classList.add('icon-wait');
+  void p.then((url) => {
+    if (!isCurrent()) return;
+    img.src = url;
+    img.classList.remove('icon-wait');
+    img.classList.add('icon-in');
+  });
+}
+
+/** The value if this render is already done (for markup built as strings). */
+export function iconNow<T>(p: Promise<T>): T | undefined {
+  return resolved.get(p) as T | undefined;
+}
+
+/**
+ * Snapshot of the canvas as a blob URL: the PNG is encoded off the main thread (toDataURL blocks for the big
+ * previews). The snapshot is taken at the call, so the renderer can move on at once.
+ */
+function snap(canvas: HTMLCanvasElement): Promise<string> {
+  return new Promise((res) => canvas.toBlob((b) => res(b ? URL.createObjectURL(b) : canvas.toDataURL('image/png')), 'image/png'));
 }
 
 let renderer: THREE.WebGLRenderer | null = null;
@@ -88,10 +131,10 @@ export function weaponIcon(id: string): Promise<string> {
     mesh.rotation.x = -0.12;
     scene.add(mesh);
     r.render(scene, frame(mesh, W, H));
-    const url = r.domElement.toDataURL('image/png');
+    const url = snap(r.domElement);
     releaseSoon();
     return url;
-  });
+  }, [visualFor(id).file]);
 }
 
 /** A grenade standing up, framed tight in a portrait image (loadout grenade cards: taller than wide, never cropped). */
@@ -110,7 +153,7 @@ export function grenadeIcon(id: string): Promise<string> {
     const url = MODEL_RING.has(id) ? tintRing(r.domElement, id) : withBand(r.domElement, id);
     releaseSoon();
     return url;
-  });
+  }, [visualFor(id).file]);
 }
 
 /**
@@ -243,10 +286,10 @@ export function weaponSilhouette(id: string, tight = false): Promise<string> {
       rows = findRing(g.getImageData(0, 0, c.width, c.height).data, c.width, c.height);
     }
     r.render(scene, cam);
-    const url = tight ? withBand(r.domElement, id, rows) : r.domElement.toDataURL('image/png');
+    const url = tight ? withBand(r.domElement, id, rows) : snap(r.domElement);
     releaseSoon();
     return url;
-  });
+  }, [visualFor(id).file]);
 }
 const SILHOUETTE = new THREE.MeshBasicMaterial({ color: 0xffffff });
 /**
@@ -270,10 +313,10 @@ export function attachmentIcon(id: string, gunId = ''): Promise<string> {
     const mesh = new THREE.Mesh(m.geometry, WEAPON_MATERIAL);
     scene.add(mesh);
     r.render(scene, frame(mesh, W, H, 1.6));
-    const url = r.domElement.toDataURL('image/png');
+    const url = snap(r.domElement);
     releaseSoon();
     return url;
-  });
+  }, [sup ? sup.file : attFile(id, theme)!]);
 }
 
 export interface WeaponPreview {
@@ -334,7 +377,7 @@ export function weaponPreview(id: string, att: AttachmentSet): Promise<WeaponPre
     scene.add(group);
     const cam = frame(group, W, H, 1.08, PREVIEW_MIN_HALF_W);
     r.render(scene, cam);
-    const url = r.domElement.toDataURL('image/png');
+    const url = await snap(r.domElement);
     releaseSoon();
     const markers: WeaponPreview['markers'] = {};
     if (opticAt) {
@@ -354,5 +397,44 @@ export function weaponPreview(id: string, att: AttachmentSet): Promise<WeaponPre
       markers.rail = [(p.x + 1) / 2, (1 - p.y) / 2];
     }
     return { url, markers };
-  });
+  }, previewFiles(id, att));
+}
+
+function previewFiles(id: string, att: AttachmentSet): string[] {
+  const v = visualFor(id);
+  const out = [v.file];
+  if (att.barrel === SUPPRESSOR && v.suppressor) out.push(v.suppressor.file);
+  for (const a of [att.optic, att.underbarrel, att.rail]) if (a && ATT_VISUALS[a]) out.push(attFile(a, v.attTheme)!);
+  return out;
+}
+
+export interface WarmList {
+  /** Loadout cards (side views). */
+  guns: string[];
+  nades: string[];
+  /** HUD / kill feed silhouettes: [id, tight]. */
+  silhouettes: [string, boolean][];
+  /** Customize option cards: [attachment id, gun id]. */
+  attachments: [string, string][];
+  /** Customize previews of the guns you carry, as fitted. */
+  previews: [string, AttachmentSet][];
+}
+
+/**
+ * Renders every icon ahead of time, one per idle moment so the menu stays smooth (docs/design/LOADING.md).
+ * `pause` is checked between renders: nothing is drawn while it says so (in a match, every frame matters).
+ */
+export async function warmIcons(list: WarmList, pause: () => boolean = () => false): Promise<void> {
+  const jobs: (() => Promise<unknown>)[] = [
+    ...list.guns.map((id) => () => weaponIcon(id)),
+    ...list.nades.map((id) => () => grenadeIcon(id)),
+    ...list.previews.map(([id, att]) => () => weaponPreview(id, att)),
+    ...list.silhouettes.map(([id, tight]) => () => weaponSilhouette(id, tight)),
+    ...list.attachments.map(([a, g]) => () => attachmentIcon(a, g)),
+  ];
+  for (const job of jobs) {
+    while (pause()) await new Promise((r) => setTimeout(r, 1000));
+    await idle(300);
+    await job().catch(() => null);
+  }
 }

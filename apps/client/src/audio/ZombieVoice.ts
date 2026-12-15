@@ -1,3 +1,4 @@
+import { fetchBytes, takeBytes } from '../assets/Cache.ts';
 /**
  * Zombie voices (owner 2026-12-15: disturbing and creepy, deep and dark, "like Bodycam", NOT cliché groans).
  *
@@ -129,9 +130,8 @@ export class ZombieBank {
   load(): Promise<void> {
     this.loading ??= Promise.all(
       [...new Set(Object.values(ZOMBIE_CLIPS).flat())].map((n) =>
-        fetch(`${this.base}${n}.mp3`)
-          .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(n))))
-          .then((b) => this.ctx.decodeAudioData(b))
+        takeBytes(`${this.base}${n}.mp3`)
+          .then((b) => (b ? this.ctx.decodeAudioData(b) : Promise.reject(new Error(n))))
           .then((buf) => {
             this.bufs.set(n, buf);
           })
@@ -649,3 +649,8 @@ export const VOICE_TYPES: Record<string, VoiceType> = {
   major: { style: { rate: 0.58, drive: 0.3, lp: 1600, chest: 9, rattle: 0.2, creak: 0.5, reverse: 0.2, presence: 0 }, rate: [0.95, 1.05], gain: 1.5, idle: 'drone', near: 'growl', every: [6, 10] },
 };
 export const rollRate = (t: VoiceType) => t.rate[0] + Math.random() * (t.rate[1] - t.rate[0]);
+
+/** Downloads the horde's recordings ahead of a Zombies game (decoded when the game starts). Never rejects. */
+export function preloadZombieVoices(base = '/audio/zombies/'): Promise<void> {
+  return Promise.all([...new Set(Object.values(ZOMBIE_CLIPS).flat())].map((n) => fetchBytes(`${base}${n}.mp3`))).then(() => {});
+}

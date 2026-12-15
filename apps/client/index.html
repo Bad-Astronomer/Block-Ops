@@ -16,6 +16,7 @@
     <style>
       #loading { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; background: #0a0a0c; font-family: 'Chakra Petch', 'Segoe UI', system-ui, sans-serif; color: #ecebe8; transition: opacity 0.35s ease; }
       #loading.out { opacity: 0; pointer-events: none; }
+      #loading.in { opacity: 0; }
       .ld-tab { position: relative; width: min(1160px, calc(100vw - 32px)); padding: 22px 26px; border-radius: 22px; box-sizing: border-box;
         background: linear-gradient(160deg, #3a4048 0%, #2a2f36 45%, #22262c 100%);
         box-shadow: inset 0 2px 0 #4c535d, inset 0 -3px 0 #16191d, inset 3px 0 0 #333941, inset -3px 0 0 #1b1f24, 0 30px 70px rgba(0, 0, 0, 0.55), 0 0 0 2px #121417; }
@@ -36,6 +37,17 @@
       .ld-track i.head { background: #ec7a70; }
       .ld-tip { max-width: min(520px, 76vw); margin: 8px 0 0; color: #8b8d93; font-size: 13px; line-height: 1.45; }
       .ld-tip b { color: #c9c8c4; }
+      /* Joining a match: the map's card instead of the logo (docs/design/LOADING.md). */
+      .ld-match { position: relative; width: min(460px, 70vw); aspect-ratio: 16 / 7; border-radius: 4px; overflow: hidden; background: #1f2126; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08), 0 10px 30px rgba(0, 0, 0, 0.35); text-align: left; }
+      .ld-match img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 0.3s ease; }
+      .ld-match img.on { opacity: 1; }
+      .ld-match::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 35%, rgba(8, 8, 10, 0.88) 100%); }
+      .ld-match div { position: absolute; left: 16px; right: 16px; bottom: 12px; z-index: 1; display: grid; gap: 2px; }
+      .ld-match small { color: #d8423a; font-size: 11px; font-weight: 700; letter-spacing: 0.22em; text-transform: uppercase; }
+      .ld-match b { font-family: 'Black Ops One', 'Segoe UI', system-ui, sans-serif; font-weight: 400; font-size: clamp(26px, 4vw, 38px); line-height: 1.05; letter-spacing: 0.03em; text-transform: uppercase; }
+      .ld-match span { color: #a5a6ab; font-size: 12px; }
+      #loading.match .ld-brand-big { display: none; }
+      #loading:not(.match) .ld-match { display: none; }
     </style>
     <div id="loading">
       <div class="ld-tab">
@@ -43,6 +55,7 @@
         <div class="ld-screen">
           <div class="ld-mid">
             <div class="ld-brand-big">BLOCK<span>OPS</span></div>
+            <div class="ld-match"><img id="ld-art" alt="" /><div><small id="ld-mode"></small><b id="ld-map"></b><span id="ld-sub"></span></div></div>
             <div class="ld-status"><span id="ld-label">Loading the game</span><b id="ld-pct">0%</b></div>
             <div class="ld-track" id="ld-track"></div>
             <p class="ld-tip" id="ld-tip"></p>
@@ -54,20 +67,29 @@
       // The bar: eases forward while the game's code downloads (the browser can't say how far a script is), then the
       // game itself moves it on real steps (window.blockopsLoading.step) and closes it (done) once the menu is up.
       (function () {
+        // z = Zombies only, t = Team Deathmatch only, the rest fit anywhere.
         var tips = [
-          '<b>Headshots</b> hit hardest. In Zombies one pistol shot to the head drops the small ones.',
-          '<b>Zombies:</b> hold <b>E</b> under a broken barricade to nail the planks back.',
-          'Stay out of the open in Zombies. The guns are <b>shelling</b> no-man\'s-land.',
-          'Press <b>B</b> in a game to change your guns. Click one to add sights and grips.',
-          'Shotguns go right through a crowd of zombies. Line them up.',
-          'Out of points in Zombies? Press <b>G</b> at a friend to throw them your gun. Your pistol never runs dry.',
-          'Health comes back on its own a few seconds after you stop getting hit.',
-          'New here? <b>Practice</b> lets you try every gun on straw dummies.',
-          'Got a code from a friend? Type it on the <b>Play</b> tab to join their game.'
+          ['z', '<b>Headshots</b> hit hardest. One pistol shot to the head drops the small ones.'],
+          ['z', 'Hold <b>E</b> under a broken barricade to nail the planks back.'],
+          ['z', 'Stay out of the open. The guns are <b>shelling</b> no-man\'s-land.'],
+          ['z', 'Shotguns go right through a crowd of zombies. Line them up.'],
+          ['z', 'Out of points? Press <b>G</b> at a friend to throw them your gun. Your pistol never runs dry.'],
+          ['t', '<b>Headshots</b> hit hardest. Aim at head height and let them walk into it.'],
+          ['', 'Press <b>B</b> in a game to change your guns. Click one to add sights and grips.'],
+          ['', 'Health comes back on its own a few seconds after you stop getting hit.'],
+          ['', 'New here? <b>Practice</b> lets you try every gun on straw dummies.'],
+          ['', 'Got a code from a friend? Type it on the <b>Play</b> tab to join their game.']
         ];
-        document.getElementById('ld-tip').innerHTML = tips[Math.floor(Math.random() * tips.length)];
+        function tip(mode) {
+          var pool = tips.filter(function (t) { return !t[0] || !mode || t[0] === mode; });
+          document.getElementById('ld-tip').innerHTML = pool[Math.floor(Math.random() * pool.length)][1];
+        }
+        tip('');
+        var el = document.getElementById('loading');
         var track = document.getElementById('ld-track'), pct = document.getElementById('ld-pct'), label = document.getElementById('ld-label');
-        var p = 0.04, floor = 0, t0 = performance.now(), closed = false;
+        var art = document.getElementById('ld-art');
+        // creep: how far the bar may ease on its own before real steps arrive (a script download can't report).
+        var p = 0.04, floor = 0, t0 = performance.now(), closed = false, creep = 0.8, timer = 0;
         // The classic segmented bar: whole blocks light up, never a smooth fill (owner).
         var SEGS = 24, blocks = [], lit = -1;
         for (var i = 0; i < SEGS; i++) { var b = document.createElement('i'); track.appendChild(b); blocks.push(b); }
@@ -81,31 +103,81 @@
         }
         function tick() {
           if (closed) return;
-          // Download phase: creep toward 80 % (fast at first, slower the longer it takes).
+          // Ease toward creep (fast at first, slower the longer it takes).
           var s = (performance.now() - t0) / 1000;
-          p = Math.max(p, floor, 0.8 * (1 - Math.exp(-s / 3)));
+          p = Math.max(p, floor, creep * (1 - Math.exp(-s / 3)));
           show();
           requestAnimationFrame(tick);
         }
-        window.blockopsLoading = {
-          step: function (v, text) {
-            floor = Math.max(floor, v);
-            p = Math.max(p, v);
-            if (text) label.textContent = text;
-            show();
-          },
-          done: function () {
-            if (closed) return;
+        function setArt(url) {
+          if (!url) { art.classList.remove('on'); art.removeAttribute('src'); return; }
+          if (art.getAttribute('src') === url) return;
+          art.classList.remove('on');
+          art.onload = function () { art.classList.add('on'); };
+          art.src = url;
+          if (art.complete && art.naturalWidth) art.classList.add('on');
+        }
+        function setInfo(info) {
+          if (info.map) el.classList.add('match');
+          if (info.mode !== undefined) document.getElementById('ld-mode').textContent = info.mode;
+          if (info.map !== undefined) document.getElementById('ld-map').textContent = info.map;
+          if (info.sub !== undefined) document.getElementById('ld-sub').textContent = info.sub;
+          if (info.art !== undefined) setArt(info.art);
+        }
+        function hide(ready) {
+          if (closed) return;
+          closed = true;
+          if (ready) {
             p = 1;
             label.textContent = 'Ready';
             show();
-            closed = true;
-            var el = document.getElementById('loading');
-            setTimeout(function () {
-              el.classList.add('out');
-              setTimeout(function () { el.hidden = true; }, 380);
-            }, 180);
           }
+          clearTimeout(timer);
+          timer = setTimeout(function () {
+            el.classList.add('out');
+            timer = setTimeout(function () { el.hidden = true; }, 380);
+          }, ready ? 180 : 0);
+        }
+        window.blockopsLoading = {
+          step: function (v, text) {
+            floor = Math.max(floor, Math.min(1, v));
+            p = Math.max(p, floor);
+            if (text) label.textContent = text;
+            show();
+          },
+          /**
+           * Up again for a match: info = { label, mode, map, sub, art, tip } (all optional; no map = the logo).
+           * Fades in over whatever is on screen; the bar starts again from empty.
+           */
+          open: function (info) {
+            info = info || {};
+            clearTimeout(timer);
+            var wasHidden = closed || el.hidden;
+            closed = false;
+            p = 0;
+            floor = 0;
+            creep = 0.12;
+            t0 = performance.now();
+            label.textContent = info.label || 'Loading';
+            el.classList.remove('match');
+            setInfo({ mode: info.mode || '', map: info.map || '', sub: info.sub || '', art: info.art || '' });
+            tip(info.tip || '');
+            show();
+            if (wasHidden) {
+              el.hidden = false;
+              el.classList.remove('out');
+              el.classList.add('in');
+              void el.offsetWidth;
+              el.classList.remove('in');
+              requestAnimationFrame(tick);
+            }
+          },
+          /** Fill in the card once the map is known (joining by code). */
+          info: setInfo,
+          /** Finished: fills the bar, says Ready, fades out. */
+          done: function () { hide(true); },
+          /** Gave up (an error): fades out at once. */
+          close: function () { hide(false); }
         };
         show();
         requestAnimationFrame(tick);

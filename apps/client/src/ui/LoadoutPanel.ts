@@ -27,7 +27,7 @@ import {
   type MeleeDef,
   type WeaponDef,
 } from '@blockops/shared';
-import { attachmentIcon, grenadeIcon, weaponIcon, weaponPreview } from './WeaponIcons.ts';
+import { attachmentIcon, grenadeIcon, iconNow, showIcon, weaponIcon, weaponPreview } from './WeaponIcons.ts';
 import { gunStats, statDelta, type GunStat, type StatKey } from './gunStats.ts';
 import { RETICLE_COLORS, RETICLE_SHAPES, colorHex, reticleSvg, type ReticleChoice } from '../render/Reticles.ts';
 
@@ -407,6 +407,8 @@ export class LoadoutPanel {
     const tile = (label: string, value: string, sub: string, frac = -1) =>
       `<div class="pr-stat"><small>${label}</small><b>${value}</b>${frac >= 0 ? segBar(frac, 10) : ''}<span>${sub}</span></div>`;
     const gun = (id: string, slot: string) => {
+      const ready = iconNow(weaponIcon(id));
+      if (ready !== undefined) this.gunPics.set(id, ready);
       const pic = this.gunPics.get(id);
       if (pic === undefined) {
         this.gunPics.set(id, '');
@@ -464,9 +466,7 @@ export class LoadoutPanel {
       const count = t.querySelector<HTMLElement>('.tab-nade-count')!;
       count.textContent = `×${carry}`;
       count.classList.toggle('two', carry > 1);
-      void grenadeIcon(id).then((url) => {
-        if (t.dataset.id === id) t.querySelector('img')!.src = url;
-      });
+      showIcon(t.querySelector('img')!, grenadeIcon(id), () => t.dataset.id === id);
     });
     const ids = this.host.current();
     const slotIds = [ids[0], ids[1], KARAMBIT.id];
@@ -710,8 +710,9 @@ export class LoadoutPanel {
     const img = tile.querySelector('img')!;
     if (img.dataset.id !== w.id) {
       img.dataset.id = w.id;
-      img.removeAttribute('src');
-      void weaponIcon(w.id).then((url) => img.dataset.id === w.id && (img.src = url));
+      const p = weaponIcon(w.id);
+      if (iconNow(p) === undefined) img.removeAttribute('src');
+      showIcon(img, p, () => img.dataset.id === w.id);
     }
     tile.querySelector('b')!.textContent = w.name;
     tile.querySelector('small')!.textContent = w.kind === 'gun' ? w.cs : '';
@@ -810,11 +811,21 @@ export class LoadoutPanel {
         this.previewWrap.append(m);
       }
     };
-    void weaponPreview(w.id, att).then((p) => {
-      if (this.previewWrap.dataset.key !== key) return;
+    // Ready (warmed in the menu): swap in this frame. Otherwise another gun's picture fades out until it's drawn;
+    // the same gun with a new attachment keeps its old picture until the new one is ready (no blink).
+    const prev = weaponPreview(w.id, att);
+    const now = iconNow(prev);
+    const show = (p: { url: string; markers: Partial<Record<AttSlot, [number, number]>> }) => {
+      this.previewImg.classList.remove('icon-wait');
       if (this.previewImg.src !== p.url) this.previewImg.src = p.url;
+      this.previewImg.dataset.gun = w.id;
       markers(p);
-    });
+    };
+    if (now) show(now);
+    else {
+      if (this.previewImg.dataset.gun !== w.id) this.previewImg.classList.add('icon-wait');
+      void prev.then((p) => this.previewWrap.dataset.key === key && show(p));
+    }
     // Slot chips (keys 1-4).
     this.slotList.replaceChildren();
     if (!slotIds.length) {
@@ -854,7 +865,7 @@ export class LoadoutPanel {
       if (id) {
         const img = document.createElement('img');
         img.alt = '';
-        void attachmentIcon(id, w.id).then((u) => (img.src = u));
+        showIcon(img, attachmentIcon(id, w.id));
         pic.append(img);
       } else pic.innerHTML = this.activeAttSlot === 'optic' ? ICON.iron : ICON.close;
       // Hover or keyboard focus previews what it changes; click / Enter / Space fits it.
@@ -1007,8 +1018,7 @@ export class LoadoutPanel {
     el.innerHTML = `<div class="tab-plate"><img alt=""></div><b></b>`;
     el.querySelector('b')!.textContent = w.name;
     if (w.kind === 'gun' && w.oneHit) el.insertAdjacentHTML('beforeend', `<i class="tab-dot" title="${w.oneHit === 'any' ? 'One hit kills' : 'One headshot kills'}"></i>`);
-    const img = el.querySelector('img')!;
-    void weaponIcon(w.id).then((url) => (img.src = url));
+    showIcon(el.querySelector('img')!, weaponIcon(w.id));
     el.addEventListener('mouseenter', () => this.showDetail(w));
     el.addEventListener('focus', () => this.showDetail(w));
     el.addEventListener('click', () => {
@@ -1027,7 +1037,7 @@ export class LoadoutPanel {
     d.innerHTML = `<div class="tab-plate big"><img alt=""></div><div class="tab-d-name"><b></b><small></small></div>`;
     d.querySelector('b')!.textContent = w.name;
     d.querySelector('small')!.textContent = 'cs' in w ? w.cs : '';
-    void weaponIcon(w.id).then((url) => (d.querySelector('img')!.src = url));
+    showIcon(d.querySelector('img')!, weaponIcon(w.id));
     if (w.kind === 'gun') this.gunDetail(d, w);
     else if (w.kind === 'melee') this.meleeDetail(d, w);
   }

@@ -143,3 +143,16 @@ export function attFile(id: string, theme?: string): string | undefined {
   if (!v) return undefined;
   return theme ? v.file.replace('attachments/', 'attachments/' + theme + '/') : v.file;
 }
+
+/**
+ * Every model file a weapon id can show: the gun, its suppressor and each attachment in the gun's colour set
+ * (preloading, docs/design/LOADING.md). `withAttachments: false` = just the gun.
+ */
+export function modelFilesFor(id: string, withAttachments = true): string[] {
+  const v = visualFor(id);
+  const out = [v.file];
+  if (!withAttachments) return out;
+  if (v.suppressor) out.push(v.suppressor.file);
+  if (v.mounts) for (const a of Object.keys(ATT_VISUALS)) out.push(attFile(a, v.attTheme)!);
+  return out;
+}

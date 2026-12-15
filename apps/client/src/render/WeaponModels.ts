@@ -29,6 +29,23 @@ const BASE = '/models/weapons/quaternius/';
 const url = (file: string) => (file.includes('/') ? '/models/weapons/' + file : BASE + file) + '.glb';
 const loader = new GLTFLoader();
 const cache = new Map<string, Promise<WeaponModel>>();
+/** Parsed files, shared by every bake of the same model (icons, viewmodel, third person, scoped variants). */
+const files = new Map<string, Promise<THREE.Object3D>>();
+
+function loadScene(file: string): Promise<THREE.Object3D> {
+  let p = files.get(file);
+  if (!p) {
+    p = loader.loadAsync(url(file)).then((gltf) => gltf.scene);
+    p.catch(() => files.delete(file)); // a failed download can be retried
+    files.set(file, p);
+  }
+  return p;
+}
+
+/** Downloads and parses model files ahead of time (the loading tablet / idle warm-up). Never rejects. */
+export function preloadWeaponFiles(list: Iterable<string>): Promise<void> {
+  return Promise.all([...new Set(list)].filter((f) => !f.startsWith('proc:')).map((f) => loadScene(f).catch(() => null))).then(() => {});
+}
 
 /** Shared material for all baked weapon meshes (colours live in the vertices). */
 export const WEAPON_MATERIAL = new THREE.MeshLambertMaterial({ vertexColors: true });
@@ -53,7 +70,8 @@ export function loadWeaponModel(file: string, length: number, opts: BakeOptions 
     // `proc:<name>`: a model built in code (render/ProcModels.ts), e.g. the karambit.
     p = file.startsWith('proc:')
       ? import('./ProcModels.ts').then((m) => m.buildProcModel(file.slice(5), length))
-      : loader.loadAsync(url(file)).then((gltf) => bake(gltf.scene, length, o));
+      : loadScene(file).then((scene) => bake(scene, length, o));
+    p.catch(() => cache.delete(key));
     cache.set(key, p);
   }
   return p;

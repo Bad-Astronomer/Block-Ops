@@ -18,7 +18,7 @@ Owner decisions, 2026-12-13:
 ## How it works (all cheap enough for 60 fps on the M4 Air)
 
 **Lightning** (`render/Storm.ts`):
-- **The bake.** `npm run bake:maps` writes `<map>.sky.png` next to each lightmap. It's a greyscale image in the same
+- **The bake.** `npm run bake:maps` writes `<map>.sky.webp` next to each lightmap. It's a greyscale image in the same
   atlas layout, holding how much open sky each texel sees, weighted towards upward-facing surfaces.
 - **Map surfaces.** In a storm, the shader adds `flashColour × flash × sky`. Open ground lights up. Undersides and
   overhangs light up less. Tunnels, dugouts and covered trenches stay black. Between strikes `flash` is 0, so the cost is
@@ -85,7 +85,7 @@ Owner decisions, 2026-12-13:
 ## Adding a storm to a map
 
 1. Give the map's definition a `storm` field: `every`, `flash`, `color`, `drops`, `fog`.
-2. Rebake it: `npm run bake:maps -- <map>`. This writes `.sky.png`.
+2. Rebake it: `npm run bake:maps -- <map>`. This writes `.sky.webp`.
 3. Add a thumbnail at `public/maps/thumbs/<map>-<time>-rain.jpg`. It's easiest from a practice session with the
    viewmodel hidden; see the 640 × 400 crop in the NEXT.md testing tips.
 

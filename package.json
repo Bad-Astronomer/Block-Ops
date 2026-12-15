@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "license": "MIT",
-  "description": "BlockOps \u00e2\u20ac\u201d a blocky browser multiplayer FPS for playing with friends.",
+  "description": "BlockOps â€” a blocky browser multiplayer FPS for playing with friends.",
   "type": "module",
   "workspaces": [
     "apps/*",
@@ -28,6 +28,7 @@
     "node": ">=22"
   },
   "devDependencies": {
-    "concurrently": "^9.2.5"
+    "concurrently": "^9.2.5",
+    "sharp": "^0.34.5"
   }
 }

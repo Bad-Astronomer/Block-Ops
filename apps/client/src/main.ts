@@ -15,11 +15,34 @@ import { DEFAULT_SETTINGS, loadSettings, saveSettings, type Settings } from './u
 import { segSlider } from './ui/Segments.ts';
 import { UiSfx } from './audio/UiSfx.ts';
 import { TabletNav } from './ui/TabletNav.ts';
+import { mapVariants } from './ui/MapPicker.ts';
+import { runJobs, twoFrames, idle, wait, type Progress } from './assets/Preload.ts';
+import { preloadImage } from './assets/Cache.ts';
+import { grenadeIcon, warmIcons, weaponIcon } from './ui/WeaponIcons.ts';
+import { preloadWeaponFiles } from './render/WeaponModels.ts';
+import { preloadMapAssets } from './render/MapBuilder.ts';
+import { preloadAcoustics } from './audio/Acoustics.ts';
+import { preloadSteps } from './audio/Sfx.ts';
+import { preloadZombieVoices } from './audio/ZombieVoice.ts';
+import { modelFilesFor } from './game/WeaponCatalog.ts';
+import { initPhysics, mapAt, mapById, type AttachmentSet } from '@blockops/shared';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
-/** The loading tablet (plain HTML in index.html): real steps once the game code runs. */
-const loading = (window as unknown as { blockopsLoading?: { step(v: number, text?: string): void; done(): void } }).blockopsLoading;
+/** What the loading tablet shows while joining a match (index.html `blockopsLoading.open`). */
+interface LoadCard {
+  label?: string;
+  mode?: string;
+  map?: string;
+  sub?: string;
+  art?: string;
+  /** Tip pool: 'z' Zombies, 't' Team Deathmatch, '' any. */
+  tip?: string;
+}
+/** The loading tablet (plain HTML in index.html): real steps once the game code runs, and again for every match. */
+const loading = (window as unknown as {
+  blockopsLoading?: { step(v: number, text?: string): void; done(): void; close(): void; open(info?: LoadCard): void; info(info: LoadCard): void };
+}).blockopsLoading;
 loading?.step(0.82, 'Setting up');
 
 const canvas = $<HTMLCanvasElement>('game');
@@ -356,8 +379,10 @@ game.onMigrate = async (m) => {
   const opts = { playerName: playerName(), loadout: game.settings.loadout, nades: game.settings.nades, att: game.loadoutAtt(), team: m.team, wasHost: m.wasHost };
   await game.leave(true); // keep the results tablet ("MOVING TO …") up while we reconnect
   menu.hidden = true;
+  const next = runJobs(game.matchJobs({ map: m.map, time: m.time, weather: m.weather }, false), undefined, 20_000);
   for (let i = 0; i < 25; i++) {
     await new Promise((r) => setTimeout(r, i === 0 ? 900 : 600)); // the old room closes, then the new one opens
+    if (i === 0) await next; // the next map's files (usually already warm from the menu)
     try {
       const net = await lobby.join(m.code, opts);
       await game.startOnline(net);
@@ -404,20 +429,80 @@ async function connectLobby() {
   renderRooms();
 }
 
-async function enterOnline(open: () => Promise<NetSession>) {
+// ------------------------------------------------------------------ loading a match (docs/design/LOADING.md)
+const VARIANTS = mapVariants();
+/** A match is loading: the background warm-up waits, so the two don't share the connection. */
+let matchLoading = false;
+type LoadMode = ModeId | 'practice';
+interface Where {
+  map: string;
+  time?: string;
+  weather?: string;
+}
+
+/** The loading tablet's card for a match: the map's picture, name and line, and the mode. */
+function loadCard(mode: LoadMode | null, where: Where | null): LoadCard {
+  const modeName = mode === 'zombies' ? 'Zombies' : mode === 'practice' ? 'Practice' : mode === 'tdm' ? 'Team Deathmatch' : '';
+  const tip = mode === 'zombies' ? 'z' : mode === null ? '' : 't'; // practice: no Zombies tips
+  const v = where
+    ? (VARIANTS.find((x) => x.map === where.map && x.time === (where.time ?? 'day') && x.weather === (where.weather ?? 'clear')) ??
+      VARIANTS.find((x) => x.map === where.map))
+    : undefined;
+  if (!v) return { label: 'Joining the game', mode: modeName, tip };
+  return { label: 'Loading', mode: modeName, map: v.name, sub: v.blurb, art: v.thumb, tip };
+}
+
+/** Where a listed room plays, and its mode (so a join by code still preloads the right map). */
+function roomWhere(roomId: string): { where: Where; mode: ModeId } | null {
+  const m = lobby.rooms.get(roomId.trim().toUpperCase())?.metadata;
+  if (!m?.mapId) return null;
+  return { where: { map: m.mapId, time: m.time ?? 'day', weather: m.weather ?? 'clear' }, mode: m.mode === 'Zombies' ? 'zombies' : 'tdm' };
+}
+
+/** The bar from `from` to `to` for one stage of loading. */
+const bar = (from: number, to: number): Progress => (f, label) => loading?.step(from + f * (to - from), label);
+
+/**
+ * Into the game after the loading tablet: grab the mouse. After a long load the browser may refuse (the click that
+ * started it is too old), so then the MATCH tablet comes up with RESUME, like after a map vote.
+ */
+async function lockOrPause() {
+  game.sfx.unlock();
+  await game.input.lock();
+  await wait(250);
+  if (game.inMatch && !game.input.locked && !loadoutPanel.open) {
+    game.setPaused(true);
+    loadoutPanel.openTab('match');
+  }
+}
+
+async function enterOnline(open: () => Promise<NetSession>, mode: ModeId | null = null, where: Where | null = null) {
   if (busy) return;
   setBusy(true);
   showError('');
+  const zombies = mode === 'zombies';
+  loading?.open(loadCard(mode, where));
+  matchLoading = true;
   try {
+    // Everything the match needs comes down before we're in the room (where we'd stand still while it loads).
+    if (where) await runJobs(game.matchJobs(where, zombies), bar(0, 0.55), 30_000);
+    loading?.step(0.56, 'Joining the game');
     const net = await open();
-    await game.startOnline(net);
+    if (!where) {
+      const w = await net.welcome;
+      loading?.info(loadCard(mode, w));
+    }
+    await game.startOnline(net, bar(0.58, 1), zombies);
     net.sendSkin(locker.choice());
     history.replaceState(null, '', `?room=${net.code}`);
     loadoutPanel.setOpen(false); // in a game now: the menu tablet goes away (Esc brings it back on MATCH)
-    lock();
+    loading?.done();
+    void lockOrPause();
   } catch (err) {
+    loading?.close();
     showError(friendlyError(err));
   } finally {
+    matchLoading = false;
     setBusy(false);
   }
 }
@@ -446,7 +531,7 @@ const playTablet = new PlayTablet({
       return !pick || ((m.mapId ?? '') === pick.map && (m.time ?? 'day') === pick.time && (m.weather ?? 'clear') === pick.weather);
     };
     const room = [...lobby.rooms.values()].filter(fits).sort((a, b) => b.clients - a.clients)[0];
-    if (room) return void enterOnline(() => lobby.join(room.roomId, joinOpts()));
+    if (room) return void enterOnline(() => lobby.join(room.roomId, joinOpts()), mode, roomWhere(room.roomId)?.where ?? pick);
     // Nobody to join: start one with the usual rules on that map (any map: a random one from this mode).
     const maps = playTablet.mapsOf(mode);
     const p = pick ?? maps[Math.floor(Math.random() * maps.length)]!;
@@ -457,6 +542,8 @@ const playTablet = new PlayTablet({
         timeLimit: MATCH.defaultTimeLimit, killLimit: MATCH.defaultKillLimit, maxHp: MATCH.defaultHp, bots: d.bots,
         mode: mode === 'zombies' ? 'zombies' : undefined, ...joinOpts(),
       }),
+      mode,
+      p,
     );
   },
   host(o: HostOptions) {
@@ -467,16 +554,20 @@ const playTablet = new PlayTablet({
         timeLimit: o.timeLimit, killLimit: o.killLimit, maxHp: o.maxHp, bots: o.mode === 'zombies' ? undefined : o.bots, mode: o.mode === 'zombies' ? 'zombies' : undefined,
         hosted: true, matchSeconds, ...joinOpts(),
       }),
+      o.mode,
+      o.pick,
     );
   },
   join(roomId: string) {
-    void enterOnline(() => lobby.join(roomId, joinOpts()));
+    const r = roomWhere(roomId);
+    void enterOnline(() => lobby.join(roomId, joinOpts()), r?.mode ?? null, r?.where ?? null);
   },
   practice(pick: MapPick) {
     void startPractice(pick);
   },
   joinCode(code: string) {
-    void enterOnline(() => lobby.join(code, joinOpts()));
+    const r = roomWhere(code);
+    void enterOnline(() => lobby.join(code, joinOpts()), r?.mode ?? null, r?.where ?? null);
   },
 }, invite);
 
@@ -511,11 +602,22 @@ async function startPractice(pick: MapPick) {
   if (busy) return;
   setBusy(true);
   showError('');
-  await game.startPractice(pick.map, pick.time, pick.weather);
-  history.replaceState(null, '', location.pathname);
-  setBusy(false);
-  loadoutPanel.setOpen(false);
-  lock();
+  loading?.open(loadCard('practice', pick));
+  matchLoading = true;
+  try {
+    await runJobs(game.matchJobs(pick, false), bar(0, 0.6), 30_000);
+    await game.startPractice(pick.map, pick.time, pick.weather, bar(0.6, 1));
+    history.replaceState(null, '', location.pathname);
+    loadoutPanel.setOpen(false);
+    loading?.done();
+    void lockOrPause();
+  } catch (err) {
+    loading?.close();
+    showError(friendlyError(err));
+  } finally {
+    matchLoading = false;
+    setBusy(false);
+  }
 }
 
 playBtn.addEventListener('click', lock);
@@ -608,13 +710,88 @@ if (import.meta.env.DEV) {
   });
 }
 
-// ------------------------------------------------------------------ boot
-loading?.step(0.94, 'Almost there');
-showMenu();
-game.start();
-void connectLobby();
-// Close the loading tablet once the menu tablet has drawn (same size and place: it just swaps).
-requestAnimationFrame(() => requestAnimationFrame(() => loading?.done()));
+// ------------------------------------------------------------------ boot (docs/design/LOADING.md)
+const MODE_ART = ['/modes/tdm.jpg', '/modes/zombies.jpg'];
+const ALL_GUNS = Object.values(WEAPONS).filter((w) => w.kind !== 'grenade').map((w) => w.id);
+const ALL_NADES = Object.values(WEAPONS).filter((w) => w.kind === 'grenade').map((w) => w.id);
+
+/**
+ * Tier A, behind the loading tablet: everything the first screens show. The menu backdrop complete (baked light,
+ * props, sound, compiled shaders), the fonts, the mode pictures on PLAY and every loadout card's picture.
+ */
+async function boot() {
+  loading?.step(0.84, 'Building the menu');
+  showMenu();
+  game.start();
+  void connectLobby();
+  await runJobs(
+    [
+      { label: 'Building the menu', weight: 3, run: () => game.menuReady() },
+      { label: 'Loading the menu', weight: 1, run: () => Promise.all([document.fonts.ready, ...MODE_ART.map(preloadImage)]) },
+      { label: 'Loading the guns', weight: 3, run: () => Promise.all([...ALL_GUNS.map(weaponIcon), ...ALL_NADES.map(grenadeIcon)]) },
+    ],
+    bar(0.84, 0.98),
+    15_000,
+  );
+  // Close the loading tablet once the menu tablet has drawn (same size and place: it just swaps).
+  await twoFrames();
+  loading?.done();
+  void warmUp();
+}
+
+/**
+ * Tier B, in the background while you're in the menu: everything a match or a tablet page could want, so nothing
+ * pops in later. Small and likely things first; nothing heavy runs while you're in a match.
+ */
+async function warmUp() {
+  const busyNow = () => game.inMatch || matchLoading;
+  const quiet = async () => {
+    while (busyNow()) await wait(1500);
+    await idle(500);
+  };
+  await quiet();
+  await Promise.all([initPhysics(), preloadSteps(), ...VARIANTS.map((v) => preloadImage(v.thumb))]);
+  // Every model: all guns with their suppressors and attachments (customize, other players, wall-buys).
+  await quiet();
+  await preloadWeaponFiles(ALL_GUNS.flatMap((id) => modelFilesFor(id)));
+  // Pictures a match shows right away: HUD / kill feed silhouettes, and the customize preview of your guns.
+  const att = (id: string): AttachmentSet => game.settings.attachments[id] ?? {};
+  const mine = [...game.settings.loadout];
+  await warmIcons(
+    {
+      guns: [],
+      nades: [],
+      previews: mine.map((id) => [id, att(id)] as [string, AttachmentSet]),
+      silhouettes: [...ALL_GUNS.map((id) => [id, false] as [string, boolean]), ...ALL_NADES.flatMap((id) => [[id, true], [id, false]] as [string, boolean][])],
+      attachments: [],
+    },
+    busyNow,
+  );
+  // Every map (the one you picked last first): its baked light, storm map, props and sound.
+  let last = '';
+  try {
+    last = localStorage.getItem('blockops.mapPick') ?? '';
+  } catch {
+    /* storage blocked */
+  }
+  const maps = [...VARIANTS].sort((a, b) => Number(b.id === last) - Number(a.id === last));
+  for (const v of maps) {
+    await quiet();
+    await Promise.all([preloadMapAssets(mapAt(mapById(v.map).def, v.time, v.weather)), preloadAcoustics(v.map)]);
+  }
+  // Customize option cards: your guns first, then the rest.
+  const gunOpts = (id: string): [string, string][] => {
+    const w = WEAPONS[id];
+    const slots = w?.kind === 'gun' ? w.slots ?? {} : {};
+    return Object.values(slots).flatMap((ids) => (ids ?? []).map((a) => [a, id] as [string, string]));
+  };
+  await warmIcons({ guns: [], nades: [], previews: [], silhouettes: [], attachments: [...mine, ...ALL_GUNS.filter((id) => !mine.includes(id))].flatMap(gunOpts) }, busyNow);
+  // Last: the horde's voices (~0.9 MB), so a Zombies game starts as fast as the others.
+  await quiet();
+  await preloadZombieVoices();
+}
+
+void boot();
 
 // Expose for debugging in the console / automated tests.
 (window as unknown as { blockops: Game; blockopsLobby: Lobby }).blockops = game;

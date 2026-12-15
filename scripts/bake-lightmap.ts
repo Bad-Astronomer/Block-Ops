@@ -7,7 +7,9 @@
  *   - sky: a hemisphere of short rays           → ambient occlusion in corners, doorways and alleys
  *   - bounce: a second pass gathers the light that lit surfaces throw back (tinted by their colour), so shade next
  *     to a sunlit wall or a lamp is filled in instead of dropping straight to black
- * Output: apps/client/public/maps/<file>.light.png + <file>.light.json (see LightmapMeta).
+ * Output: apps/client/public/maps/<file>.light.webp + <file>.light.json (see LightmapMeta), plus <file>.sky.webp for maps
+ * with a storm. Images are lossless WebP (docs/design/LOADING.md: half the size of PNG, same pixels). To try lossy,
+ * set LIGHTMAP_QUALITY=1..100 (lossy WebP blurs colour across the atlas, which can show as seams at face edges).
  * The client then draws the map unlit × lightmap, with no realtime shadow pass.
  *
  * Each time of day a map has (see `mapAt`) gets its own bake. At night the map's lamps (`lights`) are lit:
@@ -15,8 +17,8 @@
  *
  * Re-run after ANY change to a baked map's blocks, props or lights.
  */
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { deflateSync, crc32 } from 'node:zlib';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import sharp from 'sharp';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import RAPIER from '@dimforge/rapier3d-compat';
@@ -87,29 +89,15 @@ const HEMI: V3[] = Array.from({ length: SKY_SAMPLES }, (_, i) => {
   return [r * Math.cos(a), r * Math.sin(a), Math.sqrt(1 - r * r)] as V3;
 });
 
-function png(width: number, height: number, rgb: Uint8Array, channels: 1 | 3 = 3): Buffer {
-  const row = width * channels;
-  const raw = Buffer.alloc((row + 1) * height);
-  for (let y = 0; y < height; y++) {
-    raw[y * (row + 1)] = 0;
-    raw.set(rgb.subarray(y * row, (y + 1) * row), y * (row + 1) + 1);
-  }
-  const chunk = (type: string, data: Buffer) => {
-    const body = Buffer.concat([Buffer.from(type, 'ascii'), data]);
-    const out = Buffer.alloc(body.length + 8);
-    out.writeUInt32BE(data.length, 0);
-    body.copy(out, 4);
-    out.writeUInt32BE(crc32(body) >>> 0, body.length + 4);
-    return out;
-  };
-  const head = Buffer.alloc(13);
-  head.writeUInt32BE(width, 0);
-  head.writeUInt32BE(height, 4);
-  head.set([8, channels === 1 ? 0 : 2, 0, 0, 0], 8);
-  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), chunk('IDAT', deflateSync(raw, { level: 9 })), chunk('IEND', Buffer.alloc(0))]);
+/** Lossless WebP (or lossy at LIGHTMAP_QUALITY) from raw 8-bit RGB or grey pixels. */
+function webp(width: number, height: number, px: Uint8Array, channels: 1 | 3 = 3): Promise<Buffer> {
+  const q = Number(process.env.LIGHTMAP_QUALITY) || 0;
+  return sharp(Buffer.from(px.buffer, px.byteOffset, px.byteLength), { raw: { width, height, channels } })
+    .webp(q ? { quality: q, smartSubsample: true, effort: 6 } : { lossless: true, effort: 6 })
+    .toBuffer();
 }
 
-function bake(id: string, map: MapDef) {
+async function bake(id: string, map: MapDef) {
   const lm = map.lightmap!;
   const t0 = Date.now();
   const layout = lightmapLayout(map, lm.density);
@@ -445,13 +433,19 @@ function bake(id: string, map: MapDef) {
 
   const meta: LightmapMeta = { signature: layout.signature, range: RANGE, sun, sunDir, sky, ground, aoFloor: AO_FLOOR, props };
   mkdirSync(OUT_DIR, { recursive: true });
-  const image = png(W, H, rgb);
-  writeFileSync(resolve(OUT_DIR, `${lm.file}.light.png`), image);
+  const image = await webp(W, H, rgb);
+  writeFileSync(resolve(OUT_DIR, `${lm.file}.light.webp`), image);
   writeFileSync(resolve(OUT_DIR, `${lm.file}.light.json`), JSON.stringify(meta));
-  // Open sky per texel (grey, linear): what lightning lights in a storm. Same layout as the lightmap.
-  const sky8 = new Uint8Array(W * H);
-  for (let i = 0; i < skyv.length; i++) sky8[i] = Math.round(255 * Math.min(1, skyv[i]!));
-  writeFileSync(resolve(OUT_DIR, `${lm.file}.sky.png`), png(W, H, sky8, 1));
+  // Open sky per texel (grey, linear): what lightning lights in a storm. Same layout as the lightmap. Only maps with
+  // a storm ever load it.
+  const skyFile = resolve(OUT_DIR, `${lm.file}.sky.webp`);
+  if (map.storm) {
+    const sky8 = new Uint8Array(W * H);
+    for (let i = 0; i < skyv.length; i++) sky8[i] = Math.round(255 * Math.min(1, skyv[i]!));
+    writeFileSync(skyFile, await webp(W, H, sky8, 1));
+  } else rmSync(skyFile, { force: true });
+  // Older bakes wrote PNGs.
+  for (const old of ['light', 'sky']) rmSync(resolve(OUT_DIR, `${lm.file}.${old}.png`), { force: true });
   console.log(`${id} (${lm.file}): ${W}×${H} atlas, ${texels} texels, ${lamps.length} lamps, range ${RANGE.toFixed(2)}, ${(image.length / 1024).toFixed(0)} KB, ${((Date.now() - t0) / 1000).toFixed(1)} s`);
 }
 
@@ -462,4 +456,4 @@ const onlyTime = args.find((a) => a === 'day' || a === 'night');
 const onlyMaps = args.filter((a) => a !== onlyTime);
 for (const m of MAPS)
   if (m.def.lightmap && (!onlyMaps.length || onlyMaps.includes(m.id)))
-    for (const time of timesOf(m.def)) if (!onlyTime || onlyTime === time) bake(`${m.id} ${time}`, mapAt(m.def, time));
+    for (const time of timesOf(m.def)) if (!onlyTime || onlyTime === time) await bake(`${m.id} ${time}`, mapAt(m.def, time));
