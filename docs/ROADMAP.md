@@ -132,11 +132,32 @@ play area, loot (the fallen) only in trenches, surges + loners, cap 75–100, 30
 - [ ] Z1 Survive (gameplay done 2026-12-14, Mode split left): mode setting + Mode split, `modes` map tag, Home Trench + comm trenches, **horde director (surges + loners)**, wave rules (cap 75–100, 30 s break + ready-up, big ones must die), points, wall-buys, gates, down / revive, lose screen
 - [ ] Z2 The whole line: every area + gate, **wire over the top**, breaches + planks, limited ammo, **the fallen (searchable bodies)**, **no-man's-land exposure + gas + gas masks**, Crawler + Gasser, drops, immersive HUD, flares (~~Share 500~~ cut 2026-12-15: gun dropping / throwing replaces it)
 - [ ] **Z3 The campaign** (owner, 2026-12-15; full plan in [ZOMBIES → The campaign](design/ZOMBIES.md)): south line (waves 1–5) → the Crossing (generator, bunker iron doors, gas push, south sealed) → the north (waves 6–9: mounted MGs, dearer doors) → north spawn trench (wave 10, flamethrower) → finale (second generator, field telephone, sirens, 45 s quiet, the Major up top with ~200 zombies, helicopter spotlight + door gun, extraction, "EXTRACTED")
-  - [ ] Part 1: hold-to-buy (hold E ≈ 0.5 s for anything that costs points), airdrops stay the wave + shelled at its end + squad-wide Max Ammo (2 frags + 2 molotovs), fortress front line (two corner barricades), exit gates (buy once, then open / close; closed = a barricade for the dead)
-  - [ ] Part 2: the Crossing (south generator after wave 5, bunker lights + iron doors, 60 s gas push, south sealed, north respawn)
-  - [ ] Part 3: the north (fortress north front line, mounted MGs in the north comms, escalating doors, north spawn trench + flamethrower)
-  - [ ] Part 4: the finale (second generator, telephone, sirens, quiet, the Major up top, helicopter, extraction, "EXTRACTED" screen)
-  - Done earlier: generator + lamp bake, Quartermaster's crate, Armourer's bench, ~~Sapper + Brute, The Major~~ (behaviours done 2026-12-15: Brute charge + smashes a whole barricade, Sapper burrows up beside you, Major slam shockwave + calls up Shamblers from the central crater, Gasser death cloud hurts + blurs), field telephone ending, Endless
+  - [ ] **Part 1: the south line, finished**
+    - [ ] Hold-to-buy: hold E ≈ 0.5 s (fill bar) for anything that costs points; server checks the hold on the same target; taps still pick up guns
+    - [ ] Airdrops: stay the whole wave; a scripted shell destroys them at the wave's end; squad-wide Max Ammo (full spare ammo + 2 frags + 2 molotovs, new carry limit); land 12–25 m beyond the parapet near an exit (open ones first), never in deep mud; HUD marker
+    - [ ] Fortress front line: the 4 lip barricades go; 2 corner barricades (west and east ends); a heavier parapet + wire belt; check with `zombie-areas` + the breach sim
+    - [ ] Exit gates (4 per line + the MG nests): buy once (1,000), then hold E to open / close for free; closed = a barricade for the dead (strands, repair for points); open = a way in for them; HUD marks open exits
+    - [ ] Playtest push + owner feedback
+  - [ ] **Part 2: the Crossing**
+    - [ ] South generator in the front line (broken until wave 5 ends; hold E ≈ 5 s; ends the break)
+    - [ ] Bunker lights + iron doors at both ends (power opens / closes them; replaces the wooden bunker door)
+    - [ ] Area gas: the south fills over ~60 s (hurts anyone there), a thin chasing horde, "Get to the bunker. Head north." on screen
+    - [ ] Seal the south once everyone is north (or the gas is full); the director spawns for the north from wave 6; downed / dead come back north
+    - [ ] Airdrops switch to the north side
+  - [ ] **Part 3: the north**
+    - [ ] North front line as a fortress (2 corner barricades, exit gates at 1,500)
+    - [ ] Doors after the Crossing get dearer each time (≈ 1,500 → 2,500 → 4,000 → 6,000 for the north spawn trench)
+    - [ ] Mounted MGs in the north comm trenches: mount / dismount, endless ammo, overheat, repair for points, from wave 6
+    - [ ] The flamethrower: a new weapon type (fire stream, burns the horde) + its wall-buy in the north spawn trench
+    - [ ] North ammo crate; bodies / loot spots north if the fallen are built by then
+  - [ ] **Part 4: the finale**
+    - [ ] Second generator (north command dugout, after wave 10) → field telephone (hold E) → sirens, north gas clears, shelling stops
+    - [ ] 45 s of quiet + the telephone message; the way up through the bunker's collapse
+    - [ ] The Major climbs out of the central crater with ~200 zombies; boss fight up top
+    - [ ] The helicopter: model, flight path, spotlight on the Major, door-gun bursts at the outer horde, arrives ~30 s in; optional flare call
+    - [ ] Extraction: lands by the crater, the squad boards (downed are carried) → "EXTRACTED" screen (waves, kills, time, points)
+    - [ ] Performance check: 200 zombies + helicopter + spotlight at 60 fps on the M4 Air
+  - Done earlier (2026-12-15): the special zombies: Brute charge + smashes a whole barricade, Sapper burrows up beside you, the Major (slam shockwave, calls up Shamblers from the central crater), Gasser death cloud (hurts + blurs)
   - Later: special ammo types (phase 2: incendiary, corrosive, FMJ), Endless, Quartermaster's crate / Armourer's bench (undecided)
 - [x] **Zombies audio (2026-12-15, owner: before the rest of Z3):** per-kind voices (CC0 recordings through a dark "bodycam" chain + procedural rattle / creak / breathing), runners scream as they come, surges roar, footsteps (heavy for Brute / Major), plank tears, wave horns; Zombie Sound Lab `/zsounds.html`. Owner signed off the sounds 2026-12-15 (mix: loudest zombies ≈ a rifle shot; horns, artillery, interactions, planes all clearly heard)
 - [x] **Airdrops (2026-12-15):** a supply plane each wave from wave 2 drops a parachuted crate on the surface; first to grab it gets full ammo + a frag or molotov

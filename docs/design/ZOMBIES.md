@@ -86,9 +86,13 @@ through the north trenches, call for extraction, and kill the boss up top while 
    (its collapsed roof opens into the central crater), or any north exit gate that's open.
 4. When the quiet ends, **the boss (the Major) climbs out of the central crater**. He calls up hordes and deals massive
    slams. Around **200 zombies** come with him: clearly too many to fight while killing the boss.
-5. **The helicopter arrives for air support:** it circles the boss with a **big spotlight** on him and its door gun
-   fires **heavy machine-gun bursts at zombies closing in on players**. (Owner: a helicopter is fine; the guns are
-   modern and nobody minds the era.)
+5. **The helicopter arrives for air support** (owner: a helicopter is fine, the guns are modern; it never shoots the
+   boss, it's a spectacle for dealing with the hordes). Shaped so it helps without taking the fight away:
+   - **It comes late:** the squad is alone with the boss and the growing horde for the first ~30 s, then the rotors.
+   - **The spotlight is the real help:** it circles the Major with a big spotlight, so you always see him in the dark.
+   - **The door gun thins the outer horde only:** zombies about 10–30 m from players, never the ones already on you.
+   - **In bursts:** strafing runs with pauses while it circles, not nonstop fire.
+   - Optional: **throw a flare** and the next strafing run goes there (flares are already a grenade type).
 6. **Boss dead → the helicopter lands** by the crater. Everyone standing gets aboard (downed players are carried) →
    **"EXTRACTED"** (waves, kills, time, points per player).
 
