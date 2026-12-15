@@ -77,6 +77,18 @@ export interface ZombiesLayout {
   gates: GateDef[];
   wallBuys: WallBuyDef[];
   breaches: BreachDef[];
+  /** Ammo crates: where it stands on the trench floor (against the wall), and which way its front faces. */
+  ammoCrates: { p: [number, number, number]; yaw: number }[];
+}
+
+/**
+ * Ammo crates on the front line (owner, after the 5-player playtest): refills the gun in your hands. Each player gets
+ * one free refill a wave (from any crate), after that it costs what the wall charges for that gun's ammo.
+ */
+export const CRATE = { otherCost: 500 } as const;
+export function crateCost(layout: ZombiesLayout, weapon: string): number {
+  const w = layout.wallBuys.find((b) => b.weapon === weapon);
+  return w ? Math.round(w.cost / 2) : CRATE.otherCost;
 }
 
 /**
@@ -224,6 +236,12 @@ export const MUDLINE_ZOMBIES: ZombiesLayout = {
     { x: 13.25, z: 22, y: 0, ground: -1 },
     { x: 20, z: 24, y: 0, ground: -1 },
   ],
+  // Front line, against the back wall beside each comm trench's mouth.
+  ammoCrates: [
+    { p: [-16.9, -2, 26.42], yaw: 0 },
+    { p: [-2.6, -2, 26.42], yaw: 0 },
+    { p: [9.8, -2, 26.42], yaw: 0 },
+  ],
   wallBuys: [
     // Home Trench, on the back wall between the dugouts.
     { weapon: 'service', cost: 500, p: [-7, -0.9, 40.98], yaw: 0 },
@@ -255,8 +273,14 @@ export function zombieKit(slots: Partial<Record<string, string[]>> | undefined):
 
 /** Everyone starts with the knife in slot 1 (until they buy a gun) and a Service pistol in slot 2. */
 export const ZOMBIES_START_LOADOUT: LoadoutIds = ['karambit', 'service'];
-/** Spare magazines a gun comes with in Zombies (pistols fewer). */
-export const ZOMBIES_SPARE_MAGS = { pistol: 3, other: 4 } as const;
+/**
+ * Spare magazines (owner, after the 5-player playtest: 3x the zombies means more misses and panic spraying, so roughly
+ * double). Pistols never run dry in Zombies: the fallback when you're out of ammo and points.
+ */
+/** Seconds a shell is heard (and seen arcing in) before it lands (owner, after the playtest: a longer whistle and a visible shell). */
+export const SHELL_WHISTLE = 2.2;
+
+export const ZOMBIES_SPARE_MAGS = { other: 7 } as const;
 /** Playing alone (owner, round 5: solo needs a hand): extra spare magazines per gun, and points × this. */
 export const ZOMBIES_SOLO = { extraMags: 2, points: 1.5 } as const;
 /**

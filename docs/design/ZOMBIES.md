@@ -159,8 +159,9 @@ No perks: rations were cut (owner). Your power comes from guns, upgrades, grenad
 
 ### Ammo (owner ✅)
 
-TDM has unlimited magazines. **Zombies has limited reserve ammo** (about 4 mags per gun; a pistol starts with 3). You
-refill at the gun's wall-buy, from supply crates (one free refill per wave each, then 250), from bodies, or from drops.
+TDM has unlimited magazines. **Zombies has limited reserve ammo** (7 mags per gun; pistols never run dry, round 7). You
+refill at the gun's wall-buy, from the front-line ammo crates (one free refill per wave, then the gun's ammo price),
+from bodies, or from drops (and airdrops, planned).
 
 ### Drops (power-ups)
 
@@ -352,3 +353,24 @@ trenches (long sightlines, room to kite), and the trench walls hid the horde.
 34. No loadouts in Zombies: the game hands out its own guns, all set up the same (a flashlight on every gun, a vertical
     grip and the Holo Hood sight where they fit). The LOADOUT page is hidden in a Zombies game.
 35. The east comm trench sells the Auto-12 (1500) instead of the Sparrow sniper (useless against a horde).
+
+**Round 7 (2026-12-15), after a 5-player playtest** (1 regular FPS player, 4 casual, 3 had never played an FPS; wave 4
+reached consistently; "a ton of fun"; the problem was ammo and points):
+36. **Points on every hit, by damage**: 1 point per 3 HP taken off (overkill doesn't count) + 20 for the kill, so a
+    body-shot kill pays the same as a headshot kill (a Shambler is 35 either way). Knife kills still pay 45.
+37. **Pistols never run dry** in Zombies (endless spare ammo, ∞ on the HUD): the fallback when you're out of ammo and
+    points. You can't buy pistol ammo.
+38. **About double the spare ammo** for other guns (7 magazines, was 4): 3x the zombies means more flicking between
+    targets, more misses and more panic spraying.
+39. **Throw your gun (G)** instead of sharing points. It flies; if it reaches a teammate it goes straight into their
+    hands (aim at the one you want in a crowd; no "give" button to hit by mistake while reviving). Otherwise it lands
+    and floats there turning, like a dropped item: walk over it with empty hands, or E to swap for your gun (yours is
+    left where it lay). Ammo goes with the gun. Only the main gun; guns on the ground last 5 minutes.
+40. **Ammo crates on the front line**, one beside each comm trench's mouth: fills the gun in your hands. One free refill
+    per player per wave (any crate), then the gun's ammo price.
+41. **Shelling**: more often (among the dead every 3.5 to 7 s, up to 3 at once), a longer whistle (2.2 s), and every
+    shell is seen arcing in as a big glowing round with a trail. The far-off front keeps flashing on the horizon during a
+    wave, with low distant booms and now and then a far shell you can watch fall.
+42. **Airdrops: planned** (not built yet). A plane roars over, a contrail overhead, and a crate under a flare-lit
+    parachute drifts down somewhere on the surface: a limited-time Max Ammo for whoever reaches it. How it goes away
+    is open (the guns shell it after a while, or the dead tear it apart).

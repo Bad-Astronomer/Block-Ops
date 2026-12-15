@@ -140,6 +140,9 @@ export class NetSession {
   onZOver: (m: number[]) => void = () => {};
   /** Zombies artillery: [0 incoming / 1 impact, x, y, z]. */
   onZShell: (m: number[]) => void = () => {};
+  /** Zombies: thrown / dropped guns ('zgun'), and whether your free crate refill is left ('zcrate'). */
+  onZGun: (m: unknown[]) => void = () => {};
+  onZCrate: (m: number[]) => void = () => {};
   lastZState: number[] | null = null;
   lastZAmmo: number[] | null = null;
   lastZDown: number[] | null = null;
@@ -230,6 +233,8 @@ export class NetSession {
     this.on('zdl', (m: number[]) => this.onZDownedList(m));
     this.on('zover', (m: number[]) => this.onZOver(m));
     this.on('zshell', (m: number[]) => this.onZShell(m));
+    this.on('zgun', (m: unknown[]) => this.onZGun(m));
+    this.on('zcrate', (m: number[]) => this.onZCrate(m));
     this.on('spawn', (m: SpawnMsg) => this.onSpawn(m));
     this.on('match', (m: MatchMsg) => {
       this.match = m;
@@ -321,6 +326,10 @@ export class NetSession {
   /** Zombies: toggle ready during the break (F). */
   sendZReady() {
     this.send('zready');
+  }
+
+  sendZThrow() {
+    this.send('zthrow');
   }
 
   sendVote(id: string) {

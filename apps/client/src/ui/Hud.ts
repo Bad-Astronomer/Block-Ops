@@ -226,7 +226,7 @@ export class Hud {
     const nade = max < 0;
     this.toggle(this.ammo, 'none', max === 0);
     this.set(this.ammoMag, 'mag', nade && mag < 0 ? '∞' : String(mag));
-    this.set(this.ammoUnit, 'unit', nade ? 'LEFT' : String(max));
+    this.set(this.ammoUnit, 'unit', nade ? 'LEFT' : max === Infinity ? '∞' : String(max));
     // Low = a quarter of a magazine or less (was measured against the spare rounds: red on a full gun in Zombies).
     const low = magSize > 0 && mag >= 0 && mag <= magSize * 0.25;
     this.toggle(this.ammo, 'low', low);

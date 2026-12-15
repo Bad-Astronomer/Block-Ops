@@ -391,6 +391,25 @@ export class MatchRoom extends Room {
         respawnDead: () => {
           for (const p of this.players.values()) if (!p.bot && !p.alive) this.respawn(p);
         },
+        takePrimary: (id) => {
+          const p = this.playerById(id);
+          if (!p || WEAPONS[p.loadoutIds[0]]?.kind !== 'gun') return null;
+          const item = { weapon: p.loadoutIds[0], mag: p.weapon.mags[0] ?? 0, reserve: p.weapon.reserve[0] ?? 0 };
+          this.zSetPrimary(p, ZOMBIES_START_LOADOUT[0], 0, 0);
+          return item;
+        },
+        givePrimary: (id, item) => {
+          const p = this.playerById(id);
+          if (!p) return null;
+          const had = WEAPONS[p.loadoutIds[0]]?.kind === 'gun' ? { weapon: p.loadoutIds[0], mag: p.weapon.mags[0] ?? 0, reserve: p.weapon.reserve[0] ?? 0 } : null;
+          this.zSetPrimary(p, item.weapon, item.mag, item.reserve);
+          p.client.send('notice', `You got the ${WEAPONS[item.weapon]?.name ?? 'gun'}`);
+          return had;
+        },
+        heldWeapon: (id) => {
+          const p = this.playerById(id);
+          return p ? (p.loadoutIds[p.weapon.slot] ?? null) : null;
+        },
         restart: () => this.startMatch(),
         notice: (text) => this.broadcast('notice', text),
       });
@@ -463,6 +482,11 @@ export class MatchRoom extends Room {
       }
     });
 
+    this.onMessage('zthrow', (client) => {
+      const p = this.players.get(client.sessionId);
+      if (p && this.zombies) this.zombies.throwGun(p);
+    });
+
     this.onMessage('zready', (client) => {
       const p = this.players.get(client.sessionId);
       if (p && this.zombies) this.zombies.setReady(p.id);
@@ -481,6 +505,11 @@ export class MatchRoom extends Room {
     });
 
     if (DEV_TUNING) {
+      // Dev only: Zombies points for testing ('zgive' n).
+      this.onMessage('zgive', (client, n: unknown) => {
+        const p = this.players.get(client.sessionId);
+        if (p && this.zombies && typeof n === 'number' && Number.isFinite(n)) this.zombies.award(p.id, Math.round(n));
+      });
       this.onMessage('tune', (_client, msg: unknown) => {
         const m = (msg ?? {}) as { path?: unknown; value?: unknown; reset?: unknown };
         if (m.reset === true) tuneOverrides = {};
@@ -793,11 +822,29 @@ export class MatchRoom extends Room {
     this.broadcastRoster();
   }
 
+  /** Zombies: put a gun in the first slot with this much ammo (the pistol keeps its own); the knife when it's thrown. */
+  private zSetPrimary(p: ServerPlayer, weapon: string, mag: number, reserve: number) {
+    const keepMag = p.weapon.mags[1] ?? 0, keepRes = p.weapon.reserve[1] ?? -1;
+    const ids: LoadoutIds = [weapon, p.loadoutIds[1]];
+    this.applyLoadout(p, ids);
+    p.weapon.mags[1] = keepMag;
+    p.weapon.reserve[1] = keepRes;
+    if (WEAPONS[weapon]?.kind === 'gun') {
+      p.weapon.mags[0] = mag;
+      p.weapon.reserve[0] = reserve;
+    }
+    p.client.send('loadout', ids);
+    p.client.send('mods', this.modsOf(p));
+    this.zSendAmmo(p, true);
+    this.broadcastRoster();
+  }
+
   /** Zombies: full spare ammo for a gun slot (a few magazines; pistols fewer). */
   private zFillAmmo(p: ServerPlayer, slot: number) {
     const d = p.loadout[slot];
     if (d?.kind !== 'gun') return;
-    const mags = (d.class === 'pistol' ? ZOMBIES_SPARE_MAGS.pistol : ZOMBIES_SPARE_MAGS.other) + (this.humanCount() === 1 ? ZOMBIES_SOLO.extraMags : 0);
+    if (d.class === 'pistol') { p.weapon.reserve[slot] = -1; return; } // pistols: endless (owner)
+    const mags = ZOMBIES_SPARE_MAGS.other + (this.humanCount() === 1 ? ZOMBIES_SOLO.extraMags : 0);
     p.weapon.reserve[slot] = d.magSize * mags;
   }
 

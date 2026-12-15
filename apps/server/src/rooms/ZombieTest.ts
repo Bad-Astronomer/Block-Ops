@@ -1,4 +1,5 @@
 import { Shelling } from './Shelling.ts';
+import { GunDrops, PICKUP_R, type GunItem } from './GunDrops.ts';
 import {
   Horde,
   PLAYER_MOVE_FILTER,
@@ -12,7 +13,7 @@ import {
   type ZombiesLayout,
   zombieKindIndex,
   type MapDef,
-  type Vec3, gateReach, ZSNAP_FULL_EVERY, ZSNAP_REC, writeZRec, zsnapWants, MUDLINE_LIP_WIRE, addLipWire, gateGroups, BREACH, ZOMBIES_SOLO, addZombieMapPieces, breachToRepair, zombieNavFor } from '@blockops/shared';
+  type Vec3, WEAPONS, crateCost, gateReach, ZSNAP_FULL_EVERY, ZSNAP_REC, writeZRec, zsnapWants, MUDLINE_LIP_WIRE, addLipWire, gateGroups, BREACH, ZOMBIES_SOLO, addZombieMapPieces, breachToRepair, zombieNavFor } from '@blockops/shared';
 
 /**
  * Zombies **test mode** (dev server only, TRD-006): the shared horde engine running for real in a room — waves on
@@ -33,6 +34,9 @@ export interface ZPlayer {
   alive: boolean;
   body: { feet: { x: number; y: number; z: number } };
   loadoutIds: [string, string];
+  /** Where they look (yaw 0 = −Z), for throwing a gun. */
+  yaw: number;
+  pitch: number;
   /** Use key held this tick, and last tick (press = buy / open; hold = revive). */
   zUse: boolean;
   zUsePrev: boolean;
@@ -67,6 +71,12 @@ export interface ZombieHost {
   bleedOut(id: number): void;
   /** The next wave starts: everyone who died comes back. */
   respawnDead(): void;
+  /** Take the gun out of their first slot (thrown): back to the knife. Null if there's no gun there. */
+  takePrimary(id: number): GunItem | null;
+  /** Put a gun (with its ammo) in their first slot; returns the gun they had there, or null. */
+  givePrimary(id: number, item: GunItem): GunItem | null;
+  /** The weapon in their hands. */
+  heldWeapon(id: number): string | null;
   /** After the end screen: a fresh game. */
   restart(): void;
   notice(text: string): void;
@@ -77,7 +87,13 @@ const BREAK = 30;
 /** Points (ZOMBIES.md → Points and buying). */
 const START_POINTS = 500;
 /** Points (owner, after Z1: kill points cut about 3x with 3x the zombies, so income per wave stays about the same). */
-const PTS = { hit: 5, kill: 20, head: 35, knife: 45, wave: 50, revive: 50 } as const;
+const PTS = { kill: 20, knife: 45, wave: 50, revive: 50 } as const;
+/**
+ * Every hit pays for the damage it does (owner, after the 5-player playtest: points on every hit, and a body-shot kill
+ * should pay the same as a headshot kill). One point per this many HP taken off (overkill doesn't count), so a
+ * Shambler is worth 15 + the kill however you drop it.
+ */
+const HP_PER_POINT = 3;
 /** Headshot damage multiplier on zombies (the shooting code in MatchRoom uses it). */
 export const ZOMBIE_HEADSHOT = 4;
 /** Share of headshot kills that blow the head off (owner, round 5: more often than 1 in 8; the rest just tumble). */
@@ -123,6 +139,10 @@ export class ZombieTest {
   readonly horde: Horde;
   /** Artillery on the surface during waves (owner, round 4). */
   private shells: Shelling;
+  /** Guns thrown or lying about (owner, after the playtest). */
+  private guns: GunDrops;
+  /** Players who've had their free crate refill this wave. */
+  private crateUsed = new Set<number>();
   private seeds: Int32Array;
   private deadT: Float32Array;
   private seedSeq = 1;
@@ -145,6 +165,8 @@ export class ZombieTest {
   kills = 0;
   /** Points per player id (personal; ZOMBIES.md). */
   private points = new Map<number, number>();
+  /** Hit points not paid out yet (fractions; paid once a tick so a shotgun blast is one message). */
+  private hitPts = new Map<number, number>();
   /** Last 'zhud' sent (only re-sent when it changes). */
   private hudKey = '';
   /** Players who have had their points + the HUD state (re-sent on their first standing tick: the join-time send can
@@ -163,6 +185,7 @@ export class ZombieTest {
       blastZombies: (x, y, z, r, dmg) => this.blast(x, y, z, r, dmg, 0),
       surfaceZombie: () => this.randomSurfaceZombie(),
     });
+    this.guns = new GunDrops(world, (type, msg) => this.host.broadcast(type, msg), (id, item) => this.host.givePrimary(id, item));
     this.seeds = new Int32Array(this.horde.cap);
     this.deadT = new Float32Array(this.horde.cap);
     this.bestDist = new Float32Array(this.horde.cap);
@@ -201,6 +224,7 @@ export class ZombieTest {
     this.ready.clear();
     this.kills = 0;
     this.points.clear();
+    this.hitPts.clear();
     this.welcomed.clear();
     this.over = -1;
     for (const p of this.host.humans()) {
@@ -210,6 +234,9 @@ export class ZombieTest {
     for (let i = 0; i < this.layout.gates.length; i++) this.closeGate(i);
     for (let b = 0; b < this.layout.breaches.length; b++) this.horde.setPlanks(b, BREACH.planks);
     this.repairs.clear();
+    this.guns.clear();
+    this.crateUsed.clear();
+    this.host.broadcast('zcrate', [1]);
     this.host.broadcast('zstate', this.stateMsg());
     this.host.broadcast('zdl', []); // nobody's down any more
     this.hudKey = '';
@@ -232,6 +259,8 @@ export class ZombieTest {
     this.host.sendTo(id, 'zpts', [this.pointsOf(id), 0]);
     this.host.sendTo(id, 'zhud', this.hudMsg());
     this.host.sendTo(id, 'zstate', this.stateMsg());
+    this.host.sendTo(id, 'zcrate', [this.crateUsed.has(id) ? 0 : 1]);
+    this.guns.welcome((msg) => this.host.sendTo(id, 'zgun', msg));
   }
 
   /** 'zhud' [wave, phase (0 break, 1 wave), break seconds left, ready, standing]. */
@@ -258,6 +287,11 @@ export class ZombieTest {
 
   tick(dt: number) {
     const h = this.horde;
+    // Pay out hit points (whole points; the rest waits for the next hit).
+    for (const [id, v] of this.hitPts) {
+      const n = Math.floor(v);
+      if (n > 0) { this.award(id, n); this.hitPts.set(id, v - n); }
+    }
     // Targets: standing players.
     this.tgt = this.host.targets();
     h.targets.length = 0;
@@ -270,6 +304,7 @@ export class ZombieTest {
     } else if (this.phase === 'break') this.tickBreak(dt);
     else this.tickWave(dt);
     this.tickPlayers(dt);
+    this.guns.tick(dt, this.catchers());
     this.shells.tick(dt, this.tgt, EXPOSED_Y, this.phase === 'wave' && this.over < 0);
     const hud = this.hudMsg();
     const key = hud.join(',');
@@ -469,9 +504,42 @@ export class ZombieTest {
     }
   }
 
-  /** Pressing E: the nearest gate or wall-buy in reach. */
+  private catchers() {
+    const out: { id: number; x: number; y: number; z: number; emptyHands: boolean }[] = [];
+    for (const p of this.host.humans()) {
+      if (!p.alive || p.zDowned) continue;
+      const f = p.body.feet;
+      out.push({ id: p.id, x: f.x, y: f.y, z: f.z, emptyHands: WEAPONS[p.loadoutIds[0]]?.kind !== 'gun' });
+    }
+    return out;
+  }
+
+  /** G: throw the gun in your first slot where you're looking. */
+  throwGun(p: ZPlayer) {
+    if (!p.alive || p.zDowned || this.over >= 0) return;
+    const item = this.host.takePrimary(p.id);
+    if (!item) return this.host.sendTo(p.id, 'notice', 'Only your main gun can be thrown');
+    const f = p.body.feet;
+    this.guns.throw(item, p.id, f.x, f.y + 1.45, f.z, p.yaw, p.pitch);
+  }
+
+  /** Pressing E: the nearest gate, wall-buy, ammo crate or gun on the ground in reach. */
   private use(p: ZPlayer) {
     const f = p.body.feet;
+    // Not while picking someone up (E is held for that).
+    for (const d of this.host.humans()) {
+      if (d !== p && d.zDowned && Math.hypot(d.body.feet.x - f.x, d.body.feet.y - f.y, d.body.feet.z - f.z) < DOWNED_RANGE) return;
+    }
+    const lying = this.guns.nearest(f.x, f.y, f.z);
+    if (lying && Math.hypot(lying.x - f.x, lying.z - f.z) < PICKUP_R * 0.75) return this.guns.pickUp(lying, p.id);
+    let crate = -1, crateD = USE_RANGE;
+    this.layout.ammoCrates.forEach((c, i) => {
+      if (Math.abs(c.p[1] - f.y) > 1.2) return;
+      const d = Math.hypot(c.p[0] - f.x, c.p[2] - f.z);
+      if (d < crateD) { crateD = d; crate = i; }
+    });
+    if (crate >= 0) return this.useCrate(p);
+    if (lying) return this.guns.pickUp(lying, p.id);
     let gate = -1, gateD = USE_RANGE;
     this.layout.gates.forEach((g, i) => {
       if (this.gateOpen[i]) return;
@@ -504,6 +572,22 @@ export class ZombieTest {
     }
   }
 
+  /** An ammo crate: fills the gun in your hands (once a wave free, then paid). */
+  private useCrate(p: ZPlayer) {
+    const w = this.host.heldWeapon(p.id);
+    const def = w ? WEAPONS[w] : undefined;
+    if (!w || def?.kind !== 'gun') return this.host.sendTo(p.id, 'notice', 'Hold the gun you want to fill up');
+    if (def.class === 'pistol') return this.host.sendTo(p.id, 'notice', 'Your pistol never runs dry');
+    if (this.host.ammoFull(p.id, w)) return this.host.sendTo(p.id, 'notice', 'Your ammo is already full');
+    const free = !this.crateUsed.has(p.id);
+    const cost = free ? 0 : crateCost(this.layout, w);
+    if (this.pointsOf(p.id) < cost) return this.host.sendTo(p.id, 'notice', `You need ${cost} points`);
+    if (cost) this.award(p.id, -cost);
+    this.crateUsed.add(p.id);
+    this.host.sendTo(p.id, 'zcrate', [0]);
+    this.host.refillAmmo(p.id, w);
+  }
+
   // ---- the break ---------------------------------------------------------------------------------------------------
 
   private tickBreak(dt: number) {
@@ -521,6 +605,10 @@ export class ZombieTest {
    */
   private startWave() {
     this.wave++;
+    if (this.crateUsed.size) {
+      this.crateUsed.clear();
+      this.host.broadcast('zcrate', [1]); // a free refill again
+    }
     this.horde.wave = this.wave;
     const players = Math.max(1, this.tgt.length);
     // 3x the zombies at about a third of the health (owner, after Z1).
@@ -785,13 +873,12 @@ export class ZombieTest {
   damage(i: number, amount: number, head: boolean, fromYaw: number, at: Vec3, by?: { id: number; knife: boolean }): boolean {
     const h = this.horde;
     if (h.state[i] === ZState.Free || h.state[i] === ZState.Dead) return false;
+    const dealt = Math.min(amount, Math.max(0, h.hp[i]!));
     h.hp[i]! -= amount;
     this.host.broadcast('zev', [10, i, round(at.x), round(at.y), round(at.z), head ? 1 : 0]);
-    if (h.hp[i]! > 0) {
-      if (by) this.award(by.id, PTS.hit);
-      return false;
-    }
-    if (by) this.award(by.id, by.knife ? PTS.knife : head ? PTS.head : PTS.kill);
+    if (by) this.hitPts.set(by.id, (this.hitPts.get(by.id) ?? 0) + dealt / HP_PER_POINT);
+    if (h.hp[i]! > 0) return false;
+    if (by) this.award(by.id, by.knife ? PTS.knife : PTS.kill);
     h.kill(i);
     this.deadT[i] = 0;
     this.kills++;

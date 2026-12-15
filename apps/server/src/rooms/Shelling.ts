@@ -1,4 +1,4 @@
-import { FRAG, blastShare, type GrenadeDef, type NavGrid, type RAPIER } from '@blockops/shared';
+import { FRAG, SHELL_WHISTLE, blastShare, type GrenadeDef, type NavGrid, type RAPIER } from '@blockops/shared';
 
 /**
  * Zombies: artillery on the surface (owner, round 4: make the surface hostile, but fairly). During a wave, shells fall
@@ -11,11 +11,11 @@ import { FRAG, blastShare, type GrenadeDef, type NavGrid, type RAPIER } from '@b
  */
 export const SHELL: GrenadeDef = { ...FRAG, name: 'Shell', killRadius: 2.2, radius: 7 };
 /** Seconds of whistle before a shell lands. */
-const WHISTLE = 1.6;
+const WHISTLE = SHELL_WHISTLE;
 /** No shell lands within this distance (m) of a trench lip: more than the blast radius, so nobody peeking over a fire step gets hit. */
 const SAFE = 7.5;
-/** Shells now and then among the dead: every [min, max] s, 1–2 at a time. */
-const AMBIENT_EVERY: [number, number] = [6, 11];
+/** Shells now and then among the dead: every [min, max] s, 1–3 at a time (owner, after the playtest: more often). */
+const AMBIENT_EVERY: [number, number] = [3.5, 7];
 /** Above ground this long (s) and the guns start walking shells in on you, one every WALK_EVERY s. */
 const FOUND_AFTER = 5;
 const WALK_EVERY = 2.6;
@@ -85,7 +85,8 @@ export class Shelling {
     this.ambientT -= dt;
     if (this.ambientT <= 0) {
       this.ambientT = AMBIENT_EVERY[0] + Math.random() * (AMBIENT_EVERY[1] - AMBIENT_EVERY[0]);
-      const n = Math.random() < 0.4 ? 2 : 1;
+      const r = Math.random();
+      const n = r < 0.15 ? 3 : r < 0.55 ? 2 : 1;
       for (let k = 0; k < n; k++) {
         const z = this.host.surfaceZombie();
         if (z) this.fireNear(z.x, z.z, 0, 3);

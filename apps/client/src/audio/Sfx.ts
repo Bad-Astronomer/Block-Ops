@@ -422,11 +422,11 @@ export class Sfx {
    * A shell coming in (Zombies artillery): a rushing, falling noise that swells for 1.6 s and cuts off at the impact
    * (the explosion is played separately). Band-passed noise sweeping down, no whistle tone (owner: no shrill foley).
    */
-  incoming(x: number, y: number, z: number, dist: number) {
+  incoming(x: number, y: number, z: number, dist: number, dur = 1.6) {
     if (!this.ok) return;
     const c = this.ctx!;
     const dest = this.spatial(x, y, z, Math.min(1, dist / 120));
-    const t = c.currentTime, dur = 1.6;
+    const t = c.currentTime;
     const src = c.createBufferSource();
     src.buffer = this.noiseBuf;
     src.loop = true;
@@ -443,6 +443,16 @@ export class Sfx {
     src.connect(f).connect(g).connect(dest);
     src.start(t, Math.random() * 0.5);
     src.stop(t + dur + 0.05);
+  }
+
+  /** The far-off front: a heavy gun or a shell landing miles away. Low, dull, rolling; no crack. */
+  distantGun(x: number, y: number, z: number) {
+    if (!this.ok) return;
+    const dest = this.spatial(x, y, z, 1);
+    const v = 1.4 + Math.random() * 0.8; // loud at the source: 150 m+ of distance falloff takes most of it away
+    this.noise(1.6 + Math.random(), 140, 0.5, 0.9 * v, 'lowpass', 0, dest);
+    this.tone(48 + Math.random() * 14, 1.1, 0.7 * v, 'sine', 30, 0, dest);
+    this.noise(2.4, 90, 0.4, 0.35 * v, 'lowpass', 0.25, dest); // the roll
   }
 
   /** Grenade explosion at a world position: crack + long low rumble, muffled with distance. */

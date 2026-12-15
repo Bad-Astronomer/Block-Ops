@@ -52,7 +52,7 @@ import {
   type SnapshotMsg,
   type SpawnMsg,
   type WeaponInput,
-  applyDowned, NOT_WIRE, DEEP_MUD, applyMud, inDeepMud } from '@blockops/shared';
+  applyDowned, NOT_WIRE, DEEP_MUD, applyMud, inDeepMud, SHELL_WHISTLE } from '@blockops/shared';
 import { Input } from '../input/Input.ts';
 import { Renderer } from '../render/Renderer.ts';
 import { buildMapMeshes } from '../render/MapBuilder.ts';
@@ -86,6 +86,7 @@ import { ClientGrenades } from './Grenades.ts';
 import { ZombiesClient } from './ZombiesClient.ts';
 import { ZombiesHud } from '../ui/ZombiesHud.ts';
 import { ZombiesWorld } from './ZombiesWorld.ts';
+import { ShellArcs } from './ShellArcs.ts';
 import { skinStore } from '../net/Skins.ts';
 import { ATT_VISUALS, visualFor, type WeaponVisual } from './WeaponCatalog.ts';
 
@@ -199,6 +200,9 @@ export class Game {
   private zhud = new ZombiesHud();
   /** Zombies map pieces (gates, wall-buys); made when the room first sends Zombies state. */
   private zworld: ZombiesWorld | null = null;
+  /** Zombies: shells arcing in and the far-off front flashing. */
+  private shellArcs: ShellArcs | null = null;
+  private mapMid = new THREE.Vector3();
   /** You're down (Zombies): crawl, pistol only (the server applies the same). */
   private zDowned = false;
   private zDownedIds: number[] = [];
@@ -678,6 +682,9 @@ export class Game {
       if (!this.zworld) {
         this.zworld = new ZombiesWorld(this.effects);
         this.scene.add(this.zworld.group);
+        this.shellArcs = new ShellArcs();
+        this.shellArcs.onDistant = (x, y, z) => this.sfx.distantGun(x, y, z);
+        this.scene.add(this.shellArcs.group);
         this.zworld.attachPhysics(physics.world);
         this.zworld.onPlank = (x, y, z) => {
           // A plank nailed back on: a knock on wood, if you're close enough to hear it.
@@ -703,10 +710,15 @@ export class Game {
     net.onZRevive = (m) => this.zhud.onRevive(m, net.roster.get(m[0]!)?.name ?? 'them');
     net.onZDownedList = (m) => (this.zDownedIds = Array.isArray(m) ? m : []);
     net.onZOver = (m) => this.zhud.onOver(m);
+    net.onZGun = (m) => this.zworld?.onGun(m);
+    net.onZCrate = (m) => { if (this.zworld) this.zworld.crateFree = m[0] === 1; };
     net.onZShell = ([phase = 0, x = 0, y = 0, z = 0]) => {
       const at = this.boomPos.set(x, y, z);
       const d = this.camera.position.distanceTo(at);
-      if (phase === 0) this.sfx.incoming(x, y, z, d);
+      if (phase === 0) {
+        this.sfx.incoming(x, y, z, d, SHELL_WHISTLE);
+        this.shellArcs?.fire(at, SHELL_WHISTLE);
+      }
       else {
         // The blast itself comes as a normal 'boom'; a shell throws up far more mud.
         this.effects.cubeBurst(at, [0x3a3128, 0x2c251e, 0x4a3d30, 0x3a3128, 0x241e18, 0x4a3d30], 1.8);
@@ -1001,6 +1013,11 @@ export class Game {
       this.zworld.dispose();
       this.scene.remove(this.zworld.group);
       this.zworld = null;
+      if (this.shellArcs) {
+        this.shellArcs.clear();
+        this.scene.remove(this.shellArcs.group);
+        this.shellArcs = null;
+      }
     }
     if (this.zFogBase) {
       const fog = this.scene.fog as THREE.Fog;
@@ -1150,6 +1167,8 @@ export class Game {
       }
     }
     this.zombies?.update(frameDt, this.camera.position);
+    this.shellArcs?.update(frameDt, this.zhud.inWave, this.mapMid);
+    this.zworld?.updateDrops(frameDt);
     if (this.zworld) this.zombieFog();
     if (this.zworld && this.s?.net && this.s.alive) {
       // The E prompt: what's in reach (a downed teammate, a gate, a wall-buy).
@@ -1165,7 +1184,7 @@ export class Game {
       this.zworld.tickRepair(s.player.feet, !this.zDowned && this.input.down('KeyE'), frameDt);
       this.breachMarks();
       this.zworld.aimAt(this.camera);
-      this.zhud.setPrompt(this.zworld.prompt(s.player.feet, me?.loadout ?? [], this.zhud.pointsNow, downed), this.zDowned);
+      this.zhud.setPrompt(this.zworld.prompt(s.player.feet, me?.loadout ?? [], s.weapon.loadout[s.weapon.st.slot]?.id ?? null, this.zhud.pointsNow, downed), this.zDowned);
     } else {
       this.zhud.setPrompt(null);
       if (this.zworld) this.zhud.setBreachMarks(this.zMarks, 0);
@@ -1509,7 +1528,7 @@ export class Game {
     if (gun) {
       const full = w.reloading > 0 && !st.shellReloading; // shell reloads count up round by round instead
       const spare = w.st.reserve[w.st.slot] ?? -1; // Zombies: spare rounds instead of the magazine size
-      this.hud.setAmmo(w.mag, spare >= 0 ? spare : gun.magSize, full ? Math.min(1, 1 - w.reloading / gun.reloadTime) : -1, gun.magSize);
+      this.hud.setAmmo(w.mag, spare >= 0 ? spare : this.zworld ? Infinity : gun.magSize, full ? Math.min(1, 1 - w.reloading / gun.reloadTime) : -1, gun.magSize);
       this.hud.setFireMode(w.mode);
     } else if (def?.kind === 'grenade') {
       this.hud.setAmmo(practice ? -1 : (st.mags[slot] ?? 0), -1);
@@ -1683,6 +1702,8 @@ export class Game {
     }
     if (!live || !holdingGun || this.wantSlot !== this.aimToggleSlot) this.aimToggle = false;
     const aim = inp.ads || this.aimToggle;
+    // Zombies: G throws your main gun where you're looking (a teammate it reaches catches it).
+    if (inp.consumePressed('KeyG') && s.net && this.zworld && live && !this.zDowned && s.weapon.loadout[0]?.kind === 'gun') s.net.sendZThrow();
     if (inp.consumePressed('KeyF') && s.net && this.zhud.active) {
       s.net.sendZReady(); // Zombies: ready during the break
       this.zhud.toggledReady();

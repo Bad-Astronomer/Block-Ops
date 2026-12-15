@@ -74,6 +74,11 @@ export class ZombiesHud {
   private pts!: HTMLDivElement;
   private banner!: HTMLDivElement;
   private lastWave = 0;
+  private phase = 0;
+  /** A wave is on (not the break). */
+  get inWave(): boolean {
+    return this.phase === 1;
+  }
   private points = 0;
   private iReady = false;
 
@@ -82,6 +87,7 @@ export class ZombiesHud {
     if (!Array.isArray(m)) return;
     this.activate();
     const [wave = 0, phase = 0, left = 0, ready = 0, standing = 0] = m;
+    this.phase = phase;
     if (wave === 0) this.clearOver();
     this.wave.textContent = roman(wave);
     if (phase === 0) {
