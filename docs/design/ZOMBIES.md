@@ -403,10 +403,11 @@ reached consistently; "a ton of fun"; the problem was ammo and points):
     door beam). TDM too.
 
 **Round 9 (2026-12-15):**
-47. **Wider trenches and tunnels** (owner: about 50 % wider): the comm trenches, the front line and its traverses,
-    the saps, the MG nests, the mid tunnel and the cross tunnel are 3 m wide (were 2 m). The spawn trench stays 5 m.
-    The front line's back bays moved 1 m back so the zig-zag still blocks sightlines; one front bridge had no room left
-    (three now). Gates, breaches, wall guns, crates and the lip wire follow. TDM's Mudline too.
-48. Tidied: sandbags no longer hang over open trench (comm roof ends, sap openings, slivers by the parapet gaps),
-    craters moved off the stairwells and bridge ends, a shovel stuck in a wall removed (`scripts/map-audit.ts`).
+47. **The front line is wider and less zig-zag** (owner: the bays were the real problem): each bay is 3 m wide
+    (widened backwards, so the fire steps, barricades and exits stay on the lip) and neighbouring bays step back and
+    forth by only 1 m, so they join directly (no dog-legs). Everything else (comm trenches, saps, nests, tunnels) stays
+    as it was (a first try widened all of them; reverted). The surface still only gets in through a cut exit or a
+    barricade (`scripts/zombie-areas.ts` matches the old map). Duckboards down the bays; kit against the back walls.
+48. Tidied: sandbags no longer hang over open trench (comm roof ends, the sap openings, slivers by the parapet gaps,
+    dugout roofs), two craters under the cross tunnel's stairwell sandbags removed (`scripts/map-audit.ts`).
 49. The ammo count no longer disappears on your last magazine.

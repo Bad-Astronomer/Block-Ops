@@ -16,7 +16,7 @@ const PLACES: [string, number, number, number][] = [
   ['west comm', -13, -2, 31],
   ['mid comm', 0, -2, 31],
   ['east comm', 13, -2, 31],
-  ['front line', -6, -2, 24],
+  ['front line', -6, -2, 25.5],
   ['west sap', -27, -2, 18],
   ['east sap', 27, -2, 18],
   ['tunnel', 0, -4, 12],
