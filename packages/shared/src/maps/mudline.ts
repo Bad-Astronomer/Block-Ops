@@ -449,11 +449,9 @@ mirrored(() => {
   // Duckboards down the middle of the spawn trench and the communication trenches
   for (let x = -15.5; x < 16; x += 1) prop('survival/floor-old', x, FLOOR, -38.5, rand(x, 1) < 0.5 ? 0 : 90, 2);
   for (let z = -35.5; z < -26; z += 1) for (const x of COMMS) prop('survival/floor-old', x + 1, FLOOR, z, 0, 2);
-  // Dugout fronts: timber lintel over each door, a cloth team mark on it
+  // Dugout fronts: timber lintel over each door (no cloth team mark: owner, round 8, it blocked the view in)
   for (const [x0, x1] of [[-4, 4], [-14, -10], [10, 14]] as const) {
     ext(x0, x1, -0.4, -0.1, -41.12, -41.0, 'wood', C.plankDark, { noCollide: true });
-    // On the lintel's face, not hanging in the doorway (owner, round 8: it hung at eye height and blocked the view).
-    ext((x0 + x1) / 2 - 0.6, (x0 + x1) / 2 + 0.6, -0.37, -0.13, -41.0, -40.94, 'flat', C.teal, { noCollide: true });
     sandbags(x0 - 0.3, x1 + 0.3, -43.3, -41, 0.35, 0.4); // sandbags on the dugout roofs
   }
   // Command dugout: map table, crates, the one lantern

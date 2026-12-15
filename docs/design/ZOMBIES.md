@@ -395,6 +395,9 @@ reached consistently; "a ton of fun"; the problem was ammo and points):
     ground still work by standing close. (`WALL_BUY_AIM`, `aimedWallBuy` in layout.ts, same test on server and client.)
 44. A gun you buy, catch or pick up goes **straight into your hands**; throw the one you hold and you're on the pistol.
     No "loadout updated" toast in Zombies.
-45. The **Buzz-5 moved** off the trench wall by a barricade into the **command dugout**, on a rack over the map table.
-    Every wall gun now hangs on a **timber rack** (backboard, uprights, rails, hooks) instead of two pegs.
-46. The dugouts' team-colour cloth moved up onto the door lintel (it hung at eye height in the doorway). TDM too.
+45. The **Buzz-5 moved** off the trench wall by a barricade into the **command dugout**, on a solid free-standing
+    rack planted in the floor in front of the map table, facing the door (on the back wall it was hard to see behind
+    the table's chest and lamp). Every wall gun now hangs on a **timber rack** (backboard, uprights, rails, hooks)
+    instead of two pegs.
+46. The dugouts' team-colour cloth is gone (it hung at eye height in the doorway, then still blocked the view on the
+    door beam). TDM too.

@@ -82,11 +82,11 @@ await wait(1.5);
 A.room.send('zgive', 6000);
 // The Buzz-5 hangs over the command dugout's map table: E only buys it while you look at it (round 8).
 await walk(A, 0, 39.5);
-await walk(A, -0.3, 41.7);
+await walk(A, -0.3, 40.6);
 A.yaw = 0; // facing back out of the dugout
 await pressE(A, 'Buzz-5 rack, facing away (should do nothing)');
 A.yaw = Math.PI;
-A.pitch = -0.14;
+A.pitch = -0.44;
 await wait(0.3);
 await pressE(A, 'Buzz-5 rack, looking at it');
 A.pitch = 0;

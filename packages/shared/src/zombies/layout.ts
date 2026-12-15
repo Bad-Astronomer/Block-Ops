@@ -39,7 +39,15 @@ export interface WallBuyDef {
   /** The board's centre on the trench wall, and the way it faces (into the trench). */
   p: [number, number, number];
   yaw: number;
+  /**
+   * A free-standing rack planted in the floor at this height instead of a wall rack (owner, round 8): `p` is then the
+   * gun's centre. Solid (RACK_BOX around it), so you walk round it.
+   */
+  floor?: number;
 }
+
+/** A free-standing rack's solid box, around the gun's centre: half-width along the gun, half-depth, height above it. */
+export const RACK_BOX = { half: 0.95, depth: 0.16, above: 0.36 } as const;
 
 /**
  * A breach (owner, round 4; ZOMBIES.md): a 2 m stretch of trench lip where the dead come in, boarded with planks they
@@ -118,6 +126,16 @@ export function addZombieMapPieces(world: RAPIER.World): RAPIER.RigidBody {
   for (const [x0, y0, z0, x1, y1, z1] of FIRE_STEPS) {
     world.createCollider(
       RAPIER.ColliderDesc.cuboid((x1 - x0) / 2, (y1 - y0) / 2, (z1 - z0) / 2).setTranslation((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2).setFriction(0).setCollisionGroups(MAP_GROUPS),
+      body,
+    );
+  }
+  // Free-standing gun racks.
+  for (const w of MUDLINE_ZOMBIES.wallBuys) {
+    if (w.floor === undefined) continue;
+    const top = w.p[1] + RACK_BOX.above, hy = (top - w.floor) / 2;
+    world.createCollider(
+      RAPIER.ColliderDesc.cuboid(RACK_BOX.half, hy, RACK_BOX.depth).setTranslation(w.p[0], w.floor + hy, w.p[2])
+        .setRotation({ w: Math.cos(w.yaw / 2), x: 0, y: Math.sin(w.yaw / 2), z: 0 }).setFriction(0).setCollisionGroups(MAP_GROUPS),
       body,
     );
   }
@@ -248,9 +266,10 @@ export const MUDLINE_ZOMBIES: ZombiesLayout = {
     { p: [9.8, -2, 26.42], yaw: 0 },
   ],
   wallBuys: [
-    // Home Trench: on a rack in the command dugout, over the map table (owner, round 8: away from the barricade it
-    // used to hang by). (No Service: pistols never run dry, owner round 7.)
-    { weapon: 'buzz5', cost: 1000, p: [-0.3, -0.55, 42.98], yaw: 0 },
+    // Home Trench: on a rack planted in the floor of the command dugout, in front of the map table, facing the door
+    // (owner, round 8: away from the barricade it used to hang by, and easy to see from the trench).
+    // (No Service: pistols never run dry, owner round 7.)
+    { weapon: 'buzz5', cost: 1000, p: [-0.3, -0.85, 41.62], yaw: 0, floor: -2 },
     // One in each comm trench, on its east wall under the roof.
     { weapon: 'breacher', cost: 1000, p: [-12.02, -0.9, 31.5], yaw: Math.PI / 2 },
     { weapon: 'kv47', cost: 1200, p: [0.98, -0.9, 31.5], yaw: Math.PI / 2 },
@@ -271,6 +290,7 @@ export const WALL_BUY_AIM = { range: 3.2, half: 0.85, r: 0.38 } as const;
  * boards, posts) over its length, measured from the map's blocks. The client draws it there; the aim test uses it.
  */
 export function wallGunCentre(w: WallBuyDef, blocks: readonly Block[], half: number = WALL_BUY_AIM.half): [number, number, number] {
+  if (w.floor !== undefined) return [w.p[0], w.p[1], w.p[2]]; // free-standing: right where it's put
   const fx = -Math.sin(w.yaw), fz = -Math.cos(w.yaw); // out of the wall, into the trench
   const tx = Math.cos(w.yaw), tz = -Math.sin(w.yaw); // along the wall
   let stand = 0;

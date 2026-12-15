@@ -608,14 +608,25 @@ function hangGun(w: WallBuyDef, wood: THREE.Material): WallGun {
   holder.position.set(cx, cy, cz);
   holder.rotation.y = w.yaw;
   // A gun rack (owner, round 8; local −Z = into the trench): a backboard on two uprights, a rail under the gun with
-  // a hook at each end, and a top rail.
+  // a hook at each end, and a top rail. Free-standing: the uprights go down into the floor, on splayed feet.
   const board = new THREE.Mesh(new THREE.BoxGeometry(len * 1.12, 0.62, 0.035), wood);
   board.position.set(0, 0.02, -0.018);
   holder.add(board);
+  const free = w.floor !== undefined;
   for (const sx of [-1, 1]) {
-    const up = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.74, 0.05), rackDark());
-    up.position.set(sx * len * 0.5, 0.02, -0.06);
+    const lo = free ? w.floor! - cy : -0.35, hi = 0.39;
+    const up = new THREE.Mesh(new THREE.BoxGeometry(0.08, hi - lo, 0.06), rackDark());
+    up.position.set(sx * len * 0.5, (hi + lo) / 2, -0.06);
     holder.add(up);
+    if (free) {
+      const foot = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.07, 0.62), rackDark());
+      foot.position.set(sx * len * 0.5, lo + 0.035, -0.06);
+      holder.add(foot);
+      const brace = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.5), rackDark());
+      brace.position.set(sx * len * 0.5, lo + 0.32, 0.1);
+      brace.rotation.x = -0.75;
+      holder.add(brace);
+    }
     const hook = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.1, 0.05), rackDark());
     hook.position.set(sx * len * 0.3, -0.12, -0.2);
     holder.add(hook);
