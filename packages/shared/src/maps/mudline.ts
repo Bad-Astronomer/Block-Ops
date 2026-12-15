@@ -17,6 +17,9 @@ import type { Block, LightDef, MapDef, PropDef, SpawnPoint, Surface, WireDef } f
  * Mirrored north/south (z → −z). North = team 1, south = team 0.
  * Axes: +X east, +Z south, +Y up. Ground y = 0, trench floor y = −2, tunnel floor y = −4.
  *
+ * Passages (owner, 2026-12-15): communication trenches, the front line and its traverses, saps, MG nests and tunnels
+ * are 3 m wide (were 2 m); the spawn trench stays 5 m. Exits over the top stay 2 m stairs.
+ *
  * Construction: the ground is a 1 m grid of columns (see `Cell`), merged into as few boxes as possible so the
  * lightmap atlas stays small. Everything else (walls, trees, parapets, revetments) is ordinary blocks + Kenney props.
  */
@@ -165,58 +168,66 @@ dugout(10, 14);
 
 // ── Communication trenches: straight and roofed over (timber + earth), so they're easy to follow in the dark and
 // safe from above. Open for a metre at each end. Roof underside at ground level: 2 m headroom.
-const COMMS = [-14, -1, 12]; // west edge of each 2 m passage
+const COMMS = [-14, -1, 12]; // west edge of each passage
+const COMM_W = 3;
 for (const x of COMMS) {
-  trench(x, x + 2, -36, -26);
-  carve(x, x + 2, -35, -28, { lo: FLOOR, hi: 0, top: 0.4, s: 'mud', c: C.mudDark });
+  trench(x, x + COMM_W, -36, -26);
+  carve(x, x + COMM_W, -35, -28, { lo: FLOOR, hi: 0, top: 0.4, s: 'mud', c: C.mudDark });
 }
 
 // ── Front line: 6 m bays alternating back/forward, fire step on the enemy side. Neighbouring bays share no row,
-// so there is no sightline down the line; they join through short 2 m dog-legs (traverses) at the bay ends.
+// so there is no sightline down the line; they join through short 3 m dog-legs (traverses) at the bay ends.
+/** Width of the front-line trench (floor, not counting the fire step). */
+const LINE_W = 3;
 /** z of the fire-step row for the bay containing x. */
-const fireRow = (x: number) => (Math.floor((x + 30) / 6) % 2 === 0 ? -25 : -23);
+const fireRow = (x: number) => (Math.floor((x + 30) / 6) % 2 === 0 ? -26 : -23);
 for (let k = 0; k < 10; k++) {
   const x0 = -30 + 6 * k;
   const fr = fireRow(x0);
-  trench(x0, x0 + 6, fr - 2, fr);
+  trench(x0, x0 + 6, fr - LINE_W, fr);
   carve(x0, x0 + 6, fr, fr + 1, { lo: STEP, hi: undefined, s: 'mud', c: C.mudDark });
 }
-for (let k = 1; k < 10; k++) trench(-31 + 6 * k, -29 + 6 * k, -27, -23);
+/** Traverse at the bay boundary x0: x0 − 1 … x0 + 2. */
+const TRAV: [number, number] = [-1, 2];
+for (let k = 1; k < 10; k++) trench(-30 + 6 * k + TRAV[0], -30 + 6 * k + TRAV[1], -29, -23);
 // Exits over the top (2 m wide): from the trench floor up through the fire-step row into no-man's-land.
 const EXITS = [-22, -9, 8, 21];
 for (const x of EXITS) stairs(x, fireRow(x), 0, 1, FLOOR, 4);
 
 // ── Saps + MG nests at both ends of the front line
 for (const sx of [-1, 1]) {
-  const sapX = sx < 0 ? -28 : 26; // west edge of the 2 m sap
-  trench(sapX, sapX + 2, sx < 0 ? -25 : -23, -13);
+  const sapX = sx < 0 ? -29 : 26; // west edge of the 3 m sap
+  trench(sapX, sapX + 3, sx < 0 ? -26 : -23, -13);
   const nx0 = sx < 0 ? -30 : 24;
-  trench(nx0, nx0 + 6, -13, -11);
+  trench(nx0, nx0 + 6, -14, -11);
   carve(nx0, nx0 + 6, -11, -10, { lo: STEP, hi: undefined, s: 'mud', c: C.mudDark });
   // Way out of the nest, towards the middle
   stairs(sx < 0 ? nx0 + 6 : nx0 - 1, -13, -sx, 0, FLOOR, 4);
 }
 
 // ── Tunnel: from a landing behind the middle of the front line, down to the bunker
-trench(-2, 2, -26, -23);
-carve(1, 2, -23, -22, { lo: 0, hi: undefined }); // earth beside the stairwell
+/** The mid tunnel and its stairwell: x −1 … 2 (3 m). */
+const TUN: [number, number] = [-1, 2];
+trench(-2, 3, -26, -23);
 const tunnel = (x0: number, x1: number, z0: number, z1: number) =>
   carve(x0, x1, z0, z1, { lo: TUNNEL, hi: ROOF, top: 0, s: 'mud', c: C.mudWet });
-carve(-1, 1, -23, -22, { lo: -2.4, hi: undefined });
-carve(-1, 1, -22, -21, { lo: -2.8, hi: undefined });
-carve(-1, 1, -21, -20, { lo: -3.2, hi: undefined });
-carve(-1, 1, -20, -19, { lo: -3.6, hi: undefined }); // still open: you need the headroom to step down
-tunnel(-1, 1, -19, -6);
-tunnel(1, 4, -11, -8); // side chamber (ammo store)
-// Cross tunnel under no-man's-land (rows z −16…−14): from each sap, down a stairwell, to the mid tunnel.
+carve(TUN[1], TUN[1] + 1, -23, -22, { lo: 0, hi: undefined }); // earth beside the stairwell
+carve(TUN[0], TUN[1], -23, -22, { lo: -2.4, hi: undefined });
+carve(TUN[0], TUN[1], -22, -21, { lo: -2.8, hi: undefined });
+carve(TUN[0], TUN[1], -21, -20, { lo: -3.2, hi: undefined });
+carve(TUN[0], TUN[1], -20, -19, { lo: -3.6, hi: undefined }); // still open: you need the headroom to step down
+tunnel(TUN[0], TUN[1], -19, -6);
+tunnel(TUN[1], 5, -11, -8); // side chamber (ammo store)
+// Cross tunnel under no-man's-land (rows z −18…−16, 3 m; a row of earth between it and the MG nests): from each sap, down a stairwell, to the mid tunnel.
 // Straight on purpose: one turn at each end, nothing to get lost in.
-const CROSS_Z = -16;
-tunnel(-22, 22, CROSS_Z, CROSS_Z + 2);
+const CROSS_Z = -18;
+const CROSS_W = 3;
+tunnel(-22, 22, CROSS_Z, CROSS_Z + CROSS_W);
 for (const sx of [-1, 1]) {
   // Stairwell beside the sap, open to the sky (you need the headroom to step down), stepping 0.4 m towards the middle
   [-2.4, -2.8, -3.2, -3.6].forEach((lo, k) => {
     const x = sx < 0 ? -26 + k : 25 - k;
-    carve(x, x + 1, CROSS_Z, CROSS_Z + 2, { lo, hi: undefined, s: 'mud', c: C.mudWet });
+    carve(x, x + 1, CROSS_Z, CROSS_Z + CROSS_W, { lo, hi: undefined, s: 'mud', c: C.mudWet });
   });
 }
 
@@ -227,7 +238,7 @@ for (let z = -6; z < 0; z++)
     const r = Math.max(Math.abs(x + 0.5), Math.abs(z + 0.5));
     carve(x, x + 1, z, z + 1, { lo: TUNNEL, hi: ROOF, top: r < 3 ? -1.0 : r < 5 ? -0.5 : 0, s: 'concrete', c: C.concrete });
   }
-tunnel(-1, 1, -7, -6); // tunnel mouth through the shell
+tunnel(TUN[0], TUN[1], -7, -6); // tunnel mouth through the shell
 // Crater rim outside the bunker roof
 for (let z = -9; z < 0; z++)
   for (let x = -9; x < 9; x++) {
@@ -250,13 +261,12 @@ function crater(cx: number, cz: number, r: number) {
 }
 crater(-15, -20.5, 2.2);
 crater(-7, -12, 3.2);
-crater(5, -20, 2.0);
+crater(7.5, -20.5, 2.0);
 crater(13, -11, 3.0);
 crater(-19, -10, 2.2);
 crater(5, -6, 2.0);
 crater(-11, -4, 2.4);
-crater(23, -16, 2.2);
-crater(-25, -18, 2.0);
+crater(19, -21.5, 2.2);
 crater(18, -3, 2.0);
 
 /** Is the vertical range [y0, y1] solid ground in this cell? Off the map counts as solid below ground level. */
@@ -412,7 +422,7 @@ function lantern(x: number, y: number, z: number, intensity = 1.4, range = 5) {
  * underneath, so the trench below stays walkable. Bots and zombies find them on their own (the nav grid is built from
  * the colliders).
  */
-const FRONT_BRIDGES = [-15, -4.5, 4, 15]; // mid-bay, away from the exits, the tunnel landing, the traverses and the saps
+const FRONT_BRIDGES = [-15, 4, 16.2]; // mid-bay, clear of the exits, the tunnel landing, the traverses, the comms, the saps and the breaches
 const BRIDGE_W = 1.2;
 /** A bridge running along Z (across a trench that runs along X). */
 function bridgeZ(cx: number, z0: number, z1: number) {
@@ -440,19 +450,19 @@ mirrored(() => {
   for (const x of [-7, 7]) bridgeZ(x, -41.6, -35.4); // over the spawn trench
   for (const x of FRONT_BRIDGES) {
     const fr = fireRow(x);
-    bridgeZ(x, fr - 2.6, fr + 1.8); // over the bay and its fire step, past the parapet
+    bridgeZ(x, fr - LINE_W - 0.6, fr + 1.8); // over the bay and its fire step, past the parapet
   }
-  bridgeX(-28.6, -25.4, -21); // over the saps
-  bridgeX(25.4, 28.6, -21);
+  bridgeX(-29.6, -25.4, -21); // over the saps
+  bridgeX(25.4, 29.6, -21);
 
   // ── Spawn trench
   // Duckboards down the middle of the spawn trench and the communication trenches
   for (let x = -15.5; x < 16; x += 1) prop('survival/floor-old', x, FLOOR, -38.5, rand(x, 1) < 0.5 ? 0 : 90, 2);
-  for (let z = -35.5; z < -26; z += 1) for (const x of COMMS) prop('survival/floor-old', x + 1, FLOOR, z, 0, 2);
+  for (let z = -35.5; z < -26; z += 1) for (const x of COMMS) prop('survival/floor-old', x + COMM_W / 2, FLOOR, z, 0, 2);
   // Dugout fronts: timber lintel over each door (no cloth team mark: owner, round 8, it blocked the view in)
   for (const [x0, x1] of [[-4, 4], [-14, -10], [10, 14]] as const) {
     ext(x0, x1, -0.4, -0.1, -41.12, -41.0, 'wood', C.plankDark, { noCollide: true });
-    sandbags(x0 - 0.3, x1 + 0.3, -43.3, -41, 0.35, 0.4); // sandbags on the dugout roofs
+    sandbags(x0 + 0.1, x1 - 0.1, -42.9, -41.1, 0.35, 0.4); // sandbags on the dugout roofs
   }
   // Command dugout: map table, crates, the one lantern
   ext(-1.2, 1.2, FLOOR, FLOOR + 0.8, -42.8, -42.0, 'wood', C.plank);
@@ -473,27 +483,25 @@ mirrored(() => {
     const x0 = -30 + 6 * k;
     const fr = fireRow(x0);
     // Gaps: the exits, the tunnel landing, and the traverse ends (where the next bay's trench is)
-    const gaps = [...EXITS.map((e) => [e, e + 2]), ...FRONT_BRIDGES.map((b) => [b - BRIDGE_W / 2 - 0.1, b + BRIDGE_W / 2 + 0.1]), [-2, 2], [x0 - 1, x0 + 1], [x0 + 5, x0 + 7]].sort((p, q) => p[0]! - q[0]!);
+    const gaps = [[-29, -26], [26, 29], ...EXITS.map((e) => [e, e + 2]), ...FRONT_BRIDGES.map((b) => [b - BRIDGE_W / 2 - 0.1, b + BRIDGE_W / 2 + 0.1]), [-2, 3], [x0 + TRAV[0], x0 + TRAV[1]], [x0 + 6 + TRAV[0], x0 + 6 + TRAV[1]]].sort((p, q) => p[0]! - q[0]!);
     let a = x0;
     for (const [g0, g1] of gaps as [number, number][]) {
       if (g1 <= a || g0 >= x0 + 6) continue;
-      if (g0 > a) sandbags(a, g0, fr + 1, fr + 1.6);
+      if (g0 - a >= 0.5) sandbags(a, g0, fr + 1, fr + 1.6); // (no slivers)
       a = Math.max(a, g1);
     }
-    if (a < x0 + 6) sandbags(a, x0 + 6, fr + 1, fr + 1.6);
+    if (x0 + 6 - a >= 0.5) sandbags(a, x0 + 6, fr + 1, fr + 1.6);
   }
   // Sandbags around the tunnel stairs so you can't fall in from the side
-  sandbags(-1.6, -1, -23, -19.5, 0.6);
-  sandbags(1, 1.6, -23, -19.5, 0.6);
+  sandbags(TUN[0] - 0.6, TUN[0], -23, -19.5, 0.6);
+  sandbags(TUN[1], TUN[1] + 0.6, -23, -19.5, 0.6);
   // MG nests: thicker parapet
   for (const nx0 of [-30, 24]) sandbags(nx0, nx0 + 6, -10, -9.3, 0.45);
   ammo(-29.3, -12.3, FLOOR);
   ammo(29.3, -12.3, FLOOR, 90);
   // Kit lying about in the trenches
-  prop('survival/tool-shovel', -18.4, FLOOR, -26.6, 80, 3);
-  prop('survival/tool-pickaxe', 16.3, FLOOR, -25.6, 120, 3);
-  ammo(-6.6, -26.4, FLOOR, 90);
-  ammo(25.4, -25.4, FLOOR);
+  prop('survival/tool-pickaxe', 15.3, FLOOR, -25.4, 120, 3);
+  ammo(25.2, -25.3, FLOOR);
 
   // ── No-man's-land: wire belts (gaps at the exits, so each exit has a way through)
   wire(-33, -19, -24, -19);
@@ -548,32 +556,32 @@ mirrored(() => {
   prop('survival/rock-c', 29, 0, -8, 45, 2.2);
 
   // ── Tunnel: timber frames every 3 m (posts + lintel)
-  for (const z of [-18, -12, -9]) {
-    ext(-1, -0.86, TUNNEL, ROOF, z - 0.1, z + 0.1, 'wood', C.plank);
-    ext(0.86, 1, TUNNEL, ROOF, z - 0.1, z + 0.1, 'wood', C.plank);
-    ext(-1, 1, ROOF - 0.18, ROOF, z - 0.1, z + 0.1, 'wood', C.plank, { noCollide: true });
+  for (const z of [-18, -14, -12]) {
+    ext(TUN[0], TUN[0] + 0.14, TUNNEL, ROOF, z - 0.1, z + 0.1, 'wood', C.plank);
+    ext(TUN[1] - 0.14, TUN[1], TUNNEL, ROOF, z - 0.1, z + 0.1, 'wood', C.plank);
+    ext(TUN[0], TUN[1], ROOF - 0.18, ROOF, z - 0.1, z + 0.1, 'wood', C.plank, { noCollide: true });
   }
-  for (const x of [-19, -15, -11, -7, -3, 3, 7, 11, 15, 19]) {
+  for (const x of [-19, -15, -11, -7, -3, 5, 9, 13, 17]) {
     ext(x - 0.1, x + 0.1, TUNNEL, ROOF, CROSS_Z, CROSS_Z + 0.14, 'wood', C.plank);
-    ext(x - 0.1, x + 0.1, TUNNEL, ROOF, CROSS_Z + 1.86, CROSS_Z + 2, 'wood', C.plank);
-    ext(x - 0.1, x + 0.1, ROOF - 0.18, ROOF, CROSS_Z, CROSS_Z + 2, 'wood', C.plank, { noCollide: true });
+    ext(x - 0.1, x + 0.1, TUNNEL, ROOF, CROSS_Z + CROSS_W - 0.14, CROSS_Z + CROSS_W, 'wood', C.plank);
+    ext(x - 0.1, x + 0.1, ROOF - 0.18, ROOF, CROSS_Z, CROSS_Z + CROSS_W, 'wood', C.plank, { noCollide: true });
   }
-  ammo(3.3, -10.3, TUNNEL);
-  ammo(3.3, -8.7, TUNNEL, 90);
-  prop('survival/box-open', 1.9, TUNNEL, -10.4, 30, 2.4);
+  ammo(4.3, -10.4, TUNNEL);
+  ammo(4.3, -8.6, TUNNEL, 90);
   // Sandbags round the cross tunnel's stairwells
   for (const x0 of [-26, 22]) {
     sandbags(x0, x0 + 4, CROSS_Z - 0.6, CROSS_Z, 0.5);
-    sandbags(x0, x0 + 4, CROSS_Z + 2, CROSS_Z + 2.6, 0.5);
+    sandbags(x0, x0 + 4, CROSS_Z + CROSS_W, CROSS_Z + CROSS_W + 0.6, 0.5);
   }
   // Covered communication trenches: timber frames inside, sandbags on the roof ends
   for (const x of COMMS) {
     for (let z = -34; z <= -29; z += 2.5) {
       ext(x, x + 0.14, FLOOR, 0, z - 0.1, z + 0.1, 'wood', C.plank);
-      ext(x + 1.86, x + 2, FLOOR, 0, z - 0.1, z + 0.1, 'wood', C.plank);
+      ext(x + COMM_W - 0.14, x + COMM_W, FLOOR, 0, z - 0.1, z + 0.1, 'wood', C.plank);
     }
-    sandbags(x - 0.2, x + 2.2, -35.4, -35, 0.35, 0.4);
-    sandbags(x - 0.2, x + 2.2, -28, -27.6, 0.35, 0.4);
+    // On the roof's ends (the roof runs z −35 … −29: the front line's traverses open its last metre).
+    sandbags(x + 0.05, x + COMM_W - 0.05, -35, -34.6, 0.35, 0.4);
+    sandbags(x + 0.05, x + COMM_W - 0.05, -29.4, -29, 0.35, 0.4);
   }
 
   // ── Bunker: collapsed slabs + the two lanterns (the only light in the middle of the map)

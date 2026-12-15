@@ -111,7 +111,8 @@ export function crateCost(layout: ZombiesLayout, weapon: string): number {
  * the two bridges. Both halves (the north side opens later). Boxes [x0, y0, z0, x1, y1, z1].
  */
 export const FIRE_STEPS: readonly (readonly [number, number, number, number, number, number])[] = (() => {
-  const spans = [[-15.8, -14.2], [-11.8, -7.8], [-6.2, -1.2], [1.2, 6.2], [7.8, 11.8], [14.2, 15.8]];
+  // Gaps at the 3 m comm trench mouths (x −14…−11, −1…2, 12…15) and under the two bridges (x ±7).
+  const spans = [[-15.8, -14.2], [-10.8, -7.8], [-6.2, -1.2], [2.2, 6.2], [7.8, 11.8]];
   const out: [number, number, number, number, number, number][] = [];
   for (const [a, b] of spans) {
     out.push([a!, -2, 36, b!, -1.2, 36.9]);
@@ -209,10 +210,11 @@ export function gateReach(g: GateDef, feet: { x: number; y: number; z: number })
 }
 
 const SIDES = [['west', -14], ['middle', -1], ['east', 12]] as const;
-// Comm trenches: west edges at x = −14, −1, 12 (2 m wide), from the Home Trench (z 36) north to the front line (z 26).
+// Comm trenches: west edges at x = −14, −1, 12 (3 m wide), from the Home Trench (z 36) north to the front line (z 26).
+// The far gate is at z 28.5, under the roof, before the trench opens into the (3 m) front line.
 const commGates: GateDef[] = SIDES.flatMap(([name, x0]) => [
-  { id: name, kind: 'gate', prompt: `Open the ${name} trench`, done: `opened the ${name} trench`, cost: 750, box: [x0, -2, 35.35, x0 + 2, 0, 35.65] },
-  { id: name + '-front', kind: 'gate', prompt: 'Open the gate to the front line', done: `opened the ${name} trench to the front line`, cost: 1000, box: [x0, -2, 27.35, x0 + 2, 0, 27.65] },
+  { id: name, kind: 'gate', prompt: `Open the ${name} trench`, done: `opened the ${name} trench`, cost: 750, box: [x0, -2, 35.35, x0 + 3, 0, 35.65] },
+  { id: name + '-front', kind: 'gate', prompt: 'Open the gate to the front line', done: `opened the ${name} trench to the front line`, cost: 1000, box: [x0, -2, 28.35, x0 + 3, 0, 28.65] },
 ] satisfies GateDef[]);
 // Ways over the top from the front line: 2 m stairs at x, climbing north from the bay's fire-step row.
 const exitWire = (x: number, row: number, n: number): GateDef => ({
@@ -226,23 +228,23 @@ const mirrorNorth = (g: GateDef): GateDef => ({ ...g, id: g.id + '-north', done:
 export const MUDLINE_ZOMBIES: ZombiesLayout = {
   gates: [
     ...commGates,
-    exitWire(-22, 23, 1), exitWire(-9, 23, 2), exitWire(8, 25, 3), exitWire(21, 25, 4),
+    exitWire(-22, 23, 1), exitWire(-9, 23, 2), exitWire(8, 26, 3), exitWire(21, 26, 4),
     // Saps from the ends of the front line out to the MG nests, and the nests' own ways out.
-    { id: 'sap-west', kind: 'sandbags', prompt: 'Clear the sandbags', done: 'opened the west sap', cost: 1000, box: [-28, -2, 22.35, -26, 0, 22.65] },
-    { id: 'sap-east', kind: 'sandbags', prompt: 'Clear the sandbags', done: 'opened the east sap', cost: 1000, box: [26, -2, 20.35, 28, 0, 20.65] },
+    { id: 'sap-west', kind: 'sandbags', prompt: 'Clear the sandbags', done: 'opened the west sap', cost: 1000, box: [-29, -2, 22.35, -26, 0, 22.65] },
+    { id: 'sap-east', kind: 'sandbags', prompt: 'Clear the sandbags', done: 'opened the east sap', cost: 1000, box: [26, -2, 20.35, 29, 0, 20.65] },
     { id: 'nest-west', kind: 'wire', prompt: 'Cut the wire', done: 'cut a way out of the west MG nest', cost: 1000, box: [-22.6, -1.4, 11, -21.4, 0.6, 13] },
     { id: 'nest-east', kind: 'wire', prompt: 'Cut the wire', done: 'cut a way out of the east MG nest', cost: 1000, box: [21.4, -1.4, 11, 22.6, 0.6, 13] },
     // The tunnel down from behind the middle of the front line, and the cross tunnel's ends beside the saps.
-    { id: 'tunnel', kind: 'barricade', prompt: 'Break the barricade', done: 'opened the tunnel', cost: 1000, box: [-1, -2.8, 21.35, 1, 0, 21.65] },
-    { id: 'cross-west', kind: 'barricade', prompt: 'Break the barricade', done: 'opened the cross tunnel', cost: 1000, box: [-21.7, -4, 14, -21.4, -1.6, 16] },
-    { id: 'cross-east', kind: 'barricade', prompt: 'Break the barricade', done: 'opened the cross tunnel', cost: 1000, box: [21.4, -4, 14, 21.7, -1.6, 16] },
+    { id: 'tunnel', kind: 'barricade', prompt: 'Break the barricade', done: 'opened the tunnel', cost: 1000, box: [-1, -2.8, 21.35, 2, 0, 21.65] },
+    { id: 'cross-west', kind: 'barricade', prompt: 'Break the barricade', done: 'opened the cross tunnel', cost: 1000, box: [-21.7, -4, 15, -21.4, -1.6, 18] },
+    { id: 'cross-east', kind: 'barricade', prompt: 'Break the barricade', done: 'opened the cross tunnel', cost: 1000, box: [21.4, -4, 15, 21.7, -1.6, 18] },
     // The bunker under the central crater: its door at the tunnel mouth (the collapse in its roof opens onto no-man's-land).
-    { id: 'bunker', kind: 'gate', prompt: 'Open the bunker door', done: 'opened the bunker', cost: 1250, box: [-1, -4, 6.35, 1, -1.6, 6.65] },
+    { id: 'bunker', kind: 'gate', prompt: 'Open the bunker door', done: 'opened the bunker', cost: 1250, box: [-1, -4, 6.35, 2, -1.6, 6.65] },
     // The north tunnel's mouth into the bunker: the north side opens later (Z3), so this stays shut for now.
-    { id: 'bunker-north', kind: 'gate', prompt: 'Open the north tunnel', done: 'opened the north tunnel', cost: 1500, box: [-1, -4, -6.65, 1, -1.6, -6.35] },
+    { id: 'bunker-north', kind: 'gate', prompt: 'Open the north tunnel', done: 'opened the north tunnel', cost: 1500, box: [-1, -4, -6.65, 2, -1.6, -6.35] },
     // The north side (Z3) is the mirror of the south: its ways over the top are wired shut too, so nobody walks in
     // from no-man's-land early.
-    ...[exitWire(-22, 23, 1), exitWire(-9, 23, 2), exitWire(8, 25, 3), exitWire(21, 25, 4)].map(mirrorNorth),
+    ...[exitWire(-22, 23, 1), exitWire(-9, 23, 2), exitWire(8, 26, 3), exitWire(21, 26, 4)].map(mirrorNorth),
     mirrorNorth({ id: 'nest-west', kind: 'wire', prompt: 'Cut the wire', done: 'cut a way out of the west MG nest', cost: 1000, box: [-22.6, -1.4, 11, -21.4, 0.6, 13] }),
     mirrorNorth({ id: 'nest-east', kind: 'wire', prompt: 'Cut the wire', done: 'cut a way out of the east MG nest', cost: 1000, box: [21.4, -1.4, 11, 22.6, 0.6, 13] }),
   ],
@@ -254,16 +256,16 @@ export const MUDLINE_ZOMBIES: ZombiesLayout = {
     { x: 5, z: 41, y: 0, ground: 1 },
     // Front line: four along the fire-step lips facing no-man's-land. The two jammed between a traverse and an exit's
     // wire (x −10.25 and 20) were removed (owner, round 7: "a weird barricade next to the wire").
-    { x: -25.5, z: 24, y: 0, ground: -1 },
-    { x: -2.75, z: 24, y: 0, ground: -1 },
-    { x: 10.5, z: 24, y: 0, ground: -1 },
+    { x: -25.5, z: 25, y: 0, ground: -1 },
+    { x: -2.75, z: 25, y: 0, ground: -1 },
+    { x: 10.5, z: 25, y: 0, ground: -1 },
     { x: 13.25, z: 22, y: 0, ground: -1 },
   ],
   // Front line, against the back wall beside each comm trench's mouth: west, middle, east. One is picked per game.
   ammoCrates: [
-    { p: [-16.9, -2, 26.42], yaw: 0 },
-    { p: [-2.6, -2, 26.42], yaw: 0 },
-    { p: [9.8, -2, 26.42], yaw: 0 },
+    { p: [-15.2, -2, 28.42], yaw: 0 },
+    { p: [-3.3, -2, 28.42], yaw: 0 },
+    { p: [9.8, -2, 28.42], yaw: 0 },
   ],
   wallBuys: [
     // Home Trench: on a rack planted in the floor of the command dugout, in front of the map table, facing the door
@@ -271,10 +273,10 @@ export const MUDLINE_ZOMBIES: ZombiesLayout = {
     // (No Service: pistols never run dry, owner round 7.)
     { weapon: 'buzz5', cost: 1000, p: [-0.3, -0.85, 41.62], yaw: 0, floor: -2 },
     // One in each comm trench, on its east wall under the roof.
-    { weapon: 'breacher', cost: 1000, p: [-12.02, -0.9, 31.5], yaw: Math.PI / 2 },
-    { weapon: 'kv47', cost: 1200, p: [0.98, -0.9, 31.5], yaw: Math.PI / 2 },
+    { weapon: 'breacher', cost: 1000, p: [-11.02, -0.9, 31.5], yaw: Math.PI / 2 },
+    { weapon: 'kv47', cost: 1200, p: [1.98, -0.9, 31.5], yaw: Math.PI / 2 },
     // An automatic shotgun in the east trench (owner: the Sparrow sniper was useless against a horde).
-    { weapon: 'auto12', cost: 1500, p: [13.98, -0.9, 31.5], yaw: Math.PI / 2 },
+    { weapon: 'auto12', cost: 1500, p: [14.98, -0.9, 31.5], yaw: Math.PI / 2 },
   ],
 };
 

@@ -24,13 +24,13 @@ tunnel floor y = −4.
 | Area | What it is | Fights |
 |---|---|---|
 | **Spawn trench** | 32 m wide, 5 m deep trench at the back; three roofed dugouts (the middle one is the command dugout with the team's only lantern) | safe-ish, lit |
-| **Communication trenches** ×3 | straight 2 m trenches from spawn to the front line (west, mid, east), **roofed over** with timber and earth for most of their length (owner: zig-zags were hard to follow in the dark; more underground wanted) | head-on, close |
-| **Front line** | ten 6 m bays alternating back/forward, joined by 2 m dog-legs, so there is **no sightline down the line**. Fire step (0.8 m) on the enemy side, sandbag parapet. Four 2 m exits climb out over the top | peeking over the parapet from the fire step |
+| **Communication trenches** ×3 | straight 3 m trenches from spawn to the front line (west, mid, east), **roofed over** with timber and earth for most of their length (owner: zig-zags were hard to follow in the dark; more underground wanted) | head-on, close |
+| **Front line** | ten 6 m bays alternating back/forward, joined by 3 m dog-legs (the bays are 3 m wide), so there is **no sightline down the line**. Fire step (0.8 m) on the enemy side, sandbag parapet. Four 2 m exits climb out over the top | peeking over the parapet from the fire step |
 | **Saps + MG nests** | trenches from both ends of the front line out to forward nests at z ±10–13, with a thicker parapet; each nest has a way out towards the middle | flank fights; the two nests on a side are ~20 m apart |
 | **No-man's-land** | open, dark ground with 10 craters per side (2-level, crouch cover), two wire belts with gaps at the exits, dead trees, stumps, logs | long-range, deadly if you show a light |
 | **Farmhouse** (west) | roofless brick ruin across the centre line: broken walls, a chimney stack, rubble | mid range |
 | **Grove** (east) | close stand of dead trees and fallen logs | close range |
-| **Tunnels → Bunker** (mid) | from a landing behind the middle of each front line, stairs go down to a 2 m tunnel (timber frames, a side ammo store) into a concrete bunker under the big central crater. Its roof has collapsed: a rubble slope climbs out into the crater | pitch black, CQB; flashlight/NVG/thermal territory |
+| **Tunnels → Bunker** (mid) | from a landing behind the middle of each front line, stairs go down to a 3 m tunnel (timber frames, a side ammo store) into a concrete bunker under the big central crater. Its roof has collapsed: a rubble slope climbs out into the crater | pitch black, CQB; flashlight/NVG/thermal territory |
 | **Cross tunnel** (per side) | a straight 44 m tunnel under no-man's-land at z ±15, from a sandbagged stairwell beside each sap, through the mid tunnel, to the other sap. Flanks without crossing the open ground | long flashlight duels down a straight tunnel |
 
 Heights in the trenches are set so that **standing on the fire step puts your eyes 12 cm over the parapet** (chest covered),

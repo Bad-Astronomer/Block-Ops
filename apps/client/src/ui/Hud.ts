@@ -224,7 +224,8 @@ export class Hud {
   /** `max`: the number beside the magazine (spare rounds in Zombies, else the magazine size); `magSize`: for "low". */
   setAmmo(mag: number, max: number, reload = -1, magSize = max) {
     const nade = max < 0;
-    this.toggle(this.ammo, 'none', max === 0);
+    // Hidden only with nothing to shoot (knife: no magazine at all). A gun on its last magazine has 0 spare: still shown.
+    this.toggle(this.ammo, 'none', max === 0 && magSize === 0);
     this.set(this.ammoMag, 'mag', nade && mag < 0 ? '∞' : String(mag));
     this.set(this.ammoUnit, 'unit', nade ? 'LEFT' : max === Infinity ? '∞' : String(max));
     // Low = a quarter of a magazine or less (was measured against the spare rounds: red on a full gun in Zombies).

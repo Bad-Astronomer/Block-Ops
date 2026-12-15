@@ -401,3 +401,12 @@ reached consistently; "a ton of fun"; the problem was ammo and points):
     instead of two pegs.
 46. The dugouts' team-colour cloth is gone (it hung at eye height in the doorway, then still blocked the view on the
     door beam). TDM too.
+
+**Round 9 (2026-12-15):**
+47. **Wider trenches and tunnels** (owner: about 50 % wider): the comm trenches, the front line and its traverses,
+    the saps, the MG nests, the mid tunnel and the cross tunnel are 3 m wide (were 2 m). The spawn trench stays 5 m.
+    The front line's back bays moved 1 m back so the zig-zag still blocks sightlines; one front bridge had no room left
+    (three now). Gates, breaches, wall guns, crates and the lip wire follow. TDM's Mudline too.
+48. Tidied: sandbags no longer hang over open trench (comm roof ends, sap openings, slivers by the parapet gaps),
+    craters moved off the stairwells and bridge ends, a shovel stuck in a wall removed (`scripts/map-audit.ts`).
+49. The ammo count no longer disappears on your last magazine.
