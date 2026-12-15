@@ -366,9 +366,12 @@ export class MatchRoom extends Room {
         resupply: (id) => {
           const p = this.playerById(id);
           if (!p) return;
+          // An airdrop: Max Ammo (owner, 2026-12-15): both guns' spare ammo full, grenades up to 2 frags + 2 molotovs.
           this.zFillAmmo(p, 0);
           this.zFillAmmo(p, 1);
-          if (!this.zGiveNade(p, Math.random() < 0.5 ? 'frag' : 'molotov')) this.zSendAmmo(p, false);
+          while (this.zGiveNade(p, 'frag'));
+          while (this.zGiveNade(p, 'molotov'));
+          this.zSendAmmo(p, false);
         },
         ammoFull: (id, weapon) => {
           const p = this.playerById(id);
@@ -875,13 +878,13 @@ export class MatchRoom extends Room {
   }
 
   /**
-   * Zombies: give a grenade (an airdrop, later), up to ZOMBIES_NADES.max in all. Slot by type (frag / molotov).
-   * Returns false when they're full.
+   * Zombies: give a grenade, up to ZOMBIES_NADES.perType of each (owner, 2026-12-15: 2 frags + 2 molotovs). Slot by
+   * type (frag / molotov). Returns false when they're full.
    */
   zGiveNade(p: ServerPlayer, type: 'frag' | 'molotov'): boolean {
     const m = p.weapon.mags;
-    if ((m[3] ?? 0) + (m[4] ?? 0) + (m[5] ?? 0) >= ZOMBIES_NADES.max) return false;
     const slot = 3 + ZOMBIES_NADES.ids.indexOf(type);
+    if ((m[slot] ?? 0) >= ZOMBIES_NADES.perType) return false;
     m[slot] = (m[slot] ?? 0) + 1;
     this.zSendAmmo(p, false);
     return true;

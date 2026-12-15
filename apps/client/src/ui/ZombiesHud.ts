@@ -51,6 +51,15 @@ const CSS = `
   padding: 5px 12px 5px 8px; border-radius: 4px; background: rgba(20,16,12,.62); color: #d9c9a8; font-size: 13px; font-weight: 700;
   letter-spacing: .04em; text-shadow: 0 1px 2px rgba(0,0,0,.8); transition: opacity .25s; }
 #zm-mud[hidden] { display: none; }
+#zm-exp { position: absolute; left: 50%; top: 21%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center;
+  gap: 3px; padding: 8px 16px; border-radius: 4px; background: rgba(60,12,10,.62); text-shadow: 0 1px 2px rgba(0,0,0,.8);
+  animation: zm-exp-in .25s ease-out; }
+#zm-exp[hidden] { display: none; }
+#zm-exp b { font-size: 15px; font-weight: 900; letter-spacing: .14em; color: #ff7a6a; }
+#zm-exp span { font-size: 13px; font-weight: 700; color: #ecebe8; letter-spacing: .03em; }
+@keyframes zm-exp-in { from { opacity: 0; transform: translate(-50%, -6px); } to { opacity: 1; transform: translate(-50%, 0); } }
+.zm-mark.lbl { font-size: 11px; font-weight: 800; letter-spacing: .1em; color: #ecebe8; }
+.zm-mark.lbl.gate { background: rgba(120,20,16,.75); }
 #zm-mud svg { width: 22px; height: 22px; flex: none; }
 #zm-marks { position: absolute; inset: 0; pointer-events: none; }
 .zm-mark { position: absolute; left: 0; top: 0; display: flex; gap: 3px; padding: 4px 6px; border-radius: 3px;
@@ -152,7 +161,7 @@ export class ZombiesHud {
     const root = document.createElement('div');
     root.id = 'zm-hud';
     root.innerHTML = '<div id="zm-wave"></div><div id="zm-break" hidden></div><div id="zm-pts"></div><div id="zm-banner"></div>' +
-      '<div id="zm-gas" hidden></div><div id="zm-marks"></div><div id="zm-mud" hidden></div><div id="zm-prompt" hidden></div><div id="zm-revive" hidden></div><div id="zm-down" hidden></div><div id="zm-over" hidden></div>';
+      '<div id="zm-gas" hidden></div><div id="zm-marks"></div><div id="zm-exp" hidden></div><div id="zm-mud" hidden></div><div id="zm-prompt" hidden></div><div id="zm-revive" hidden></div><div id="zm-down" hidden></div><div id="zm-over" hidden></div>';
     hud.append(root);
     this.root = root;
     this.wave = root.querySelector('#zm-wave')!;
@@ -176,7 +185,7 @@ export class ZombiesHud {
    * Barricades that need attention, on screen: one pip per plank left; red once it's open. `list` = screen positions
    * (px) and planks; the rest of the pool hides.
    */
-  setBreachMarks(list: readonly { x: number; y: number; n: number }[], count: number) {
+  setBreachMarks(list: readonly { x: number; y: number; n: number; label?: string }[], count: number) {
     const box = this.el('zm-marks');
     if (!box) return;
     while (this.marks.length < count) {
@@ -190,13 +199,29 @@ export class ZombiesHud {
       if (!item) { if (m.el.style.display !== 'none') m.el.style.display = 'none'; return; }
       m.el.style.display = '';
       m.el.style.transform = `translate(${Math.round(item.x)}px, ${Math.round(item.y)}px) translate(-50%, -100%)`;
-      if (item.n !== m.n) {
-        m.n = item.n;
-        m.el.classList.toggle('open', item.n === 0);
-        m.el.innerHTML = Array.from({ length: 5 }, (_, i) => (i < item.n ? '<i></i>' : '<i class="gone"></i>')).join('');
+      const label = item.label ?? '';
+      const key = label ? -100 - label.length * 31 - label.charCodeAt(label.length - 1) : item.n;
+      if (key !== m.n || (label && m.el.textContent !== label)) {
+        m.n = key;
+        m.el.classList.toggle('lbl', !!label);
+        m.el.classList.toggle('gate', label === 'GATE OPEN');
+        m.el.classList.toggle('open', !label && item.n === 0);
+        if (label) m.el.textContent = label;
+        else m.el.innerHTML = Array.from({ length: 5 }, (_, i) => (i < item.n ? '<i></i>' : '<i class="gone"></i>')).join('');
       }
     });
   }
+  private exposed = false;
+  /** Out in the open during a wave (owner, 2026-12-15): warn that the artillery will find you. */
+  setExposed(on: boolean) {
+    if (on === this.exposed) return;
+    this.exposed = on;
+    const el = this.el('zm-exp');
+    if (!el) return;
+    if (on && !el.innerHTML) el.innerHTML = '<b>YOU\'RE IN THE OPEN</b><span>Stay up here and the artillery will find you</span>';
+    el.hidden = !on || this.overShown;
+  }
+
   /** Deep mud underfoot (Zombies): a warning while you're in it. */
   setMud(on: boolean) {
     if (on === this.mud) return;
@@ -258,7 +283,7 @@ export class ZombiesHud {
     el.hidden = false;
     this.overShown = true;
     // The end screen stands alone: no "you're down", prompts or warnings under it.
-    for (const id of ['zm-down', 'zm-prompt', 'zm-revive', 'zm-mud']) { const o = this.el(id); if (o) o.hidden = true; }
+    for (const id of ['zm-down', 'zm-prompt', 'zm-revive', 'zm-mud', 'zm-exp']) { const o = this.el(id); if (o) o.hidden = true; }
     this.promptKey = '';
   }
   private overShown = false;

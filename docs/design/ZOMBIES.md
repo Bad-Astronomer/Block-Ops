@@ -543,3 +543,20 @@ reached consistently; "a ton of fun"; the problem was ammo and points):
 48. Tidied: sandbags no longer hang over open trench (comm roof ends, the sap openings, slivers by the parapet gaps,
     dugout roofs), two craters under the cross tunnel's stairwell sandbags removed (`scripts/map-audit.ts`).
 49. The ammo count no longer disappears on your last magazine.
+
+**Round 10 (2026-12-15): campaign part 1 built** (owner: "still unsure about the exit gates"; built to judge in a playtest):
+50. **Hold to buy:** hold E ≈ 0.5 s (a bar fills) for wall guns, ammo, gates, crate refills and exit gates; a tap still
+    picks up guns and grabs airdrops. One action per press (let go of E before the next).
+51. **The fortress front line:** its lip barricades are gone; one barricade at each end (x −25.5 and x 25). A second
+    wire belt runs 1.8 m out in front of the parapet (players can't cross it), with gaps at the exits, the bridges and
+    the corner barricades.
+52. **Exit gates** (the 4 exits on each front line and the MG nests): 1,000 to cut the wire and set the gate (it starts
+    open); then hold E to close / open it for free. Closed, the dead tear its 5 strands like planks (a Brute flattens it)
+    and you repair it the same way; torn down or open, they walk in. A red "GATE OPEN" marker shows open gates. It won't
+    close on someone standing in it.
+53. **Airdrops:** land 12–25 m out from the front line near an exit (open ones first), never in the deep mud; stay the
+    whole wave with a "SUPPLIES 32 m" marker; a shell blows them up when the wave ends. Grabbing one is a Max Ammo for
+    the whole squad: full spare ammo and grenades up to 2 frags + 2 molotovs (the new carry limit, per type).
+54. **"YOU'RE IN THE OPEN"** warning while you're above ground during a wave: stay up there and the artillery finds you.
+55. Found while testing: the dead could never step down from a fire step to the trench floor (the nav had no link), so
+    the old front-line barricades only ever led onto the step. Fixed with step links in the Zombies nav.

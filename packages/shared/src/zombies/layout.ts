@@ -3,8 +3,9 @@ import type { GrenadeIds } from '../weapons/grenades.ts';
 import type { MoveInput } from '../movement.ts';
 import type { WeaponInput } from '../weapons/WeaponState.ts';
 import { MAP_GROUPS, RAPIER, WIRE_GROUPS, createMapWorld } from '../physics/world.ts';
-import { NAV_DROP, NavGrid } from '../nav/NavGrid.ts';
+import { NAV_DROP, NAV_JUMP, NavGrid } from '../nav/NavGrid.ts';
 import type { Block, MapDef } from '../map.ts';
+import { MUDLINE_LIP_WIRE, MUDLINE_LIP_WIRE_BRIDGE } from './mudlineWire.ts';
 
 /**
  * Zombies on Mudline: the interactive layout (ZOMBIES.md → The map; TRD-006 §4.2) shared by the server (rules,
@@ -18,7 +19,12 @@ import type { Block, MapDef } from '../map.ts';
  * `npx tsx scripts/zombie-areas.ts` floods the nav grid to check nothing leaks.
  */
 
-export type GateKind = 'gate' | 'wire' | 'sandbags' | 'barricade';
+/**
+ * `exit` (owner, 2026-12-15): a way over the top. Wired shut at first; buy it once to cut the lane and set a gate
+ * (a wire-wrapped timber frame), which you then open and close for free. Closed, the dead tear at its wire like a
+ * barricade (EXIT_GATE.strands) and you repair it; open, it's a way in for them too.
+ */
+export type GateKind = 'gate' | 'wire' | 'sandbags' | 'barricade' | 'exit';
 
 export interface GateDef {
   id: string;
@@ -156,10 +162,42 @@ export function zombieNavFor(map: MapDef, breaches: readonly BreachDef[] = MUDLI
     world.step(); // new colliders only show up in queries after a step
     nav = new NavGrid(world, map);
     nav.addEdges(breachLinks(nav, breaches));
+    nav.addEdges(stepLinks(nav, world));
     zombieNavs.set(map, nav);
     console.log(`[zombies] nav grid for ${map.name}: ${nav.count} nodes, ${nav.buildMs.toFixed(0)} ms`);
   }
   return nav;
+}
+
+/**
+ * Fire steps ↔ trench floor (found 2026-12-15): the scan leaves no node against a step's face, so a 0.8 m fire step
+ * (the front line's, the MG nests') had no way down to the floor and back up in the nav: the dead that dropped onto a
+ * step could only shuffle along it. Link each step node to the floor node 0.75–1.25 m away (straight, nothing in
+ * between at knee height): down (drop) and up (climb).
+ */
+function stepLinks(nav: NavGrid, world: RAPIER.World) {
+  const links: { a: number; b: number; how: number; cost: number }[] = [];
+  const ray = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 1, y: 0, z: 0 });
+  const linked = (a: number, b: number) => {
+    for (let e = nav.edgeStart[a]!; e < nav.edgeStart[a + 1]!; e++) if (nav.edgeTo[e] === b) return true;
+    return false;
+  };
+  for (let k = 0; k < nav.count; k++) {
+    const y = nav.py[k]!;
+    if (y < -1.35 || y > -1.05) continue; // a fire-step top
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+      for (const d of [0.75, 1, 1.25]) {
+        const m = nav.nodeAt(nav.px[k]! + dx * d, nav.pz[k]! + dz * d, y - 0.8, 0.2, 0.25);
+        if (m < 0 || nav.py[m]! > y - 0.6 || nav.py[m]! < y - 1.0 || linked(k, m)) continue;
+        ray.origin = { x: nav.px[k]!, y: y + 0.4, z: nav.pz[k]! };
+        ray.dir = { x: dx, y: 0, z: dz };
+        if (world.castRay(ray, d, true, undefined, MAP_GROUPS)) break; // a wall between
+        links.push({ a: k, b: m, how: NAV_DROP, cost: d + 0.3 }, { a: m, b: k, how: NAV_JUMP, cost: d + 0.6 });
+        break;
+      }
+    }
+  }
+  return links;
 }
 
 /** Drop links over each breach's lip: from the ground nodes along it to the first floor below on the trench side. */
@@ -181,7 +219,7 @@ function breachLinks(nav: NavGrid, breaches: readonly BreachDef[]) {
 }
 
 /** Collision groups for a blocker: wire stops players only (shots go through); the rest are solid like the map. */
-export const gateGroups = (g: GateDef) => (g.kind === 'wire' ? WIRE_GROUPS : MAP_GROUPS);
+export const gateGroups = (g: GateDef) => (g.kind === 'wire' || g.kind === 'exit' ? WIRE_GROUPS : MAP_GROUPS);
 
 /**
  * The lip wire (MUDLINE_LIP_WIRE boxes) as colliders on one fixed body: players can't get over it, everything else
@@ -216,7 +254,7 @@ const commGates: GateDef[] = SIDES.flatMap(([name, x0]) => [
 ] satisfies GateDef[]);
 // Ways over the top from the front line: 2 m stairs at x, climbing north from the bay's fire-step row.
 const exitWire = (x: number, row: number, n: number): GateDef => ({
-  id: 'exit-' + n, kind: 'wire', prompt: 'Cut the wire', done: 'cut a way over the top', cost: 1000,
+  id: 'exit-' + n, kind: 'exit', prompt: 'Cut the wire and set a gate', done: 'set a gate in the wire', cost: 1000,
   box: [x, -1.4, row - 2.6, x + 2, 0.6, row - 1.4],
 });
 
@@ -230,8 +268,8 @@ export const MUDLINE_ZOMBIES: ZombiesLayout = {
     // Saps from the ends of the front line out to the MG nests, and the nests' own ways out.
     { id: 'sap-west', kind: 'sandbags', prompt: 'Clear the sandbags', done: 'opened the west sap', cost: 1000, box: [-28, -2, 22.35, -26, 0, 22.65] },
     { id: 'sap-east', kind: 'sandbags', prompt: 'Clear the sandbags', done: 'opened the east sap', cost: 1000, box: [26, -2, 20.35, 28, 0, 20.65] },
-    { id: 'nest-west', kind: 'wire', prompt: 'Cut the wire', done: 'cut a way out of the west MG nest', cost: 1000, box: [-22.6, -1.4, 11, -21.4, 0.6, 13] },
-    { id: 'nest-east', kind: 'wire', prompt: 'Cut the wire', done: 'cut a way out of the east MG nest', cost: 1000, box: [21.4, -1.4, 11, 22.6, 0.6, 13] },
+    { id: 'nest-west', kind: 'exit', prompt: 'Cut the wire and set a gate', done: 'set a gate in the west MG nest', cost: 1000, box: [-22.6, -1.4, 11, -21.4, 0.6, 13] },
+    { id: 'nest-east', kind: 'exit', prompt: 'Cut the wire and set a gate', done: 'set a gate in the east MG nest', cost: 1000, box: [21.4, -1.4, 11, 22.6, 0.6, 13] },
     // The tunnel down from behind the middle of the front line, and the cross tunnel's ends beside the saps.
     { id: 'tunnel', kind: 'barricade', prompt: 'Break the barricade', done: 'opened the tunnel', cost: 1000, box: [-1, -2.8, 21.35, 1, 0, 21.65] },
     { id: 'cross-west', kind: 'barricade', prompt: 'Break the barricade', done: 'opened the cross tunnel', cost: 1000, box: [-21.7, -4, 14, -21.4, -1.6, 16] },
@@ -243,8 +281,8 @@ export const MUDLINE_ZOMBIES: ZombiesLayout = {
     // The north side (Z3) is the mirror of the south: its ways over the top are wired shut too, so nobody walks in
     // from no-man's-land early.
     ...[exitWire(-22, 24, 1), exitWire(-9, 24, 2), exitWire(8, 25, 3), exitWire(21, 25, 4)].map(mirrorNorth),
-    mirrorNorth({ id: 'nest-west', kind: 'wire', prompt: 'Cut the wire', done: 'cut a way out of the west MG nest', cost: 1000, box: [-22.6, -1.4, 11, -21.4, 0.6, 13] }),
-    mirrorNorth({ id: 'nest-east', kind: 'wire', prompt: 'Cut the wire', done: 'cut a way out of the east MG nest', cost: 1000, box: [21.4, -1.4, 11, 22.6, 0.6, 13] }),
+    mirrorNorth({ id: 'nest-west', kind: 'exit', prompt: 'Cut the wire and set a gate', done: 'set a gate in the west MG nest', cost: 1000, box: [-22.6, -1.4, 11, -21.4, 0.6, 13] }),
+    mirrorNorth({ id: 'nest-east', kind: 'exit', prompt: 'Cut the wire and set a gate', done: 'set a gate in the east MG nest', cost: 1000, box: [21.4, -1.4, 11, 22.6, 0.6, 13] }),
   ],
   breaches: [
     // Home Trench: two over the fire steps on the front wall, two on the back wall between the dugouts.
@@ -252,12 +290,10 @@ export const MUDLINE_ZOMBIES: ZombiesLayout = {
     { x: 3.5, z: 36, y: 0, ground: -1 },
     { x: -5, z: 41, y: 0, ground: 1 },
     { x: 5, z: 41, y: 0, ground: 1 },
-    // Front line: four along the fire-step lips facing no-man's-land. The two jammed between a traverse and an exit's
-    // wire (x −10.25 and 20) were removed (owner, round 7: "a weird barricade next to the wire").
+    // Front line: a fortress (owner, 2026-12-15): no barricades along its lip, only one at each end (west and east,
+    // by the saps). The dead break in there and come along the line; the exit gates are the other ways in.
     { x: -25.5, z: 24, y: 0, ground: -1 },
-    { x: -2.75, z: 24, y: 0, ground: -1 },
-    { x: 10.5, z: 24, y: 0, ground: -1 },
-    { x: 13.25, z: 23, y: 0, ground: -1 },
+    { x: 25, z: 23, y: 0, ground: -1 },
   ],
   // Front line, against the back wall beside each comm trench's mouth: west, middle, east. One is picked per game.
   ammoCrates: [
@@ -375,18 +411,20 @@ export const ZOMBIES_SPARE_MAGS = { other: 5 } as const;
 /**
  * Airdrops (ZOMBIES.md, owner: "planes fly overhead to drop supply crates"; the crate refills your ammo and gives a frag
  * or a molotov). One a wave from `fromWave`, launched [min, max] s into it: the plane takes `plane` s to cross (it drops
- * the crate overhead, halfway), the crate falls for `fall` s under a flare-lit parachute and lands on the surface
- * `dist` m from a player, and stays `lasts` s. The first to reach it (within `reach` m) and press E gets it.
+ * the crate overhead, halfway), the crate falls for `fall` s under a flare-lit parachute and lands in no-man's-land
+ * `beyond` m out from the front line, within `nearExit` m (sideways) of an exit (open ones first), never in deep mud.
+ * Owner, 2026-12-15: it stays the whole wave, and when the wave ends a shell blows it up. A tap of E (within `reach`)
+ * grabs it, and it's a Max Ammo for the whole squad: full spare ammo on both guns, grenades up to 2 frags + 2 molotovs.
  */
-export const AIRDROP = { fromWave: 2, at: [20, 60], plane: 35, fall: 9, lasts: 45, reach: 1.8, alt: 90, drop: 60, dist: [15, 35] } as const;
+export const AIRDROP = { fromWave: 2, at: [20, 60], plane: 35, fall: 9, reach: 1.8, alt: 90, drop: 60, beyond: [12, 25], nearExit: 7 } as const;
 /**
  * Grenades in Zombies (owner, round 7): your loadout's picks don't count. Frags and molotovs only (flashbangs and smoke
- * do nothing useful against a horde); everyone spawns with one molotov and carries at most `max` grenades in all.
+ * do nothing useful against a horde); everyone spawns with one molotov and carries at most `perType` of each (owner, 2026-12-15: 2 frags + 2 molotovs).
  * Against zombies only (players are unchanged): frags reach `fragRadius` m (TDM 6), and fire does a flat `fireDps`
  * to every zombie in it, enough that a Sprinter running straight through dies about halfway across (2 ticks of 20 =
  * 40 > its 35 hp in 0.5 s, 3.7 m of the 7 m patch); the small ones all die in 2 to 3 ticks.
  */
-export const ZOMBIES_NADES = { ids: ['frag', 'molotov', 'smoke'] as GrenadeIds, start: [0, 1, 0], max: 2, hidden: ['flash', 'smoke'], fragRadius: 10, fireDps: 80 } as const;
+export const ZOMBIES_NADES = { ids: ['frag', 'molotov', 'smoke'] as GrenadeIds, start: [0, 1, 0], perType: 2, hidden: ['flash', 'smoke'], fragRadius: 10, fireDps: 80 } as const;
 /** Playing alone (owner, round 5: solo needs a hand): extra spare magazines per gun, and points × this. */
 export const ZOMBIES_SOLO = { extraMags: 2, points: 1.5 } as const;
 /**
@@ -400,6 +438,69 @@ export const SHOTGUN_PIERCE = { pierce: 4, falloff: 0.75 } as const;
 export const DOWNED = { speedMul: 0.35, slot: 1, bleedOut: 30, reviveTime: 3, selfRevive: 4 } as const;
 /** How close (m) you need to be to use something or revive someone. */
 export const USE_RANGE = 1.8;
+/**
+ * Hold E this long (s) to buy anything that costs points, and to open or close an exit gate (owner, 2026-12-15: a
+ * tap bought things by accident). Picking things up stays a tap.
+ */
+export const BUY_HOLD = 0.5;
+/** Exit gates: wire strands on a closed gate (torn like planks, repaired like them). */
+export const EXIT_GATE = { strands: 5 } as const;
+
+/**
+ * The fortress front line (owner, 2026-12-15): a second belt of wire out in front of each front line's parapet, the
+ * same boxes as its lip wire pushed BELT_OUT m into no-man's-land, with gaps at the exits, the bridges and the corner
+ * barricades. Players only, like the lip wire (addLipWire); the dead walk through it.
+ */
+const BELT_OUT = 1.8;
+export const FRONT_BELT: readonly number[] = (() => {
+  const W = MUDLINE_LIP_WIRE;
+  const bridge = new Set(MUDLINE_LIP_WIRE_BRIDGE);
+  const inBand = (zc: number) => Math.abs(zc) > 22.4 && Math.abs(zc) < 24.6;
+  const gaps: { side: number; a: number; b: number }[] = [];
+  for (const g of MUDLINE_ZOMBIES.gates) {
+    if (!/^exit-\d/.test(g.id)) continue;
+    gaps.push({ side: Math.sign(g.box[2] + g.box[5]), a: g.box[0] - 0.7, b: g.box[3] + 0.7 });
+  }
+  for (const br of MUDLINE_ZOMBIES.breaches) if (inBand(br.z)) gaps.push({ side: Math.sign(br.z), a: br.x - BREACH.width / 2 - 1, b: br.x + BREACH.width / 2 + 1 });
+  for (let i = 0, n = 0; i + 6 <= W.length; i += 6, n++) {
+    if (!bridge.has(n)) continue;
+    const zc = (W[i + 2]! + W[i + 5]!) / 2;
+    if (inBand(zc) || Math.abs(zc) < 23 + 3) gaps.push({ side: Math.sign(zc), a: W[i]! - 0.6, b: W[i + 3]! + 0.6 });
+  }
+  const out: number[] = [];
+  for (let i = 0, n = 0; i + 6 <= W.length; i += 6, n++) {
+    const x0 = W[i]!, y0 = W[i + 1]!, z0 = W[i + 2]!, x1 = W[i + 3]!, y1 = W[i + 4]!, z1 = W[i + 5]!;
+    const zc = (z0 + z1) / 2;
+    if (bridge.has(n) || y0 > 0.05 || x1 - x0 < z1 - z0 || !inBand(zc)) continue;
+    const s = Math.sign(zc), dz = -s * BELT_OUT;
+    let a = x0;
+    for (const gp of gaps.filter((g) => g.side === s).sort((p, q) => p.a - q.a)) {
+      if (gp.b <= a || gp.a >= x1) continue;
+      if (gp.a - a > 0.4) out.push(a, y0, z0 + dz, gp.a, y1, z1 + dz);
+      a = Math.max(a, gp.b);
+    }
+    if (x1 - a > 0.4) out.push(a, y0, z0 + dz, x1, y1, z1 + dz);
+  }
+  return out;
+})();
+
+/** The exit gates' indices in a layout's gate list, in order (their barricade numbers follow the breaches'). */
+export function exitGates(layout: ZombiesLayout): number[] {
+  const out: number[] = [];
+  layout.gates.forEach((g, i) => { if (g.kind === 'exit') out.push(i); });
+  return out;
+}
+
+/** The exit gate (index into exitGates) someone at `feet` can repair: bought, closed, missing strands, in reach. Or −1. */
+export function exitToRepair(layout: ZombiesLayout, exits: readonly number[], bought: ArrayLike<number>, open: ArrayLike<number>, strands: ArrayLike<number>, feet: { x: number; y: number; z: number }): number {
+  let best = -1, bestD = USE_RANGE;
+  exits.forEach((gi, e) => {
+    if (!bought[e] || open[e] || (strands[e] ?? 0) >= EXIT_GATE.strands) return;
+    const d = gateReach(layout.gates[gi]!, feet);
+    if (d < bestD) { bestD = d; best = e; }
+  });
+  return best;
+}
 
 /**
  * Deep mud (owner, round 4): the surface out on the flanks (|x| past 17 m) bogs you down: no sprint and a bit over

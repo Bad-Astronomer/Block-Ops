@@ -1,0 +1,93 @@
+/**
+ * Zombies campaign part 1 on a dev server (owner, 2026-12-15): hold-to-buy, exit gates, the "in the open" warning.
+ * One scripted player in a private Zombies room (infinite health, dev points):
+ *   - taps E at the Buzz-5 rack (nothing), then holds E (bought);
+ *   - opens the middle comm trench and its front gate (holds);
+ *   - buys exit 2 (hold: wire cut, gate set, open), closes it, opens it again;
+ *   - walks up through it during a wave (warning on), and back down (off).
+ *   npx tsx scripts/zombie-part1-test.ts [port=2568]
+ */
+import { Client } from '@colyseus/sdk';
+import { encodeInput, type AckMsg, type WelcomeMsg } from '@blockops/shared';
+
+const [port = '2568'] = process.argv.slice(2);
+const t0 = Date.now();
+const log = (s: string) => console.log(`${((Date.now() - t0) / 1000).toFixed(1).padStart(5)}s  ${s}`);
+const client = new Client(`http://localhost:${port}`);
+const room = await client.create('match', { roomName: 'part 1 test', maxPlayers: 4, map: 'mudline', playerName: 'A', timeLimit: 15, killLimit: 75, maxHp: 0, mode: 'zombies' });
+let pos = { x: 0, y: 0, z: 0 };
+let goal: { x: number; z: number } | null = null;
+let yaw = 0, pitch = 0, use = 0, seq = 0, slot = 1;
+let lastState = '';
+room.onMessage('welcome', (w: WelcomeMsg) => { pos = { x: w.spawn.x, y: w.spawn.y, z: w.spawn.z }; log(`spawned with ${w.spawn.loadout.join(' + ')}`); });
+room.onMessage('ack', (a: AckMsg) => { pos = { x: a[1].x, y: a[1].y, z: a[1].z }; });
+room.onMessage('notice', (t: string) => log(`notice "${t}"`));
+room.onMessage('zpts', (m: number[]) => { if (m[1]) log(`points ${m[0]} (${m[1]! > 0 ? '+' : ''}${m[1]})`); });
+room.onMessage('loadout', (m: string[]) => log(`loadout ${m.join(' + ')}`));
+room.onMessage('zexp', (m: number[]) => log(`IN THE OPEN warning: ${m[0] ? 'ON' : 'off'}`));
+room.onMessage('zstate', (m: number[]) => {
+  const k = `mask ${m[0]}, exits open mask ${m[m.length - 1]}`;
+  if (k !== lastState) { lastState = k; log(`zstate: ${k}`); }
+});
+let lastWave = -1;
+room.onMessage('zhud', (m: number[]) => { if (m[0] !== lastWave) { lastWave = m[0]!; log(`wave ${m[0]} (${m[1] ? 'fighting' : 'break'})`); } });
+for (const t of ['snap', 'shot', 'hit', 'dmg', 'killcam', 'boom', 'flash', 'match', 'nades', 'mods', 'tune', 'pong', 'chat', 'skin', 'skins', 'strike', 'roster', 'votes', 'migrate', 'zsnap', 'zev', 'zrev', 'zdl', 'zshell', 'spawn', 'death', 'zover', 'zdown', 'zammo', 'zcrate', 'zgun', 'zair', 'znades', 'zgas']) room.onMessage(t, () => {});
+
+setInterval(() => {
+  let forward = 0;
+  if (goal) {
+    const dx = goal.x - pos.x, dz = goal.z - pos.z;
+    yaw = Math.atan2(-dx, -dz);
+    if (Math.hypot(dx, dz) > 0.35) forward = 1;
+    else goal = null;
+  }
+  const u = use > 0;
+  if (use > 0) use--;
+  seq++;
+  room.send('in', encodeInput(seq, { forward, right: 0, jump: false, crouch: false, sprint: false, ads: false, yaw }, false, pitch, { fire: false, reload: false, toggleMode: false, slot, renderTick: 0, use: u }));
+}, 1000 / 60);
+
+const wait = (s: number) => new Promise((r) => setTimeout(r, s * 1000));
+async function walk(x: number, z: number, max = 15) {
+  goal = { x, z };
+  for (let t = 0; t < max * 10 && goal; t++) await wait(0.1);
+  if (goal) log(`didn't reach ${x}, ${z} (at ${pos.x.toFixed(1)}, ${pos.y.toFixed(1)}, ${pos.z.toFixed(1)})`);
+  goal = null;
+}
+async function tapE(label: string) { log(`tap E: ${label}`); use = 3; await wait(0.6); }
+async function holdE(label: string, s = 0.8) { log(`hold E ${s}s: ${label}`); use = Math.round(s * 60); await wait(s + 0.4); }
+
+await wait(1.5);
+room.send('zgive', 8000);
+await wait(0.3);
+await walk(0, 39.5);
+await walk(-0.3, 40.6);
+yaw = Math.PI; pitch = -0.44;
+await wait(0.3);
+await tapE('Buzz-5 rack (should do nothing)');
+await holdE('Buzz-5 rack (should buy)');
+pitch = 0;
+await walk(0, 36.4);
+await holdE('middle comm gate');
+await walk(0, 29.3);
+await holdE('middle front gate');
+await walk(0, 27);
+await walk(-8, 26.2);
+await walk(-8, 23.7);
+await holdE('exit 2: cut the wire, set a gate');
+await holdE('exit 2: close it');
+await holdE('exit 2: open it again');
+// Wait for the first wave, then go up through the gate and back down.
+for (let i = 0; i < 40 && lastWave < 1; i++) await wait(0.5);
+await wait(1);
+await walk(-8, 21.5);
+await walk(-8, 17);
+log(`up top at y ${pos.y.toFixed(1)}`);
+await wait(1.5);
+await walk(-8, 21.5);
+await walk(-8, 25.5);
+log(`back down at y ${pos.y.toFixed(1)}`);
+await wait(1);
+log('done');
+await room.leave();
+process.exit(0);

@@ -140,6 +140,8 @@ export class NetSession {
   onZOver: (m: number[]) => void = () => {};
   /** Zombies artillery: [0 incoming / 1 impact, x, y, z]. */
   onZShell: (m: number[]) => void = () => {};
+  /** Zombies: you're out in the open during a wave ('zexp' [1]) or back down ([0]): the artillery warning. */
+  onZExposed: (m: number[]) => void = () => {};
   /** Zombies: thrown / dropped guns ('zgun'), and the crate ('zcrate' [free refill left 0/1, crate spot]). */
   onZGun: (m: unknown[]) => void = () => {};
   onZCrate: (m: number[]) => void = () => {};
@@ -244,6 +246,7 @@ export class NetSession {
     this.on('zdl', (m: number[]) => this.onZDownedList(m));
     this.on('zover', (m: number[]) => this.onZOver(m));
     this.on('zshell', (m: number[]) => this.onZShell(m));
+    this.on('zexp', (m: number[]) => this.onZExposed(m));
     this.on('zgun', (m: unknown[]) => this.onZGun(m));
     this.on('zcrate', (m: number[]) => { this.lastZCrate = m; this.onZCrate(m); });
     this.on('spawn', (m: SpawnMsg) => this.onSpawn(m));

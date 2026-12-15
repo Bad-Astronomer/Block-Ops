@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { AIRDROP, BREACH, CRATE, FIRE_STEPS, crateCost, aimedWallBuy, wallGunCentre, MUDLINE, MUDLINE_LIP_WIRE, MUDLINE_LIP_WIRE_BRIDGE, MUDLINE_LIP_WIRE_LOW, MUDLINE_ZOMBIES, RAPIER, USE_RANGE, WEAPONS, addLipWire, addZombieMapPieces, breachToRepair, gateGroups, gateReach, type BreachDef, type GateDef, type WallBuyDef, type ZombiesLayout } from '@blockops/shared';
+import { EXIT_GATE, FRONT_BELT, exitGates, exitToRepair, AIRDROP, BREACH, CRATE, FIRE_STEPS, crateCost, aimedWallBuy, wallGunCentre, MUDLINE, MUDLINE_LIP_WIRE, MUDLINE_LIP_WIRE_BRIDGE, MUDLINE_LIP_WIRE_LOW, MUDLINE_ZOMBIES, RAPIER, USE_RANGE, WEAPONS, addLipWire, addZombieMapPieces, breachToRepair, gateGroups, gateReach, type BreachDef, type GateDef, type WallBuyDef, type ZombiesLayout } from '@blockops/shared';
 import { WEAPON_MATERIAL, loadWeaponModel } from '../render/WeaponModels.ts';
 import { visualFor } from './WeaponCatalog.ts';
 import { enableFlashlights, pointLights } from '../render/Flashlights.ts';
@@ -34,7 +34,13 @@ export class ZombiesWorld {
   /** Where each wall gun hangs, and the one you're looking at (−1 = none). */
   private buyCentres = MUDLINE_ZOMBIES.wallBuys.map((w) => wallGunCentre(w, MUDLINE.blocks));
   private aimedBuy = -1;
-  /** Nailing a plank back: which breach, and how far into it (s). */
+  /** Exit gates (owner, 2026-12-15): gate indices; bought / open / strands per exit (from 'zstate'); their frames. */
+  private exitIdx: number[] = exitGates(MUDLINE_ZOMBIES);
+  private exitBought = new Uint8Array(this.exitIdx.length);
+  private exitOpen = new Uint8Array(this.exitIdx.length);
+  private exitStrands = new Uint8Array(this.exitIdx.length).fill(EXIT_GATE.strands);
+  private knifeRests: KnifeRest[] = [];
+  /** Nailing a plank back (or a strand on an exit gate: index after the breaches), and how far into it (s). */
   private repairB = -1;
   private repairT = 0;
   /** Guns thrown or lying on the ground ('zgun'), by id. */
@@ -117,6 +123,15 @@ export class ZombiesWorld {
       this.gateBodies.push(null);
       this.group.add(gate);
     }
+    // Exit gates: a wire-wrapped timber frame (a knife rest), shown once the wire's cut and the gate's set.
+    for (const gi of this.exitIdx) {
+      const k = buildKnifeRest(this.layout.gates[gi]!, mats);
+      k.g.visible = false;
+      this.knifeRests.push(k);
+      this.group.add(k.g);
+    }
+    // The fortress front line: a second wire belt out in front of the parapet (solid for players, like the lip wire).
+    for (const m of buildWire(FRONT_BELT, new Set(), new Set(), wood, [])) this.group.add(m);
     // The ammo crate: a lidded box against the wall, a pale band so it reads in the dark, and the same soft glow behind.
     // Built at every spot; only this game's spot is shown (setCrateSpot).
     const crateMat = new THREE.MeshLambertMaterial({ color: 0x4a4b3c });
@@ -162,8 +177,24 @@ export class ZombiesWorld {
   attachPhysics(world: RAPIER.World) {
     this.world = world;
     this.wireBody = addLipWire(world, MUDLINE_LIP_WIRE);
+    this.beltBody = addLipWire(world, FRONT_BELT);
     this.stepBody = addZombieMapPieces(world);
-    this.layout.gates.forEach((_, i) => { if (!this.open[i]) this.addBody(i); });
+    this.layout.gates.forEach((_, i) => { if (this.solid(i)) this.addBody(i); });
+  }
+
+  private beltBody: RAPIER.RigidBody | null = null;
+
+  /** Is gate i solid for players right now? (Exit gates: wired shut, or closed with wire left on it.) */
+  private solid(i: number): boolean {
+    const e = this.exitIdx.indexOf(i);
+    if (e < 0) return !this.open[i];
+    return !this.exitBought[e] || (!this.exitOpen[e] && this.exitStrands[e]! > 0);
+  }
+
+  private removeBody(i: number) {
+    const b = this.gateBodies[i];
+    if (b && this.world) this.world.removeRigidBody(b);
+    this.gateBodies[i] = null;
   }
 
   private addBody(i: number) {
@@ -184,6 +215,33 @@ export class ZombiesWorld {
   onState(m: number[]) {
     if (!Array.isArray(m)) return;
     const mask = m[0] ?? 0;
+    const nb = this.layout.breaches.length, ne = this.exitIdx.length;
+    const openMask = m[1 + nb + ne] ?? 0;
+    this.exitIdx.forEach((gi, e) => {
+      const g = this.layout.gates[gi]!;
+      const bought = (mask & (1 << gi)) !== 0 ? 1 : 0, open = (openMask & (1 << e)) !== 0 ? 1 : 0;
+      const n = m[1 + nb + e] ?? EXIT_GATE.strands;
+      const cx = (g.box[0] + g.box[3]) / 2, cy = (g.box[1] + g.box[4]) / 2, cz = (g.box[2] + g.box[5]) / 2;
+      if (bought && !this.exitBought[e]) {
+        this.onGateOpen('wire', cx, cy, cz);
+        this.effects.cubeBurst(new THREE.Vector3(cx, g.box[1] + 0.4, cz), [0x3b3d42, WOOD, 0x2a2c30, WOOD_DARK, 0x3b3d42, WOOD], 0.5);
+      }
+      if (bought && this.exitBought[e]) {
+        if (n < this.exitStrands[e]!) this.onTear(cx, cy, cz);
+        else if (n > this.exitStrands[e]!) {
+          this.onPlank(cx, cy, cz);
+          if (this.repairB === nb + e) this.repairT = 0;
+        }
+      }
+      this.exitBought[e] = bought;
+      this.exitOpen[e] = open;
+      this.exitStrands[e] = n;
+      this.open[gi] = !!bought;
+      this.gateMeshes[gi]!.visible = !bought;
+      poseKnifeRest(this.knifeRests[e]!, !!bought, !!open, n);
+      if (this.solid(gi)) this.addBody(gi);
+      else this.removeBody(gi);
+    });
     this.layout.breaches.forEach((br, b) => {
       const n = m[1 + b] ?? BREACH.planks;
       if (n === this.planks[b]) return;
@@ -200,6 +258,7 @@ export class ZombiesWorld {
       this.rags[b]!.visible = n === 0;
     });
     this.layout.gates.forEach((g, i) => {
+      if (g.kind === 'exit') return; // (above)
       const isOpen = (mask & (1 << i)) !== 0;
       if (isOpen === this.open[i]) return;
       this.open[i] = isOpen;
@@ -219,19 +278,22 @@ export class ZombiesWorld {
    * What "E" does where you stand, as the prompt text (null = nothing in reach). Mirrors the server's choice (nearest
    * gate or wall-buy; a downed teammate takes priority while you hold E).
    */
-  prompt(feet: { x: number; y: number; z: number }, owned: readonly string[], held: string | null, points: number, downed: { name: string; x: number; y: number; z: number }[]): { key: string; text: string; cost?: number; ok: boolean; progress?: number } | null {
+  prompt(feet: { x: number; y: number; z: number }, owned: readonly string[], held: string | null, points: number, downed: { name: string; x: number; y: number; z: number }[]): Prompt | null {
     for (const d of downed) {
       if (Math.hypot(d.x - feet.x, d.y - feet.y, d.z - feet.z) < DOWNED_REACH) return { key: 'Hold E', text: `Pick up ${d.name}`, ok: true };
     }
-    if (breachToRepair(this.layout.breaches, this.planks, feet) >= 0) return { key: 'Hold E', text: 'Repair the barricade', ok: true, progress: this.repairB >= 0 ? Math.min(1, this.repairT / BREACH.repair) : -1 };
-    // The wall gun you're looking at (aimAt, same test as the server).
-    const aimed = this.layout.wallBuys[this.aimedBuy];
+    const repairing = this.repairB >= 0 ? Math.min(1, this.repairT / BREACH.repair) : -1;
+    if (breachToRepair(this.layout.breaches, this.planks, feet) >= 0) return { key: 'Hold E', text: 'Repair the barricade', ok: true, progress: repairing };
+    if (exitToRepair(this.layout, this.exitIdx, this.exitBought, this.exitOpen, this.exitStrands, feet) >= 0) return { key: 'Hold E', text: 'Repair the gate', ok: true, progress: repairing };
+    // Same order as the server's useTarget: the airdrop, the wall gun you look at, guns lying close, the crate, gates.
     const ac0 = this.airCrate;
-    if (aimed && !(ac0?.landed && Math.hypot(ac0.x - feet.x, ac0.z - feet.z) < AIRDROP.reach && Math.abs(ac0.y - feet.y) < 1.5)) {
+    if (ac0?.landed && Math.hypot(ac0.x - feet.x, ac0.z - feet.z) <= AIRDROP.reach && Math.abs(ac0.y - feet.y) <= 1.5) return { key: 'E', text: 'Grab the supplies', ok: true };
+    const aimed = this.layout.wallBuys[this.aimedBuy];
+    if (aimed) {
       const name = WEAPONS[aimed.weapon]?.name ?? aimed.weapon;
       const has = owned.includes(aimed.weapon);
       const cost = has ? Math.round(aimed.cost / 2) : aimed.cost;
-      return { key: 'E', text: has ? `${name} ammo` : `Buy the ${name}`, cost, ok: points >= cost };
+      return { key: 'Hold E', text: has ? `${name} ammo` : `Buy the ${name}`, cost, ok: points >= cost, hold: true };
     }
     // A gun on the ground (same reach and order as the server).
     let lying: Drop | null = null, lyingD = PICKUP_R;
@@ -241,25 +303,27 @@ export class ZombiesWorld {
       if (dist < lyingD) { lyingD = dist; lying = d; }
     }
     const take = (d: Drop) => ({ key: 'E', text: `Take the ${WEAPONS[d.weapon]?.name ?? 'gun'}`, ok: true });
-    const ac = this.airCrate;
-    if (ac?.landed && Math.hypot(ac.x - feet.x, ac.z - feet.z) < AIRDROP.reach && Math.abs(ac.y - feet.y) < 1.5) return { key: 'E', text: 'Grab the supplies', ok: true };
     if (lying && lyingD < PICKUP_R * 0.75) return take(lying);
     const c = this.layout.ammoCrates[this.crateSpot];
     if (c && Math.abs(c.p[1] - feet.y) <= 1.2 && Math.hypot(c.p[0] - feet.x, c.p[2] - feet.z) < USE_RANGE) {
       const def = held ? WEAPONS[held] : undefined;
       if (def?.kind !== 'gun' || def.class === 'pistol') return { key: 'E', text: 'Ammo crate: hold your main gun to fill it up', ok: false };
-      if (this.crateFree) return { key: 'E', text: `Fill up the ${def.name}, first one's free`, ok: true };
+      if (this.crateFree) return { key: 'Hold E', text: `Fill up the ${def.name}, first one's free`, ok: true, hold: true };
       const cost = crateCost(this.layout, held!);
-      return { key: 'E', text: `Fill up the ${def.name}`, cost, ok: points >= cost };
+      return { key: 'Hold E', text: `Fill up the ${def.name}`, cost, ok: points >= cost, hold: true };
     }
     if (lying) return take(lying);
-    let best: { key: string; text: string; cost?: number; ok: boolean } | null = null, bestD = USE_RANGE;
+    let gate = -1, bestD = USE_RANGE;
     this.layout.gates.forEach((g, i) => {
-      if (this.open[i]) return;
+      if (g.kind !== 'exit' && this.open[i]) return;
       const d = gateReach(g, feet);
-      if (d < bestD) { bestD = d; best = { key: 'E', text: g.prompt, cost: g.cost, ok: points >= g.cost }; }
+      if (d < bestD) { bestD = d; gate = i; }
     });
-    return best;
+    if (gate < 0) return null;
+    const g = this.layout.gates[gate]!;
+    const e = this.exitIdx.indexOf(gate);
+    if (e >= 0 && this.exitBought[e]) return { key: 'Hold E', text: this.exitOpen[e] ? 'Close the gate' : 'Open the gate', ok: true, hold: true };
+    return { key: 'Hold E', text: g.prompt, cost: g.cost, ok: points >= g.cost, hold: true };
   }
 
   /**
@@ -267,7 +331,11 @@ export class ZombiesWorld {
    * own clock; this only shows the wait). Resets when you let go, move off, or a plank goes on.
    */
   tickRepair(feet: { x: number; y: number; z: number }, holding: boolean, dt: number) {
-    const b = holding ? breachToRepair(this.layout.breaches, this.planks, feet) : -1;
+    let b = holding ? breachToRepair(this.layout.breaches, this.planks, feet) : -1;
+    if (b < 0 && holding) {
+      const e = exitToRepair(this.layout, this.exitIdx, this.exitBought, this.exitOpen, this.exitStrands, feet);
+      if (e >= 0) b = this.layout.breaches.length + e;
+    }
     if (b !== this.repairB) { this.repairB = b; this.repairT = 0; }
     if (b >= 0) this.repairT += dt;
   }
@@ -381,6 +449,28 @@ export class ZombiesWorld {
     }
   }
 
+  /**
+   * Exit gates worth a marker: open ones (n = −1) and closed ones losing wire (n = strands left), at the gate's top.
+   */
+  gateMarks(out: { x: number; y: number; z: number; n: number }[]): number {
+    let k = 0;
+    this.exitIdx.forEach((gi, e) => {
+      if (!this.exitBought[e] || k >= out.length) return;
+      const n = this.exitOpen[e] ? -1 : this.exitStrands[e]!;
+      if (n >= EXIT_GATE.strands) return;
+      const b = this.layout.gates[gi]!.box;
+      const o = out[k++]!;
+      o.x = (b[0] + b[3]) / 2; o.y = b[4] + 0.6; o.z = (b[2] + b[5]) / 2; o.n = n;
+    });
+    return k;
+  }
+
+  /** The airdrop crate once it's down (for its marker), or null. */
+  get airdropAt(): { x: number; y: number; z: number } | null {
+    const c = this.airCrate;
+    return c?.landed ? c : null;
+  }
+
   /** Planks left on each breach, for the HUD's breach markers. */
   get breachPlanks(): readonly number[] {
     return this.planks;
@@ -391,6 +481,8 @@ export class ZombiesWorld {
     this.wireBody = null;
     if (this.stepBody && this.world) this.world.removeRigidBody(this.stepBody);
     this.stepBody = null;
+    if (this.beltBody && this.world) this.world.removeRigidBody(this.beltBody);
+    this.beltBody = null;
     for (let i = 0; i < this.gateBodies.length; i++) {
       const b = this.gateBodies[i];
       if (b && this.world) this.world.removeRigidBody(b);
@@ -666,6 +758,66 @@ let RACK: THREE.MeshLambertMaterial | null = null;
 /** Darker timber for the rack's uprights, rails and hooks. */
 function rackDark(): THREE.MeshLambertMaterial {
   return (RACK ??= new THREE.MeshLambertMaterial({ color: 0x2e261f }));
+}
+
+/** What E does where you stand (the HUD prompt). `hold`: a buy-style hold (the HUD fills a bar while you hold E). */
+export interface Prompt { key: string; text: string; cost?: number; ok: boolean; progress?: number; hold?: boolean }
+
+/**
+ * An exit gate's frame (owner, 2026-12-15): two crossed-timber trestles with a rail between, wrapped in wire strands.
+ * Closed: across the gateway. Open: swung back on its hinge into the trench. Torn down: tipped over.
+ */
+interface KnifeRest { g: THREE.Group; frame: THREE.Group; strands: THREE.Mesh[]; len: number; alongX: boolean; side: number }
+
+function buildKnifeRest(gate: GateDef, m: Mats): KnifeRest {
+  const [x0, y0, z0, x1, , z1] = gate.box;
+  const alongX = x1 - x0 >= z1 - z0;
+  const len = alongX ? x1 - x0 : z1 - z0;
+  // Which way the trench is, across the gateway (south exits: +z; north: −z; the MG nests' along x).
+  const side = alongX ? Math.sign(z0 + z1) || 1 : Math.sign(x0 + x1) || 1;
+  const g = new THREE.Group();
+  // Hinge at one end of the gateway, on the floor of the stairs there.
+  const hx = alongX ? x0 : (x0 + x1) / 2, hz = alongX ? (z0 + z1) / 2 : z0;
+  g.position.set(hx, y0 + 0.25, hz);
+  if (!alongX) g.rotation.y = -Math.PI / 2;
+  const frame = new THREE.Group(); // local: x along the gate from the hinge, z across it
+  g.add(frame);
+  const beam = (w: number, h: number, d: number, x: number, y: number, z: number, rz = 0, rx = 0, mat: THREE.Material = m.dark) => {
+    const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    b.position.set(x, y, z);
+    b.rotation.set(rx, 0, rz);
+    frame.add(b);
+    return b;
+  };
+  for (const x of [0.15, len - 0.15]) {
+    beam(0.09, 1.5, 0.09, x, 0.62, 0, 0, 0.55);
+    beam(0.09, 1.5, 0.09, x, 0.62, 0, 0, -0.55);
+  }
+  beam(len, 0.1, 0.1, len / 2, 1.15, 0, 0, 0, m.wood);
+  beam(len, 0.08, 0.08, len / 2, 0.3, 0.32, 0, 0, m.wood);
+  beam(len, 0.08, 0.08, len / 2, 0.3, -0.32, 0, 0, m.wood);
+  const strands: THREE.Mesh[] = [];
+  const wireMat = m.metal;
+  for (let k = 0; k < EXIT_GATE.strands; k++) {
+    const y = 0.35 + k * 0.2, zz = (k % 2 ? 1 : -1) * (0.16 + 0.05 * (k % 3));
+    strands.push(beam(len - 0.1, 0.025, 0.025, len / 2, y, zz, (k % 2 ? 1 : -1) * 0.05, 0, wireMat));
+  }
+  return { g, frame, strands, len, alongX, side };
+}
+
+function poseKnifeRest(k: KnifeRest, bought: boolean, open: boolean, strands: number) {
+  k.g.visible = bought;
+  if (!bought) return;
+  k.strands.forEach((s, i) => (s.visible = i < strands));
+  // Closed: across the gateway. Open: swung 80° on its hinge into the trench. Torn down (closed, no wire): knocked flat.
+  k.frame.rotation.set(0, 0, 0);
+  k.frame.position.set(0, 0, 0);
+  const into = k.alongX ? k.side : -k.side;
+  if (open) k.frame.rotation.y = -into * 1.4;
+  else if (strands <= 0) {
+    k.frame.rotation.x = into * 1.35;
+    k.frame.position.y = -0.1;
+  }
 }
 
 interface WallGun { holder: THREE.Group; outline: THREE.Mesh | null; box: THREE.Box3 | null }

@@ -132,11 +132,11 @@ play area, loot (the fallen) only in trenches, surges + loners, cap 75–100, 30
 - [ ] Z1 Survive (gameplay done 2026-12-14, Mode split left): mode setting + Mode split, `modes` map tag, Home Trench + comm trenches, **horde director (surges + loners)**, wave rules (cap 75–100, 30 s break + ready-up, big ones must die), points, wall-buys, gates, down / revive, lose screen
 - [ ] Z2 The whole line: every area + gate, **wire over the top**, breaches + planks, limited ammo, **the fallen (searchable bodies)**, **no-man's-land exposure + gas + gas masks**, Crawler + Gasser, drops, immersive HUD, flares (~~Share 500~~ cut 2026-12-15: gun dropping / throwing replaces it)
 - [ ] **Z3 The campaign** (owner, 2026-12-15; full plan in [ZOMBIES → The campaign](design/ZOMBIES.md)): south line (waves 1–5) → the Crossing (generator, bunker iron doors, gas push, south sealed) → the north (waves 6–9: mounted MGs, dearer doors) → north spawn trench (wave 10, flamethrower) → finale (second generator, field telephone, sirens, 45 s quiet, the Major up top with ~200 zombies, helicopter spotlight + door gun, extraction, "EXTRACTED")
-  - [ ] **Part 1: the south line, finished**
-    - [ ] Hold-to-buy: hold E ≈ 0.5 s (fill bar) for anything that costs points; server checks the hold on the same target; taps still pick up guns
-    - [ ] Airdrops: stay the whole wave; a scripted shell destroys them at the wave's end; squad-wide Max Ammo (full spare ammo + 2 frags + 2 molotovs, new carry limit); land 12–25 m beyond the parapet near an exit (open ones first), never in deep mud; HUD marker
-    - [ ] Fortress front line: the 4 lip barricades go; 2 corner barricades (west and east ends); a heavier parapet + wire belt; check with `zombie-areas` + the breach sim
-    - [ ] Exit gates (4 per line + the MG nests): buy once (1,000), then hold E to open / close for free; closed = a barricade for the dead (strands, repair for points); open = a way in for them; HUD marks open exits
+  - [ ] **Part 1: the south line, finished** (built 2026-12-15; owner playtest next)
+    - [x] Hold-to-buy: hold E ≈ 0.5 s (fill bar) for anything that costs points; server checks the hold on the same target; taps still pick up guns
+    - [x] Airdrops: stay the whole wave; a scripted shell destroys them at the wave's end; squad-wide Max Ammo (full spare ammo + 2 frags + 2 molotovs, new carry limit); land 12–25 m beyond the parapet near an exit (open ones first), never in deep mud; HUD marker
+    - [x] Fortress front line: the 4 lip barricades go; 2 corner barricades (west and east ends); a heavier parapet + wire belt; check with `zombie-areas` + the breach sim
+    - [x] Exit gates (4 per line + the MG nests): buy once (1,000), then hold E to open / close for free; closed = a barricade for the dead (strands, repair for points); open = a way in for them; HUD marks open exits
     - [ ] Playtest push + owner feedback
   - [ ] **Part 2: the Crossing**
     - [ ] South generator in the front line (broken until wave 5 ends; hold E ≈ 5 s; ends the break)

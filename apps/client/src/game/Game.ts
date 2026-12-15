@@ -53,7 +53,7 @@ import {
   type SnapshotMsg,
   type SpawnMsg,
   type WeaponInput,
-  applyDowned, NOT_WIRE, DEEP_MUD, applyMud, inDeepMud, SHELL_WHISTLE, ZOMBIES_NADES, AIRDROP } from '@blockops/shared';
+  applyDowned, NOT_WIRE, DEEP_MUD, applyMud, inDeepMud, SHELL_WHISTLE, BUY_HOLD, ZOMBIES_NADES, AIRDROP } from '@blockops/shared';
 
 const NO_HIDDEN_NADES: readonly string[] = [];
 import { Input } from '../input/Input.ts';
@@ -229,7 +229,12 @@ export class Game {
    * Zombies: ground fog (owner, round 4). Thicker than the map's, and thickest once your eyes are above ground, so
    * long shots from the surface are hard and you can't see to the end of a trench. Blends as you climb out.
    */
-  private zMarks = Array.from({ length: 12 }, () => ({ x: 0, y: 0, n: 0 }));
+  private zMarks = Array.from({ length: 16 }, () => ({ x: 0, y: 0, n: 0, label: '' }));
+  private zGateMarks = Array.from({ length: 12 }, () => ({ x: 0, y: 0, z: 0, n: 0 }));
+  /** Holding E for a buy: on what (the prompt's text) and for how long (s). */
+  private zHoldKey = '';
+  private zHoldT = 0;
+  private zHoldLatch = false;
   private zMarkPos = new THREE.Vector3();
   /** Damaged barricades near you (20 m), open ones further (40 m), as HUD markers over them. */
   private breachMarks() {
@@ -249,7 +254,36 @@ export class Game {
       m.x = (p.x * 0.5 + 0.5) * innerWidth;
       m.y = (-p.y * 0.5 + 0.5) * innerHeight;
       m.n = n;
+      m.label = '';
     });
+    // Exit gates: open ones (the horde can walk in) and ones losing their wire.
+    const ng = w.gateMarks(this.zGateMarks);
+    for (let k = 0; k < ng && count < this.zMarks.length; k++) {
+      const gm = this.zGateMarks[k]!;
+      const p = this.zMarkPos.set(gm.x, gm.y, gm.z);
+      if (cam.position.distanceTo(p) > 40) continue;
+      p.project(cam);
+      if (p.z > 1 || Math.abs(p.x) > 1.1 || Math.abs(p.y) > 1.1) continue;
+      const m = this.zMarks[count++]!;
+      m.x = (p.x * 0.5 + 0.5) * innerWidth;
+      m.y = (-p.y * 0.5 + 0.5) * innerHeight;
+      m.n = gm.n < 0 ? 0 : gm.n;
+      m.label = gm.n < 0 ? 'GATE OPEN' : '';
+    }
+    // The airdrop crate once it's down: where it is and how far.
+    const a = w.airdropAt;
+    if (a && count < this.zMarks.length) {
+      const p = this.zMarkPos.set(a.x, a.y + 1.6, a.z);
+      const d = cam.position.distanceTo(p);
+      p.project(cam);
+      if (p.z <= 1 && Math.abs(p.x) <= 1.1 && Math.abs(p.y) <= 1.1) {
+        const m = this.zMarks[count++]!;
+        m.x = (p.x * 0.5 + 0.5) * innerWidth;
+        m.y = (-p.y * 0.5 + 0.5) * innerHeight;
+        m.n = 5;
+        m.label = `SUPPLIES ${Math.round(d)} m`;
+      }
+    }
     this.zhud.setBreachMarks(this.zMarks, count);
   }
 
@@ -751,6 +785,7 @@ export class Game {
     net.onZRevive = (m) => this.zhud.onRevive(m, net.roster.get(m[0]!)?.name ?? 'them');
     net.onZDownedList = (m) => (this.zDownedIds = Array.isArray(m) ? m : []);
     net.onZOver = (m) => this.zhud.onOver(m);
+    net.onZExposed = (m) => this.zhud.setExposed(m[0] === 1);
     net.onZGas = ([secs = 0]) => (this.zGas = Math.max(this.zGas, secs));
     net.onZAir = (m) => this.zworld?.onAir(m);
     net.onZGun = (m) => this.zworld?.onGun(m);
@@ -1313,7 +1348,21 @@ export class Game {
       this.zworld.tickRepair(s.player.feet, !this.zDowned && this.input.down('KeyE'), frameDt);
       this.breachMarks();
       this.zworld.aimAt(this.camera);
-      this.zhud.setPrompt(this.zworld.prompt(s.player.feet, me?.loadout ?? [], s.weapon.loadout[s.weapon.st.slot]?.id ?? null, this.zhud.pointsNow, downed), this.zDowned);
+      const pr = this.zworld.prompt(s.player.feet, me?.loadout ?? [], s.weapon.loadout[s.weapon.st.slot]?.id ?? null, this.zhud.pointsNow, downed);
+      // Hold to buy (owner, 2026-12-15): the bar fills while E is held on the same thing; the server does the buying.
+      const holdKey = pr?.hold ? pr.text : '';
+      const eDown = this.input.down('KeyE') && !this.zDowned;
+      if (!eDown) this.zHoldLatch = false;
+      if (holdKey && eDown && !this.zHoldLatch) {
+        if (holdKey !== this.zHoldKey) { this.zHoldKey = holdKey; this.zHoldT = 0; }
+        this.zHoldT += frameDt;
+        pr!.progress = Math.min(1, this.zHoldT / BUY_HOLD);
+        if (this.zHoldT >= BUY_HOLD) this.zHoldLatch = true; // done: like the server, nothing more until E is let go
+      } else {
+        this.zHoldKey = '';
+        this.zHoldT = 0;
+      }
+      this.zhud.setPrompt(pr, this.zDowned);
     } else {
       this.zhud.setPrompt(null);
       if (this.zworld) this.zhud.setBreachMarks(this.zMarks, 0);
