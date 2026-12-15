@@ -1,6 +1,6 @@
-<p align="center">
-  <img src="docs/media/banner.svg" alt="BlockOps — a blocky browser FPS for the office break" width="100%" />
-</p>
+<h1 align="center">BlockOps</h1>
+
+<p align="center"><b>A blocky multiplayer FPS that runs in your browser. Made for the office break.</b></p>
 
 <p align="center">
   <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-5.9-3178C6?logo=typescript&logoColor=white" />
@@ -9,113 +9,114 @@
   <img alt="Colyseus" src="https://img.shields.io/badge/netcode-Colyseus%200.18-6b4fbb" />
   <img alt="Vite" src="https://img.shields.io/badge/Vite-8-646CFF?logo=vite&logoColor=white" />
   <img alt="Target" src="https://img.shields.io/badge/target-60%20fps%20on%20MacBook%20Air%20M4-2ea043" />
-  <img alt="Status" src="https://img.shields.io/badge/status-M3%20done%20%C2%B7%20M4%20arsenal%20in%20progress-f0c24b" />
+  <img alt="Status" src="https://img.shields.io/badge/status-TDM%20%2B%20Zombies%20(beta)-c0392b" />
 </p>
-
-**BlockOps** is a blocky, Krunker-style multiplayer FPS that runs in the browser. You host it yourself, create a
-room, share a 5-letter code, and you and your colleagues are shooting each other within 30 seconds. No installs,
-no accounts.
-
-It's built for an **office crowd on a relaxing break**: simple movement, forgiving combat, ~15-minute matches. It also has one
-hard technical rule: **a locked 60 fps on a MacBook Air M4.**
 
 <p align="center">
-  <img src="docs/media/hero-ak.jpg" alt="First-person view firing the KV-47 across the Arena map" width="100%" />
+  <img src="docs/media/tablet-play.jpg" alt="The BlockOps main menu: a tablet with PLAY, LOADOUT, CHARACTER, SETTINGS and HOW TO PLAY tabs, showing the Team Deathmatch and Zombies modes" width="100%" />
 </p>
+
+**BlockOps** is a Krunker-style shooter you host yourself. Open the page, pick a mode and you're playing in seconds,
+with friends, colleagues or bots. No installs, no accounts.
+
+It's built for a **casual crowd on a short break**: simple movement, guns that feel like Counter-Strike 1.6, matches
+of about 15 minutes, and one hard technical rule: **a locked 60 fps on a MacBook Air M4.**
 
 ---
 
-## ✨ What's in it today
+## 📱 One tablet for everything
 
-| | |
-|---|---|
-| 🌐 **Online rooms** | Live room browser, create a room (name, max players), join by **5-letter code** or **invite link** (`?room=CODE`) |
-| ⚡ **Netcode that feels local** | Authoritative 60 Hz server + **client-side prediction & reconciliation** (0 cm correction in tests) + 100 ms remote interpolation |
-| 🏃 **Simple, readable movement** | Walk, sprint, jump (with buffer + coyote time), crouch, sprint-slide, stairs and ramps. No bunny-hopping, on purpose |
-| 🔫 **Chunky arsenal** | 22 low-poly weapon models baked "chunkier" to fit the blocky style. Minecraft-style **hotbar** (1–9 / mouse wheel) |
-| 🎯 **Gunfeel** | Recoil with recovery, ADS, blocky tracers, muzzle flash, bullet holes, impact cubes, hitmarkers, procedural sound |
-| 🔭 **Scopes** | Snipers switch to a scope overlay with zoom when fully aimed (cheap: no second scene render) |
-| 🧍 **Blocky avatars** | Walk/crouch/slide/aim poses, crisp team-coloured name tags (enemies only when you can see them; far players shrink to an arrow until you aim at them), holding whatever weapon they have out |
-| 💥 **Server-authoritative combat** | **Counter-Strike 1.6 / CZ gun feel** (CS damage, armor, range falloff, KickBack recoil and spread; headshots 2.5× since blocky heads are easy to hit), lag-compensated hitscan, 100 HP with regen, 14 guns + Karambit with a loadout screen (B), Orange vs Teal, positional gunshot audio |
-| 💀 **Deaths that feel good** | Cube-burst deaths, killcam toward your killer, death card, 3 s respawn with spawn protection, kill feed, skill pop-ups |
-| 🏆 **Team deathmatch** | Pick time, kill limit and player health when you create a room; live team score + clock, results screen with awards (top fragger, best K/D, headhunter), auto-restart |
-| 🧪 **Practice mode** | Offline range with head/body hitbox dummies, including strafing ones (try every gun with the `B` loadout screen) |
-| 📈 **Built for 60 fps** | ~28 draw calls for the whole map, instanced effects, adaptive resolution, F3 perf overlay |
+The whole game runs through a single in-game tablet. On the menu it's where you pick a mode, a map, your guns and your
+look. In a match, `Esc` brings it back up with the live scoreboard, and `B` opens your loadout.
 
 <table>
   <tr>
-    <td><img src="docs/media/multiplayer.jpg" alt="Two other players on the platform holding AKs" /></td>
-    <td><img src="docs/media/sniper-walkway.jpg" alt="Longbow sniper on the raised walkway, blue scope lens" /></td>
+    <td width="50%"><img src="docs/media/tablet-maps.jpg" alt="PLAY tab: map picker with Saffron by day and by lamplight, Mudline, Mudline in a thunderstorm, plus Host a Game and Find Match" /></td>
+    <td width="50%"><img src="docs/media/tablet-loadout.jpg" alt="LOADOUT tab: KV-47 primary, Service pistol, Karambit knife, frag, flashbang and smoke grenades, kevlar and helmet" /></td>
   </tr>
   <tr>
-    <td align="center"><sub><b>Online rooms:</b> blocky avatars with name tags</sub></td>
-    <td align="center"><sub><b>Longbow</b> on the west walkway</sub></td>
+    <td align="center"><sub><b>PLAY:</b> pick a map (day, night or storm), find a match or host your own</sub></td>
+    <td align="center"><sub><b>LOADOUT:</b> primary, pistol, knife and two grenade types</sub></td>
   </tr>
   <tr>
-    <td><img src="docs/media/r4-range.jpg" alt="Aiming down the R4 Carbine's sights at the firing range" /></td>
-    <td><img src="docs/media/breacher-crates.jpg" alt="Breacher pump shotgun next to a crate stack" /></td>
+    <td><img src="docs/media/tablet-modify.jpg" alt="Gun customization: the KV-47 with a holo sight, suppressor, vertical grip and red laser, with stat bars" /></td>
+    <td><img src="docs/media/tablet-character.jpg" alt="CHARACTER tab: a blocky operator on a pedestal next to outfit cards and a skin upload slot" /></td>
   </tr>
   <tr>
-    <td align="center"><sub><b>R4 Carbine</b> aiming down sights at the range</sub></td>
-    <td align="center"><sub><b>Breacher</b> pump-action among the crates</sub></td>
+    <td align="center"><sub><b>MODIFY:</b> sights, suppressors, grips, lasers and flashlights, with the trade-offs on the stat bars</sub></td>
+    <td align="center"><sub><b>CHARACTER:</b> built-in outfits, or upload any 64×64 Minecraft-format skin</sub></td>
   </tr>
 </table>
 
-## 🗺️ Featured map: Saffron
-
-**Saffron** is our own three-lane market town, 84 × 72 m, built for team deathmatch. It is mirrored north/south so
-both teams get the same ground, and each half carries its team's colour (teal in the north, orange in the south).
-
 <p align="center">
-  <img src="docs/media/saffron-plan.png" alt="Top-down plan of the Saffron map with its callouts" width="100%" />
+  <img src="docs/media/tablet-match.jpg" alt="The in-match tablet over the game: Team Deathmatch scoreboard 16 to 18 on Saffron, with Resume, Switch team, Restart match and the room code" width="100%" />
+  <br /><sub><b>MATCH:</b> the scoreboard, team switching and the room code to share, right over the game</sub>
 </p>
 
-| Lane | What it is | Fights |
-|---|---|---|
-| **West: Canal** | A sunken dry canal with a ramp at each end, steps up to the quay, a footbridge and two beached boats | Long range (44 m sightline) |
-| **Mid: Bazaar** | A cloth-roofed market street between two arches, with a fountain plaza at each end | Mid range |
-| **East: Workshops** | A two-floor workshop per side (tall hall, stairs, upper room, balcony) over an alley narrowed by a gatehouse | Close range |
+## 🎮 Modes
 
-Buildings and ground are the game's own blocks in a flat toon style; the palms, boats, barrels, boxes and stalls are
-models from [Kenney](https://kenney.nl)'s Pirate Kit and Survival Kit (CC0), merged into two draw calls.
-Pick it in the **Map** box when you create a room or start practice (Saffron by day is the default). Each
-team spawns in its own yard. Dev tool: fly around it, or press `F` to walk it, at **`/mapview.html`**.
-Source: [`packages/shared/src/maps/saffron.ts`](packages/shared/src/maps/saffron.ts).
+### Team Deathmatch
 
-### 🌑 Also: Mudline (night only)
+Two teams, first to the kill limit wins. **Find Match** drops you into the busiest game (topped up with bots so
+there's always a fight), or **Host a Game** to set the rules yourself (players, health, time, kill limit, bot skill)
+and share the 5-letter code.
 
-A pitch-dark trench map: two trench lines with fire steps and saps, a cratered no-man's-land, a ruined farmhouse, a dead
-grove, covered trenches, and tunnels under no-man's-land down to a collapsed bunker. Four dim lanterns light the whole map. Bring a flashlight. Barbed wire
-marks the edge, and an endless dead forest fades into the fog. Design: [docs/design/MAP_MUDLINE.md](docs/design/MAP_MUDLINE.md).
+<table>
+  <tr>
+    <td width="50%"><img src="docs/media/game-saffron.jpg" alt="First person on Saffron: a KV-47 with a holo sight looking down the bazaar at players under the awnings" /></td>
+    <td width="50%"><img src="docs/media/game-killcam.jpg" alt="Killcam: the killer highlighted in red with a card showing their name, weapon, health and distance" /></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>The bazaar on Saffron</sub></td>
+    <td align="center"><sub>The killcam shows who got you and how</sub></td>
+  </tr>
+</table>
 
-<p align="center">
-  <img src="docs/media/mudline-nml.jpg" alt="Mudline at night: a practice dummy caught in a flashlight beam in no-man's-land" width="49%" />
-  <img src="docs/media/mudline-tunnel.jpg" alt="Mudline: the tunnel to the bunker by flashlight" width="49%" />
-</p>
+### Zombies <sup>BETA</sup>
 
-## 🔫 The arsenal (preview)
+Co-op wave survival in the trenches of Mudline, at night. Hold the line with your squad: earn points, buy guns off the
+trench walls, nail planks back over the breaches, open the gates and pick each other up when you go down. Every wave
+brings more of them, and new kinds: Sprinters, Lungers, Crawlers, Gassers, Brutes, Sappers and the Major.
 
-All 22 models from the [Quaternius Ultimate Guns Pack](https://quaternius.com/packs/ultimategun.html) (CC0), run
-through our own **chunkify** step (`npm run assets:weapons`). It widens each gun and "inflates" thin parts along their
-normals, so they match the blocky world. Hotbar icons are rendered from the 3D models at startup.
+<table>
+  <tr>
+    <td width="50%"><img src="docs/media/game-zombies-wave.jpg" alt="Mudline at night: WAVE I, THEY'RE COMING over barbed wire and a trench in the rain" /></td>
+    <td width="50%"><img src="docs/media/zombies-lineup.jpg" alt="Every zombie type lined up in a flashlight beam in no-man's-land, with the Major towering on the right" /></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Wave one, in the rain</sub></td>
+    <td align="center"><sub>The horde (from the Zombie Lab dev page)</sub></td>
+  </tr>
+</table>
 
-<p align="center">
-  <img src="docs/media/hotbar-icons.png" alt="Hotbar icons for all 22 weapons" width="100%" />
-</p>
+Design: [docs/design/ZOMBIES.md](docs/design/ZOMBIES.md).
 
-<p align="center">
-  <img src="docs/media/weapon-gallery.jpg" alt="KV-47, Longbow, Breacher and Hand Cannon in first person" width="100%" />
-</p>
+### Practice
 
-17 of these are playable, each with Counter-Strike 1.6 / Condition Zero stats (damage, armor, falloff, KickBack recoil,
-spread), plus our **Sixer** revolver. Pick them on the in-game **loadout tablet** (press `B`). Numbers and balance rules:
-[docs/design/CS16_REFERENCE.md](docs/design/CS16_REFERENCE.md). Grenades are next.
+An offline range on any map with straw dummies (some of them strafe), to try every gun and attachment on your own.
 
-<details>
-<summary><b>Armory dev tool</b>: every model in game lighting (<code>/armory.html</code>)</summary>
-<br />
-<img src="docs/media/armory.jpg" alt="Armory dev page showing all weapon models" width="100%" />
-</details>
+## 🗺️ Maps
+
+| Map | What it is |
+|---|---|
+| **Saffron** (day / lamplight) | A three-lane market town, mirrored so both teams get the same ground: a sunken canal for long fights, a cloth-roofed bazaar in the middle, two-floor workshops for close range. |
+| **Mudline** (night / thunderstorm) | Pitch-dark WW1 trenches with saps, a cratered no-man's-land, a ruined farmhouse and tunnels down to a collapsed bunker. Bring a flashlight. In the storm, lightning lights up the whole field. Also the Zombies map. Design: [MAP_MUDLINE.md](docs/design/MAP_MUDLINE.md) |
+
+Both maps have baked lighting and baked acoustics (reverb and muffling that follow the walls and tunnels).
+
+## ✨ What's in it
+
+| | |
+|---|---|
+| 🔫 **Arsenal** | 15 guns (rifles, snipers, shotguns, SMGs, pistols, the Sixer revolver), 2 knives, frag / flashbang / smoke / molotov grenades. Real **Counter-Strike 1.6 / CZ numbers**: damage, armor, range falloff, KickBack recoil and spread ([CS16_REFERENCE.md](docs/design/CS16_REFERENCE.md)) |
+| 🔧 **Attachments** | Optics with a lens shader (1× and 2×, custom reticles), suppressors, grips, lasers and flashlights that everyone else sees |
+| 🧍 **Characters** | Blocky Minecraft-format skins with first- and third-person animation (reloads, bolts, pumps, knife, sprint, slide) |
+| 🤖 **Bots** | Server-side bots modelled on the CS 1.6 bot, Easy / Normal / Hard. They fill empty slots and step aside when people join |
+| ⚡ **Netcode** | Authoritative 60 Hz server, client-side prediction and reconciliation, lag-compensated hits (tested at 150 ms) |
+| 💀 **Combat feel** | Hitmarkers, kill feed with weapon silhouettes, streaks, killcam card, skin-coloured cube-burst deaths, positional audio |
+| 🏃 **Simple movement** | Walk, sprint, jump, crouch and sprint-slide. No bunny-hopping, on purpose |
+| 🌧️ **Weather & light** | Day, lamplit night and thunderstorms with rain and lightning; flashlights light up baked maps |
+| 📈 **Built for 60 fps** | Merged map meshes, instanced effects, adaptive resolution, tiered preloading behind the loading screen, F3 perf overlay |
 
 ---
 
@@ -129,30 +130,28 @@ npm run playtest     # build, then serve it: game server :2567 + client http://l
 npm run tunnel       # public https URL for :5173 (Cloudflare quick tunnel) so friends can join
 ```
 
-Open **http://localhost:5174** (dev) in **Chrome** (it supports raw mouse input), enter a name, then **Create** a room or
-**Practice offline**. Share the room code, or the **COPY** link from the Esc menu.
+Open **http://localhost:5174** in **Chrome** (it supports raw mouse input), then pick a mode on the PLAY tab.
+Share the room code, or the **COPY INVITE** link from the match tablet.
 
-**Playing on your LAN:** the ports are fixed (dev: **5174** client, **2568** game server; playtest build: **5173** / **2567**) and listen on every network
-interface. On start the server prints `LAN: play at http://<your-PC-ip>:<client port>`. Open that on any other machine on the
-same network (Chrome or Safari on a Mac both work). Allow Node through the firewall for those two ports when prompted.
+**Playing on your LAN:** the ports are fixed (dev: **5174** client, **2568** server; playtest build: **5173** / **2567**)
+and listen on every network interface. On start the server prints `LAN: play at http://<your-PC-ip>:<client port>`.
+Open that on any other machine on the same network. Allow Node through the firewall when asked.
 
-**Creating a room:** pick Time (5–30 min, default 15), Kills (25–150, default 75) and Health (50–200, default 100; the AWP, Scout and Sixer one-shot rules ignore it). Orange vs Teal; the first team to
-the kill limit, or the leading team when time runs out, wins. A 10 s results screen follows, then the next match starts
-by itself. Esc menu: **Switch team**, and **Restart match** for the host (whoever created the room).
-
-| Key | Action | | Key | Action |
-|---|---|---|---|---|
-| `WASD` | Move | | `LMB` / `RMB` | Fire / aim down sights (`Z` toggles aim, for trackpads) · `T` laser / flashlight on-off |
-| `Space` | Jump | | `R` | Reload |
-| `Shift` | Sprint (forward) | | `1` / `2` / `3` / `Q` | Primary / secondary / knife / last weapon |
-| `B` | Loadout (pick your guns) | | | |
-| `C` / `Ctrl` | Crouch (while sprinting: **slide**) | | `Tab` | Player list (online) |
-| `V` | Fire mode (auto/semi/burst) | | `F3` | Performance overlay |
-| `Esc` | Menu, settings, room code | | `/armory.html` | Model viewer (dev) |
-| `F4` or `` ` `` | Tuning panel (dev server only) | | `/mapview.html` | Map viewer + walk mode (dev) |
+| Move | | Fight | | Game | |
+|---|---|---|---|---|---|
+| `WASD` | move | `LMB` | fire | `Tab` | scoreboard |
+| `Space` | jump | `RMB` / `Z` | aim (`Z` toggles, handy on a trackpad) | `B` | loadout |
+| `Shift` | sprint | `R` | reload | `/` | chat |
+| `C` / `Ctrl` | crouch, slide while sprinting | `1` `2` `3` | primary, pistol, knife | `Esc` | match menu |
+| | | `4` `5` | grenades (hold to cook) | `F3` | performance stats |
+| | | `Q` | last weapon | | |
+| | | `V` | fire mode | **Zombies** | |
+| | | `T` | laser or flashlight | `E` | buy, repair, revive, open |
+| | | | | `F` | ready up |
+| | | | | `G` | throw your main gun to a friend |
 
 <details>
-<summary>All scripts</summary>
+<summary>All scripts and dev pages</summary>
 
 | Script | What it does |
 |---|---|
@@ -162,8 +161,19 @@ by itself. Esc menu: **Switch team**, and **Restart match** for the host (whoeve
 | `npm run start:server` | Run the game server without watch |
 | `npm run typecheck` | Typecheck all workspaces |
 | `npm run assets:weapons` | Re-bake the chunky weapon GLBs from `assets-src/` |
-| `npm run bake:sound` | Re-bake map acoustics (reverb, tunnel loudness): run after changing a map's geometry |
-| `npm run bake:maps` | Re-bake map lighting (run after changing a baked map such as Saffron) |
+| `npm run assets:attachments` | Re-bake the attachment models |
+| `npm run bake:maps` | Re-bake map lighting (after changing a map) |
+| `npm run bake:sound` | Re-bake map acoustics (after changing a map's geometry) |
+
+| Dev page | What it is |
+|---|---|
+| `/armory.html` | Every weapon model in game lighting |
+| `/mapview.html` | Fly around a map, or press `F` to walk it |
+| `/characters.html` | Character and skin viewer |
+| `/zombies.html` | Zombie Lab: spawn any zombie type, parades, horde stress tests |
+| `/zsounds.html` | Zombie Sound Lab |
+
+The dev server also has an `F4` / `` ` `` tuning panel.
 
 </details>
 
@@ -180,9 +190,9 @@ flowchart LR
   end
   subgraph Server["Node · Colyseus 0.18"]
     L["LobbyRoom<br/>live room list"]
-    M["MatchRoom<br/>authoritative 60 Hz sim"]
+    M["MatchRoom<br/>authoritative 60 Hz sim<br/>bots · horde"]
   end
-  S[("@blockops/shared<br/>movement · physics · protocol · maps")]
+  S[("@blockops/shared<br/>movement · physics · protocol · maps · weapons · zombies")]
   P -- "inputs 60 Hz<br/>[seq, buttons, yaw, pitch]" --> M
   M -- "snapshots 30 Hz" --> I
   M -- "ack + full state 30 Hz" --> P
@@ -192,30 +202,22 @@ flowchart LR
 ```
 
 - **One physics codebase.** `PlayerBody` (movement math, Rapier character controller, step-up) lives in
-  `packages/shared` and runs bit-for-bit identically in the browser and on the server.
-- **Players don't collide with each other**, so each player's sim is independent. The server consumes each client's inputs
-  in order, and the client predicts perfectly. When an ack arrives, the client rewinds, replays unacked inputs and fades out any error.
-- **Rendering budget:** the whole map is ~6 merged meshes, effects are `InstancedMesh`es, weapons are baked to one
-  draw call each, and resolution adapts to frame time. See [ADR-0004](docs/adr/0004-netcode-model.md) and
-  [ARCHITECTURE.md](docs/ARCHITECTURE.md).
-
-```mermaid
-sequenceDiagram
-  participant C as Client
-  participant S as Server
-  C->>C: tick N: apply input, predict
-  C->>S: input #N
-  S->>S: simulate input #N (authoritative)
-  S-->>C: ack #N + state (30 Hz)
-  C->>C: rewind to state, replay inputs > N, smooth error
-```
+  `packages/shared` and runs identically in the browser and on the server.
+- **Players don't collide with each other**, so each player's sim is independent. The server consumes each client's
+  inputs in order and the client predicts exactly. When an ack arrives, the client rewinds, replays unacked inputs and
+  fades out any error.
+- **Bots and the horde run on the server.** Bots use an automatic nav grid per map; the horde uses a shared flow field
+  (250 zombies alive at 60 fps on the M4 Air).
+- **Rendering budget:** the map is a handful of merged meshes with baked lightmaps, effects are `InstancedMesh`es,
+  weapons are baked to one draw call each, and resolution adapts to frame time. See
+  [ADR-0004](docs/adr/0004-netcode-model.md) and [ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ```
-apps/client       browser game: render/, game/, net/, ui/, input/, audio/, tools/armory
-apps/server       Colyseus server: LobbyRoom + MatchRoom
-packages/shared   movement, physics (PlayerBody), protocol, maps: used by both sides
-assets-src/       untouched source models (Quaternius)
-scripts/          asset pipeline (chunkify-weapons.mjs)
+apps/client       browser game: render/, game/, net/, ui/ (the tablet), input/, audio/, tools/ (dev pages)
+apps/server       Colyseus server: LobbyRoom + MatchRoom, bots/
+packages/shared   movement, physics, protocol, maps, weapons, zombies: used by both sides
+assets-src/       untouched source models
+scripts/          asset pipeline, light / sound baking, bot and horde test scripts
 docs/             vision, roadmap, design docs, TRDs, ADRs, performance & art guides
 ```
 
@@ -226,13 +228,14 @@ docs/             vision, roadmap, design docs, TRDs, ADRs, performance & art gu
 | | Milestone | Highlights |
 |---|---|---|
 | ✅ | **M1 Single-player sandbox** | Movement, rifle, targets, perf tooling |
-| ✅ | **M2 Online rooms** | Lobby, codes, prediction/reconciliation, avatars |
-| ✅ | **M3 Combat core** | Health/regen, lag-compensated hits (tested at 150 ms), deaths/killcam/respawn, kill feed, TDM match flow + results, name tags, F4 dev tuning panel |
-| 🚧 | **M4 Arsenal I** | ✅ 17 CS-based guns + Sixer, loadout tablet (B), room health, Bodycam-style weapon customization (R4 + Whisper: optics with lens shader, suppressor, grips, lasers / flashlights, reticles) · ⏳ frag/smoke grenades, attachments for more guns |
+| ✅ | **M2 Online rooms** | Lobby, codes, prediction / reconciliation |
+| ✅ | **M3 Combat core** | Health, lag-compensated hits, deaths, killcam, respawn, kill feed, TDM match flow |
+| ✅ | **M4 Arsenal I** | CS 1.6 arsenal, loadout tablet, grenades, attachments on every gun |
+| ✅ | **Characters** | Minecraft-format skins, first- and third-person animation |
+| ✅ | **Bots** | TDM fill bots, Easy / Normal / Hard |
+| 🚧 | **M7 Zombies** | Playable beta: waves, points, wall-buys, gates, revives, special zombies, airdrops. Next: the whole line, generator, the win |
 | 💤 | **M5 Deploy** | VPS / office LAN hosting with Docker + Caddy |
-| 💤 | **M6 Arsenal II & customization** | Attachments, more guns, blocky character customization |
-| 💤 | **M7 Zombies** | Co-op wave survival |
-| 💤 | **M8 Content & polish** | Real maps with baked lighting, character models, sound |
+| 💤 | **M8 Content & polish** | More maps, recorded sound, post-processing |
 
 Details: [ROADMAP.md](docs/ROADMAP.md) · what's next: [NEXT.md](docs/NEXT.md) · design decisions: [docs/design/](docs/design/) ·
 specs: [docs/trd/](docs/trd/) · decision records: [docs/adr/](docs/adr/) · [PERFORMANCE.md](docs/PERFORMANCE.md)
@@ -241,38 +244,31 @@ specs: [docs/trd/](docs/trd/) · decision records: [docs/adr/](docs/adr/) · [PE
 
 ## 🙏 Attributions
 
-### Assets
-| Asset | Author | Licence | Used for |
-|---|---|---|---|
-| [Ultimate Guns Pack](https://quaternius.com/packs/ultimategun.html) ([poly.pizza](https://poly.pizza/bundle/Ultimate-Guns-Pack-cpgUfI4t2F)) | [Quaternius](https://quaternius.com) | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | All weapon models (modified: "chunkified", scope glass recoloured) |
+All third-party assets are CC0. Full list with sources: **[CREDITS.md](CREDITS.md)**.
 
-Everything else is made in this repo: the map, procedural pixel textures, sky, avatars, effects, UI, the banner, and **all
-sound effects** (synthesised live with WebAudio). CC0 doesn't require credit, but Quaternius deserves it. Thank you!
+| Asset | Author | Used for |
+|---|---|---|
+| [Ultimate Guns Pack](https://quaternius.com/packs/ultimategun.html) | [Quaternius](https://quaternius.com) | Weapon models and suppressors (made "chunkier" by our own pipeline) |
+| [Gun Attachments](https://poly.pizza/l/IdFEbWDKa8) | [Pichuliru](https://poly.pizza/u/Pichuliru) | Sights, lasers, flashlights, grips |
+| Pirate, Survival and Graveyard Kits, [Impact Sounds](https://kenney.nl/assets/impact-sounds) | [Kenney](https://kenney.nl) | Map props, footsteps |
+| Zombie voice recordings | Darsycho, Stendhal, artisticdude, saturn91, ianzazz, Ogrebane (OpenGameArt) | Zombie voices, processed at runtime |
 
-### Open-source libraries
-| Library | Licence |
-|---|---|
-| [three.js](https://threejs.org) (incl. GLTFLoader, OrbitControls, BufferGeometryUtils) | MIT |
-| [Rapier](https://rapier.rs) (`@dimforge/rapier3d-compat`) | Apache-2.0 |
-| [Colyseus](https://colyseus.io) (`colyseus`, `@colyseus/sdk`, `@colyseus/schema`) | MIT |
-| [Vite](https://vite.dev) | MIT |
-| [TypeScript](https://www.typescriptlang.org) | Apache-2.0 |
-| [tsx](https://tsx.is) | MIT |
-| [concurrently](https://github.com/open-cli-tools/concurrently) | MIT |
+Everything else is made in this repo: the maps, pixel textures, sky, characters and default skins, zombies, effects,
+the tablet UI, and the rest of the sound (synthesised live with WebAudio).
 
-Badges by [shields.io](https://shields.io). Diagrams rendered by GitHub's [Mermaid](https://mermaid.js.org) support.
+**Libraries:** [three.js](https://threejs.org) (MIT) · [Rapier](https://rapier.rs) (Apache-2.0) ·
+[Colyseus](https://colyseus.io) (MIT) · [Vite](https://vite.dev) (MIT) · [TypeScript](https://www.typescriptlang.org) (Apache-2.0) ·
+[tsx](https://tsx.is) (MIT) · [concurrently](https://github.com/open-cli-tools/concurrently) (MIT).
+Weapon numbers come from [ReGameDLL_CS](https://github.com/rehlds/ReGameDLL_CS) and the Half-Life SDK (values only, no code).
 
-### Inspiration
-Krunker, Counter-Strike 1.6 / Condition Zero / CS:GO, Valorant, Team Fortress 2, Paladins, BattleBit Remastered and
-Unturned. BlockOps is an independent hobby project and is not affiliated with or endorsed by any of them. "BlockOps"
-is a working title. Weapon names are original placeholders, and real-world guns are referenced only as design inspiration.
+**Inspiration:** Krunker, Counter-Strike 1.6 / Condition Zero / CS:GO, Valorant, Team Fortress 2, Paladins, BattleBit
+Remastered and Unturned. BlockOps is an independent hobby project and isn't affiliated with or endorsed by any of them.
+"BlockOps" is a working title. Weapon names are original placeholders; real guns are only design references.
 
-### Built with
-Designed and directed by [@Bad-Astronomer](https://github.com/Bad-Astronomer), with code written alongside
+**Built with:** designed and directed by [@Bad-Astronomer](https://github.com/Bad-Astronomer), with code written alongside
 [Claude Code](https://claude.com/claude-code).
 
-See also [CREDITS.md](CREDITS.md).
-
 ## 📄 License
-BlockOps' own code and assets are released under the [MIT License](LICENSE). Third-party assets and libraries keep their own
-licences (above; see also [CREDITS.md](CREDITS.md)).
+
+BlockOps' own code and assets are released under the [MIT License](LICENSE). Third-party assets and libraries keep their
+own licences (see [CREDITS.md](CREDITS.md)).

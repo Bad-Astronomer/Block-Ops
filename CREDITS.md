@@ -9,7 +9,9 @@
 
 | Gun Attachments (18 models: suppressors, reflex / red-dot / holographic / magnified sights, scopes, lasers, flashlights, foregrips) | Pichuliru | CC0 1.0 (public domain) | https://poly.pizza/l/IdFEbWDKa8 (author: https://poly.pizza/u/Pichuliru) | Weapon attachments. Originals in `assets-src/weapons/pichuliru/`, fixed copies (`scripts/fix-attachments.mjs`) in `apps/client/public/models/weapons/attachments/`; its suppressors are no longer used |
 
-CC0 does not require attribution, but we credit Quaternius and Pichuliru anyway. Thank you!
+| Pirate Kit, Survival Kit, Graveyard Kit | Kenney | CC0 1.0 (public domain) | https://kenney.nl/assets/pirate-kit · https://kenney.nl/assets/survival-kit · https://kenney.nl/assets/graveyard-kit | Map props on Saffron and Mudline (palms, boats, barrels, crates, stalls, lamps, dead trunks, rocks). Originals in `assets-src/props/kenney/`, copies in `apps/client/public/models/props/` |
+
+CC0 does not require attribution, but we credit Quaternius, Pichuliru and Kenney anyway. Thank you!
 
 ## Sounds
 | Asset | Author | Licence | Source | Used for |
@@ -23,7 +25,7 @@ CC0 does not require attribution, but we credit Quaternius and Pichuliru anyway.
 | Monster Sound Pack | Ogrebane | CC0 1.0 | https://opengameart.org/content/monster-sound-pack-volume-1 | Sprinter / Lunger screams |
 
 ## Made in this repo
-Map geometry, procedural pixel textures, sky shader, avatars, effects, UI, README banner, and the rest of the sound effects
+Map geometry, procedural pixel textures, sky shader, characters, zombies, effects, UI, and the rest of the sound effects
 (synthesised at runtime with WebAudio; the recordings above are processed at runtime too).
 
 ## Code libraries
