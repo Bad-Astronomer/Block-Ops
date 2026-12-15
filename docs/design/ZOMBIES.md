@@ -19,6 +19,134 @@ for long.
 forward are — and **no-man's-land is where you die**: open, gassed, and where the horde hunts hardest. The open map is a
 choice with a price, never an easy escape.
 
+## The campaign: south line → the Crossing → north → extraction (owner, 2026-12-15) — the Z3 roadmap
+
+**This is the plan for the rest of Zombies.** It replaces the old win (crank the telephone, hold 90 s), the old bunker
+generator, and the old "north by the cross tunnel or over the top" route further down this page (marked there).
+
+A game is a journey with an ending: hold the south line, cross under no-man's-land through the bunker, fight back
+through the north trenches, call for extraction, and kill the boss up top while a helicopter covers you.
+
+| Waves | Where | What happens |
+|---|---|---|
+| 1–5 | **South**: Home Trench → comm trenches → south front line | The fortress front line (below). Airdrops from wave 2 are the only reason to go up top. |
+| after 5 | **The Crossing** | Start the south generator; the bunker lights up, its iron doors open, gas pushes everyone north. The south is sealed behind you. |
+| 6 | **North front line** (up the north tunnel from the bunker) | Fight on the north front line. The south's barricades don't matter any more. |
+| 6–9 | **North comm trenches** | Mounted MGs, paid doors that get dearer each time. |
+| by end of 9 | **The door into the north spawn trench** | The last and most expensive unlock. |
+| 10 | **North spawn trench** | A hard wave; the map-only **flamethrower** on the wall. |
+| after 10 | **The finale** | Second generator → field telephone → sirens → quiet → boss up top + helicopter → extraction → **"EXTRACTED"**. |
+
+**Lose:** everyone down at once, anywhere, as now. **Win:** the boss is dead and the squad is extracted.
+
+### Waves 1–5: the fortress front line
+
+- **No barricades along the front line's lip.** Its enemy-side wall is a fortified parapet (sandbags, timber, a thick
+  wire belt) that the dead can't climb anywhere. Owner: once the wire is cut and players can go up, the horde just pours
+  over the cut fence and the lip barricades are useless.
+- **Two barricades only, at the two corners** (the west and east ends of the line, by the saps). The dead break in
+  there and flood along the 3 m line towards you: "hold the corridor" fights.
+- **The Home Trench keeps its barricades** (the early game is unchanged).
+- **The exits are gates**, not one-off wire cuts (see "Airdrops and exits" below).
+
+### The Crossing (after wave 5)
+
+- **The south generator** stands in the south front line (by the tunnel landing). It's broken until wave 5 is over;
+  then **hold E (about 5 s)** to start it. It's free.
+- Starting it **ends whatever is left of the break on purpose** (owner asked: it can be started in a break; it ends it).
+  That's the Crossing: the squad chooses when to go, so waiting out the break first is allowed.
+- **The bunker lights come on** and its **iron doors** (both ends, replacing the wooden bunker door) **can be opened and
+  closed** with power. No points: power is the unlock.
+- **Gas rolls over the south side over about 60 s**, pushing everyone to the bunker. A thin chasing horde from the south
+  keeps people moving. On-screen: "Get to the bunker. Head north."
+- When **every standing player is north** (or the gas has filled the south), the south iron doors **slam shut for
+  good**; the south stays gassed (deadly to anyone up top on the south half). Wave 6 starts on the north side.
+- Anyone dead or bleeding out in the south comes back **north** at the next wave.
+
+### Waves 6–9: the north
+
+- Up the **north tunnel** into the **north front line** (also a fortress: two corner barricades, exit gates).
+- **Each door after the Crossing costs more than the last** (owner had 5–7k points by waves 6–8): about
+  1,500 → 2,500 → 4,000 → 6,000 for the door into the north spawn trench. Tune after a playtest.
+- **Mounted machine guns** in the north comm trenches, aimed up the trench at the front line: endless ammo (they
+  overheat). **Broken until repaired** (hold E, costs points) and only from **wave 6**. Meant to carry the squad up to
+  about wave 9, when Brutes arrive and the doors get expensive.
+
+### Wave 10: the north spawn trench
+
+- The squad should have the **final door** open by the end of wave 9. Wave 10 is hard.
+- **The flamethrower**: a map-only wall-buy here.
+
+### The finale (after wave 10)
+
+1. **The second generator** (north command dugout) can be started once wave 10 is over (hold E). It powers the
+   **field telephone**.
+2. **Crank the telephone** (hold E): comms sent, **sirens** blare, the **north gas clears** and **the shelling stops**.
+3. **45 s of quiet** (peace). On the telephone: go up top for extraction. The way up is **through the bunker**
+   (its collapsed roof opens into the central crater), or any north exit gate that's open.
+4. When the quiet ends, **the boss (the Major) climbs out of the central crater**. He calls up hordes and deals massive
+   slams. Around **200 zombies** come with him: clearly too many to fight while killing the boss.
+5. **The helicopter arrives for air support:** it circles the boss with a **big spotlight** on him and its door gun
+   fires **heavy machine-gun bursts at zombies closing in on players**. (Owner: a helicopter is fine; the guns are
+   modern and nobody minds the era.)
+6. **Boss dead → the helicopter lands** by the crater. Everyone standing gets aboard (downed players are carried) →
+   **"EXTRACTED"** (waves, kills, time, points per player).
+
+### Airdrops and exits (owner: plan these thoroughly)
+
+**Airdrops: going up top is for these, and only these.**
+
+- **One drop a wave**, waves 2–5 on the south side and 6–9 on the north side. **None** during the Crossing, wave 10 or
+  the finale (everyone is already in the open by then).
+- **Where it lands:** no-man's-land in front of the line the squad holds: 12–25 m beyond the parapet, near an exit
+  (preferring an exit that's already open), never in the deep mud on the flanks, never inside the gassed south after
+  the Crossing. The plane pass announces it; a red flare smokes on the crate and the HUD marks it.
+- **It stays the whole wave.** When the wave ends, a **scripted shell** whistles in (the usual 2.2 s warning) and blows
+  it up: it's gone and you see why. Anyone still standing next to it gets hit like by any shell.
+- **Grab it with a tap of E** (free). It works like Max Ammo **for the whole squad**: full spare ammo on both guns and
+  grenades topped up to **2 frags + 2 molotovs** (raises the carry limit, which is 2 in all today).
+- **Phase 2 (later):** drops also give **special ammo** instead of gun upgrades: incendiary, corrosive, FMJ for pistols
+  (which normally fire weaker hollow points). Ammo types come as their own feature.
+
+**Exits: the doors to the surface.**
+
+- Each front line has **4 exits** (and the MG nests have one each). Closed, an exit is a **wire-wrapped timber frame**
+  (a knife rest).
+- **The first time:** pay to cut the lane and set the gate (hold to buy: 1,000 south, 1,500 north).
+- **After that it's free to open or close: hold E (about half a second).**
+  - **Open:** a way up for you, and a way in for the horde (their pathfinding treats it as open).
+  - **Closed:** players can't pass; zombies tear at it like a barricade (strands instead of planks) and you repair it
+    the same way (hold E, small points).
+- It **never closes on its own**: leave it open and the horde pours in, and that's on you. The HUD marks open exits
+  (like the damaged-barricade markers) so the squad knows.
+- Up top the surface stays deadly: the horde hunts exposed players, the guns walk shells in after 5 s, deep mud on the
+  flanks, gas attacks.
+
+### Keys: one interact key (owner asked what the standard is)
+
+Everything stays on **E** (Call of Duty Zombies, Apex and Battlefield all use one interact key; a second key gets mixed
+up mid-fight, and F is ready-up). **Tap** for quick harmless things, **hold** for anything that costs points or matters:
+
+| Action | Input |
+|---|---|
+| Buying anything that costs points (wall guns, ammo, gates, crate refills, MG repair, cutting an exit) | **hold E ≈ 0.5 s**, with the fill bar; let go early and nothing is bought |
+| Opening / closing an exit gate | hold E ≈ 0.5 s (free) |
+| Picking up a gun, grabbing the airdrop | tap E |
+| Repairing barricades and gates, reviving | hold E (as now) |
+| Starting a generator, cranking the telephone | hold E, long (≈ 5 s) |
+
+### Build order (each part playable when it's done)
+
+1. **Hold-to-buy**, the **airdrop changes** (stays for the wave, shelled at the end, squad-wide Max Ammo with 2 + 2
+   grenades), the **fortress front line** (two corner barricades) and the **exit gates**.
+2. **The Crossing:** south generator, bunker lights + iron doors, the gas push, sealing the south, the north respawn.
+3. **The north:** north front line as a fortress, north comm trenches with the mounted MGs, escalating door prices, the
+   north spawn trench and the flamethrower.
+4. **The finale:** second generator, telephone, sirens, the quiet, the Major up top, the helicopter (spotlight + door
+   gun), extraction and the "EXTRACTED" screen.
+
+Later: special ammo (phase 2), Endless (a room setting), Z4 (bot squadmates, special waves, more skins).
+
 ## How a game goes (the loop)
 
 1. **Start** in the south spawn trench (the *Home Trench*) with a pistol, the knife, one frag, one flare and 500 points.
@@ -35,7 +163,7 @@ choice with a price, never an easy escape.
 6. **Going down:** at 0 HP you drop to the ground with your pistol. A teammate holds **E** for 3 s to pick you up. If
    nobody does within 30 s you bleed out and come back at the start of the next wave with a pistol (you keep half your
    points).
-7. **Win (owner ✅):** survive to wave 10, get the generator running and crank the **field telephone** in the north
+7. **Win** (superseded 2026-12-15 by *The campaign* above: the boss and extraction). Old plan: survive to wave 10, get the generator running and crank the **field telephone** in the north
    command dugout to call the relief column. Hold out for 90 s until the whistle blows and the screen fades to
    "THE LINE HELD". About **20–25 min** for a group that works together. After winning the host can pick **Keep going**,
    and there's an **Endless** room setting (score = wave reached).
@@ -74,7 +202,7 @@ don't.
               SOUTH (players start here)
 ```
 
-**Unlock order (owner ✅):** Home Trench → comm trenches (gates) → front line → saps and tunnel → bunker + generator (door) →
+**Unlock order** (superseded after the south front line by *The campaign*: the bunker is reached only through the Crossing, and the north side through the bunker): Home Trench → comm trenches (gates) → front line → saps and tunnel → bunker + generator (door) →
 the north side by the cross tunnel (door) **or** over the top through cut wire.
 
 | # | Area | How to open | What's there |
@@ -123,7 +251,7 @@ Trench play is high-risk (narrow, dark, breaches everywhere), so the trenches ar
 - **The Quartermaster's crate** (random gun) only ever stands in the trenches.
 - **No-man's-land has nothing** — no bodies, no crates, no drops' worth staying for.
 
-## Power: the generator (owner ✅)
+## Power: the generator (superseded 2026-12-15: two generators, see *The campaign*; the trench-lamp bake idea may still be used for the bunker lights)
 
 The bunker generator is off at the start. With it off, the map is as dark as TDM-Mudline: four lanterns and your
 flashlight. Turning it on (hold E, then it takes 10 s to spin up, loud, and draws a horde) does three things:
@@ -303,7 +431,7 @@ own (once a game), so playing alone works.
 
 See [TRD-006 §5](../trd/TRD-006-zombies.md#5-phases): **Z0** zombie models → **Z1** Survive (the core loop on a small
 area, the horde director and wave rules) → **Z2** The whole line (wire, gas, the fallen) → **Z3** Power and the win →
-**Z4** Extras (bot squadmates, endless polish).
+**Z4** Extras (bot squadmates, endless polish). Z3 is now *The campaign* above (its build order).
 
 ## Owner decisions
 
