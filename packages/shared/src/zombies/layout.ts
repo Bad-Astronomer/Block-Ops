@@ -1,9 +1,10 @@
 import type { LoadoutIds } from '../weapons/defs.ts';
+import type { GrenadeIds } from '../weapons/grenades.ts';
 import type { MoveInput } from '../movement.ts';
 import type { WeaponInput } from '../weapons/WeaponState.ts';
 import { MAP_GROUPS, RAPIER, WIRE_GROUPS, createMapWorld } from '../physics/world.ts';
 import { NAV_DROP, NavGrid } from '../nav/NavGrid.ts';
-import type { MapDef } from '../map.ts';
+import type { Block, MapDef } from '../map.ts';
 
 /**
  * Zombies on Mudline: the interactive layout (ZOMBIES.md → The map; TRD-006 §4.2) shared by the server (rules,
@@ -77,15 +78,20 @@ export interface ZombiesLayout {
   gates: GateDef[];
   wallBuys: WallBuyDef[];
   breaches: BreachDef[];
-  /** Ammo crates: where it stands on the trench floor (against the wall), and which way its front faces. */
+  /**
+   * Where the ammo crate can stand: on the trench floor (against the wall), and which way its front faces. One big
+   * crate per game, at one of these picked at random (owner, round 7: one crate, not one per comm trench).
+   */
   ammoCrates: { p: [number, number, number]; yaw: number }[];
 }
 
 /**
- * Ammo crates on the front line (owner, after the 5-player playtest): refills the gun in your hands. Each player gets
- * one free refill a wave (from any crate), after that it costs what the wall charges for that gun's ammo.
+ * The ammo crate on the front line (owner, after the 5-player playtest): refills the gun in your hands. Round 7 (owner):
+ * one big crate per set of trenches (the south front line now, the north one when it's built), at a random spot from
+ * `ammoCrates`, drawn `scale` times the old size. Each player gets one free refill from it a game (it's behind the
+ * front-line gates, so: once you've unlocked it), after that it costs what the wall charges for that gun's ammo.
  */
-export const CRATE = { otherCost: 500 } as const;
+export const CRATE = { otherCost: 500, scale: 1.6 } as const;
 export function crateCost(layout: ZombiesLayout, weapon: string): number {
   const w = layout.wallBuys.find((b) => b.weapon === weapon);
   return w ? Math.round(w.cost / 2) : CRATE.otherCost;
@@ -228,24 +234,23 @@ export const MUDLINE_ZOMBIES: ZombiesLayout = {
     { x: 3.5, z: 36, y: 0, ground: -1 },
     { x: -5, z: 41, y: 0, ground: 1 },
     { x: 5, z: 41, y: 0, ground: 1 },
-    // Front line: six along the fire-step lips facing no-man's-land.
+    // Front line: four along the fire-step lips facing no-man's-land. The two jammed between a traverse and an exit's
+    // wire (x −10.25 and 20) were removed (owner, round 7: "a weird barricade next to the wire").
     { x: -25.5, z: 24, y: 0, ground: -1 },
-    { x: -10.25, z: 22, y: 0, ground: -1 },
     { x: -2.75, z: 24, y: 0, ground: -1 },
     { x: 10.5, z: 24, y: 0, ground: -1 },
     { x: 13.25, z: 22, y: 0, ground: -1 },
-    { x: 20, z: 24, y: 0, ground: -1 },
   ],
-  // Front line, against the back wall beside each comm trench's mouth.
+  // Front line, against the back wall beside each comm trench's mouth: west, middle, east. One is picked per game.
   ammoCrates: [
     { p: [-16.9, -2, 26.42], yaw: 0 },
     { p: [-2.6, -2, 26.42], yaw: 0 },
     { p: [9.8, -2, 26.42], yaw: 0 },
   ],
   wallBuys: [
-    // Home Trench, on the back wall between the dugouts.
-    { weapon: 'service', cost: 500, p: [-7, -0.9, 40.98], yaw: 0 },
-    { weapon: 'buzz5', cost: 1000, p: [7, -0.9, 40.98], yaw: 0 },
+    // Home Trench: on a rack in the command dugout, over the map table (owner, round 8: away from the barricade it
+    // used to hang by). (No Service: pistols never run dry, owner round 7.)
+    { weapon: 'buzz5', cost: 1000, p: [-0.3, -0.55, 42.98], yaw: 0 },
     // One in each comm trench, on its east wall under the roof.
     { weapon: 'breacher', cost: 1000, p: [-12.02, -0.9, 31.5], yaw: Math.PI / 2 },
     { weapon: 'kv47', cost: 1200, p: [0.98, -0.9, 31.5], yaw: Math.PI / 2 },
@@ -253,6 +258,71 @@ export const MUDLINE_ZOMBIES: ZombiesLayout = {
     { weapon: 'auto12', cost: 1500, p: [13.98, -0.9, 31.5], yaw: Math.PI / 2 },
   ],
 };
+
+/**
+ * Buying a wall gun means looking at it (owner, round 8: standing near one bought it by accident too often). The gun is
+ * a segment along the wall, `half` m each side of its centre; your aim has to pass within `r` m of it, from in front of
+ * the wall, no further than `range` m away. Server and client use the same test (the client outlines what it finds).
+ */
+export const WALL_BUY_AIM = { range: 3.2, half: 0.85, r: 0.38 } as const;
+
+/**
+ * Where a wall gun hangs: pushed out from its wall spot just past whatever sticks out of the wall there (revetment
+ * boards, posts) over its length, measured from the map's blocks. The client draws it there; the aim test uses it.
+ */
+export function wallGunCentre(w: WallBuyDef, blocks: readonly Block[], half: number = WALL_BUY_AIM.half): [number, number, number] {
+  const fx = -Math.sin(w.yaw), fz = -Math.cos(w.yaw); // out of the wall, into the trench
+  const tx = Math.cos(w.yaw), tz = -Math.sin(w.yaw); // along the wall
+  let stand = 0;
+  for (const b of blocks) {
+    const hy = b.s[1] / 2;
+    if (b.p[1] + hy < w.p[1] - 0.3 || b.p[1] - hy > w.p[1] + 0.3) continue;
+    const r = b.r ? Math.hypot(b.s[0], b.s[2]) / 2 : 0;
+    const hx = r || b.s[0] / 2, hz = r || b.s[2] / 2;
+    let along0 = Infinity, along1 = -Infinity, depth = -Infinity;
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      const cx = b.p[0] + sx * hx - w.p[0], cz = b.p[2] + sz * hz - w.p[2];
+      const a = cx * tx + cz * tz, d = cx * fx + cz * fz;
+      along0 = Math.min(along0, a); along1 = Math.max(along1, a); depth = Math.max(depth, d);
+    }
+    if (along1 < -half - 0.1 || along0 > half + 0.1) continue; // not behind the gun
+    if (depth > 0.6) continue; // that's something standing in the trench, not the wall
+    stand = Math.max(stand, depth);
+  }
+  return [w.p[0] + fx * stand, w.p[1], w.p[2] + fz * stand];
+}
+
+/**
+ * The wall gun someone is looking at (eye, unit look direction), or −1. `centres` = wallGunCentre for each wall-buy.
+ * Closest approach of the look ray to each gun's segment; the nearest one along the ray wins.
+ */
+export function aimedWallBuy(buys: readonly WallBuyDef[], centres: readonly (readonly [number, number, number])[], eye: { x: number; y: number; z: number }, dir: { x: number; y: number; z: number }): number {
+  let best = -1, bestT = Infinity;
+  const { range, half, r } = WALL_BUY_AIM;
+  for (let i = 0; i < buys.length; i++) {
+    const w = buys[i]!, c = centres[i]!;
+    const fx = -Math.sin(w.yaw), fz = -Math.cos(w.yaw);
+    const ux = Math.cos(w.yaw), uz = -Math.sin(w.yaw);
+    const wx = eye.x - c[0], wy = eye.y - c[1], wz = eye.z - c[2];
+    if (wx * fx + wz * fz < 0.05) continue; // behind the wall
+    const b = dir.x * ux + dir.z * uz, dd = dir.x * wx + dir.y * wy + dir.z * wz, e = ux * wx + uz * wz;
+    const den = 1 - b * b;
+    let s = den > 1e-6 ? (e - b * dd) / den : 0;
+    s = Math.max(-half, Math.min(half, s));
+    // Closest point on the ray to that point on the gun, then back onto the gun from there.
+    const px = c[0] + ux * s, py = c[1], pz = c[2] + uz * s;
+    let t = Math.max(0, Math.min(range, (px - eye.x) * dir.x + (py - eye.y) * dir.y + (pz - eye.z) * dir.z));
+    const qx = eye.x + dir.x * t, qz = eye.z + dir.z * t;
+    s = Math.max(-half, Math.min(half, (qx - c[0]) * ux + (qz - c[2]) * uz));
+    const gx = c[0] + ux * s, gz = c[2] + uz * s;
+    t = Math.max(0, Math.min(range, (gx - eye.x) * dir.x + (c[1] - eye.y) * dir.y + (gz - eye.z) * dir.z));
+    const ex = eye.x + dir.x * t - gx, ey = eye.y + dir.y * t - c[1], ez = eye.z + dir.z * t - gz;
+    if (ex * ex + ey * ey + ez * ez > r * r || t >= bestT || t >= range) continue;
+    bestT = t;
+    best = i;
+  }
+  return best;
+}
 
 /**
  * Zombies hands out its own guns, set up the same for everyone (owner, round 6: your loadout's attachments don't carry
@@ -280,7 +350,23 @@ export const ZOMBIES_START_LOADOUT: LoadoutIds = ['karambit', 'service'];
 /** Seconds a shell is heard (and seen arcing in) before it lands (owner, after the playtest: a longer whistle and a visible shell). */
 export const SHELL_WHISTLE = 2.2;
 
-export const ZOMBIES_SPARE_MAGS = { other: 7 } as const;
+// Round 7 (owner): 7 was too much (it was 4 before the playtest), so 5.
+export const ZOMBIES_SPARE_MAGS = { other: 5 } as const;
+/**
+ * Airdrops (ZOMBIES.md, owner: "planes fly overhead to drop supply crates"; the crate refills your ammo and gives a frag
+ * or a molotov). One a wave from `fromWave`, launched [min, max] s into it: the plane takes `plane` s to cross (it drops
+ * the crate overhead, halfway), the crate falls for `fall` s under a flare-lit parachute and lands on the surface
+ * `dist` m from a player, and stays `lasts` s. The first to reach it (within `reach` m) and press E gets it.
+ */
+export const AIRDROP = { fromWave: 2, at: [20, 60], plane: 35, fall: 9, lasts: 45, reach: 1.8, alt: 90, drop: 60, dist: [15, 35] } as const;
+/**
+ * Grenades in Zombies (owner, round 7): your loadout's picks don't count. Frags and molotovs only (flashbangs and smoke
+ * do nothing useful against a horde); everyone spawns with one molotov and carries at most `max` grenades in all.
+ * Against zombies only (players are unchanged): frags reach `fragRadius` m (TDM 6), and fire does a flat `fireDps`
+ * to every zombie in it, enough that a Sprinter running straight through dies about halfway across (2 ticks of 20 =
+ * 40 > its 35 hp in 0.5 s, 3.7 m of the 7 m patch); the small ones all die in 2 to 3 ticks.
+ */
+export const ZOMBIES_NADES = { ids: ['frag', 'molotov', 'smoke'] as GrenadeIds, start: [0, 1, 0], max: 2, hidden: ['flash', 'smoke'], fragRadius: 10, fireDps: 80 } as const;
 /** Playing alone (owner, round 5: solo needs a hand): extra spare magazines per gun, and points × this. */
 export const ZOMBIES_SOLO = { extraMags: 2, points: 1.5 } as const;
 /**

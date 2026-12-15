@@ -79,9 +79,9 @@ the north side by the cross tunnel (door) **or** over the top through cut wire.
 
 | # | Area | How to open | What's there |
 |---|---|---|---|
-| ① | **Home Trench** + dugouts | open at start | 2 wall-buys (Service ammo, Buzz-5), a supply crate; 4 breaches (parapet + dugout roofs); bodies |
+| ① | **Home Trench** + dugouts | open at start | Buzz-5 wall-buy (no Service: pistols never run dry, round 7); 4 breaches (parapet + dugout roofs); bodies |
 | ② | **Communication trenches** (west / mid / east) | timber gate in each, **750** | Narrow and roofed: the first good place to make a stand. A wall-buy in each (KV-47, Breacher, Sparrow) |
-| ③ | **South front line** | a second gate at the far end of a comm trench, **1000** (round 3: one gate used to open everything) | Fire steps and parapet: zombies climb over at 6 breaches. R4, Auto-12 and a supply crate on the walls. **Quartermaster's crate** starts here. Its 4 exits are wired shut |
+| ③ | **South front line** | a second gate at the far end of a comm trench, **1000** (round 3: one gate used to open everything) | Fire steps and parapet: zombies climb over at 4 breaches (round 7: the two jammed against the exits' wire were removed). R4, Auto-12 on the walls and one big ammo crate (random spot). **Quartermaster's crate** starts here. Its 4 exits are wired shut |
 | ③ | **Saps + MG nests** | sandbag wall, **1000** | Good spots to make a stand; the nest exits are wired shut |
 | ④ | **Tunnel → Bunker** | bunker door **1250** | **Generator** (see "Power"), the **Armourer's bench**, Hornet wall-buy |
 | ④ | **Cross tunnel** | barricaded each end, **1000** | The safe-ish way across: dark, long, and under the gas |
@@ -118,7 +118,8 @@ Trench play is high-risk (narrow, dark, breaches everywhere), so the trenches ar
   | An attachment for the gun in your hands | 7 % |
   | A random gun | 5 % |
 
-- **Supply crates** in the dugouts and on the front line: a free ammo refill once per wave each.
+- **Ammo crate** (owner, round 7): one big crate per set of trenches, at a random spot. The south front line has one now;
+  the north front line gets its own when it's built. Each player gets one free refill from it a game, then it's paid.
 - **The Quartermaster's crate** (random gun) only ever stands in the trenches.
 - **No-man's-land has nothing** — no bodies, no crates, no drops' worth staying for.
 
@@ -132,10 +133,19 @@ flashlight. Turning it on (hold E, then it takes 10 s to spin up, loud, and draw
 - The **Armourer's bench** and the **field telephone** start working.
 - It **can stall** when a Sapper hits it. Someone has to go back down and restart it: an occasional "go fix it" moment.
 
+## Sound (owner 2026-12-15)
+
+Deep, dark and disturbing, "like Bodycam", never cliché groans, and **every kind sounds clearly different**: Shamblers
+moan (human, a little dark), **Sprinters scream again and again as they run at you** (so you look all round you), Lungers
+snarl and scream as they leap, Crawlers gurgle, Gassers wheeze behind the mask, Sappers snarl short and clipped, Brutes
+are the deep distorted one, the Major a hollow drone. Surges roar as they climb out; close zombies breathe raggedly; heavy
+footsteps for Brutes and the Major; planks splinter; a low horn starts and ends each wave. Built from CC0 recordings
+(ASSETS.md) through `audio/ZombieVoice.ts`; auditioned in the Zombie Sound Lab (`/zsounds.html`).
+
 ## Points and buying
 
-Points are **personal**. A **"Share 500"** button on the tablet (owner ✅) gives some to a teammate, so new players aren't
-left behind.
+Points are **personal**. ~~A "Share 500" button~~ was cut (owner 2026-12-15): you help a teammate by dropping or
+throwing them a gun instead.
 
 | Earn | Points |
 |---|---|
@@ -159,9 +169,9 @@ No perks: rations were cut (owner). Your power comes from guns, upgrades, grenad
 
 ### Ammo (owner ✅)
 
-TDM has unlimited magazines. **Zombies has limited reserve ammo** (7 mags per gun; pistols never run dry, round 7). You
-refill at the gun's wall-buy, from the front-line ammo crates (one free refill per wave, then the gun's ammo price),
-from bodies, or from drops (and airdrops, planned).
+TDM has unlimited magazines. **Zombies has limited reserve ammo** (5 spare mags per gun, solo +2: 4 before the playtest, 7 after, cut to 5 in round 7; pistols never run dry). You
+refill at the gun's wall-buy, from the front-line ammo crate (one free refill a game, then the gun's ammo price),
+from bodies, or from drops, or from an airdrop (one a wave from wave 2).
 
 ### Drops (power-ups)
 
@@ -252,8 +262,11 @@ Holding a spot is never fully safe.
 
 - The same guns as TDM with the same CS-based feel. Wall-buys are fixed per spot (see the map table). The
   Quartermaster's crate can give any gun, including the Longbow.
-- **Grenade slots** keep working as in TDM. In Zombies they hold: **frags** (start with 1, +1 a wave, up to 3), **flares**
-  and whatever the crate or a body gives (molotov, smoke). Flashbangs stun zombies for 3 s.
+- **Grenades (owner, round 7):** your loadout's grenade picks don't apply. **Frags and molotovs only** (no flashbangs, no
+  smoke: useless against a horde). You spawn with **one molotov**, and carry **at most 2 grenades** in all (Left 4 Dead
+  carries one throwable, CoD Zombies 4 lethals; ours hit far harder, so 2). More come from **ammo airdrops** (each one
+  also gives a frag or a molotov, when airdrops are built). Against zombies only: frags reach **10 m** (TDM 6), and fire
+  does a flat **80 dps** to every zombie in it, so a Sprinter running straight through dies about halfway across.
 - **Flares (owner ✅: a grenade type on the grenade slots, same throw / cook / arc system):** thrown like a grenade, they
   land and burn for 20 s, lighting about 12 m around them in red. 2 per player per wave. This is how you see
   no-man's-land. They're also a TDM grenade pick (lighting Mudline is exactly what they were proposed for).
@@ -302,7 +315,7 @@ area, the horde director and wave rules) → **Z2** The whole line (wire, gas, t
 5. Rations (perks): ❌ cut entirely
 6. Quartermaster's crate + Armourer's bench: ✅
 7. Flares: ✅, as a grenade type using the grenade slots and system
-8. Share points: ✅
+8. Share points: ❌ cut (owner 2026-12-15): gun dropping / throwing replaces it
 9. Bot squadmates: ✅ later (Z4)
 10. Names "The Line Holds" / "The Major": working names, not yet confirmed
 
@@ -371,6 +384,17 @@ reached consistently; "a ton of fun"; the problem was ammo and points):
 41. **Shelling**: more often (among the dead every 3.5 to 7 s, up to 3 at once), a longer whistle (2.2 s), and every
     shell is seen arcing in as a big glowing round with a trail. The far-off front keeps flashing on the horizon during a
     wave, with low distant booms and now and then a far shell you can watch fall.
-42. **Airdrops: planned** (not built yet). A plane roars over, a contrail overhead, and a crate under a flare-lit
+42. **Airdrops: built 2026-12-15** (one a wave from wave 2, 20–60 s in; a ~35 s plane pass; the crate falls 9 s under a red-flare parachute onto the surface 15–35 m from a player and stays 45 s; first to press E gets full ammo + a frag or molotov; `AIRDROP` in layout.ts). Original note: A plane roars over, a contrail overhead, and a crate under a flare-lit
     parachute drifts down somewhere on the surface: a limited-time Max Ammo for whoever reaches it. How it goes away
     is open (the guns shell it after a while, or the dead tear it apart).
+    Owner, round 7: it also gives a **frag or a molotov** (up to the 2-grenade limit; `zGiveNade` on the server is ready for it).
+
+**Round 8 (2026-12-15), solo to wave 6:**
+43. **Wall guns are bought by looking at them**: the gun outlines when your aim is on it (within about 3 m, from in
+    front), and only then does E buy it. Standing near one no longer buys it by accident. Gates, crates and guns on the
+    ground still work by standing close. (`WALL_BUY_AIM`, `aimedWallBuy` in layout.ts, same test on server and client.)
+44. A gun you buy, catch or pick up goes **straight into your hands**; throw the one you hold and you're on the pistol.
+    No "loadout updated" toast in Zombies.
+45. The **Buzz-5 moved** off the trench wall by a barricade into the **command dugout**, on a rack over the map table.
+    Every wall gun now hangs on a **timber rack** (backboard, uprights, rails, hooks) instead of two pegs.
+46. The dugouts' team-colour cloth moved up onto the door lintel (it hung at eye height in the doorway). TDM too.

@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>BlockOps Zombie Sound Lab</title>
+    <style>
+      html, body { margin: 0; background: #0a0a0a; color: #ddd; font-family: 'Segoe UI', system-ui, sans-serif; font-size: 14px; }
+      .page { display: grid; grid-template-columns: minmax(0, 560px) minmax(0, 1fr); gap: 18px; max-width: 1180px; margin: 0 auto; padding: 18px 16px 60px; align-items: start; }
+      @media (max-width: 900px) { .page { grid-template-columns: 1fr; } }
+      h1 { font-size: 18px; letter-spacing: .08em; color: #c8c8c8; margin: 0 0 4px; }
+      p.help { color: #8a8a8a; margin: 0 0 12px; line-height: 1.5; }
+      #final { border: 2px solid #d23b2f; border-radius: 8px; padding: 14px; background: #140c0b; position: sticky; top: 12px; }
+      #final > h1 { color: #e8e4de; }
+      #final > h1 small { display: block; font-size: 12px; letter-spacing: .04em; color: #b9867f; font-weight: 400; margin-top: 4px; }
+      section { border: 1px solid #222; border-radius: 6px; padding: 10px 12px; margin: 10px 0; background: #101010; }
+      #final section { border-color: #3a2220; background: #0f0a09; }
+      section h2 { font-size: 12px; letter-spacing: .12em; color: #9a9a9a; margin: 0 0 8px; font-weight: 600; }
+      .row { display: flex; flex-wrap: wrap; gap: 6px; }
+      button { font: 13px inherit; padding: 7px 12px; cursor: pointer; background: #1b1b1b; color: #ddd; border: 1px solid #333; border-radius: 4px; }
+      button:hover { border-color: #d23b2f; }
+      button.on { background: #3a1210; border-color: #d23b2f; }
+      button.big { font-size: 15px; padding: 10px 18px; }
+      .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 6px 18px; }
+      label { display: flex; justify-content: space-between; align-items: center; gap: 10px; color: #bbb; }
+      label input[type=range] { width: 130px; accent-color: #d23b2f; }
+      label output { width: 46px; text-align: right; font: 12px ui-monospace, Consolas, monospace; color: #999; }
+      pre { font: 12px ui-monospace, Consolas, monospace; color: #9a9a9a; white-space: pre-wrap; margin: 6px 0 0; }
+      #now { display: flex; flex-direction: column; gap: 4px; }
+      #now button { text-align: left; font: 12px ui-monospace, Consolas, monospace; padding: 5px 8px; }
+      #now button:first-child { border-color: #d23b2f; color: #fff; }
+      details.extra { opacity: .8; }
+      details.extra > summary { cursor: pointer; color: #8a8a8a; padding: 8px 0; letter-spacing: .06em; }
+      #gate { position: fixed; inset: 0; background: rgba(0,0,0,.85); display: flex; align-items: center; justify-content: center; z-index: 9; }
+    </style>
+  </head>
+  <body>
+    <div id="gate"><button class="big" id="start">Click to start audio</button></div>
+    <div class="page">
+      <div id="final">
+        <h1>IN GAME (FINAL)<small>Exactly what plays in a Zombies match. Headphones help.</small></h1>
+        <section>
+          <h2>HOW FAR AWAY</h2>
+          <div class="grid">
+            <label>Distance (m)<input type="range" id="dist" min="1" max="45" step="1" value="6"><output id="distO">6</output></label>
+            <label>Left / right<input type="range" id="pan" min="-1" max="1" step="0.1" value="0"><output id="panO">0</output></label>
+          </div>
+        </section>
+        <section>
+          <h2>EACH ZOMBIE</h2>
+          <div class="row" id="types"></div>
+        </section>
+        <section>
+          <h2>RUNNER SHRIEK (the lit one is in the game: click another to switch)</h2>
+          <div class="row" id="shrieks"></div>
+          <h2 style="margin-top:12px">EACH SCREAM TAKE (all end like g12)</h2>
+          <div class="row" id="takes"></div>
+          <h2 style="margin-top:12px">RUNNER SCREAMS JUST PLAYED (newest on top: tell Claude the number, or press it to hear it again)</h2>
+          <div id="now"></div>
+        </section>
+        <section>
+          <h2>MOMENTS</h2>
+          <div class="row" id="scenes"></div>
+          <pre id="log"></pre>
+        </section>
+        <section>
+          <h2>BUYING AND OPENING THINGS</h2>
+          <div class="row" id="inter"></div>
+        </section>
+        <section>
+          <h2>WAVES, ARTILLERY, PLANES, PLANKS, FOOTSTEPS</h2>
+          <div class="row" id="game"></div>
+        </section>
+      </div>
+      <div>
+        <details class="extra">
+          <summary>Experiments (styles, knobs, raw sounds): not needed to judge the game</summary>
+          <p class="help">A style picked here only changes the "One sound" buttons below, not the game panel.</p>
+          <section>
+            <h2>STYLE</h2>
+            <div class="row" id="styles"></div>
+            <div class="grid" id="knobs" style="margin-top:10px"></div>
+          </section>
+          <section>
+            <h2>ONE SOUND</h2>
+            <div class="row" id="one"></div>
+          </section>
+          <section>
+            <h2>ROOM</h2>
+            <label>Trench reverb<input type="range" id="room" min="0" max="1" step="0.05" value="0.35"><output id="roomO">0.35</output></label>
+          </section>
+          <section>
+            <h2>SETTINGS</h2>
+            <div class="row"><button id="copy">Copy settings</button></div>
+            <pre id="json"></pre>
+          </section>
+        </details>
+      </div>
+    </div>
+    <script type="module" src="/src/tools/zsounds.ts"></script>
+  </body>
+</html>

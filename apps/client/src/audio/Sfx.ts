@@ -1,4 +1,5 @@
 import { OPEN_AIR, type AcousticEnv, type Surface } from '@blockops/shared';
+import { ZombieBank, ZombieVoiceKit, type DarkStyle, type ZPool } from './ZombieVoice.ts';
 
 /** What a footstep sounds like, by the map surface under it. */
 export type StepKind = 'mud' | 'sand' | 'wood' | 'stone' | 'metal' | 'soft';
@@ -100,6 +101,22 @@ const REVERB_GAIN = 0.9;
 const FOLEY_SEND = 4;
 /** All footsteps and landings (owner: steps drowned out other players' shots; −8 dB). */
 const STEP_GAIN = 0.4;
+/** Zombie voices: how many ambient ones at once (TRD-006: 6), and their level. */
+const ZOMBIE_VOICES = 6;
+/** A zombie voice that can follow its zombie while it plays. */
+export interface MovingVoice {
+  dur: number;
+  move(x: number, y: number, z: number, dist: number): void;
+}
+/** Runners screaming at once (on top of the ambient voices). */
+const RUN_SCREAMS = 3;
+/** Horde murmur fragments at once (round 11): enough for a crowd, cheap (one source + filter + gain each). */
+const HORDE_GRAINS = 10;
+// Mix pass (owner 2026-12-15: "peak zombie volume as loud as guns", nothing drowned by them): measured on the master,
+// a rifle shot peaks ~0.6, a shotgun ~1.3; zombie voices were 0.6–1.6 and long. Now the loudest land near 0.6.
+const ZOMBIE_GAIN = 0.5;
+/** The wave-cleared bell + chord, matched to the wave-start horn (measured on the master). */
+const WAVE_CLEARED_GAIN = 4.2;
 /** Cap on any one send, so a very live room doesn't drown the dry step. */
 const MAX_SEND = 4;
 /** Weights of the three reverbs for a decay time (smooth blend between neighbours). */
@@ -300,7 +317,11 @@ export class Sfx {
    *  - loudness boost when it's fired in a tight space you're also in
    *  - occlusion: earth or a wall in between → dull and quieter (one ray per sound)
    */
-  private spatial(x: number, y: number, z: number, muffle: number): AudioNode {
+  /** The panner and air filter the last spatial() made (for sounds that follow their source: a runner's scream). */
+  private lastPanner: PannerNode | null = null;
+  private lastAir: BiquadFilterNode | null = null;
+
+  private spatial(x: number, y: number, z: number, muffle: number, ref = 10, rolloff = 0.8): AudioNode {
     const c = this.ctx!;
     const src = this.envAt(x, y, z, this.tmpEnv);
     const lis = this.lis;
@@ -312,8 +333,8 @@ export class Sfx {
     const p = c.createPanner();
     p.panningModel = 'equalpower';
     p.distanceModel = 'inverse';
-    p.refDistance = 10; // other players' shots carry: you must hear them over your own steps (owner)
-    p.rolloffFactor = 0.8;
+    p.refDistance = ref; // other players' shots carry (10): you must hear them over your own steps (owner)
+    p.rolloffFactor = rolloff;
     p.maxDistance = 200;
     if (p.positionX) {
       p.positionX.value = x;
@@ -329,6 +350,8 @@ export class Sfx {
     const g = c.createGain();
     g.gain.value = (occluded ? 0.45 : 1) * dbGain(boost);
     lp.connect(g).connect(p).connect(this.master!);
+    this.lastPanner = p;
+    this.lastAir = lp;
     // Reverb: the farther away, the more of what you hear is the room (sent before the panner: reverb is diffuse)
     const w = reverbWeights(decay, this.tmpW);
     const far = 1 / (1 + dist / 25);
@@ -419,30 +442,242 @@ export class Sfx {
   }
 
   /**
-   * A shell coming in (Zombies artillery): a rushing, falling noise that swells for 1.6 s and cuts off at the impact
-   * (the explosion is played separately). Band-passed noise sweeping down, no whistle tone (owner: no shrill foley).
+   * A shell coming in (Zombies artillery). Owner (2026-12-15): a classic mortar / artillery whistle, not arcade-y. So no
+   * clean tone: an airy whistle (noise through a very narrow band) falling from ~2.4 to ~0.7 kHz with a faint flutter
+   * (the shell tumbling), a rush of air growing under it, swelling hard in the last moments (it's nearly on you) and cut
+   * dead at the impact (the bang is played separately).
    */
   incoming(x: number, y: number, z: number, dist: number, dur = 1.6) {
     if (!this.ok) return;
     const c = this.ctx!;
-    const dest = this.spatial(x, y, z, Math.min(1, dist / 120));
-    const t = c.currentTime;
+    const dest = this.spatial(x, y, z, Math.min(1, dist / 160), 30, 0.8); // owner: it must be heard
+    const t = c.currentTime, end = t + dur;
+    const level = Math.max(0.5, 1.4 - dist / 90);
+    // Loudness over the fall: quiet far off, then rising steeply (about 1 / distance left), cut at the end.
+    const N = 32, curve = new Float32Array(N);
+    for (let i = 0; i < N; i++) {
+      const u = i / (N - 1);
+      curve[i] = level * Math.min(1, 0.13 / (1.06 - u)) * (u > 0.985 ? 0 : 1);
+    }
+    const env = c.createGain();
+    env.gain.setValueCurveAtTime(curve, t, dur);
+    // Tumble: a faint, slightly uneven flutter on the whistle.
+    const trem = c.createGain();
+    trem.gain.value = 0.85;
+    const lfo = c.createOscillator();
+    lfo.frequency.setValueAtTime(13, t);
+    lfo.frequency.linearRampToValueAtTime(19, end);
+    const lg = c.createGain();
+    lg.gain.value = 0.15;
+    lfo.connect(lg).connect(trem.gain);
+    trem.connect(env).connect(dest);
     const src = c.createBufferSource();
     src.buffer = this.noiseBuf;
     src.loop = true;
-    const f = c.createBiquadFilter();
-    f.type = 'bandpass';
-    f.Q.value = 1.4;
-    f.frequency.setValueAtTime(950, t);
-    f.frequency.exponentialRampToValueAtTime(260, t + dur);
-    const g = c.createGain();
-    const peak = Math.max(0.05, 0.42 - dist / 160);
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(peak, t + dur - 0.05);
-    g.gain.linearRampToValueAtTime(0, t + dur);
-    src.connect(f).connect(g).connect(dest);
+    // The whistle: two narrow bands (the note and its octave), falling together.
+    for (const [mul, q, g0] of [[1, 28, 22], [2, 30, 6]] as const) {
+      const bp = c.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.Q.value = q;
+      bp.frequency.setValueAtTime(2400 * mul, t);
+      bp.frequency.exponentialRampToValueAtTime(1500 * mul, t + dur * 0.5);
+      bp.frequency.exponentialRampToValueAtTime(700 * mul, end);
+      const g = c.createGain();
+      g.gain.value = g0;
+      src.connect(bp).connect(g).connect(trem);
+    }
+    // The rush of air under it, darkening as it falls.
+    const lp = c.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(2600, t);
+    lp.frequency.exponentialRampToValueAtTime(900, end);
+    const rg = c.createGain();
+    rg.gain.value = 0.7;
+    src.connect(lp).connect(rg).connect(env);
     src.start(t, Math.random() * 0.5);
-    src.stop(t + dur + 0.05);
+    src.stop(end + 0.02);
+    lfo.start(t);
+    lfo.stop(end + 0.02);
+  }
+
+  /** Our own artillery firing far off (owner: "artillery fire sound"): a deep boom rolling in from the guns. */
+  artilleryFire(x: number, y: number, z: number) {
+    if (!this.ok) return;
+    const dest = this.boosted(this.spatial(x, y, z, 0.8, 60, 0.8), 1.4);
+    this.tone(44, 1.5, 1.4, 'sine', 24, 0, dest);
+    this.noise(1.8, 170, 0.5, 1.3, 'lowpass', 0, dest);
+    this.noise(0.22, 700, 0.7, 0.45, 'bandpass', 0, dest);
+    this.noise(2.6, 75, 0.4, 0.6, 'lowpass', 0.22, dest); // the roll
+  }
+
+  /** A shell landing (owner: a loud bang): crack, a deep blast you feel, mud raining down. On top of the 'boom'. */
+  shellImpact(x: number, y: number, z: number, dist: number) {
+    if (!this.ok) return;
+    const dest = this.spatial(x, y, z, Math.min(1, dist / 140), 22, 0.8);
+    this.noise(0.22, 1800, 0.6, 1.1, 'bandpass', 0, dest);
+    this.noise(1.5, 300, 0.4, 1.4, 'lowpass', 0, dest);
+    this.tone(62, 1.1, 1.5, 'sine', 22, 0, dest);
+    this.tone(40, 1.5, 0.9, 'sine', 18, 0.04, dest);
+    this.noise(0.9, 3200, 0.6, 0.28, 'highpass', 0.15, dest);
+  }
+
+  /**
+   * A plane passing over (the supply drops): a droning radial engine with the prop's chop, moving across the sky from
+   * (x0, z0) to (x1, z1) at height y over `dur` s (owner: tens of seconds: heard coming from far off, overhead, then
+   * fading away); the pitch drops as it passes.
+   */
+  planeFlyover(x0: number, z0: number, x1: number, z1: number, y = 90, dur = 35) {
+    if (!this.ok) return;
+    const c = this.ctx!;
+    const t = c.currentTime;
+    const p = c.createPanner();
+    p.panningModel = 'equalpower';
+    p.distanceModel = 'inverse';
+    p.refDistance = 55;
+    p.rolloffFactor = 0.9;
+    if (p.positionX) {
+      p.positionX.setValueAtTime(x0, t); p.positionX.linearRampToValueAtTime(x1, t + dur);
+      p.positionY.setValueAtTime(y, t);
+      p.positionZ.setValueAtTime(z0, t); p.positionZ.linearRampToValueAtTime(z1, t + dur);
+    }
+    const lp = c.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(500, t);
+    lp.frequency.linearRampToValueAtTime(1300, t + dur * 0.5);
+    lp.frequency.linearRampToValueAtTime(450, t + dur);
+    const chop = c.createGain();
+    chop.gain.value = 0.7;
+    const prop = c.createOscillator();
+    prop.frequency.value = 23;
+    const pg = c.createGain();
+    pg.gain.value = 0.3;
+    prop.connect(pg).connect(chop.gain);
+    const env = c.createGain();
+    env.gain.setValueAtTime(0.0001, t);
+    env.gain.exponentialRampToValueAtTime(0.9, t + dur * 0.15); // distance does the swell; this just fades the ends
+    env.gain.setValueAtTime(0.9, t + dur * 0.85);
+    env.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    const boost = c.createGain();
+    boost.gain.value = 3.2;
+    lp.connect(chop).connect(env).connect(boost).connect(p).connect(this.master!);
+    const oscs: OscillatorNode[] = [prop];
+    for (const [f, det, lvl] of [[74, 0, 0.35], [74, 9, 0.3], [111, -5, 0.2], [148, 4, 0.12]] as const) {
+      const o = c.createOscillator();
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(f * 1.04, t);
+      o.frequency.linearRampToValueAtTime(f * 1.04, t + dur * 0.45);
+      o.frequency.linearRampToValueAtTime(f * 0.95, t + dur * 0.6); // Doppler: lower once it's gone over
+      o.detune.value = det;
+      const g = c.createGain();
+      g.gain.value = lvl;
+      o.connect(g).connect(lp);
+      oscs.push(o);
+    }
+    // The air it pushes (looped: the plain noise() burst is only a second long).
+    const air = c.createBufferSource();
+    air.buffer = this.noiseBuf;
+    air.loop = true;
+    const af = c.createBiquadFilter();
+    af.type = 'lowpass';
+    af.frequency.value = 380;
+    const ag = c.createGain();
+    ag.gain.value = 0.3;
+    air.connect(af).connect(ag).connect(lp);
+    air.start(t);
+    air.stop(t + dur + 0.1);
+    for (const o of oscs) { o.start(t); o.stop(t + dur + 0.1); }
+  }
+
+  /** A gain stage in front of `dest` (for sounds that must stand out: interactions, the guns far off, planes). */
+  private boosted(dest: AudioNode, k: number): AudioNode {
+    const g = this.ctx!.createGain();
+    g.gain.value = k;
+    g.connect(dest);
+    return g;
+  }
+
+  // ---- interactions (owner: loud, never drowned by the zombies) ----
+
+  /** Spending points (a buy): a bright metal ka-chink. */
+  buy() {
+    if (!this.ok) return;
+    const d = this.boosted(this.near!, 2.2);
+    this.noise(0.04, 4200, 2, 0.55, 'bandpass', 0, d);
+    this.tone(2350, 0.1, 0.28, 'triangle', 2200, 0, d);
+    this.tone(3150, 0.32, 0.32, 'sine', 3100, 0.06, d);
+    this.tone(4700, 0.25, 0.12, 'sine', 4650, 0.07, d);
+    this.noise(0.05, 2600, 2, 0.45, 'bandpass', 0.06, d);
+  }
+
+  /** Ammo topped up: magazines and rounds rattling into a pouch, a clunk. */
+  ammo() {
+    if (!this.ok) return;
+    const d = this.boosted(this.near!, 2.2);
+    for (let k = 0; k < 4; k++) this.noise(0.035, 1700 + Math.random() * 1500, 2.5, 0.5, 'bandpass', k * 0.055, d);
+    this.tone(190, 0.12, 0.45, 'triangle', 120, 0.24, d);
+    this.noise(0.08, 600, 1, 0.4, 'bandpass', 0.24, d);
+  }
+
+  /** A new gun in your hands (bought, picked up, caught): the bolt racked. */
+  weaponGet() {
+    if (!this.ok) return;
+    const d = this.boosted(this.near!, 2.2);
+    this.noise(0.05, 1500, 1.8, 0.6, 'bandpass', 0, d);
+    this.tone(320, 0.07, 0.35, 'square', 180, 0, d);
+    this.noise(0.07, 950, 1.6, 0.65, 'bandpass', 0.17, d);
+    this.tone(240, 0.09, 0.4, 'square', 130, 0.17, d);
+  }
+
+  /** Can't do that (not enough points, already full): a low double buzz. */
+  denied() {
+    if (!this.ok) return;
+    const d = this.boosted(this.near!, 2.2);
+    this.tone(150, 0.16, 0.35, 'square', 140, 0, d);
+    this.tone(115, 0.22, 0.35, 'square', 105, 0.14, d);
+  }
+
+  /** A way opened: a gate swung, wire cut, sandbags pulled down, a barricade smashed (positional, loud). */
+  gateOpen(kind: string, x: number, y: number, z: number, dist: number) {
+    if (!this.ok) return;
+    const dest = this.boosted(this.spatial(x, y, z, Math.min(1, dist / 60), 10, 0.9), 2);
+    if (kind === 'wire') {
+      for (let k = 0; k < 3; k++) {
+        this.noise(0.03, 6500, 2, 0.8, 'bandpass', k * 0.14, dest);
+        this.tone(3100 + k * 220, 0.25, 0.14, 'sine', 2900, k * 0.14, dest);
+      }
+      this.noise(0.5, 2200, 0.8, 0.3, 'bandpass', 0.42, dest); // the coil springing loose
+    } else if (kind === 'sandbags') {
+      for (let k = 0; k < 3; k++) {
+        this.noise(0.35, 260, 0.7, 0.9, 'lowpass', k * 0.18, dest);
+        this.tone(80, 0.25, 0.5, 'sine', 50, k * 0.18, dest);
+      }
+    } else if (kind === 'barricade') {
+      this.noise(0.08, 2400, 1.5, 0.9, 'bandpass', 0, dest);
+      this.noise(0.3, 800, 1, 0.8, 'bandpass', 0.03, dest);
+      this.playTake(STEP_SOUNDS.wood.takes, 0.6, 1.8, dest);
+      this.tone(95, 0.3, 0.6, 'sine', 55, 0, dest);
+    } else {
+      // A timber gate: the creak as it swings, then it bangs back.
+      const c = this.ctx!;
+      const t = c.currentTime;
+      const o = c.createOscillator();
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(70, t);
+      o.frequency.linearRampToValueAtTime(110, t + 0.6);
+      const bp = c.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = 900;
+      bp.Q.value = 4;
+      const g = c.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.5, t + 0.1);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.65);
+      o.connect(bp).connect(g).connect(dest);
+      o.start(t);
+      o.stop(t + 0.7);
+      this.tone(85, 0.4, 0.8, 'sine', 50, 0.62, dest);
+      this.noise(0.25, 500, 0.8, 0.7, 'bandpass', 0.62, dest);
+    }
   }
 
   /** The far-off front: a heavy gun or a shell landing miles away. Low, dull, rolling; no crack. */
@@ -810,5 +1045,215 @@ export class Sfx {
   slide() {
     if (!this.ok) return;
     this.noise(0.5, 1200, 0.6, 0.12, 'bandpass');
+  }
+
+  // ---- Zombies (docs/design/ZOMBIES.md → Sound; audio/ZombieVoice.ts; owner: deep, dark, disturbing, like Bodycam) ----
+
+  private zkit: ZombieVoiceKit | null = null;
+  /** Zombie voices playing now, per cap group: ambient moans (ZOMBIE_VOICES) and runners' screams (RUN_SCREAMS). */
+  private zActive = { amb: 0, run: 0 };
+
+  /** Load the zombie recordings (only in a Zombies game: ~0.7 MB). Safe to call often. */
+  zombiesOn() {
+    if (!this.ctx || this.zkit) return;
+    const bank = new ZombieBank(this.ctx);
+    this.zkit = new ZombieVoiceKit(this.ctx, bank);
+    void bank.load();
+  }
+
+  /**
+   * A zombie voice at a world position. `capped`: ambient moans / growls, at most ZOMBIE_VOICES at once (the nearest
+   * ones win because the caller only asks for far ones now and then); events (swipes, deaths, a sprinter's scream)
+   * always play.
+   */
+  zombieVoice(pool: ZPool, style: DarkStyle, x: number, y: number, z: number, dist: number, rate: number, gain: number, group: 'amb' | 'run' | null): MovingVoice | null {
+    const k = this.zkit;
+    if (!this.ok || !k?.bank.ready) return null;
+    if (group && this.zActive[group] >= (group === 'amb' ? ZOMBIE_VOICES : RUN_SCREAMS)) return null;
+    // Screams carry further than moans (they must be heard from behind and far off).
+    const run = group === 'run';
+    const reach = run ? 80 : 45;
+    const dest = this.spatial(x, y, z, Math.min(1, dist / reach), run ? 5 : 4, run ? 1.25 : 1);
+    const p = this.lastPanner!, air = this.lastAir!;
+    const dur = k.voice(pool, style, dest, rate, gain * ZOMBIE_GAIN);
+    if (dur <= 0) return null;
+    if (group) {
+      this.zActive[group]++;
+      setTimeout(() => this.zActive[group]--, dur * 1000);
+    }
+    const c = this.ctx!;
+    return {
+      dur,
+      // Follow the source while it plays: it gets louder (and brighter) as it closes in.
+      move: (nx: number, ny: number, nz: number, nd: number) => {
+        const t = c.currentTime;
+        if (p.positionX) {
+          p.positionX.setTargetAtTime(nx, t, 0.05);
+          p.positionY.setTargetAtTime(ny, t, 0.05);
+          p.positionZ.setTargetAtTime(nz, t, 0.05);
+        }
+        air.frequency.setTargetAtTime(12000 - 9500 * Math.min(1, nd / reach), t, 0.08);
+      },
+    };
+  }
+
+  /** Crowd grains playing now (capped: HORDE_GRAINS). */
+  private grains = 0;
+
+  /**
+   * One fragment of the horde's murmur from (x, y, z) (ZombiesClient scatters these over the zombies near you when there
+   * are many): a short random slice of a moan or growl, dark and quiet. Its own cap, under the voices.
+   */
+  zombieGrain(x: number, y: number, z: number, dist: number, gain: number) {
+    const k = this.zkit;
+    if (!this.ok || !k?.bank.ready || this.grains >= HORDE_GRAINS) return;
+    const dur = k.grain(this.spatial(x, y, z, Math.min(1, dist / 40), 4, 1), gain * ZOMBIE_GAIN);
+    if (dur > 0) {
+      this.grains++;
+      setTimeout(() => this.grains--, dur * 1000);
+    }
+  }
+
+  /** Ragged breathing from one that's right next to you. */
+  zombieBreath(x: number, y: number, z: number) {
+    if (!this.ok || !this.zkit) return;
+    this.zkit.breath(this.spatial(x, y, z, 0, 2, 1.4), 0.5 * ZOMBIE_GAIN);
+  }
+
+  /** A zombie's footstep: mud, quiet; `heavy` (Brute 1, the Major 2) adds weight and a thump you feel. */
+  zombieStep(x: number, y: number, z: number, dist: number, heavy: number) {
+    if (!this.ok) return;
+    const dest = this.spatial(x, y, z, Math.min(1, dist / 40), heavy ? 10 : 3, heavy ? 0.8 : 1);
+    const def = STEP_SOUNDS.mud;
+    if (heavy < 3) this.playTake(def.takes, def.rate * (heavy ? 0.62 - 0.08 * heavy : 0.9 + Math.random() * 0.15), def.gain * (heavy ? 1.8 + heavy * 0.6 : 1.15), dest);
+    if (heavy >= 3) {
+      // The Major's club slamming the ground (owner: a lot louder and bassier, a big thump).
+      this.tone(56, 1.3, 1.5, 'sine', 20, 0, dest);
+      this.tone(38, 1.6, 1.0, 'sine', 18, 0.03, dest);
+      this.noise(1.1, 190, 0.5, 1.3, 'lowpass', 0, dest);
+      this.noise(0.14, 900, 0.8, 0.55, 'bandpass', 0, dest); // the crack of it
+      this.noise(0.8, 2800, 0.6, 0.16, 'highpass', 0.12, dest); // mud and stones coming down
+    } else if (heavy) {
+      // Brute (1) / the Major (2): a thump you feel (owner: more thump, more bass).
+      this.tone(50 - heavy * 5, 0.45 + 0.2 * heavy, 0.42 * heavy, 'sine', 24, 0, dest);
+      this.noise(0.4 + 0.1 * heavy, 130, 0.7, 0.32 * heavy, 'lowpass', 0, dest);
+    }
+  }
+
+  /** A plank torn off a barricade: a splintering crack. */
+  plankTear(x: number, y: number, z: number, dist: number) {
+    if (!this.ok) return;
+    const dest = this.spatial(x, y, z, Math.min(1, dist / 50), 8, 1);
+    this.noise(0.07, 2600, 1.6, 0.85, 'bandpass', 0, dest);
+    this.noise(0.2, 900, 1.2, 0.6, 'bandpass', 0.02, dest);
+    this.tone(120, 0.15, 0.35, 'triangle', 70, 0, dest);
+    this.playTake(STEP_SOUNDS.wood.takes, 0.7, 1.5, dest);
+  }
+
+  /**
+   * Wave cleared. Owner: "drastically different from the start", "a sense of accomplishment, peace" (the old falling
+   * horn could pass for a plane); then "too upbeat", and the bright rising notes were off for the tone. Now: a deep,
+   * distant bell tolling twice (one note, real bell partials: no tune to sound off) over a low open chord (roots and
+   * fifths, no third: solemn, neither happy nor sad), under a long reverb. Relief, not a celebration.
+   */
+  private waveCleared() {
+    const c = this.ctx!;
+    const t = c.currentTime;
+    const out = c.createGain();
+    out.gain.value = WAVE_CLEARED_GAIN; // owner: as loud as the wave start
+    const lp = c.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 2600; // the bell's upper ring carries it (low tones alone read quiet)
+    lp.connect(out).connect(this.master!);
+    const wet = c.createGain();
+    wet.gain.value = 1.3;
+    out.connect(wet).connect(this.reverbs[this.reverbs.length - 1]!);
+    // The open chord: D and A, low, breathing in slowly and fading long.
+    const pad = c.createGain();
+    pad.gain.setValueAtTime(0.0001, t);
+    pad.gain.exponentialRampToValueAtTime(0.42, t + 2.4);
+    pad.gain.setValueAtTime(0.42, t + 3.6);
+    pad.gain.exponentialRampToValueAtTime(0.0001, t + 8.5);
+    const padLp = c.createBiquadFilter();
+    padLp.type = 'lowpass';
+    padLp.frequency.value = 900;
+    pad.connect(padLp).connect(lp);
+    for (const [f, lvl] of [[73.4, 0.2], [110, 0.24], [146.8, 0.18], [220, 0.1]] as const) {
+      for (const d of [-4, 4]) {
+        const o = c.createOscillator();
+        o.type = 'triangle';
+        o.frequency.value = f;
+        o.detune.value = d;
+        const g = c.createGain();
+        g.gain.value = lvl * 0.5;
+        o.connect(g).connect(pad);
+        o.start(t);
+        o.stop(t + 8.6);
+      }
+    }
+    // The bell: D3, struck twice, far off. Church-bell partials (hum, prime, minor third, fifth, octave), the low ones
+    // ringing longest.
+    for (const [at, vel] of [[0.5, 1], [2.9, 0.8]] as const) {
+      const bt = t + at;
+      for (const [mul, lvl, ring] of [[0.5, 0.28, 6], [1, 0.7, 4.5], [1.183, 0.32, 3], [1.5, 0.22, 2.4], [2, 0.2, 2], [2.66, 0.08, 1.2]] as const) {
+        const o = c.createOscillator();
+        o.frequency.value = 146.8 * mul;
+        const g = c.createGain();
+        g.gain.setValueAtTime(0.0001, bt);
+        g.gain.exponentialRampToValueAtTime(0.3 * lvl * vel, bt + 0.01);
+        g.gain.exponentialRampToValueAtTime(0.0001, bt + ring);
+        o.connect(g).connect(lp);
+        o.start(bt);
+        o.stop(bt + ring + 0.05);
+      }
+      this.noise(0.05, 900, 1.2, 0.12 * vel, 'bandpass', at, lp); // the clapper
+    }
+  }
+
+  /**
+   * Wave start: a far-off, low horn swelling over the line, and a drum. `cleared`: the wave's over, the same horn
+   * softer and falling. Not positional: it's the whole front.
+   */
+  waveHorn(cleared: boolean) {
+    if (!this.ok) return;
+    if (cleared) return this.waveCleared();
+    const c = this.ctx!;
+    const t = c.currentTime;
+    const dur = cleared ? 5 : 6.5; // owner: louder and longer
+    const lp = c.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.Q.value = 1.2;
+    lp.frequency.setValueAtTime(160, t);
+    lp.frequency.linearRampToValueAtTime(cleared ? 520 : 820, t + dur * 0.4);
+    lp.frequency.linearRampToValueAtTime(200, t + dur);
+    const g = c.createGain();
+    const peak = cleared ? 0.45 : 0.4; // measured: ~0.7 on the master with the reverb, under a rifle shot (~0.8)
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(peak, t + dur * 0.35);
+    g.gain.setValueAtTime(peak, t + dur * 0.55);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    lp.connect(g).connect(this.master!);
+    const wet = c.createGain();
+    wet.gain.value = 0.9;
+    g.connect(wet).connect(this.reverbs[this.reverbs.length - 1]!); // far away: mostly the long reverb
+    const base = cleared ? 49 : 55;
+    for (const [mul, det] of [[1, 0], [1, 7], [1.5, -4], [0.5, 3]] as const) {
+      const o = c.createOscillator();
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(base * mul, t);
+      if (cleared) o.frequency.linearRampToValueAtTime(base * mul * 0.84, t + dur);
+      o.detune.value = det;
+      o.connect(lp);
+      o.start(t);
+      o.stop(t + dur + 0.1);
+    }
+    if (!cleared) {
+      this.tone(60, 1.6, 0.5, 'sine', 30, 0, this.master!);
+      this.noise(1.3, 110, 0.8, 0.4, 'lowpass', 0, this.master!);
+      this.tone(58, 1.4, 0.35, 'sine', 30, 1.9, this.master!); // a second drum as the horn peaks
+      this.noise(1.1, 110, 0.8, 0.28, 'lowpass', 1.9, this.master!);
+    } else {
+      this.tone(52, 1.8, 0.55, 'sine', 28, 0, this.master!);
+    }
   }
 }

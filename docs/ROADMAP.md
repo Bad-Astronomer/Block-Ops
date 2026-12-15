@@ -130,9 +130,32 @@ flares on the grenade slots, shared points; perks (rations) cut; bot squadmates 
 play area, loot (the fallen) only in trenches, surges + loners, cap 75–100, 30 s breaks, big zombies must die.
 - [ ] Z0 Zombie models 🚧: skins + glow eyes, twitchy animator, Sprinter / Lunger / Crawler / Gasser / Brute / Sapper, **the Major as his own model**, Zombie Lab `/zombies.html`, **horde engine** (shared flow field + grid-walking sim; 250 alive at 60 fps on the M4 Air) — owner look review left
 - [ ] Z1 Survive (gameplay done 2026-12-14, Mode split left): mode setting + Mode split, `modes` map tag, Home Trench + comm trenches, **horde director (surges + loners)**, wave rules (cap 75–100, 30 s break + ready-up, big ones must die), points, wall-buys, gates, down / revive, lose screen
-- [ ] Z2 The whole line: every area + gate, **wire over the top**, breaches + planks, limited ammo, **the fallen (searchable bodies)**, **no-man's-land exposure + gas + gas masks**, Crawler + Gasser, drops, Share 500, immersive HUD, flares
-- [ ] Z3 Power and the win: generator + lamp bake, Quartermaster's crate, Armourer's bench, Sapper + Brute, The Major, field telephone ending, Endless
+- [ ] Z2 The whole line: every area + gate, **wire over the top**, breaches + planks, limited ammo, **the fallen (searchable bodies)**, **no-man's-land exposure + gas + gas masks**, Crawler + Gasser, drops, immersive HUD, flares (~~Share 500~~ cut 2026-12-15: gun dropping / throwing replaces it)
+- [ ] Z3 Power and the win: generator + lamp bake, Quartermaster's crate, Armourer's bench, ~~Sapper + Brute, The Major~~ (behaviours done 2026-12-15: Brute charge + smashes a whole barricade, Sapper burrows up beside you, Major slam shockwave + calls up Shamblers from the central crater, Gasser death cloud hurts + blurs), field telephone ending, Endless
+- [x] **Zombies audio (2026-12-15, owner: before the rest of Z3):** per-kind voices (CC0 recordings through a dark "bodycam" chain + procedural rattle / creak / breathing), runners scream as they come, surges roar, footsteps (heavy for Brute / Major), plank tears, wave horns; Zombie Sound Lab `/zsounds.html`. Owner signed off the sounds 2026-12-15 (mix: loudest zombies ≈ a rifle shot; horns, artillery, interactions, planes all clearly heard)
+- [x] **Airdrops (2026-12-15):** a supply plane each wave from wave 2 drops a parachuted crate on the surface; first to grab it gets full ammo + a frag or molotov
 - [ ] Z4 Extras: bot squadmates, special waves, more skins
+- **Ammo crate (owner, round 7, 2026-12-15):** one big crate per set of trenches at a random spot (south front line now;
+  the north front line gets its own when built). One free refill per player a game, then paid.
+- **Research: the random gun crate (Quartermaster's crate, bunker) — shared or per player? (owner asked 2026-12-15, not built yet)**
+  - *Owner's idea:* a crate in the bunker where everyone gets their own drop, so nobody fights over it. But we have gun
+    dropping / throwing now, so maybe one shared gun on the server instead.
+  - *Industry standard (CoD Zombies Mystery Box, every game since World at War):* **one box on the map, shared by
+    everyone, one player rolls at a time, each roll is paid by whoever rolls (950) and the gun is theirs alone.** Nobody
+    can steal your roll; you can leave it and it vanishes after a few seconds. The box moves after a few uses (the
+    teddy bear), which makes the team travel. Black Ops 4 added **gifting**: decline the roll with a held button and
+    any teammate can take it from the box (but the roller can't take it back). Later CoD (BO6) dropped gifting; sharing
+    is done through other systems (a GobbleGum that lets you drop a box gun, shared payments on doors).
+  - *General co-op loot design:* instanced (per-player) loot removes competition and is what most co-op roguelites
+    and Remnant use; shared loot creates social choices but devalues rare drops and causes friction. Many games mix
+    them: a shared source, personal rewards.
+  - *What it means for us:* "everyone gets their own drop" and "one box on the server" aren't opposites. CoD's model
+    already gives that: **one shared crate, every roll personal and paid**, so there's nothing to fight over except
+    the queue. A free per-player crate drop would clash with gun throwing (roll, throw it to a friend, roll again =
+    free guns for the whole team), so a per-player crate needs a cost per roll or a cooldown either way.
+  - *Recommendation (owner to decide):* one shared Quartermaster's crate (moves after a few uses, as in ZOMBIES.md),
+    pay per roll, the rolled gun is yours for a few seconds. Our gun-throwing replaces BO4 gifting for free: take it,
+    then throw it to whoever needs it (or leave it lying in the box for a teammate to take before it vanishes).
 - Free-for-all mode (separate, later)
 
 ## M8 — Content & polish 💤

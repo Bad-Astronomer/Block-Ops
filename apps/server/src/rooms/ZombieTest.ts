@@ -13,7 +13,7 @@ import {
   type ZombiesLayout,
   zombieKindIndex,
   type MapDef,
-  type Vec3, WEAPONS, crateCost, gateReach, ZSNAP_FULL_EVERY, ZSNAP_REC, writeZRec, zsnapWants, MUDLINE_LIP_WIRE, addLipWire, gateGroups, BREACH, ZOMBIES_SOLO, addZombieMapPieces, breachToRepair, zombieNavFor } from '@blockops/shared';
+  type Vec3, WEAPONS, crateCost, gateReach, wallGunCentre, aimedWallBuy, PLAYER, ZSNAP_FULL_EVERY, ZSNAP_REC, writeZRec, zsnapWants, MUDLINE_LIP_WIRE, addLipWire, gateGroups, BREACH, ZOMBIES_SOLO, addZombieMapPieces, breachToRepair, zombieNavFor, inFire, type GrenadeArea, AIRDROP } from '@blockops/shared';
 
 /**
  * Zombies **test mode** (dev server only, TRD-006): the shared horde engine running for real in a room — waves on
@@ -32,7 +32,7 @@ export interface ZPlayer {
   id: number;
   name: string;
   alive: boolean;
-  body: { feet: { x: number; y: number; z: number } };
+  body: { feet: { x: number; y: number; z: number }; move: { crouched: boolean } };
   loadoutIds: [string, string];
   /** Where they look (yaw 0 = −Z), for throwing a gun. */
   yaw: number;
@@ -65,6 +65,8 @@ export interface ZombieHost {
   refillAmmo(id: number, weapon: string): void;
   /** Is that gun's spare ammo already full? */
   ammoFull(id: number, weapon: string): boolean;
+  /** An airdrop: both guns' spare ammo filled, and a frag or a molotov (up to the carry limit). */
+  resupply(id: number): void;
   /** Picked up: back on their feet. */
   revive(id: number): void;
   /** Bled out: dead until the next wave. */
@@ -96,6 +98,11 @@ const PTS = { kill: 20, knife: 45, wave: 50, revive: 50 } as const;
 const HP_PER_POINT = 3;
 /** Headshot damage multiplier on zombies (the shooting code in MatchRoom uses it). */
 export const ZOMBIE_HEADSHOT = 4;
+/**
+ * Per gun class, instead of ZOMBIE_HEADSHOT (owner, round 7: the Buzz-5 one-tapped heads, so the KV-47 felt like a
+ * downgrade). SMG: 26 × 0.7 × 1.6 ≈ 29 a headshot, two for a small zombie; the KV-47 still one-taps (144).
+ */
+export const ZOMBIE_HEADSHOT_BY_CLASS: Record<string, number> = { smg: 1.6 };
 /** Share of headshot kills that blow the head off (owner, round 5: more often than 1 in 8; the rest just tumble). */
 const HEAD_POP = 0.35;
 /** A wave doesn't end while any zombie is this close (m) to a standing player. */
@@ -115,6 +122,19 @@ const MIX: [string, number, number][] = [
 const BIG = new Set(['brute', 'major']);
 const SCALE: Record<string, number> = { brute: 1.38, gasser: 1.08, major: 1.15 };
 const SWIPE_DAMAGE: Record<string, number> = { brute: 60, major: 70 };
+/** A Brute's charge landing on you (owner: sidestep it). */
+const RAM_DAMAGE = 70;
+/**
+ * A Gasser's death cloud (ZOMBIES.md: "bursts into a green cloud when it dies: the cloud hurts and blurs your view for
+ * 4 s"): `r` m round, lasts `time` s, `dps` to anyone in it, and each tick in it renews `blur` s of blurred view.
+ */
+export const GAS_CLOUD = { r: 3.2, time: 6, dps: 8, blur: 4, tick: 0.5 } as const;
+/**
+ * The Major (ZOMBIES.md: "He slams the ground and calls up Shamblers"): at most every `every` s, one of his slams
+ * calls `n` Shamblers up out of the mud `rMin`–`rMax` m round him. Anyone else within `splash` m of him when a blow lands
+ * takes `splashDmg` (the shockwave). He climbs out of the central crater, at `from`.
+ */
+export const MAJOR = { every: 14, n: 5, rMin: 3, rMax: 6.5, splash: 4.5, splashDmg: 30, from: [0, -0.5, 3.5] } as const;
 
 /** A player standing above ground (not down in a trench, dugout or tunnel) is exposed (ZOMBIES.md). */
 const EXPOSED_Y = -0.6;
@@ -141,8 +161,17 @@ export class ZombieTest {
   private shells: Shelling;
   /** Guns thrown or lying about (owner, after the playtest). */
   private guns: GunDrops;
-  /** Players who've had their free crate refill this wave. */
+  /** Players who've had their free crate refill (once a game, owner round 7; then it's paid). */
   private crateUsed = new Set<number>();
+  /** Which of the layout's crate spots has the crate this game (picked at random each new game). */
+  private crateSpot = 0;
+  /** Gasser clouds hanging in the air: where, time left, time to the next damage tick. */
+  private gas: { x: number; y: number; z: number; t: number; tick: number }[] = [];
+  /** Seconds until the Major can call up the dead again. */
+  private majorCallT = 0;
+  /** This wave's airdrop: when it launches (s into the wave), and the one in progress (plane, falling, on the ground). */
+  private airAt = -1;
+  private air: { stage: 'plane' | 'fall' | 'ground'; t: number; x: number; y: number; z: number } | null = null;
   private seeds: Int32Array;
   private deadT: Float32Array;
   private seedSeq = 1;
@@ -194,6 +223,7 @@ export class ZombieTest {
     this.isSurface = new Uint8Array(nav.count);
     for (let i = 0; i < this.surface.length; i++) this.isSurface[this.surface[i]!] = 1;
     this.initGates();
+    this.buyCentres = this.layout.wallBuys.map((w) => wallGunCentre(w, map.blocks));
   }
 
   /** Walkable nodes zombies may climb out of (owner: the surface only — never in trenches, dugouts or tunnels). */
@@ -236,7 +266,13 @@ export class ZombieTest {
     this.repairs.clear();
     this.guns.clear();
     this.crateUsed.clear();
-    this.host.broadcast('zcrate', [1]);
+    this.crateSpot = Math.floor(Math.random() * this.layout.ammoCrates.length);
+    this.gas.length = 0;
+    this.majorCallT = 0;
+    this.airAt = -1;
+    if (this.air) this.host.broadcast('zair', [2]);
+    this.air = null;
+    this.host.broadcast('zcrate', [1, this.crateSpot]);
     this.host.broadcast('zstate', this.stateMsg());
     this.host.broadcast('zdl', []); // nobody's down any more
     this.hudKey = '';
@@ -259,8 +295,50 @@ export class ZombieTest {
     this.host.sendTo(id, 'zpts', [this.pointsOf(id), 0]);
     this.host.sendTo(id, 'zhud', this.hudMsg());
     this.host.sendTo(id, 'zstate', this.stateMsg());
-    this.host.sendTo(id, 'zcrate', [this.crateUsed.has(id) ? 0 : 1]);
+    this.host.sendTo(id, 'zcrate', [this.crateUsed.has(id) ? 0 : 1, this.crateSpot]);
     this.guns.welcome((msg) => this.host.sendTo(id, 'zgun', msg));
+    if (this.air && this.air.stage !== 'plane') this.host.sendTo(id, 'zair', [4, round(this.air.x), round(this.air.y), round(this.air.z)]);
+  }
+
+  // ---- airdrops ------------------------------------------------------------------------------------------------------
+
+  /** A plane comes over: the crate's spot is picked now (on the surface near someone), the plane's line runs over it. */
+  private launchAirdrop() {
+    if (!this.tgt.length || this.air) return;
+    const t = this.tgt[Math.floor(Math.random() * this.tgt.length)]!;
+    const pt = this.pickSpot(t, AIRDROP.dist[0], AIRDROP.dist[1]);
+    if (!pt) return;
+    this.air = { stage: 'plane', t: 0, ...pt };
+    // 'zair' [0, x, y, z, bearing]: the plane (heard and seen); it's over the spot halfway through its pass.
+    this.host.broadcast('zair', [0, round(pt.x), round(pt.y), round(pt.z), round(Math.random() * Math.PI * 2)]);
+  }
+
+  private tickAirdrop(dt: number) {
+    const a = this.air;
+    if (!a) return;
+    a.t += dt;
+    if (a.stage === 'plane' && a.t >= AIRDROP.plane / 2) {
+      a.stage = 'fall';
+      a.t = 0;
+      this.host.broadcast('zair', [1, round(a.x), round(a.y), round(a.z)]); // the crate leaves the plane
+    } else if (a.stage === 'fall' && a.t >= AIRDROP.fall) {
+      a.stage = 'ground';
+      a.t = 0;
+    } else if (a.stage === 'ground' && a.t >= AIRDROP.lasts) {
+      this.air = null;
+      this.host.broadcast('zair', [2]);
+    }
+  }
+
+  /** Someone pressing E at the crate: theirs. */
+  private takeAirdrop(p: ZPlayer): boolean {
+    const a = this.air, f = p.body.feet;
+    if (!a || a.stage !== 'ground' || Math.hypot(a.x - f.x, a.z - f.z) > AIRDROP.reach || Math.abs(a.y - f.y) > 1.5) return false;
+    this.air = null;
+    this.host.broadcast('zair', [2]);
+    this.host.resupply(p.id);
+    this.host.notice(`${p.name} grabbed the supplies`);
+    return true;
   }
 
   /** 'zhud' [wave, phase (0 break, 1 wave), break seconds left, ready, standing]. */
@@ -322,8 +400,19 @@ export class ZombieTest {
         const t = this.tgt[h.evArg[e]!];
         const kind = ZOMBIE_STATS[h.kind[i]!]!.id;
         if (t) this.host.hurt(t.id, SWIPE_DAMAGE[kind] ?? 35, h.x[i]!, h.z[i]!);
+        if (kind === 'major') this.majorSlam(i, t?.id ?? -1);
       } else if (type === ZEvent.Tear) this.tear(h.evArg[e]!, ZOMBIE_STATS[h.kind[i]!]!.id);
+      else if (type === ZEvent.Charge) this.host.broadcast('zev', [11, i]);
+      else if (type === ZEvent.Ram) {
+        const t = this.tgt[h.evArg[e]!];
+        if (t) this.host.hurt(t.id, RAM_DAMAGE, h.x[i]!, h.z[i]!);
+        this.host.broadcast('zev', [12, i]);
+      } else if (type === ZEvent.Burrow) this.host.broadcast('zev', [13, i]);
+      else if (type === ZEvent.Emerge) this.host.broadcast('zev', [14, i]);
     }
+    this.tickGas(dt);
+    this.tickAirdrop(dt);
+    this.majorCallT -= dt;
     this.recycle(dt);
     // Free dead slots once the death animation has played on clients.
     for (let i = 0; i < h.cap; i++) {
@@ -392,7 +481,8 @@ export class ZombieTest {
     const left = this.horde.planks[b] ?? 0;
     if (left <= 0 || this.tearCd[b]! > 0) return;
     this.tearCd[b] = BREACH.tearGap;
-    this.horde.setPlanks(b, Math.max(0, left - (kind === 'brute' || kind === 'major' ? 2 : 1)));
+    // A Brute (or the Major) smashes the whole barricade at once (ZOMBIES.md).
+    this.horde.setPlanks(b, kind === 'brute' || kind === 'major' ? 0 : left - 1);
     this.host.broadcast('zstate', this.stateMsg());
   }
 
@@ -530,15 +620,14 @@ export class ZombieTest {
     for (const d of this.host.humans()) {
       if (d !== p && d.zDowned && Math.hypot(d.body.feet.x - f.x, d.body.feet.y - f.y, d.body.feet.z - f.z) < DOWNED_RANGE) return;
     }
+    if (this.takeAirdrop(p)) return;
+    // A wall gun you're looking at (only then: owner, round 8).
+    const buy = this.aimedBuy(p);
+    if (buy >= 0) return this.buyWall(p, buy);
     const lying = this.guns.nearest(f.x, f.y, f.z);
     if (lying && Math.hypot(lying.x - f.x, lying.z - f.z) < PICKUP_R * 0.75) return this.guns.pickUp(lying, p.id);
-    let crate = -1, crateD = USE_RANGE;
-    this.layout.ammoCrates.forEach((c, i) => {
-      if (Math.abs(c.p[1] - f.y) > 1.2) return;
-      const d = Math.hypot(c.p[0] - f.x, c.p[2] - f.z);
-      if (d < crateD) { crateD = d; crate = i; }
-    });
-    if (crate >= 0) return this.useCrate(p);
+    const c = this.layout.ammoCrates[this.crateSpot];
+    if (c && Math.abs(c.p[1] - f.y) <= 1.2 && Math.hypot(c.p[0] - f.x, c.p[2] - f.z) < USE_RANGE) return this.useCrate(p);
     if (lying) return this.guns.pickUp(lying, p.id);
     let gate = -1, gateD = USE_RANGE;
     this.layout.gates.forEach((g, i) => {
@@ -546,21 +635,26 @@ export class ZombieTest {
       const d = gateReach(g, f);
       if (d < gateD) { gateD = d; gate = i; }
     });
-    let buy = -1, buyD = USE_RANGE;
-    this.layout.wallBuys.forEach((w, i) => {
-      if (Math.abs(w.p[1] - (f.y + 1)) > 1.6) return;
-      const d = Math.hypot(w.p[0] - f.x, w.p[2] - f.z);
-      if (d < buyD) { buyD = d; buy = i; }
-    });
-    if (gate >= 0 && (buy < 0 || gateD <= buyD)) {
+    if (gate >= 0) {
       const g = this.layout.gates[gate]!;
       if (this.pointsOf(p.id) < g.cost) return this.host.sendTo(p.id, 'notice', `You need ${g.cost} points`);
       this.award(p.id, -g.cost);
       this.openGate(gate);
       this.host.notice(`${p.name} ${g.done}`);
-      return;
     }
-    if (buy >= 0) {
+  }
+
+  /** Where each wall gun hangs (for the aim test). */
+  private buyCentres: [number, number, number][] = [];
+  private aimedBuy(p: ZPlayer): number {
+    const f = p.body.feet;
+    const eye = { x: f.x, y: f.y + (p.body.move.crouched ? PLAYER.crouchEye : PLAYER.standEye), z: f.z };
+    const c = Math.cos(p.pitch);
+    return aimedWallBuy(this.layout.wallBuys, this.buyCentres, eye, { x: -Math.sin(p.yaw) * c, y: Math.sin(p.pitch), z: -Math.cos(p.yaw) * c });
+  }
+
+  private buyWall(p: ZPlayer, buy: number) {
+    {
       const w = this.layout.wallBuys[buy]!;
       const owned = p.loadoutIds[0] === w.weapon || p.loadoutIds[1] === w.weapon;
       const cost = owned ? Math.round(w.cost / 2) : w.cost;
@@ -584,7 +678,7 @@ export class ZombieTest {
     if (this.pointsOf(p.id) < cost) return this.host.sendTo(p.id, 'notice', `You need ${cost} points`);
     if (cost) this.award(p.id, -cost);
     this.crateUsed.add(p.id);
-    this.host.sendTo(p.id, 'zcrate', [0]);
+    this.host.sendTo(p.id, 'zcrate', [0, this.crateSpot]);
     this.host.refillAmmo(p.id, w);
   }
 
@@ -605,10 +699,7 @@ export class ZombieTest {
    */
   private startWave() {
     this.wave++;
-    if (this.crateUsed.size) {
-      this.crateUsed.clear();
-      this.host.broadcast('zcrate', [1]); // a free refill again
-    }
+    this.airAt = this.wave >= AIRDROP.fromWave ? AIRDROP.at[0] + Math.random() * (AIRDROP.at[1] - AIRDROP.at[0]) : -1;
     this.horde.wave = this.wave;
     const players = Math.max(1, this.tgt.length);
     // 3x the zombies at about a third of the health (owner, after Z1).
@@ -658,6 +749,10 @@ export class ZombieTest {
   private tickWave(dt: number) {
     const h = this.horde;
     this.waveT += dt;
+    if (this.airAt >= 0 && this.waveT >= this.airAt) {
+      this.airAt = -1;
+      this.launchAirdrop();
+    }
     const cap = this.cap();
     // Due spawns, while there's room under the cap (the rest wait their turn).
     while (this.plan.length && this.plan[0]!.at <= this.waveT && h.alive < cap && this.tgt.length) {
@@ -730,6 +825,8 @@ export class ZombieTest {
   }
 
   private spawnPlanned(p: Planned): boolean {
+    // The Major climbs out of the central crater (ZOMBIES.md), wherever his surge comes from.
+    if (p.kind === 'major') return this.spawnAt('major', MAJOR.from[0], MAJOR.from[1], MAJOR.from[2]);
     if (p.group < 0) {
       const t = this.tgt[Math.floor(Math.random() * this.tgt.length)]!;
       return this.spawnAround(t, p.kind, 15, 30);
@@ -848,7 +945,7 @@ export class ZombieTest {
     let best: { i: number; t: number; head: boolean } | null = null;
     for (let i = 0; i < h.cap; i++) {
       const st = h.state[i];
-      if (st === ZState.Free || st === ZState.Dead) continue;
+      if (st === ZState.Free || st === ZState.Dead || h.underground(i)) continue;
       const kind = ZOMBIE_STATS[h.kind[i]!]!.id;
       const s = SCALE[kind] ?? 1;
       // Into the zombie's frame (feet at 0, facing −Z), unscaled.
@@ -872,7 +969,7 @@ export class ZombieTest {
   /** Damage a zombie. Returns true if it died. `fromYaw` = the shooter's yaw (which way it falls). */
   damage(i: number, amount: number, head: boolean, fromYaw: number, at: Vec3, by?: { id: number; knife: boolean }): boolean {
     const h = this.horde;
-    if (h.state[i] === ZState.Free || h.state[i] === ZState.Dead) return false;
+    if (h.state[i] === ZState.Free || h.state[i] === ZState.Dead || h.underground(i)) return false;
     const dealt = Math.min(amount, Math.max(0, h.hp[i]!));
     h.hp[i]! -= amount;
     this.host.broadcast('zev', [10, i, round(at.x), round(at.y), round(at.z), head ? 1 : 0]);
@@ -886,7 +983,44 @@ export class ZombieTest {
     // The head only comes off now and then (owner): most fall with it on, so you can't be sure they're done.
     const pop = head && Math.random() < HEAD_POP;
     this.host.broadcast('zev', [9, i, pop ? 1 : 0, dir]);
+    if (ZOMBIE_STATS[h.kind[i]!]!.id === 'gasser') this.gas.push({ x: h.x[i]!, y: h.y[i]!, z: h.z[i]!, t: GAS_CLOUD.time, tick: 0 });
     return true;
+  }
+
+  /** Gasser clouds: hurt and blur whoever stands in one. */
+  private tickGas(dt: number) {
+    for (let g = this.gas.length - 1; g >= 0; g--) {
+      const c = this.gas[g]!;
+      c.t -= dt;
+      c.tick -= dt;
+      if (c.tick <= 0) {
+        c.tick = GAS_CLOUD.tick;
+        for (const p of this.tgt) {
+          if (Math.hypot(p.x - c.x, p.z - c.z) > GAS_CLOUD.r || Math.abs(p.y - c.y) > 2.2) continue;
+          this.host.hurt(p.id, GAS_CLOUD.dps * GAS_CLOUD.tick, c.x, c.z);
+          this.host.sendTo(p.id, 'zgas', [GAS_CLOUD.blur]);
+        }
+      }
+      if (c.t <= 0) this.gas.splice(g, 1);
+    }
+  }
+
+  /**
+   * One of the Major's blows landed: the shockwave hits everyone else close to him, and now and then the slam calls the
+   * dead up out of the mud around him.
+   */
+  private majorSlam(i: number, targetId: number) {
+    const h = this.horde;
+    for (const p of this.tgt) {
+      if (p.id !== targetId && Math.hypot(p.x - h.x[i]!, p.z - h.z[i]!) < MAJOR.splash) this.host.hurt(p.id, MAJOR.splashDmg, h.x[i]!, h.z[i]!);
+    }
+    if (this.majorCallT > 0 || this.phase !== 'wave') return;
+    this.majorCallT = MAJOR.every;
+    this.host.broadcast('zev', [15, i]);
+    for (let n = 0; n < MAJOR.n; n++) {
+      const a = Math.random() * Math.PI * 2, r = MAJOR.rMin + Math.random() * (MAJOR.rMax - MAJOR.rMin);
+      this.spawnAt('shambler', h.x[i]! + Math.sin(a) * r, h.y[i]!, h.z[i]! + Math.cos(a) * r);
+    }
   }
 
   /** Frag / fire: every zombie within `r` of the point takes damage falling off to 0 at the edge. */
@@ -896,6 +1030,15 @@ export class ZombieTest {
       if (h.state[i] === ZState.Free || h.state[i] === ZState.Dead) continue;
       const d = Math.hypot(h.x[i]! - x, (h.y[i]! - y) * 0.7, h.z[i]! - z);
       if (d < r) this.damage(i, dmg * (1 - d / r), false, fromYaw, { x: h.x[i]!, y: h.y[i]! + 1, z: h.z[i]! }, ownerId !== undefined ? { id: ownerId, knife: false } : undefined);
+    }
+  }
+
+  /** A fire's damage tick: every zombie standing in the fire takes the same `dmg` (no falloff to the edge). */
+  burnArea(a: GrenadeArea, dmg: number, fromYaw: number, ownerId: number) {
+    const h = this.horde;
+    for (let i = 0; i < h.cap; i++) {
+      if (h.state[i] === ZState.Free || h.state[i] === ZState.Dead) continue;
+      if (inFire(a, h.x[i]!, h.y[i]!, h.z[i]!)) this.damage(i, dmg, false, fromYaw, { x: h.x[i]!, y: h.y[i]! + 1, z: h.z[i]! }, { id: ownerId, knife: false });
     }
   }
 

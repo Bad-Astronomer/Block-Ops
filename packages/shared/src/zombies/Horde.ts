@@ -27,6 +27,10 @@ export const enum ZState {
   Air = 5,
   Climb = 6,
   Dead = 7,
+  /** Brute: running flat out in a straight line (after a wind-up in Coil). */
+  Charge = 8,
+  /** Sapper: digging in (timer > 0), then moving underground (hidden, can't be hit) to come up next to someone. */
+  Burrow = 9,
 }
 
 export const enum ZEvent {
@@ -37,6 +41,14 @@ export const enum ZEvent {
   Landed = 4,
   /** Tearing a plank off a boarded breach: `arg` = breach index. */
   Tear = 5,
+  /** A Brute winds up to charge (`arg` = target). */
+  Charge = 6,
+  /** The charge hit someone (`arg` = target). */
+  Ram = 7,
+  /** A Sapper digs in. */
+  Burrow = 8,
+  /** …and comes up out of the ground. */
+  Emerge = 9,
 }
 
 export interface ZombieKindStats {
@@ -53,6 +65,10 @@ export interface ZombieKindStats {
   radius: number;
   /** Leaps at you from 2.8–6 m. */
   lunge?: boolean;
+  /** Brute (ZOMBIES.md): charges in a straight line from 5–14 m; sidestep it. */
+  charge?: boolean;
+  /** Sapper (ZOMBIES.md): digs in and comes up next to a player. */
+  burrow?: boolean;
   /** Seconds to climb a jump edge (1 m ledge). */
   climb: number;
   hp: number;
@@ -65,8 +81,8 @@ export const ZOMBIE_STATS: ZombieKindStats[] = [
   { id: 'lunger', speed: [2.8, 3.6], reach: 1.5, wind: 0.3, cooldown: 0.9, turn: 6, radius: 0.36, lunge: true, climb: 0.5, hp: 40 },
   { id: 'crawler', speed: [1.3, 1.8], reach: 1.3, wind: 0.35, cooldown: 1, turn: 2.6, radius: 0.36, climb: 0.9, hp: 30 },
   { id: 'gasser', speed: [1.3, 1.8], reach: 1.5, wind: 0.4, cooldown: 1.1, turn: 2.8, radius: 0.48, climb: 0.8, hp: 50 },
-  { id: 'brute', speed: [1.9, 2.3], reach: 2.1, wind: 0.45, cooldown: 1.5, turn: 2.2, radius: 0.6, climb: 0.9, hp: 450 },
-  { id: 'sapper', speed: [2.4, 2.9], reach: 1.5, wind: 0.33, cooldown: 0.9, turn: 4, radius: 0.38, climb: 0.5, hp: 45 },
+  { id: 'brute', speed: [1.9, 2.3], reach: 2.1, wind: 0.45, cooldown: 1.5, turn: 2.2, radius: 0.6, charge: true, climb: 0.9, hp: 450 },
+  { id: 'sapper', speed: [2.4, 2.9], reach: 1.5, wind: 0.33, cooldown: 0.9, turn: 4, radius: 0.38, burrow: true, climb: 0.5, hp: 45 },
   { id: 'major', speed: [1.3, 1.3], reach: 4.2, wind: 0.9, cooldown: 3.2, turn: 1.6, radius: 1.3, climb: 1.2, hp: 2600 },
 ];
 export const zombieKindIndex = (id: string) => ZOMBIE_STATS.findIndex((k) => k.id === id);
@@ -84,6 +100,17 @@ export type LosFn = (ax: number, ay: number, az: number, bx: number, by: number,
 const GRAVITY = 22;
 const RISE_TIME = 1.6;
 const COIL_TIME = 0.38;
+/**
+ * Brute charge (owner, ZOMBIES.md: "charges in a straight line; sidestep the charge, then shoot its back"): a roaring
+ * wind-up (s), then flat out (m/s) for up to CHARGE_TIME s along the line it locked at the end of the wind-up. Hitting a
+ * wall stops it (stunned for CHARGE_STUN s: the moment to shoot its back). Every [min, max] s at most.
+ */
+export const BRUTE_CHARGE = { wind: 0.8, speed: 8.5, time: 1.6, stun: 1.4, range: [5, 14], every: [7, 10] } as const;
+/**
+ * Sapper (ZOMBIES.md: "digs underground and comes up next to a player"): digs in for `dig` s when 9–45 m from someone,
+ * moves underground at `speed` m/s (hidden, can't be shot) and comes up `near` m from them, at most every [min, max] s.
+ */
+export const SAPPER_BURROW = { dig: 1.1, speed: 7, near: 2.4, maxTime: 7, range: [9, 45], every: [12, 17] } as const;
 /** Nodes expanded per tick by the flow-field build (≈ 0.3–0.6 ms). */
 const FLOW_BUDGET = 5000;
 /** Rebuild the field at least this often (s), and sooner when a player moves to another node. */
@@ -452,7 +479,13 @@ export class Horde {
         return;
       case ZState.Coil:
         this.speed[i] = 0;
-        if (tg) this.face(i, tg.x - px, tg.z - pz, st.turn, dt);
+        if (tg) this.face(i, tg.x - px, tg.z - pz, st.charge ? st.turn * 1.5 : st.turn, dt);
+        if (this.timer[i]! <= 0 && st.charge) {
+          // Locked in: run the way it's facing now.
+          this.state[i] = ZState.Charge;
+          this.timer[i] = BRUTE_CHARGE.time;
+          return;
+        }
         if (this.timer[i]! <= 0) {
           // Leap: low and fast, straight at where they are.
           const yaw = this.yaw[i]!;
@@ -465,6 +498,12 @@ export class Horde {
         return;
       case ZState.Air:
         this.tickAir(i, dt, st);
+        return;
+      case ZState.Charge:
+        this.tickCharge(i, dt, st);
+        return;
+      case ZState.Burrow:
+        this.tickBurrow(i, dt, tg);
         return;
       case ZState.Climb: {
         // Clamber up a ledge: across, with the height eased in front-loaded.
@@ -514,6 +553,28 @@ export class Horde {
       this.sight[i] =
         dT < 14 && Math.abs(dyT) < 0.7 && walk < dT * 1.35 + 1.5 && this.walkable(px, this.y[i]!, pz, tg.x, tg.z) &&
         (!this.los || this.los(px, this.y[i]! + 1.2, pz, tg.x, tg.y + 1.2, tg.z)) ? 1 : 0;
+    }
+    // Brute: charge from mid range when in sight and roughly lined up (it turns the rest of the way while winding up).
+    if (st.charge && this.sight[i] && dT > BRUTE_CHARGE.range[0] && dT < BRUTE_CHARGE.range[1] && this.lungeCd[i]! <= 0) {
+      const want = Math.atan2(-dxT, -dzT);
+      if (Math.abs(wrap(want - this.yaw[i]!)) < 0.7) {
+        this.state[i] = ZState.Coil;
+        this.timer[i] = BRUTE_CHARGE.wind;
+        this.lungeCd[i] = BRUTE_CHARGE.every[0] + this.rnd() * (BRUTE_CHARGE.every[1] - BRUTE_CHARGE.every[0]);
+        this.emit(ZEvent.Charge, i, t);
+        this.speed[i] = 0;
+        return;
+      }
+    }
+    // Sapper: far from them → dig in.
+    if (st.burrow && dT > SAPPER_BURROW.range[0] && dT < SAPPER_BURROW.range[1] && this.lungeCd[i]! <= 0) {
+      this.state[i] = ZState.Burrow;
+      this.timer[i] = SAPPER_BURROW.dig;
+      this.stuckT[i] = 0;
+      this.lungeCd[i] = SAPPER_BURROW.every[0] + this.rnd() * (SAPPER_BURROW.every[1] - SAPPER_BURROW.every[0]);
+      this.emit(ZEvent.Burrow, i, t);
+      this.speed[i] = 0;
+      return;
     }
     // Lunge from mid range when in sight and lined up.
     if (st.lunge && this.sight[i] && dT > 2.8 && dT < 6 && this.lungeCd[i]! <= 0) {
@@ -743,6 +804,81 @@ export class Horde {
     this.dropTo[i] = m;
     this.state[i] = ZState.Air;
     this.face(i, dx, dz, 99, 1);
+  }
+
+  /** Underground right now (a Sapper on the move): hidden from bullets and blasts. */
+  underground(i: number): boolean {
+    return this.state[i] === ZState.Burrow && this.timer[i]! <= 0;
+  }
+
+  /** Brute charge: straight ahead, flat out; a wall ends it in a stun, a player in the way gets rammed. */
+  private tickCharge(i: number, dt: number, st: ZombieKindStats) {
+    const px = this.x[i]!, pz = this.z[i]!;
+    const fx = -Math.sin(this.yaw[i]!), fz = -Math.cos(this.yaw[i]!);
+    const step = BRUTE_CHARGE.speed * dt;
+    this.moveOnGrid(i, px + fx * step, pz + fz * step);
+    const moved = Math.hypot(this.x[i]! - px, this.z[i]! - pz);
+    this.speed[i] = moved / dt;
+    for (let t = 0; t < this.targets.length; t++) {
+      const tg = this.targets[t]!;
+      if (!tg.alive || Math.abs(tg.y - this.y[i]!) > 1.6) continue;
+      if (Math.hypot(tg.x - this.x[i]!, tg.z - this.z[i]!) < st.radius + 0.75) {
+        this.emit(ZEvent.Ram, i, t);
+        this.state[i] = ZState.Chase;
+        this.cool[i] = st.cooldown;
+        return;
+      }
+    }
+    if (moved < step * 0.35) {
+      // Into a wall: stunned for a moment (standing, like rising: no swing at the end of it).
+      this.state[i] = ZState.Rise;
+      this.timer[i] = BRUTE_CHARGE.stun;
+      this.speed[i] = 0;
+      return;
+    }
+    if (this.timer[i]! <= 0) {
+      this.state[i] = ZState.Chase;
+      this.cool[i] = 0.4;
+    }
+  }
+
+  /** Sapper: dig in (timer), then go straight for them under the ground and come up beside them. */
+  private tickBurrow(i: number, dt: number, tg: HordeTarget | null) {
+    if (this.timer[i]! > 0) {
+      this.speed[i] = 0;
+      return;
+    }
+    this.stuckT[i]! += dt;
+    const px = this.x[i]!, pz = this.z[i]!;
+    if (!tg) return this.emerge(i, px, this.y[i]!, pz);
+    const dx = tg.x - px, dz = tg.z - pz, d = Math.hypot(dx, dz) || 1;
+    if (d < SAPPER_BURROW.near + 0.6 || this.stuckT[i]! > SAPPER_BURROW.maxTime) return this.emerge(i, tg.x, tg.y, tg.z);
+    const step = Math.min(d, SAPPER_BURROW.speed * dt);
+    this.x[i] = px + (dx / d) * step;
+    this.z[i] = pz + (dz / d) * step;
+    this.yaw[i] = Math.atan2(-dx, -dz);
+    this.speed[i] = SAPPER_BURROW.speed;
+  }
+
+  /** Come up out of the ground near (x, y, z): a free spot a couple of metres away on their level, else the nearest. */
+  private emerge(i: number, x: number, y: number, z: number) {
+    const nav = this.nav;
+    let k = -1;
+    const a0 = this.rnd() * Math.PI * 2;
+    for (let n = 0; n < 8 && k < 0; n++) {
+      const a = a0 + (n * Math.PI) / 4;
+      const c = nav.nodeAt(x + Math.sin(a) * SAPPER_BURROW.near, z + Math.cos(a) * SAPPER_BURROW.near, y, 0.6, 0.6);
+      if (c >= 0 && !this.blockedNodes?.[c]) k = c;
+    }
+    if (k < 0) k = nav.nearest(x, y, z);
+    if (k < 0) k = this.node[i]!;
+    this.x[i] = nav.px[k]!; this.y[i] = nav.py[k]!; this.z[i] = nav.pz[k]!;
+    this.node[i] = k;
+    this.yaw[i] = Math.atan2(-(x - this.x[i]!), -(z - this.z[i]!));
+    this.state[i] = ZState.Rise;
+    this.timer[i] = RISE_TIME * 0.45;
+    this.speed[i] = 0;
+    this.emit(ZEvent.Emerge, i);
   }
 
   /** Ballistic (drops and lunges): fly, stop at walls, land on the first floor under us. */

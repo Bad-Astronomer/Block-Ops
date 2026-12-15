@@ -52,7 +52,9 @@ import {
   type SnapshotMsg,
   type SpawnMsg,
   type WeaponInput,
-  applyDowned, NOT_WIRE, DEEP_MUD, applyMud, inDeepMud, SHELL_WHISTLE } from '@blockops/shared';
+  applyDowned, NOT_WIRE, DEEP_MUD, applyMud, inDeepMud, SHELL_WHISTLE, ZOMBIES_NADES, AIRDROP } from '@blockops/shared';
+
+const NO_HIDDEN_NADES: readonly string[] = [];
 import { Input } from '../input/Input.ts';
 import { Renderer } from '../render/Renderer.ts';
 import { buildMapMeshes } from '../render/MapBuilder.ts';
@@ -205,6 +207,8 @@ export class Game {
   private mapMid = new THREE.Vector3();
   /** You're down (Zombies): crawl, pistol only (the server applies the same). */
   private zDowned = false;
+  /** Seconds of gas-blurred view left (a Gasser's cloud). */
+  private zGas = 0;
   private zDownedIds: number[] = [];
   /** The map's own fog, put back when you leave a Zombies room. */
   private zFogBase: { near: number; far: number } | null = null;
@@ -674,10 +678,22 @@ export class Game {
     remotes.myId = welcome.id;
     const zombies = (this.zombies = new ZombiesClient(this.effects));
     this.scene.add(zombies.group);
+    const sfx = this.sfx;
+    zombies.sounds = {
+      voice: (pool, style, x, y, z, dist, rate, gain, group) => sfx.zombieVoice(pool, style, x, y, z, dist, rate, gain, group),
+      breath: (x, y, z) => sfx.zombieBreath(x, y, z),
+      step: (x, y, z, dist, heavy) => sfx.zombieStep(x, y, z, dist, heavy),
+      burst: (x, y, z, dist) => sfx.smokePop(x, y, z, dist),
+      grain: (x, y, z, dist, gain) => sfx.zombieGrain(x, y, z, dist, gain),
+    };
+    this.zhud.onWave = (start) => sfx.waveHorn(!start);
     net.onZSnap = (m) => zombies.onSnap(m);
     net.onZEvent = (m) => zombies.onEvent(m);
     net.onZHud = (m) => this.zhud.onState(m);
-    net.onZPoints = (m) => this.zhud.onPoints(m);
+    net.onZPoints = (m) => {
+      this.zhud.onPoints(m);
+      if ((m[1] ?? 0) < 0) this.sfx.buy(); // spent points: a buy
+    };
     net.onZState = (m) => {
       if (!this.zworld) {
         this.zworld = new ZombiesWorld(this.effects);
@@ -686,6 +702,14 @@ export class Game {
         this.shellArcs.onDistant = (x, y, z) => this.sfx.distantGun(x, y, z);
         this.scene.add(this.shellArcs.group);
         this.zworld.attachPhysics(physics.world);
+        // Airdrops: the plane's drone along its 1 km pass (over the drop spot halfway), and the crate thudding down.
+        this.zworld.onPlane = (x, z, b) => this.sfx.planeFlyover(x - Math.sin(b) * 500, z - Math.cos(b) * 500, x + Math.sin(b) * 500, z + Math.cos(b) * 500, AIRDROP.alt, AIRDROP.plane);
+        this.zworld.onCrateLand = (x, y, z) => this.sfx.zombieStep(x, y, z, this.camera.position.distanceTo(this.boomPos.set(x, y, z)), 1);
+        this.zworld.onGateOpen = (kind, x, y, z) => this.sfx.gateOpen(kind, x, y, z, this.camera.position.distanceTo(this.boomPos.set(x, y, z)));
+        this.zworld.onTear = (x, y, z) => {
+          const d = this.camera.position.distanceTo(this.boomPos.set(x, y, z));
+          if (d < 45) this.sfx.plankTear(x, y, z, d);
+        };
         this.zworld.onPlank = (x, y, z) => {
           // A plank nailed back on: a knock on wood, if you're close enough to hear it.
           if (this.camera.position.distanceTo(this.boomPos.set(x, y, z)) < 14) this.sfx.land(6, 'wood');
@@ -693,15 +717,21 @@ export class Game {
         if (s.remotes) s.remotes.sinkAt = (x, y) => (inDeepMud(x, y) ? DEEP_MUD.sink : 0); // others sink in deep mud too
       }
       this.zworld.onState(m);
+      if (net.lastZCrate) net.onZCrate(net.lastZCrate); // the crate's spot may have come before the world existed
     };
     net.onZAmmo = (m) => {
-      // Spare ammo per gun slot (+ magazines after a gun swap).
+      // Spare ammo per gun slot (+ magazines after a gun swap). A plain top-up (not a swap, not a spawn): the ammo sound.
+      const before = (s.weapon.st.reserve[0] ?? 0) + (s.weapon.st.reserve[1] ?? 0);
+      if (m.length < 4 && (m[0] ?? -1) + (m[1] ?? -1) > before && performance.now() - s.spawnedAt > 1500) this.sfx.ammo();
       s.weapon.st.reserve[0] = m[0] ?? -1;
       s.weapon.st.reserve[1] = m[1] ?? -1;
       if (m.length >= 4) {
         s.weapon.st.mags[0] = m[2]!;
         s.weapon.st.mags[1] = m[3]!;
       }
+    };
+    net.onZNades = (m) => {
+      for (let k = 0; k < 3; k++) s.weapon.st.mags[3 + k] = m[k] ?? 0;
     };
     net.onZDown = (m) => {
       this.zDowned = m[0] === 1;
@@ -710,16 +740,25 @@ export class Game {
     net.onZRevive = (m) => this.zhud.onRevive(m, net.roster.get(m[0]!)?.name ?? 'them');
     net.onZDownedList = (m) => (this.zDownedIds = Array.isArray(m) ? m : []);
     net.onZOver = (m) => this.zhud.onOver(m);
+    net.onZGas = ([secs = 0]) => (this.zGas = Math.max(this.zGas, secs));
+    net.onZAir = (m) => this.zworld?.onAir(m);
     net.onZGun = (m) => this.zworld?.onGun(m);
-    net.onZCrate = (m) => { if (this.zworld) this.zworld.crateFree = m[0] === 1; };
+    net.onZCrate = (m) => {
+      if (!this.zworld) return;
+      this.zworld.crateFree = m[0] === 1;
+      if (m[1] !== undefined) this.zworld.setCrateSpot(m[1]);
+    };
     net.onZShell = ([phase = 0, x = 0, y = 0, z = 0]) => {
       const at = this.boomPos.set(x, y, z);
       const d = this.camera.position.distanceTo(at);
       if (phase === 0) {
+        // Our guns firing far off (the shells come in from +Z, ShellArcs), then the whistle.
+        this.sfx.artilleryFire(x, y + 60, z + 110);
         this.sfx.incoming(x, y, z, d, SHELL_WHISTLE);
         this.shellArcs?.fire(at, SHELL_WHISTLE);
       }
       else {
+        this.sfx.shellImpact(x, y, z, d);
         // The blast itself comes as a normal 'boom'; a shell throws up far more mud.
         this.effects.cubeBurst(at, [0x3a3128, 0x2c251e, 0x4a3d30, 0x3a3128, 0x241e18, 0x4a3d30], 1.8);
         if (d < 14) this.landDip = Math.max(this.landDip, 0.12 * (1 - d / 14)); // a thump through your boots
@@ -736,6 +775,7 @@ export class Game {
     // Zombies messages sent while the map was loading (the session must exist first: ammo goes into its weapon).
     if (net.lastZState) net.onZState(net.lastZState);
     if (net.lastZAmmo) net.onZAmmo(net.lastZAmmo);
+    if (net.lastZNades) net.onZNades(net.lastZNades);
     if (net.lastZDown) net.onZDown(net.lastZDown);
     if (net.lastZHud) this.zhud.onState(net.lastZHud);
     if (net.lastZPoints) this.zhud.onPoints(net.lastZPoints);
@@ -799,7 +839,10 @@ export class Game {
     };
     net.onDeath = (m: DeathMsg) => this.onDeath(s, m);
     net.onMatch = (m: MatchMsg) => this.onMatch(s, m, nameOf);
-    net.onNotice = (text: string) => this.hud.flashToast(text.toUpperCase());
+    net.onNotice = (text: string) => {
+      this.hud.flashToast(text.toUpperCase());
+      if (/you need|already full|hold the gun|never runs dry/i.test(text)) this.sfx.denied();
+    };
     net.onTune = (o) => {
       applyTuning(o); // same values as the server → prediction stays exact
       this.onTuning(o);
@@ -820,10 +863,21 @@ export class Game {
       this.viewmodel.setHidden(false);
     };
     net.onLoadout = (ids: LoadoutIds) => {
-      // The server swapped our weapons right away (just spawned, not fired yet).
+      // The server swapped our weapons right away (just spawned, not fired yet). Zombies: a gun bought / picked up.
+      const before = [...s.weapon.loadoutIds];
       s.weapon.setLoadout(ids);
-      this.selectSlot(this.wantSlot, true);
-      this.hud.flashToast('LOADOUT UPDATED');
+      let slot = this.wantSlot;
+      if (this.zworld) {
+        // Zombies (owner): a gun you just bought, caught or picked up goes straight into your hands; throw the one you
+        // hold and you're on the pistol. No toast: guns change hands all the time here.
+        let got = -1;
+        for (let i = 0; i < 2; i++) if (ids[i] !== before[i] && WEAPONS[ids[i]!]?.kind === 'gun') got = i;
+        if (got >= 0) {
+          slot = got;
+          if (performance.now() - s.spawnedAt > 1500) this.sfx.weaponGet();
+        } else if (slot < 2 && WEAPONS[ids[slot]!]?.kind !== 'gun') slot = 1;
+      } else this.hud.flashToast('LOADOUT UPDATED');
+      this.selectSlot(slot, true);
       this.onLoadoutChanged();
     };
     net.onNades = (ids: GrenadeIds) => {
@@ -1166,6 +1220,7 @@ export class Game {
         pointLights.steady(`fire${a.id}`, a.x, a.y + 0.7, a.z, FIRE_COLOR, 5 * flick * Math.max(0, fade), 10);
       }
     }
+    if (this.zworld) this.sfx.zombiesOn(); // loads the horde's voices once (Zombies games only)
     this.zombies?.update(frameDt, this.camera.position);
     this.shellArcs?.update(frameDt, this.zhud.inWave, this.mapMid);
     this.zworld?.updateDrops(frameDt);
@@ -1519,6 +1574,7 @@ export class Game {
       this.hud.setHead(headUrl(look.tex));
     }
     this.hud.setLoadout(w.loadout);
+    this.hud.hideNades(this.zworld ? ZOMBIES_NADES.hidden : NO_HIDDEN_NADES); // Zombies: frag + molotov only
     const practice = s.kind === 'practice';
     for (let i = 0; i < w.loadout.length; i++) {
       if (w.loadout[i]!.kind === 'grenade') this.hud.setNadeCount(i, practice ? -1 : (st.mags[i] ?? 0));
@@ -2119,6 +2175,10 @@ export class Game {
     // Flashbang white-out: fully white, then fading over its last FLASH_BLIND.fade s. Dying clears it.
     if (!s.alive) this.blind = 0;
     if (this.blind > 0) this.blind = Math.max(0, this.blind - frameDt);
+    if (this.zGas > 0 || this.zhud.active) {
+      this.zGas = s.alive ? Math.max(0, this.zGas - frameDt) : 0;
+      this.zhud.setGas(Math.min(1, this.zGas / 1.5));
+    }
     this.hud.setFlash(Math.min(1, this.blind / FLASH_BLIND.fade));
     // Fires crackle now and then (positional).
     for (const a of s.nades.areas) {

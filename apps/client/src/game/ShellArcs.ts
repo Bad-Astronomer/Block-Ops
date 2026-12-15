@@ -2,7 +2,8 @@ import * as THREE from 'three';
 
 /**
  * Zombies: what the artillery looks like (owner, after the 5-player playtest: more ambience). Every shell comes in as a
- * big glowing round on a falling arc with a fading trail, landing where it explodes. During a wave the far-off front
+ * dark shell on a falling arc, landing where it explodes. Round 7 (owner): no shooting star. Only the nose glows, a
+ * small oblong orange glow (not the bullet-tracer yellow), with a short faint trail. During a wave the far-off front
  * also keeps flashing on the horizon (through the fog), with now and then a distant shell arcing down far outside the
  * map. Cheap: a few additive meshes and lines, no lights.
  */
@@ -10,7 +11,7 @@ import * as THREE from 'three';
 /** Shells fly in from this side (radians, around +Z), give or take SPREAD. */
 const BEARING = 0;
 const SPREAD = 0.7;
-const TRAIL = 18;
+const TRAIL = 6;
 /** Where the far barrage lands: this far from the map centre (m). */
 const FAR: [number, number] = [120, 230];
 /** A horizon flash every [min, max] s during a wave. */
@@ -37,8 +38,15 @@ export class ShellArcs {
   private arcs: Arc[] = [];
   private flashes: Flash[] = [];
   private flashT = 2;
-  private headGeo = new THREE.CylinderGeometry(0.16, 0.16, 2.4, 6, 1).rotateX(Math.PI / 2);
-  private headMat = new THREE.MeshBasicMaterial({ color: 0xffc27a, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, fog: false });
+  // The shell points down +Z (lookAt aims +Z along its flight): a 1.9 m body, a 0.5 m nose cone in front.
+  private bodyGeo = new THREE.CylinderGeometry(0.16, 0.16, 1.9, 6, 1).rotateX(Math.PI / 2);
+  private noseGeo = new THREE.ConeGeometry(0.16, 0.5, 6, 1).rotateX(Math.PI / 2).translate(0, 0, 1.2);
+  private bodyMat = new THREE.MeshBasicMaterial({ color: 0x3a2a1e, fog: false });
+  /** The glow at the nose: an ellipsoid stretched along the flight, so it reads oblong rather than round. */
+  private tipGeo = new THREE.SphereGeometry(1, 8, 6).scale(0.2, 0.2, 0.55).translate(0, 0, 1.25);
+  private tipMat = new THREE.MeshBasicMaterial({ color: 0xff6a14, blending: THREE.AdditiveBlending, transparent: true, opacity: 0.8, depthWrite: false, fog: false });
+  private haloGeo = new THREE.SphereGeometry(1, 8, 6).scale(0.38, 0.38, 0.95).translate(0, 0, 1.15);
+  private haloMat = new THREE.MeshBasicMaterial({ color: 0xff5a10, blending: THREE.AdditiveBlending, transparent: true, opacity: 0.18, depthWrite: false, fog: false });
   private glowMat: THREE.SpriteMaterial;
   private tmp = new THREE.Vector3();
   private prev = new THREE.Vector3();
@@ -60,19 +68,17 @@ export class ShellArcs {
     this.glowMat = new THREE.SpriteMaterial({ map: tex, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, fog: false });
   }
 
-  /** A shell that lands at `to` in `dur` s. `far` = cosmetic, from the far barrage (smaller, no glow sprite). */
+  /** A shell that lands at `to` in `dur` s. `far` = cosmetic, from the far barrage (drawn bigger, seen from far). */
   fire(to: THREE.Vector3, dur: number, far = false) {
     let a = this.arcs.find((x) => !x.live);
     if (!a) {
-      const head = new THREE.Mesh(this.headGeo, this.headMat);
-      const glow = new THREE.Sprite(this.glowMat);
-      glow.scale.setScalar(3.2);
-      head.add(glow);
+      const head = new THREE.Mesh(this.bodyGeo, this.bodyMat);
+      head.add(new THREE.Mesh(this.noseGeo, this.bodyMat), new THREE.Mesh(this.tipGeo, this.tipMat), new THREE.Mesh(this.haloGeo, this.haloMat));
       const pos = new Float32Array(TRAIL * 3);
       const col = new Float32Array(TRAIL * 3);
       for (let i = 0; i < TRAIL; i++) {
         const k = Math.pow(1 - i / (TRAIL - 1), 1.6);
-        col[i * 3] = 0.85 * k; col[i * 3 + 1] = 0.55 * k; col[i * 3 + 2] = 0.3 * k;
+        col[i * 3] = 0.35 * k; col[i * 3 + 1] = 0.14 * k; col[i * 3 + 2] = 0.03 * k; // faint orange, short
       }
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));

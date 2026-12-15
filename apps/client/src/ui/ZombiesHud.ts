@@ -17,6 +17,8 @@ const CSS = `
 #zm-break .on { color: #d8423a; }
 #zm-pts { position: absolute; right: 22px; top: 16px; font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums;
   opacity: .85; text-shadow: 0 1px 2px rgba(0,0,0,.8); text-align: right; }
+#zm-gas { position: fixed; inset: 0; pointer-events: none; opacity: 0; backdrop-filter: blur(3px);
+  background: radial-gradient(ellipse at center, rgba(90,110,30,.10) 30%, rgba(60,80,15,.55) 100%); }
 .zm-float { position: absolute; right: 22px; top: 40px; font-size: 13px; font-weight: 800; color: #d6d4cf; opacity: 0;
   text-shadow: 0 1px 2px rgba(0,0,0,.8); animation: zm-float 1.1s ease-out forwards; }
 .zm-float.big { color: #d8423a; }
@@ -82,11 +84,15 @@ export class ZombiesHud {
   private points = 0;
   private iReady = false;
 
+  /** A wave starts (true) or is cleared (false): the horn (Game wires it to the sound). */
+  onWave: (start: boolean) => void = () => {};
+
   /** 'zhud' [wave, phase (0 break, 1 wave), break seconds left, ready, standing]. Turns the Zombies HUD on. */
   onState(m: number[]) {
     if (!Array.isArray(m)) return;
     this.activate();
     const [wave = 0, phase = 0, left = 0, ready = 0, standing = 0] = m;
+    if (phase === 0 && this.phase === 1 && wave > 0 && wave === this.lastWave) this.onWave(false); // wave cleared
     this.phase = phase;
     if (wave === 0) this.clearOver();
     this.wave.textContent = roman(wave);
@@ -103,6 +109,7 @@ export class ZombiesHud {
       this.banner.classList.remove('show');
       void this.banner.offsetWidth; // restart the animation
       this.banner.classList.add('show');
+      this.onWave(true);
     }
     this.lastWave = wave;
   }
@@ -145,7 +152,7 @@ export class ZombiesHud {
     const root = document.createElement('div');
     root.id = 'zm-hud';
     root.innerHTML = '<div id="zm-wave"></div><div id="zm-break" hidden></div><div id="zm-pts"></div><div id="zm-banner"></div>' +
-      '<div id="zm-marks"></div><div id="zm-mud" hidden></div><div id="zm-prompt" hidden></div><div id="zm-revive" hidden></div><div id="zm-down" hidden></div><div id="zm-over" hidden></div>';
+      '<div id="zm-gas" hidden></div><div id="zm-marks"></div><div id="zm-mud" hidden></div><div id="zm-prompt" hidden></div><div id="zm-revive" hidden></div><div id="zm-down" hidden></div><div id="zm-over" hidden></div>';
     hud.append(root);
     this.root = root;
     this.wave = root.querySelector('#zm-wave')!;
@@ -261,6 +268,15 @@ export class ZombiesHud {
     this.overShown = false;
     const el = this.el('zm-over');
     if (el) el.hidden = true;
+  }
+
+  /** A Gasser's cloud: your view blurs and greens, `k` 0…1 (fades out as it wears off). */
+  setGas(k: number) {
+    const el = this.root?.querySelector<HTMLElement>('#zm-gas');
+    if (!el) return;
+    const on = k > 0.01;
+    if (el.hidden === on) el.hidden = !on; // no backdrop blur at all while it's off (it costs a full-screen pass)
+    if (on) el.style.opacity = k.toFixed(2);
   }
 
   /** Leaving the room: back to the normal HUD. */

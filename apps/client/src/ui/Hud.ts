@@ -272,6 +272,19 @@ export class Hud {
     if (cur >= 0) this.setSlot(cur, false);
   }
 
+  private hiddenNades: readonly string[] = [];
+  /** Grenade types whose tiles aren't shown (Zombies: no flashbangs or smoke). Cheap to call every frame. */
+  hideNades(types: readonly string[]) {
+    if (types === this.hiddenNades && this.loadout === this.hiddenFor) return;
+    this.hiddenNades = types;
+    this.hiddenFor = this.loadout;
+    this.loadout?.forEach((d, i) => {
+      const el = this.rows[i];
+      if (el && d.kind === 'grenade') el.style.display = types.includes(d.id) ? 'none' : '';
+    });
+  }
+  private hiddenFor: readonly WeaponDef[] | null = null;
+
   /** Grenades left in a slot (−1 = unlimited, practice): one pip each; a used-up tile goes dim. */
   setNadeCount(slot: number, n: number) {
     if (this.nadeCounts[slot] === n) return;

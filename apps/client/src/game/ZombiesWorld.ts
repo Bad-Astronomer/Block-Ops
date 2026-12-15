@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { BREACH, FIRE_STEPS, crateCost, MUDLINE, MUDLINE_LIP_WIRE, MUDLINE_LIP_WIRE_BRIDGE, MUDLINE_LIP_WIRE_LOW, MUDLINE_ZOMBIES, RAPIER, USE_RANGE, WEAPONS, addLipWire, addZombieMapPieces, breachToRepair, gateGroups, gateReach, type BreachDef, type GateDef, type WallBuyDef, type ZombiesLayout } from '@blockops/shared';
+import { AIRDROP, BREACH, CRATE, FIRE_STEPS, crateCost, aimedWallBuy, wallGunCentre, MUDLINE, MUDLINE_LIP_WIRE, MUDLINE_LIP_WIRE_BRIDGE, MUDLINE_LIP_WIRE_LOW, MUDLINE_ZOMBIES, RAPIER, USE_RANGE, WEAPONS, addLipWire, addZombieMapPieces, breachToRepair, gateGroups, gateReach, type BreachDef, type GateDef, type WallBuyDef, type ZombiesLayout } from '@blockops/shared';
 import { WEAPON_MATERIAL, loadWeaponModel } from '../render/WeaponModels.ts';
 import { visualFor } from './WeaponCatalog.ts';
-import { enableFlashlights } from '../render/Flashlights.ts';
+import { enableFlashlights, pointLights } from '../render/Flashlights.ts';
 import type { Effects } from '../render/Effects.ts';
 
 /**
@@ -31,14 +31,30 @@ export class ZombiesWorld {
   /** The guns on the walls: outlined while you aim at one. */
   private wallGuns: WallGun[] = [];
   private aimRay = new THREE.Ray();
-  private aimHit = new THREE.Vector3();
+  /** Where each wall gun hangs, and the one you're looking at (−1 = none). */
+  private buyCentres = MUDLINE_ZOMBIES.wallBuys.map((w) => wallGunCentre(w, MUDLINE.blocks));
+  private aimedBuy = -1;
   /** Nailing a plank back: which breach, and how far into it (s). */
   private repairB = -1;
   private repairT = 0;
   /** Guns thrown or lying on the ground ('zgun'), by id. */
   private drops = new Map<number, Drop>();
-  /** Your free crate refill this wave is still there ('zcrate'). */
+  /** Your one free crate refill is still there ('zcrate'). */
   crateFree = true;
+  /** The crate's spot this game ('zcrate' [free, spot]); only that one is drawn. */
+  private crateSpot = 0;
+  private crateMeshes: THREE.Group[] = [];
+  /** An airdrop's plane starts its pass ('zair' 0): over (x, z), heading `bearing`. For the sound. */
+  onPlane: (x: number, z: number, bearing: number) => void = () => {};
+  /** The airdrop crate hit the ground. */
+  onCrateLand: (x: number, y: number, z: number) => void = () => {};
+  /** The airdrop in progress: the plane (time into its pass) and the crate (falling until it lands, then waiting). */
+  private plane: { g: THREE.Group; x: number; z: number; dx: number; dz: number; t: number } | null = null;
+  private airCrate: { g: THREE.Group; chute: THREE.Object3D; x: number; y: number; z: number; t: number; landed: boolean } | null = null;
+  /** A way opened (gate / wire / sandbags / barricade), at its middle: for the sound. */
+  onGateOpen: (kind: string, x: number, y: number, z: number) => void = () => {};
+  /** A plank was torn off (for the crack). */
+  onTear: (x: number, y: number, z: number) => void = () => {};
   /** A plank went back on (for the knock sound). */
   onPlank: (x: number, y: number, z: number) => void = () => {};
 
@@ -101,13 +117,17 @@ export class ZombiesWorld {
       this.gateBodies.push(null);
       this.group.add(gate);
     }
-    // Ammo crates: a lidded box against the wall, a pale band so it reads in the dark, and the same soft glow behind.
+    // The ammo crate: a lidded box against the wall, a pale band so it reads in the dark, and the same soft glow behind.
+    // Built at every spot; only this game's spot is shown (setCrateSpot).
     const crateMat = new THREE.MeshLambertMaterial({ color: 0x4a4b3c });
     const band = new THREE.MeshLambertMaterial({ color: 0xb8b2a0 });
     for (const c of this.layout.ammoCrates) {
       const g = new THREE.Group();
       g.position.set(c.p[0], c.p[1], c.p[2]);
       g.rotation.y = c.yaw;
+      g.scale.setScalar(CRATE.scale);
+      g.visible = this.crateMeshes.length === this.crateSpot;
+      this.crateMeshes.push(g);
       const box = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.42, 0.36), crateMat);
       box.position.y = 0.21;
       const lid = new THREE.Mesh(new THREE.BoxGeometry(0.94, 0.06, 0.4), dark);
@@ -129,6 +149,13 @@ export class ZombiesWorld {
       this.wallGuns.push(g);
       this.group.add(g.holder);
     }
+  }
+
+  /** This game's crate spot (from 'zcrate'). */
+  setCrateSpot(i: number) {
+    if (i === this.crateSpot || !this.crateMeshes[i]) return;
+    this.crateSpot = i;
+    this.crateMeshes.forEach((g, k) => { g.visible = k === i; });
   }
 
   /** The client's own physics world (movement prediction): closed gates get the same colliders as on the server. */
@@ -160,7 +187,10 @@ export class ZombiesWorld {
     this.layout.breaches.forEach((br, b) => {
       const n = m[1 + b] ?? BREACH.planks;
       if (n === this.planks[b]) return;
-      if (n < this.planks[b]!) this.splinters(br);
+      if (n < this.planks[b]!) {
+        this.splinters(br);
+        this.onTear(br.x, br.y + 0.5, br.z);
+      }
       else {
         this.onPlank(br.x, br.y - 0.5, br.z - br.ground * 0.3);
         if (b === this.repairB) this.repairT = 0; // that one's on: start the next
@@ -175,6 +205,7 @@ export class ZombiesWorld {
       this.open[i] = isOpen;
       this.gateMeshes[i]!.visible = !isOpen;
       if (isOpen) {
+        this.onGateOpen(g.kind, (g.box[0] + g.box[3]) / 2, (g.box[1] + g.box[4]) / 2, (g.box[2] + g.box[5]) / 2);
         const b = this.gateBodies[i];
         if (b && this.world) this.world.removeRigidBody(b);
         this.gateBodies[i] = null;
@@ -193,6 +224,15 @@ export class ZombiesWorld {
       if (Math.hypot(d.x - feet.x, d.y - feet.y, d.z - feet.z) < DOWNED_REACH) return { key: 'Hold E', text: `Pick up ${d.name}`, ok: true };
     }
     if (breachToRepair(this.layout.breaches, this.planks, feet) >= 0) return { key: 'Hold E', text: 'Repair the barricade', ok: true, progress: this.repairB >= 0 ? Math.min(1, this.repairT / BREACH.repair) : -1 };
+    // The wall gun you're looking at (aimAt, same test as the server).
+    const aimed = this.layout.wallBuys[this.aimedBuy];
+    const ac0 = this.airCrate;
+    if (aimed && !(ac0?.landed && Math.hypot(ac0.x - feet.x, ac0.z - feet.z) < AIRDROP.reach && Math.abs(ac0.y - feet.y) < 1.5)) {
+      const name = WEAPONS[aimed.weapon]?.name ?? aimed.weapon;
+      const has = owned.includes(aimed.weapon);
+      const cost = has ? Math.round(aimed.cost / 2) : aimed.cost;
+      return { key: 'E', text: has ? `${name} ammo` : `Buy the ${name}`, cost, ok: points >= cost };
+    }
     // A gun on the ground (same reach and order as the server).
     let lying: Drop | null = null, lyingD = PICKUP_R;
     for (const d of this.drops.values()) {
@@ -201,17 +241,14 @@ export class ZombiesWorld {
       if (dist < lyingD) { lyingD = dist; lying = d; }
     }
     const take = (d: Drop) => ({ key: 'E', text: `Take the ${WEAPONS[d.weapon]?.name ?? 'gun'}`, ok: true });
+    const ac = this.airCrate;
+    if (ac?.landed && Math.hypot(ac.x - feet.x, ac.z - feet.z) < AIRDROP.reach && Math.abs(ac.y - feet.y) < 1.5) return { key: 'E', text: 'Grab the supplies', ok: true };
     if (lying && lyingD < PICKUP_R * 0.75) return take(lying);
-    let crateD = USE_RANGE, crate = false;
-    for (const c of this.layout.ammoCrates) {
-      if (Math.abs(c.p[1] - feet.y) > 1.2) continue;
-      const d = Math.hypot(c.p[0] - feet.x, c.p[2] - feet.z);
-      if (d < crateD) { crateD = d; crate = true; }
-    }
-    if (crate) {
+    const c = this.layout.ammoCrates[this.crateSpot];
+    if (c && Math.abs(c.p[1] - feet.y) <= 1.2 && Math.hypot(c.p[0] - feet.x, c.p[2] - feet.z) < USE_RANGE) {
       const def = held ? WEAPONS[held] : undefined;
       if (def?.kind !== 'gun' || def.class === 'pistol') return { key: 'E', text: 'Ammo crate: hold your main gun to fill it up', ok: false };
-      if (this.crateFree) return { key: 'E', text: `Fill up the ${def.name}, free this wave`, ok: true };
+      if (this.crateFree) return { key: 'E', text: `Fill up the ${def.name}, first one's free`, ok: true };
       const cost = crateCost(this.layout, held!);
       return { key: 'E', text: `Fill up the ${def.name}`, cost, ok: points >= cost };
     }
@@ -222,16 +259,6 @@ export class ZombiesWorld {
       const d = gateReach(g, feet);
       if (d < bestD) { bestD = d; best = { key: 'E', text: g.prompt, cost: g.cost, ok: points >= g.cost }; }
     });
-    for (const w of this.layout.wallBuys) {
-      if (Math.abs(w.p[1] - (feet.y + 1)) > 1.6) continue;
-      const d = Math.hypot(w.p[0] - feet.x, w.p[2] - feet.z);
-      if (d >= bestD) continue;
-      const name = WEAPONS[w.weapon]?.name ?? w.weapon;
-      const has = owned.includes(w.weapon);
-      const cost = has ? Math.round(w.cost / 2) : w.cost;
-      bestD = d;
-      best = { key: 'E', text: has ? `${name} ammo` : `Buy ${name}`, cost, ok: points >= cost };
-    }
     return best;
   }
 
@@ -249,17 +276,12 @@ export class ZombiesWorld {
     this.effects.cubeBurst(new THREE.Vector3(br.x, br.y + 0.6, br.z + br.ground * 0.1), [WOOD, WOOD_DARK, 0x6a5238, WOOD, WOOD_DARK, 0x3a3026], 0.6);
   }
 
-  /** Per frame: outline the wall gun you're pointing at (within reach of buying it, a few metres). */
+  /** Per frame: the wall gun you're looking at (close enough to buy), outlined; E buys only that one. */
   aimAt(camera: THREE.Camera) {
     camera.getWorldPosition(this.aimRay.origin);
     camera.getWorldDirection(this.aimRay.direction);
-    let best: WallGun | null = null, bestD = 4.5;
-    for (const g of this.wallGuns) {
-      if (!g.box || !this.aimRay.intersectBox(g.box, this.aimHit)) continue;
-      const d = this.aimHit.distanceTo(this.aimRay.origin);
-      if (d < bestD) { bestD = d; best = g; }
-    }
-    for (const g of this.wallGuns) if (g.outline) g.outline.visible = g === best;
+    this.aimedBuy = aimedWallBuy(this.layout.wallBuys, this.buyCentres, this.aimRay.origin, this.aimRay.direction);
+    this.wallGuns.forEach((g, i) => { if (g.outline) g.outline.visible = i === this.aimedBuy; });
   }
 
   /** 'zgun': a gun thrown [0, id, weapon, x, y, z, vx, vy, vz], lying [1, id, weapon, x, y, z], or gone [2, id]. */
@@ -283,7 +305,68 @@ export class ZombiesWorld {
   }
 
   /** Per frame: thrown guns fly and tumble; the ones on the ground float, turn and bob (like a dropped item). */
+  /** 'zair': [0, x, y, z, bearing] a plane passes over · [1, x, y, z] the crate drops · [4, x, y, z] it's on the ground · [2] gone. */
+  onAir(m: number[]) {
+    const [kind = 2, x = 0, y = 0, z = 0, bearing = 0] = m;
+    if (kind === 0) {
+      if (this.plane) this.group.remove(this.plane.g);
+      const g = planeModel();
+      g.rotation.y = bearing + Math.PI; // nose along the way it flies
+      this.plane = { g, x, z, dx: Math.sin(bearing), dz: Math.cos(bearing), t: 0 };
+      this.group.add(g);
+      this.onPlane(x, z, bearing);
+      return;
+    }
+    if (this.airCrate) { this.group.remove(this.airCrate.g); this.airCrate = null; }
+    if (kind === 1 || kind === 4) {
+      const g = new THREE.Group();
+      const box = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.7, 0.9), new THREE.MeshLambertMaterial({ color: 0x4d4a36 }));
+      box.position.y = 0.35;
+      const band = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.12, 0.92), new THREE.MeshLambertMaterial({ color: 0xb8b2a0 }));
+      band.position.y = 0.4;
+      const chute = new THREE.Group();
+      const canopy = new THREE.Mesh(new THREE.SphereGeometry(2.2, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2.4), new THREE.MeshLambertMaterial({ color: 0x8c8672, side: THREE.DoubleSide }));
+      canopy.position.y = 4.2;
+      chute.add(canopy);
+      const flare = new THREE.Mesh(new THREE.SphereGeometry(0.09, 6, 4), new THREE.MeshBasicMaterial({ color: 0xff3a22, fog: false }));
+      flare.position.set(0.3, 0.8, 0.3);
+      g.add(box, band, chute, flare);
+      this.airCrate = { g, chute, x, y, z, t: kind === 4 ? AIRDROP.fall : 0, landed: kind === 4 };
+      g.position.set(x, kind === 4 ? y : y + AIRDROP.drop, z);
+      chute.visible = kind !== 4;
+      this.group.add(g);
+    }
+  }
+
+  /** The plane crossing and the crate drifting down (and its red flare, the only light out there). */
+  private updateAir(dt: number) {
+    const p = this.plane;
+    if (p) {
+      p.t += dt;
+      const u = p.t / AIRDROP.plane - 0.5; // 0 = right over the drop spot
+      const d = u * 1000; // a 1 km pass
+      p.g.position.set(p.x + p.dx * d, AIRDROP.alt, p.z + p.dz * d);
+      if (p.t >= AIRDROP.plane) { this.group.remove(p.g); this.plane = null; }
+    }
+    const c = this.airCrate;
+    if (!c) return;
+    if (!c.landed) {
+      c.t += dt;
+      const k = Math.min(1, c.t / AIRDROP.fall);
+      c.g.position.y = c.y + AIRDROP.drop * (1 - k);
+      c.g.rotation.z = Math.sin(c.t * 1.3) * 0.12; // swinging under the canopy
+      if (k >= 1) {
+        c.landed = true;
+        c.g.rotation.z = 0;
+        c.chute.visible = false;
+        this.onCrateLand(c.x, c.y, c.z);
+      }
+    }
+    pointLights.steady('airdrop', c.x, c.g.position.y + 1, c.z, 0xff3a22, c.landed ? 1.6 : 2.2, c.landed ? 7 : 12);
+  }
+
   updateDrops(dt: number) {
+    this.updateAir(dt);
     for (const d of this.drops.values()) {
       d.t += dt;
       if (d.flying) {
@@ -454,14 +537,20 @@ function buildWire(boxes: readonly number[], low: ReadonlySet<number>, bridge: R
       continue;
     }
     const isLow = low.has(run);
-    // Leave the breaches clear: split the run around each barricade (lips run along x there).
+    // Leave the breaches clear: split the run around each barricade. Lips run along x there; the short runs along z
+    // (the lip's corners at a traverse, an exit or the tunnel) that cross a barricade get cut too, or their coils and
+    // stakes go right through the planks (owner, round 7).
     let spans: [number, number][] = [[0, len]];
-    if (alongX) {
-      const zc = (z0 + z1) / 2;
-      for (const br of breaches) {
-        if (Math.abs(zc - br.z) > 0.8) continue;
-        const c0 = br.x - BREACH.width / 2 - 0.3 - x0, c1 = br.x + BREACH.width / 2 + 0.3 - x0;
-        spans = spans.flatMap(([a, b]): [number, number][] => (c1 <= a || c0 >= b ? [[a, b]] : [[a, Math.max(a, c0)], [Math.min(b, c1), b]].filter(([p, q]) => q - p > 0.3) as [number, number][]));
+    const cut = (c0: number, c1: number) => {
+      spans = spans.flatMap(([a, b]): [number, number][] => (c1 <= a || c0 >= b ? [[a, b]] : [[a, Math.max(a, c0)], [Math.min(b, c1), b]].filter(([p, q]) => q - p > 0.3) as [number, number][]));
+    };
+    for (const br of breaches) {
+      if (alongX) {
+        if (Math.abs((z0 + z1) / 2 - br.z) > 0.8) continue;
+        cut(br.x - BREACH.width / 2 - 0.3 - x0, br.x + BREACH.width / 2 + 0.3 - x0);
+      } else {
+        if (Math.abs((x0 + x1) / 2 - br.x) > BREACH.width / 2 + 0.3) continue;
+        cut(br.z - 0.9 - z0, br.z + 0.9 - z0);
       }
     }
     for (const [a, b] of spans) {
@@ -473,7 +562,12 @@ function buildWire(boxes: readonly number[], low: ReadonlySet<number>, bridge: R
         add(coils, { x: p.x, y: y0 - 0.02, z: p.z, len: (sl / n) * 1.04, yaw: yaw + (rnd() - 0.5) * 0.08, h, roll: (rnd() - 0.5) * 0.25 });
       }
     }
-    if (!isLow) for (let k = 0; k <= Math.floor(len / 3); k++) { const p = at(Math.min(1, (k * 3 + 0.3) / len)); add(pickets, { x: p.x, y: y0 - 0.05, z: p.z, len: 1, yaw, h: 0.9 + rnd() * 0.2, roll: (rnd() - 0.5) * 0.3 }); }
+    if (!isLow) for (let k = 0; k <= Math.floor(len / 3); k++) {
+      const t = Math.min(len, k * 3 + 0.3);
+      if (!spans.some(([a, b]) => t >= a && t <= b)) continue; // no stake inside a barricade's gap
+      const p = at(t / len);
+      add(pickets, { x: p.x, y: y0 - 0.05, z: p.z, len: 1, yaw, h: 0.9 + rnd() * 0.2, roll: (rnd() - 0.5) * 0.3 });
+    }
   }
   const metal = new THREE.MeshLambertMaterial({ color: 0x4b4d52 });
   const stake = new THREE.MeshLambertMaterial({ color: 0x2b231b });
@@ -507,45 +601,40 @@ function buildWire(boxes: readonly number[], low: ReadonlySet<number>, bridge: R
 function hangGun(w: WallBuyDef, wood: THREE.Material): WallGun {
   const holder = new THREE.Group();
   const out: WallGun = { holder, outline: null, box: null };
-  const fx = -Math.sin(w.yaw), fz = -Math.cos(w.yaw); // out of the wall, into the trench
-  const tx = Math.cos(w.yaw), tz = -Math.sin(w.yaw); // along the wall
   const v = visualFor(w.weapon);
   const len = v.length * (v.kind === 'pistol' ? 3.3 : 2.4); // well over in-hand size (1.2-1.5x there): it has to read on a wall at night
-  // How far things stand out of the wall over the gun's footprint (its length along the wall, ±0.3 m in height).
-  let stand = 0;
-  for (const b of MUDLINE.blocks) {
-    const hy = b.s[1] / 2;
-    if (b.p[1] + hy < w.p[1] - 0.3 || b.p[1] - hy > w.p[1] + 0.3) continue;
-    const r = b.r ? Math.hypot(b.s[0], b.s[2]) / 2 : 0;
-    const hx = r || b.s[0] / 2, hz = r || b.s[2] / 2;
-    let along0 = Infinity, along1 = -Infinity, depth = -Infinity;
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-      const cx = b.p[0] + sx * hx - w.p[0], cz = b.p[2] + sz * hz - w.p[2];
-      const a = cx * tx + cz * tz, d = cx * fx + cz * fz;
-      along0 = Math.min(along0, a); along1 = Math.max(along1, a); depth = Math.max(depth, d);
-    }
-    if (along1 < -len / 2 - 0.1 || along0 > len / 2 + 0.1) continue; // not behind the gun
-    if (depth > 0.6) continue; // that's something standing in the trench, not the wall
-    stand = Math.max(stand, depth);
-  }
-  holder.position.set(w.p[0] + fx * stand, w.p[1], w.p[2] + fz * stand);
+  // Pushed out past whatever sticks out of the wall there (shared: the server's aim test uses the same spot).
+  const [cx, cy, cz] = wallGunCentre(w, MUDLINE.blocks, len / 2);
+  holder.position.set(cx, cy, cz);
   holder.rotation.y = w.yaw;
-  // Pegs (local −Z = into the trench).
-  for (const px of [-len * 0.28, len * 0.22]) {
-    const peg = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.2), wood);
-    peg.position.set(px, -0.12, -0.1);
-    holder.add(peg);
+  // A gun rack (owner, round 8; local −Z = into the trench): a backboard on two uprights, a rail under the gun with
+  // a hook at each end, and a top rail.
+  const board = new THREE.Mesh(new THREE.BoxGeometry(len * 1.12, 0.62, 0.035), wood);
+  board.position.set(0, 0.02, -0.018);
+  holder.add(board);
+  for (const sx of [-1, 1]) {
+    const up = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.74, 0.05), rackDark());
+    up.position.set(sx * len * 0.5, 0.02, -0.06);
+    holder.add(up);
+    const hook = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.1, 0.05), rackDark());
+    hook.position.set(sx * len * 0.3, -0.12, -0.2);
+    holder.add(hook);
   }
-  // A soft warm glow on the wall behind it (drawn, no light: cheap), so it shows up in the dark.
-  const glow = new THREE.Mesh(new THREE.PlaneGeometry(len * 1.5, Math.max(0.7, len * 0.55)), glowMaterial());
+  for (const [y, d] of [[-0.19, 0.2], [0.27, 0.08]] as const) {
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(len * 0.98, 0.05, d), rackDark());
+    rail.position.set(0, y, -0.035 - d / 2);
+    holder.add(rail);
+  }
+  // A soft warm glow on the board behind it (drawn, no light: cheap), so it shows up in the dark.
+  const glow = new THREE.Mesh(new THREE.PlaneGeometry(len * 1.3, Math.max(0.6, len * 0.45)), glowMaterial());
   glow.rotation.y = Math.PI; // face the trench (local −Z)
-  glow.position.set(0, 0, -0.015);
+  glow.position.set(0, 0, -0.037);
   holder.add(glow);
   void loadWeaponModel(v.file, len).then((wm) => {
     const gun = new THREE.Mesh(wm.geometry, WEAPON_MATERIAL) // plain and dark (owner): the glow behind is what shows it;
     gun.rotation.y = Math.PI / 2; // barrel along the wall, its side facing the trench
     const thick = (wm.box.max.x - wm.box.min.x) / 2;
-    gun.position.set(0, 0, -(thick + 0.04)); // sitting on the pegs, just off the wall
+    gun.position.set(0, 0, -(thick + 0.1)); // resting on the hooks, clear of the board
     holder.add(gun);
     // Outline: the same gun, back faces only, pushed out along smoothed normals (shown while you aim at it).
     const hull = mergeVertices(new THREE.BufferGeometry().setAttribute('position', wm.geometry.getAttribute('position').clone()), 1e-4);
@@ -560,6 +649,12 @@ function hangGun(w: WallBuyDef, wood: THREE.Material): WallGun {
     out.box = new THREE.Box3().setFromObject(gun).expandByScalar(0.08);
   });
   return out;
+}
+
+let RACK: THREE.MeshLambertMaterial | null = null;
+/** Darker timber for the rack's uprights, rails and hooks. */
+function rackDark(): THREE.MeshLambertMaterial {
+  return (RACK ??= new THREE.MeshLambertMaterial({ color: 0x2e261f }));
 }
 
 interface WallGun { holder: THREE.Group; outline: THREE.Mesh | null; box: THREE.Box3 | null }
@@ -615,3 +710,23 @@ function glowMaterial(): THREE.MeshBasicMaterial {
 
 /** Same reach as the server's (ZombieTest DOWNED_RANGE). */
 const DOWNED_REACH = 1.8;
+
+/** The supply plane: a dark silhouette against the sky (a biplane-era transport, blocky). Nose along −Z. */
+function planeModel(): THREE.Group {
+  const g = new THREE.Group();
+  const m = new THREE.MeshBasicMaterial({ color: 0x15161a, fog: false });
+  const part = (w: number, h: number, d: number, x: number, y: number, z: number) => {
+    const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+    b.position.set(x, y, z);
+    g.add(b);
+  };
+  part(1.6, 1.6, 11, 0, 0, 0); // fuselage
+  part(19, 0.3, 2.4, 0, 0.3, -1); // wings
+  part(6, 0.25, 1.4, 0, 0.4, 5); // tailplane
+  part(0.25, 2, 1.6, 0, 1.3, 5); // fin
+  for (const x of [-4, 4]) part(1.1, 1.1, 2, x, 0, -1.8); // engines
+  const nav = new THREE.Mesh(new THREE.SphereGeometry(0.25, 6, 4), new THREE.MeshBasicMaterial({ color: 0xc23a2a, fog: false }));
+  nav.position.set(-9.5, 0.3, -1);
+  g.add(nav);
+  return g;
+}

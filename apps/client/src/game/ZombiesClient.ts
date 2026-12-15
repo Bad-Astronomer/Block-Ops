@@ -4,6 +4,36 @@ import { Zombie, type ZombieKind } from '../render/zombies/Zombie.ts';
 import { Major } from '../render/zombies/Major.ts';
 import type { Effects } from '../render/Effects.ts';
 import { enableFlashlights, pointLights } from '../render/Flashlights.ts';
+import { VOICE_TYPES, rollRate, type DarkStyle, type ZPool } from '../audio/ZombieVoice.ts';
+import type { MovingVoice } from '../audio/Sfx.ts';
+
+/** What the horde sounds like (audio/Sfx.ts zombie section); set by Game. Positions are world, `dist` from you. */
+export interface ZombieSounds {
+  /** Returns a handle that moves the sound with its zombie (null if it didn't play). */
+  voice(pool: ZPool, style: DarkStyle, x: number, y: number, z: number, dist: number, rate: number, gain: number, group: 'amb' | 'run' | null): MovingVoice | null;
+  breath(x: number, y: number, z: number): void;
+  step(x: number, y: number, z: number, dist: number, heavy: number): void;
+  /** A Gasser bursting. */
+  burst(x: number, y: number, z: number, dist: number): void;
+  /** One fragment of the horde's murmur (round 11). */
+  grain(x: number, y: number, z: number, dist: number, gain: number): void;
+}
+
+/** Stride per footstep (m) by kind; heavy ones (Brute 1, Major 2) thump. */
+const STRIDE: Record<string, number> = { sprinter: 1.1, crawler: 0.5, brute: 1.3, major: 2.1 };
+const HEAVY: Record<string, number> = { brute: 1, major: 2 };
+/** A surge (owner: they climb out together at one spot): this many rising within SURGE_WINDOW s and SURGE_R m. */
+const SURGE_N = 5, SURGE_WINDOW = 1.2, SURGE_R = 9;
+/**
+ * The horde's murmur (owner, round 11: big hordes sounded like a few moans on repeat): with at least CROWD_MIN zombies
+ * within CROWD_R m, short fragments of voices keep coming from random ones among them, faster the more there are.
+ */
+const CROWD_MIN = 6, CROWD_R = 35, CROWD_MAX = 128;
+/**
+ * A runner on the hunt screams without a break (owner: high, long, and you hear it rush at you, louder and louder): the
+ * next scream starts at this share of the last one's length, and the scream follows the runner while it plays.
+ */
+const RUN_OVERLAP = 0.85;
 
 /**
  * Zombies test mode, client side (TRD-006): draws the server's horde from 'zsnap' (20 Hz) and plays its 'zev' events
@@ -23,9 +53,21 @@ interface View {
   state: number;
   seen: number;
   dead: boolean;
+  /** Sound timers (s): next voice, next footstep, next breath; it has already screamed on spotting you (sprinters). */
+  vt: number;
+  st: number;
+  bt: number;
+  /** Next scream while running at you (sprinters), and the one playing now (it follows the runner). */
+  rt: number;
+  scream: MovingVoice | null;
+  spotted: boolean;
 }
 
 const BLOOD = [0x4a0c0c, 0x6e1010, 0x2a0606];
+const MUD = [0x3a3128, 0x2c251e, 0x4a3d30, 0x3a3128, 0x241e18, 0x4a3d30];
+const GAS = [0x6f7d2a, 0x8a9a35, 0x55621f, 0x7d8a2e, 0x9aa848, 0x4a5418];
+/** A Gasser's cloud (server: GAS_CLOUD): how long it hangs and how wide it is (m). */
+const GAS_TIME = 6, GAS_R = 3.2;
 /** Share of ordinary (head-on) deaths that still burst into blocks (owner: far rarer than before; head pops always do). */
 const BODY_BURST = 0.08;
 const UP = new THREE.Vector3(0, 1, 0);
@@ -44,8 +86,28 @@ export class ZombiesClient {
   private snapN = 0;
   private tmp = new THREE.Vector3();
   private lantern = new THREE.Vector3();
+  sounds: ZombieSounds | null = null;
+  /** Where you are (last update), for sounds that start between frames. */
+  private cam = new THREE.Vector3();
+  /** Surge detection: rises counted in the current window, their summed position, when the window opened. */
+  private rise = { n: 0, x: 0, z: 0, t: 0, cool: 0 };
+  /** Gasser clouds: where, time left, time to the next puff. */
+  private gas: { x: number; y: number; z: number; t: number; puff: number }[] = [];
+  /** A burrowing Sapper's trail: time to its next spray of mud, by slot. */
+  private trail = new Map<number, number>();
+  private clock = 0;
+  /** This frame's crowd near you (reused arrays: no allocation per frame) and the time to its next murmur. */
+  private crowdX = new Float32Array(CROWD_MAX);
+  private crowdY = new Float32Array(CROWD_MAX);
+  private crowdZ = new Float32Array(CROWD_MAX);
+  private crowdD = new Float32Array(CROWD_MAX);
+  private crowdT = 0;
 
   constructor(private effects: Effects) {}
+
+  private distTo(x: number, y: number, z: number) {
+    return Math.hypot(x - this.cam.x, y - this.cam.y, z - this.cam.z);
+  }
 
   /** 'zsnap' (binary, shared zombies/snap.ts): this snap's zombies; only a full list says who's gone. */
   onSnap(m: Uint8Array) {
@@ -68,7 +130,8 @@ export class ZombiesClient {
 
   private make(slot: number, kindIdx: number, seed: number, x: number, y: number, z: number, yaw: number, state: number): View {
     const kind = ZOMBIE_STATS[kindIdx]?.id ?? 'shambler';
-    const v: View = { slot, seed, kind, z: null, boss: null, root: new THREE.Group(), x, y, zz: z, yaw, tx: x, ty: y, tz: z, tyaw: yaw, speed: 0, state, seen: 0, dead: false };
+    const vt = VOICE_TYPES[kind] ?? VOICE_TYPES.shambler!;
+    const v: View = { slot, seed, kind, z: null, boss: null, root: new THREE.Group(), x, y, zz: z, yaw, tx: x, ty: y, tz: z, tyaw: yaw, speed: 0, state, seen: 0, dead: false, vt: 0.5 + Math.random() * vt.every[1], st: Math.random(), bt: 1 + Math.random() * 3, rt: Math.random(), scream: null, spotted: false };
     if (kind === 'major') {
       v.boss = new Major(hashSeed(seed));
       v.root = v.boss.root;
@@ -82,6 +145,7 @@ export class ZombiesClient {
     v.root.rotation.y = yaw;
     this.group.add(v.root);
     this.views.set(slot, v);
+    if (state === ZState.Rise) this.risen(v, x, y, z);
     return v;
   }
 
@@ -104,8 +168,10 @@ export class ZombiesClient {
         this.effects.cubeBurst(at.setY(v.y + 1.25 * v.root.scale.x), [0x6e1010, 0x4a0c0c, 0x6e1010, 0x2a0606, 0x6e1010, 0x4a0c0c], 0.5);
       } else if (Math.random() < BODY_BURST) this.effects.cubeBurst(at, pal, 0.4);
       // Otherwise they just tumble and lie there (owner): you can't be sure it's dead.
+      this.deathSound(v);
     } else if (v.boss) {
       v.boss.die();
+      this.deathSound(v);
       this.effects.cubeBurst(at, [...BLOOD, 0x33342b, 0x3f3833, 0x6e1010], 2);
     }
   }
@@ -126,13 +192,157 @@ export class ZombiesClient {
     if (type === 1) {
       if (v.z) v.z.act('swipe');
       else v.boss?.act(Math.random() < 0.55 ? 'slam' : 'swing');
-    } else if (type === 3) v.z?.act('lunge');
+      this.say(v, VOICE_TYPES[v.kind]?.near ?? 'growl', null, 20);
+    } else if (type === 3) {
+      v.z?.act('lunge');
+      this.say(v, 'shriek', null, 30);
+    } else if (type === 11) {
+      // A Brute winds up to charge: it roars.
+      v.z?.act('scream');
+      this.say(v, 'growl', null, 70, 0.92);
+    } else if (type === 12) {
+      // The charge hit someone.
+      this.sounds?.step(v.x, v.y, v.zz, this.distTo(v.x, v.y, v.zz), 2.5);
+      this.effects.cubeBurst(this.tmp.set(v.x, v.y + 0.6, v.zz), MUD, 0.7);
+    } else if (type === 13) {
+      // A Sapper digs in.
+      this.effects.cubeBurst(this.tmp.set(v.x, v.y + 0.2, v.zz), MUD, 0.9);
+      this.sounds?.step(v.x, v.y, v.zz, this.distTo(v.x, v.y, v.zz), 1);
+    } else if (type === 14) {
+      // …and bursts up out of the ground.
+      v.root.visible = true;
+      v.x = v.tx; v.y = v.ty; v.zz = v.tz;
+      v.z?.act('rise');
+      this.effects.cubeBurst(this.tmp.set(v.x, v.y + 0.3, v.zz), MUD, 1.3);
+      this.sounds?.step(v.x, v.y, v.zz, this.distTo(v.x, v.y, v.zz), 1.5);
+      this.say(v, 'growl', null, 30, 1.05);
+    } else if (type === 15) {
+      // The Major's slam calls the dead up: the mud heaves all round him.
+      for (let k = 0; k < 6; k++) {
+        const a = (k / 6) * Math.PI * 2;
+        this.effects.cubeBurst(this.tmp.set(v.x + Math.sin(a) * 4.5, v.y + 0.3, v.zz + Math.cos(a) * 4.5), MUD, 1.1);
+      }
+      this.say(v, 'drone', null, 120, 0.9);
+    }
     else if (type === 9) this.kill(v, e[2] === 1, e[3] ?? 1);
   }
 
-  /** Per frame: smooth toward the snapshot, animate (distance LOD), the boss's lantern light. */
+  /** A voice from this zombie (its kind's pitch and level), if it's within `range` m of you. */
+  private say(v: View, pool: ZPool, group: 'amb' | 'run' | null, range = 45, rateMul = 1): MovingVoice | null {
+    const s = this.sounds, t = VOICE_TYPES[v.kind];
+    if (!s || !t) return null;
+    const y = v.y + 1.4 * v.root.scale.x;
+    const d = this.distTo(v.x, y, v.zz);
+    if (d > range) return null;
+    return s.voice(pool, t.style, v.x, y, v.zz, d, rollRate(t) * rateMul, t.gain, group);
+  }
+
+  private deathSound(v: View) {
+    const s = this.sounds;
+    if (!s) return;
+    if (v.kind === 'gasser') {
+      s.burst(v.x, v.y + 1, v.zz, this.distTo(v.x, v.y, v.zz));
+      this.effects.cubeBurst(this.tmp.set(v.x, v.y + 1, v.zz), GAS, 1.4);
+      this.gas.push({ x: v.x, y: v.y, z: v.zz, t: GAS_TIME, puff: 0 });
+    }
+    if (v.kind === 'major') this.say(v, 'drone', null, 120, 0.8);
+    else if (v.kind === 'brute') this.say(v, 'growl', null, 60, 0.85);
+    else this.say(v, 'death', null, 28);
+  }
+
+  /** One climbed out of the ground: a snarl if it's close; five together at one spot is a surge, and it roars. */
+  private risen(v: View, x: number, y: number, z: number) {
+    const r = this.rise;
+    if (this.clock - r.t > SURGE_WINDOW || (r.n > 0 && Math.hypot(x - r.x / r.n, z - r.z / r.n) > SURGE_R)) {
+      r.n = 0; r.x = 0; r.z = 0; r.t = this.clock;
+    }
+    r.n++; r.x += x; r.z += z;
+    if (r.n === SURGE_N && this.clock > r.cool && this.sounds) {
+      r.cool = this.clock + 6;
+      const cx = r.x / r.n, cz = r.z / r.n, d = this.distTo(cx, y, cz);
+      if (d < 80) {
+        const kinds = ['shambler', 'shambler', 'sprinter', 'shambler', 'lunger'];
+        const pools: ZPool[] = ['growl', 'moan', 'shriek', 'growl', 'moan'];
+        pools.forEach((p, i) => setTimeout(() => {
+          const t = VOICE_TYPES[kinds[i]!]!;
+          this.sounds?.voice(p, t.style, cx + (Math.random() - 0.5) * 4, y + 1.2, cz + (Math.random() - 0.5) * 4, d, rollRate(t), 1.2, null);
+        }, i * 140 + Math.random() * 120));
+      }
+    } else if (this.distTo(x, y, z) < 18) this.say(v, 'growl', 'amb', 18);
+  }
+
+  /** Sounds per frame for one live zombie: its voice now and then, footsteps when close, breathing when on you. */
+  private soundTick(v: View, dt: number, dist: number) {
+    const s = this.sounds, t = VOICE_TYPES[v.kind];
+    if (!s || !t || v.state === ZState.Free) return;
+    const hunting = v.state === ZState.Chase || v.state === ZState.Attack || v.state === ZState.Coil;
+    // Runners: a scream as one sees you, then again and again while it runs at you (owner: so people panic and look
+    // all round them). Their own cap (3 at once) on top of the ambient voices; heard from much further off.
+    if (v.kind === 'sprinter' && hunting && dist < 60) {
+      if (!v.spotted) {
+        v.spotted = true;
+        v.rt = 0;
+      }
+      v.rt -= dt;
+      if (v.scream) v.scream.move(v.x, v.y + 1.4, v.zz, this.distTo(v.x, v.y + 1.4, v.zz));
+      if (v.rt <= 0 && v.speed > 1.5) {
+        v.scream = this.say(v, 'shriek', 'run', 60);
+        v.rt = v.scream ? v.scream.dur * RUN_OVERLAP : 0.4; // capped (3 already screaming): try again soon
+      }
+      return this.stepTick(v, dt, dist, s);
+    }
+    v.vt -= dt;
+    if (v.vt <= 0) {
+      v.vt = t.every[0] + Math.random() * (t.every[1] - t.every[0]);
+      const near = hunting && dist < 12;
+      // Far ones only now and then, so the nearest get the voices (the cap is 6).
+      if (dist < 12 || Math.random() < Math.min(1, 14 / dist)) this.say(v, near ? t.near : t.idle, 'amb');
+    }
+    this.stepTick(v, dt, dist, s);
+  }
+
+  /** Footsteps (close by, or heavy ones from further off) and breathing when one is right on you. */
+  private stepTick(v: View, dt: number, dist: number, s: ZombieSounds) {
+    const heavy = HEAVY[v.kind] ?? 0;
+    if (v.speed > 0.3 && (dist < 9 || (heavy > 0 && dist < 32))) {
+      v.st -= dt;
+      if (v.st <= 0) {
+        v.st = Math.min(1.3, Math.max(0.2, (STRIDE[v.kind] ?? 0.75) / v.speed));
+        s.step(v.x, v.y, v.zz, dist, heavy);
+      }
+    }
+    // Right on you: ragged breathing.
+    if (dist < 3.2 && !heavy) {
+      v.bt -= dt;
+      if (v.bt <= 0) {
+        v.bt = 3.5 + Math.random() * 3;
+        s.breath(v.x, v.y + 1.5, v.zz);
+      }
+    }
+  }
+
+  /** Gasser clouds: green puffs drifting up for as long as the cloud hangs there (cheap: a few cubes now and then). */
+  private gasTick(dt: number) {
+    for (let g = this.gas.length - 1; g >= 0; g--) {
+      const c = this.gas[g]!;
+      c.t -= dt;
+      c.puff -= dt;
+      if (c.puff <= 0) {
+        c.puff = 0.3;
+        const a = Math.random() * Math.PI * 2, r = Math.random() * GAS_R * 0.8;
+        this.effects.cubeBurst(this.tmp.set(c.x + Math.sin(a) * r, c.y + 0.4 + Math.random(), c.z + Math.cos(a) * r), GAS, 0.45);
+      }
+      if (c.t <= 0) this.gas.splice(g, 1);
+    }
+  }
+
+  /** Per frame: smooth toward the snapshot, animate (distance LOD), the boss's lantern light, the horde's sounds. */
   update(dt: number, cam: THREE.Vector3) {
     const k = 1 - Math.exp(-dt * 14);
+    this.cam.copy(cam);
+    this.clock += dt;
+    this.gasTick(dt);
+    let crowd = 0;
     for (const v of this.views.values()) {
       if (!v.dead) {
         if (Math.hypot(v.tx - v.x, v.tz - v.zz) > 4) { v.x = v.tx; v.y = v.ty; v.zz = v.tz; }
@@ -145,6 +355,19 @@ export class ZombiesClient {
       v.root.position.set(v.x, v.y, v.zz);
       v.root.rotation.y = v.yaw;
       const dist = Math.hypot(v.x - cam.x, v.zz - cam.z);
+      if (!v.dead) this.soundTick(v, dt, dist);
+      if (!v.dead && dist < CROWD_R && crowd < CROWD_MAX && v.state !== ZState.Burrow) {
+        this.crowdX[crowd] = v.x; this.crowdY[crowd] = v.y; this.crowdZ[crowd] = v.zz; this.crowdD[crowd] = dist;
+        crowd++;
+      }
+      // A Sapper under the ground: hidden, a trail of mud spraying up where it goes.
+      const under = v.state === ZState.Burrow && v.speed > 0.5;
+      if (under !== !v.root.visible) v.root.visible = !under;
+      if (under && dist < 60) {
+        const tr = (this.trail.get(v.slot) ?? 0) - dt;
+        this.trail.set(v.slot, tr > 0 ? tr : 0.22);
+        if (tr <= 0) this.effects.cubeBurst(this.tmp.set(v.x, v.y + 0.1, v.zz), MUD, 0.35);
+      }
       if (v.z) {
         v.z.speed = v.dead ? 0 : v.speed;
         v.z.airborne = v.state === ZState.Air;
@@ -158,15 +381,27 @@ export class ZombiesClient {
           pointLights.steady(`major${v.slot}`, this.lantern.x, this.lantern.y, this.lantern.z, 0xffb060, 2.2, 8);
         }
         if (v.boss.slamImpact) {
+          this.sounds?.step(v.x, v.y, v.zz, dist, 3);
           const club = this.tmp.set(v.x - Math.sin(v.yaw) * 2.2 + Math.cos(v.yaw), v.y, v.zz - Math.cos(v.yaw) * 2.2 - Math.sin(v.yaw));
           this.effects.burst(club, 'smoke');
           this.effects.cubeBurst(club, [0x3a3026, 0x2c241d, 0x4a3c2f, 0x3a3026, 0x2c241d, 0x4a3c2f], 0.8);
         }
       }
     }
+    // The horde's murmur.
+    if (crowd >= CROWD_MIN && this.sounds) {
+      this.crowdT -= dt;
+      if (this.crowdT <= 0) {
+        this.crowdT = Math.min(0.5, Math.max(0.08, 0.9 / Math.sqrt(crowd))) * (0.6 + Math.random() * 0.8);
+        const k = Math.floor(Math.random() * crowd);
+        this.sounds.grain(this.crowdX[k]!, this.crowdY[k]! + 1.4, this.crowdZ[k]!, this.crowdD[k]!, 0.55 + 0.35 * Math.min(1, crowd / 40));
+      }
+    }
   }
 
   clear() {
+    this.gas.length = 0;
+    this.trail.clear();
     for (const v of [...this.views.values()]) this.drop(v);
   }
 }

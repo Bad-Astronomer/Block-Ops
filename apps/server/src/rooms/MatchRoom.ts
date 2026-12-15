@@ -61,6 +61,7 @@ import {
   zombieKit,
   ZOMBIES_SPARE_MAGS,
   ZOMBIES_SOLO,
+  ZOMBIES_NADES,
   ZOMBIE_GUN_MUL,
   SHOTGUN_PIERCE,
   applyDowned,
@@ -74,6 +75,7 @@ import {
   type GrenadeArea,
   type SnapArea,
   GRENADES,
+  FIRE_TICK,
   blastShare,
   throwStart,
   slotFlags,
@@ -115,7 +117,7 @@ import { SkinRelay } from './skins.ts';
 import { BotBrain, type BotHost } from '../bots/BotBrain.ts';
 import { navFor } from '@blockops/shared';
 import { BOT_NAMES, BOT_PROFILES, BOT_SKILL_IDS, pickBotLoadout, type BotSkillId } from '../bots/profiles.ts';
-import { ZombieTest, ZOMBIE_HEADSHOT } from './ZombieTest.ts';
+import { ZombieTest, ZOMBIE_HEADSHOT, ZOMBIE_HEADSHOT_BY_CLASS } from './ZombieTest.ts';
 
 
 /** A* searches allowed per room per server tick (all bots together): path planning never spikes a tick. */
@@ -291,6 +293,8 @@ export class MatchRoom extends Room {
   private firstBlood = false;
   /** Health per player (host setting). AWP / Scout / Sixer one-shot rules ignore it. */
   private maxHp = MATCH.defaultHp;
+  /** Dev server only: Health → Infinite (people take no damage; bots still do). */
+  private infiniteHp = false;
   private matchSeconds = MATCH.defaultTimeLimit * 60;
   private hostId = 0;
   /** Player skins (relayed, in memory only). */
@@ -359,6 +363,13 @@ export class MatchRoom extends Room {
             this.zSendAmmo(p, false);
           }
         },
+        resupply: (id) => {
+          const p = this.playerById(id);
+          if (!p) return;
+          this.zFillAmmo(p, 0);
+          this.zFillAmmo(p, 1);
+          if (!this.zGiveNade(p, Math.random() < 0.5 ? 'frag' : 'molotov')) this.zSendAmmo(p, false);
+        },
         ammoFull: (id, weapon) => {
           const p = this.playerById(id);
           const slot = p ? p.loadoutIds.indexOf(weapon) : -1;
@@ -420,6 +431,7 @@ export class MatchRoom extends Room {
     this.timeLimit = pick(MATCH.timeLimits, options?.timeLimit, MATCH.defaultTimeLimit);
     this.killLimit = pick(MATCH.killLimits, options?.killLimit, MATCH.defaultKillLimit);
     this.maxHp = pick(MATCH.hpOptions, options?.maxHp, MATCH.defaultHp);
+    this.infiniteHp = options?.maxHp === MATCH.infiniteHp && process.argv.includes('--dev');
     this.botSkill = !zmode && BOT_SKILL_IDS.includes(options?.bots as BotSkillId) ? (options!.bots as BotSkillId) : null;
     if (this.botSkill) this.setupBots();
     const meta: RoomMetadata = {
@@ -537,6 +549,7 @@ export class MatchRoom extends Room {
     this.onMessage('nades', (client, ids: unknown) => {
       const p = this.players.get(client.sessionId);
       if (!p || !isValidGrenades(ids)) return;
+      if (this.zombies) { p.pendingNades = copyNades(ids); return; } // kept for after Zombies; the mode hands out its own
       if (this.canSwapNow(p)) {
         p.nadeIds = copyNades(ids);
         this.applyLoadout(p, p.loadoutIds);
@@ -791,6 +804,7 @@ export class MatchRoom extends Room {
   /** A zombie's swipe landed (test mode): like damage(), with no attacking player. */
   private zombieHurt(v: ServerPlayer, amount: number, zx: number, zz: number) {
     if (v.zDowned) return; // already down: a second swipe in the same moment does nothing
+    if (this.infiniteHp) return; // dev: Health → Infinite
     if (!v.alive || this.serverTick < v.protectedUntil || this.serverTick < v.zSafeUntil || this.phase !== 'playing') return;
     const dealt = Math.min(v.hp, amount);
     v.hp -= amount;
@@ -848,10 +862,29 @@ export class MatchRoom extends Room {
     p.weapon.reserve[slot] = d.magSize * mags;
   }
 
-  /** Zombies: tell the player their ammo ('zammo' [reserve 1, reserve 2] (+ [mag 1, mag 2] after a swap)). */
+  /** Zombies: tell the player their ammo ('zammo' [reserve 1, reserve 2] (+ [mag 1, mag 2] after a swap)) and grenades ('znades'). */
   private zSendAmmo(p: ServerPlayer, withMags: boolean) {
     const r = [p.weapon.reserve[0] ?? -1, p.weapon.reserve[1] ?? -1];
     p.client.send('zammo', withMags ? [...r, p.weapon.mags[0] ?? 0, p.weapon.mags[1] ?? 0] : r);
+    p.client.send('znades', [p.weapon.mags[3] ?? 0, p.weapon.mags[4] ?? 0, p.weapon.mags[5] ?? 0]);
+  }
+
+  /** Grenade picks in use: Zombies has its own (frag + molotov), whatever the loadout says. */
+  private nadesOf(p: ServerPlayer): GrenadeIds {
+    return this.zombies ? ZOMBIES_NADES.ids : p.nadeIds;
+  }
+
+  /**
+   * Zombies: give a grenade (an airdrop, later), up to ZOMBIES_NADES.max in all. Slot by type (frag / molotov).
+   * Returns false when they're full.
+   */
+  zGiveNade(p: ServerPlayer, type: 'frag' | 'molotov'): boolean {
+    const m = p.weapon.mags;
+    if ((m[3] ?? 0) + (m[4] ?? 0) + (m[5] ?? 0) >= ZOMBIES_NADES.max) return false;
+    const slot = 3 + ZOMBIES_NADES.ids.indexOf(type);
+    m[slot] = (m[slot] ?? 0) + 1;
+    this.zSendAmmo(p, false);
+    return true;
   }
 
   /** Bots on the other team within earshot of a gunshot. */
@@ -929,7 +962,7 @@ export class MatchRoom extends Room {
       // Tell them they're up (a new game after the line fell: otherwise their client stays crawling, prompts hidden).
       if (notify) p.client.send('zdown', [0, 0, 0]);
     }
-    p.loadout = makeLoadout(p.loadoutIds, p.nadeIds);
+    p.loadout = makeLoadout(p.loadoutIds, this.nadesOf(p));
     p.protectedUntil = this.serverTick + Math.round(COMBAT.spawnProtection * TICK_RATE);
     p.damageLog.clear();
     p.life.clear();
@@ -940,11 +973,13 @@ export class MatchRoom extends Room {
     p.weapon.accuracy = p.loadout[slot]?.kind === 'gun' ? (p.loadout[slot] as { accuracy: { init: number } }).accuracy.init : 0;
     const msg: SpawnMsg = {
       x: best.p[0], y: best.p[1], z: best.p[2], yaw: p.yaw, protectedFor: COMBAT.spawnProtection,
-      loadout: [p.loadoutIds[0], p.loadoutIds[1]], maxHp: this.maxHp, mods: this.modsOf(p), nades: copyNades(p.nadeIds),
+      loadout: [p.loadoutIds[0], p.loadoutIds[1]], maxHp: this.maxHp, mods: this.modsOf(p), nades: copyNades(this.nadesOf(p)),
     };
     if (this.zombies) {
       this.zFillAmmo(p, 0);
       this.zFillAmmo(p, 1);
+      // Grenades: the mode's own start (one molotov), not the loadout's picks (owner, round 7).
+      ZOMBIES_NADES.start.forEach((n, k) => (p.weapon.mags[3 + k] = n));
     }
     if (notify) p.client.send('spawn', msg);
     if (this.zombies) this.zSendAmmo(p, false);
@@ -972,10 +1007,12 @@ export class MatchRoom extends Room {
   /** Swap weapons right now (fresh weapon state, same slot) — client does the same when it gets 'loadout'. */
   private applyLoadout(p: ServerPlayer, ids: LoadoutIds) {
     p.loadoutIds = [ids[0], ids[1]];
-    p.loadout = makeLoadout(p.loadoutIds, p.nadeIds);
+    p.loadout = makeLoadout(p.loadoutIds, this.nadesOf(p));
     p.pendingLoadout = null;
     const slot = p.weapon.slot;
+    const keepNades = this.zombies ? p.weapon.mags.slice(3) : null; // Zombies: grenades aren't refilled by a gun swap
     p.weapon = createWeaponState(p.loadout, modsFrom([this.attFor(p, 0), this.attFor(p, 1)]));
+    keepNades?.forEach((n, k) => (p.weapon.mags[3 + k] = n));
     p.weapon.slot = slot;
     const d = p.loadout[slot];
     p.weapon.accuracy = d?.kind === 'gun' ? d.accuracy.init : 0;
@@ -1133,7 +1170,8 @@ export class MatchRoom extends Room {
   private burn(a: GrenadeArea, dmg: number) {
     const owner = this.playerById(a.owner);
     if (!owner || this.phase !== 'playing') return;
-    this.zombies?.blast(a.x, a.y, a.z, a.radius, dmg * 1.5, owner.yaw, owner.id);
+    // Zombies: a flat burn everywhere in the fire, deadly to the small ones (owner, round 7; ZOMBIES_NADES.fireDps).
+    this.zombies?.burnArea(a, ZOMBIES_NADES.fireDps * FIRE_TICK, owner.yaw, owner.id);
     for (const o of this.players.values()) {
       if (!o.alive || (o !== owner && o.team === a.team)) continue;
       const f = o.body.feet;
@@ -1178,7 +1216,7 @@ export class MatchRoom extends Room {
     }
     if (g.type !== 'frag' || !owner || this.phase !== 'playing') return;
     const def = GRENADES[g.typeIdx]!;
-    this.zombies?.blast(g.x, g.y, g.z, def.radius ?? 6, 450, owner.yaw, owner.id);
+    this.zombies?.blast(g.x, g.y, g.z, ZOMBIES_NADES.fragRadius, 450, owner.yaw, owner.id); // far wider on zombies (owner, round 7)
     for (const o of this.players.values()) {
       if (!o.alive || (o !== owner && o.team === g.team)) continue;
       const f = o.body.feet;
@@ -1258,7 +1296,7 @@ export class MatchRoom extends Room {
       const hits = pierced?.length ? pierced : [zh];
       let fall = 1, anyKill = false;
       for (const h of hits) {
-        const dmg = damageFor('chest', h.t) * (h.head ? ZOMBIE_HEADSHOT : 1) * backstabMul * mul * fall;
+        const dmg = damageFor('chest', h.t) * (h.head ? (ZOMBIE_HEADSHOT_BY_CLASS[gunClass] ?? ZOMBIE_HEADSHOT) : 1) * backstabMul * mul * fall;
         fall *= SHOTGUN_PIERCE.falloff;
         const at = { x: eye.x + dir.x * h.t, y: eye.y + dir.y * h.t, z: eye.z + dir.z * h.t };
         const killed = this.zombies.damage(h.i, dmg, h.head, shooter.yaw, at, { id: shooter.id, knife: !visual });
@@ -1293,6 +1331,7 @@ export class MatchRoom extends Room {
 
   private damage(v: ServerPlayer, attacker: ServerPlayer, amount: number, head: boolean, weapon: string, mods = 0) {
     if (!v.alive || this.serverTick < v.protectedUntil || this.phase !== 'playing') return;
+    if (this.infiniteHp && !v.bot) return; // dev: Health → Infinite (people only)
     const dealt = Math.min(v.hp, amount);
     v.hp -= amount;
     v.lastDamageTick = this.serverTick;

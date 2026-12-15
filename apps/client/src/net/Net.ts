@@ -140,11 +140,19 @@ export class NetSession {
   onZOver: (m: number[]) => void = () => {};
   /** Zombies artillery: [0 incoming / 1 impact, x, y, z]. */
   onZShell: (m: number[]) => void = () => {};
-  /** Zombies: thrown / dropped guns ('zgun'), and whether your free crate refill is left ('zcrate'). */
+  /** Zombies: thrown / dropped guns ('zgun'), and the crate ('zcrate' [free refill left 0/1, crate spot]). */
   onZGun: (m: unknown[]) => void = () => {};
   onZCrate: (m: number[]) => void = () => {};
+  lastZCrate: number[] | null = null;
   lastZState: number[] | null = null;
   lastZAmmo: number[] | null = null;
+  /** Zombies: grenades left per grenade slot ('znades' [slot 4, 5, 6]); the mode hands them out, not the loadout. */
+  onZNades: (m: number[]) => void = () => {};
+  lastZNades: number[] | null = null;
+  /** Zombies: you're in a Gasser's cloud ('zgas' [seconds of blurred view]). */
+  onZGas: (m: number[]) => void = () => {};
+  /** Zombies: an airdrop ('zair', see ZombiesWorld.onAir). */
+  onZAir: (m: number[]) => void = () => {};
   lastZDown: number[] | null = null;
   lastZPoints: number[] | null = null;
   /** A grenade went off (server-decided). */
@@ -228,13 +236,16 @@ export class NetSession {
     this.on('zpts', (m: number[]) => { this.lastZPoints = [m[0]!, 0]; this.onZPoints(m); });
     this.on('zstate', (m: number[]) => { this.lastZState = m; this.onZState(m); });
     this.on('zammo', (m: number[]) => { this.lastZAmmo = m; this.onZAmmo(m); });
+    this.on('znades', (m: number[]) => { this.lastZNades = m; this.onZNades(m); });
+    this.on('zgas', (m: number[]) => this.onZGas(m));
+    this.on('zair', (m: number[]) => this.onZAir(m));
     this.on('zdown', (m: number[]) => { this.lastZDown = m; this.onZDown(m); });
     this.on('zrev', (m: number[]) => this.onZRevive(m));
     this.on('zdl', (m: number[]) => this.onZDownedList(m));
     this.on('zover', (m: number[]) => this.onZOver(m));
     this.on('zshell', (m: number[]) => this.onZShell(m));
     this.on('zgun', (m: unknown[]) => this.onZGun(m));
-    this.on('zcrate', (m: number[]) => this.onZCrate(m));
+    this.on('zcrate', (m: number[]) => { this.lastZCrate = m; this.onZCrate(m); });
     this.on('spawn', (m: SpawnMsg) => this.onSpawn(m));
     this.on('match', (m: MatchMsg) => {
       this.match = m;

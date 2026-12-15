@@ -1,0 +1,13 @@
+Zombie voice recordings: all CC0 1.0 (public domain), from OpenGameArt.org.
+Converted to mono MP3, trimmed, loudness-normalised (scripts: see docs/design/ASSETS.md); the game then pitches,
+saturates, filters and layers them at runtime (apps/client/src/audio/ZombieVoice.ts).
+
+moan-g*   "Hungry Ghoul" by Darsycho          https://opengameart.org/content/hungry-ghoul
+moan-d*   "Zombie Moans" by Darsycho          https://opengameart.org/content/zombie-moans
+moan-u*   "Undead Moans" (Stendhal)           https://opengameart.org/content/undead-moans
+moan-z*, growl-z*, death-z*  "Zombies Sound Pack" by artisticdude  https://opengameart.org/content/zombies-sound-pack
+moan-y*, growl-y*  "Zomby SFX Pack" by saturn91  https://opengameart.org/content/zomby-sfx-pack
+moan-n*, screech-f1  "Zombie Noises and Moans" by ianzazz  https://opengameart.org/content/zombie-noises-and-moans
+screech-m*  "Monster Sound Pack" by Ogrebane   https://opengameart.org/content/monster-sound-pack-volume-1
+
+CC0 needs no attribution; we credit the authors anyway. Thank you!

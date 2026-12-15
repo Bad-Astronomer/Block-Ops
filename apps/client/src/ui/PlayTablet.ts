@@ -384,7 +384,7 @@ export class PlayTablet {
     form.innerHTML = `<div class="pt-label wide">RULES</div>
       <label class="wide">Game name<input name="name" maxlength="16" autocomplete="off" spellcheck="false"></label>
       <label>Players<select name="max">${opt(zombies ? [['2', '2'], ['4', '4'], ['6', '6'], ['8', '8']] : [['4', '4'], ['8', '8'], ['12', '12'], ['16', '16']], zombies ? '4' : '8')}</select></label>
-      <label>Health<select name="hp">${opt(MATCH.hpOptions.map((h) => [String(h), `${h} HP`]), String(MATCH.defaultHp))}</select></label>
+      <label>Health<select name="hp">${opt([...MATCH.hpOptions.map((h): [string, string] => [String(h), `${h} HP`]), ...(import.meta.env.DEV ? [[String(MATCH.infiniteHp), 'Infinite (dev)'] as [string, string]] : [])], String(MATCH.defaultHp))}</select></label>
       ${zombies ? '' : `<label>Time limit<select name="time">${opt(MATCH.timeLimits.map((t) => [String(t), `${t} min`]), String(MATCH.defaultTimeLimit))}</select></label>
       <label>First to<select name="kills">${opt(MATCH.killLimits.map((k) => [String(k), `${k} kills`]), String(MATCH.defaultKillLimit))}</select></label>
       <label class="wide" title="Bots fill the empty slots up to the player count; each person who joins takes a bot's place">Bots<select name="bots">${opt([['', 'Off'], ['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']], '')}</select></label>`}`;
@@ -402,7 +402,7 @@ export class PlayTablet {
         maxPlayers: Number(val('max')) || 8,
         timeLimit: Number(val('time')) || MATCH.defaultTimeLimit,
         killLimit: Number(val('kills')) || MATCH.defaultKillLimit,
-        maxHp: Number(val('hp')) || MATCH.defaultHp,
+        maxHp: val('hp') === String(MATCH.infiniteHp) ? MATCH.infiniteHp : Number(val('hp')) || MATCH.defaultHp,
         bots,
       });
     }, !this.host.connected());

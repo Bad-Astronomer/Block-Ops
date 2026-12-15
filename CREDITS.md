@@ -11,9 +11,20 @@
 
 CC0 does not require attribution, but we credit Quaternius and Pichuliru anyway. Thank you!
 
+## Sounds
+| Asset | Author | Licence | Source | Used for |
+|---|---|---|---|---|
+| Impact Sounds | Kenney | CC0 1.0 | https://kenney.nl/assets/impact-sounds | Footsteps (`apps/client/public/audio/steps/`) |
+| Hungry Ghoul, Zombie Moans | Darsycho | CC0 1.0 | https://opengameart.org/content/hungry-ghoul · https://opengameart.org/content/zombie-moans | Zombie voices (`apps/client/public/audio/zombies/`, processed at runtime) |
+| Undead Moans | Stendhal | CC0 1.0 | https://opengameart.org/content/undead-moans | Zombie voices |
+| Zombies Sound Pack | artisticdude | CC0 1.0 | https://opengameart.org/content/zombies-sound-pack | Zombie voices, deaths |
+| Zomby SFX Pack | saturn91 | CC0 1.0 | https://opengameart.org/content/zomby-sfx-pack | Zombie voices |
+| Zombie Noises and Moans | ianzazz | CC0 1.0 | https://opengameart.org/content/zombie-noises-and-moans | Zombie voices |
+| Monster Sound Pack | Ogrebane | CC0 1.0 | https://opengameart.org/content/monster-sound-pack-volume-1 | Sprinter / Lunger screams |
+
 ## Made in this repo
-Map geometry, procedural pixel textures, sky shader, avatars, effects, UI, README banner, and all sound effects
-(synthesised at runtime with WebAudio).
+Map geometry, procedural pixel textures, sky shader, avatars, effects, UI, README banner, and the rest of the sound effects
+(synthesised at runtime with WebAudio; the recordings above are processed at runtime too).
 
 ## Code libraries
 | Library | Licence |

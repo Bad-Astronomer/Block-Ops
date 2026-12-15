@@ -166,3 +166,22 @@ P90-style SMG (optional) · first-person arms/hands · all animations (procedura
 
 ## Credits
 Keep `CREDITS.md` at the repo root listing every asset, author, licence and URL (required for CC-BY).
+
+## Zombie voices: OpenGameArt CC0 packs (2026-12-15)
+
+Owner: deep, dark, disturbing, "like Bodycam", not cliché groans. Seven CC0 packs from OpenGameArt (authors and links
+in `apps/client/public/audio/zombies/License.txt` and CREDITS.md) are the raw material: 62 takes in four pools (moan,
+growl, screech, death), mono MP3, trimmed and loudness-normalised by `scripts/convert-zombie-audio.sh <raw> <out>`
+(~0.7 MB, loaded only in Zombies games). At runtime `audio/ZombieVoice.ts` puts every voice through a dark chain
+(pitched down, mic saturation, chest boost, low-pass, some played backwards) and layers a procedural throat rattle,
+torn-throat creak and ragged breathing. Styles are auditioned in the **Zombie Sound Lab** (`/zsounds.html`, dev);
+the game uses `dark` until the owner picks.
+
+**Variation without more files (round 11, owner: hordes repeated the same audio, even the same opening):** every voice
+is built at playback: a take not used in the last 1.5 s (least-recent otherwise); a random slice of it (start up to a
+third in, 55–100 % of the rest, short fades); a random "mouth" (formant peak 450–2400 Hz, ±6 dB); a random pitch
+contour; and 35 % of the time a second take's slice cross-faded onto it. Five renders of the same take measured
+uncorrelated (−0.08…0.10). Runner screams keep their g12 ending and vary only the start (skip up to 20 %, another wail's
+opening blended in 35 % of the time), mouth and bend. Hordes add a murmur: short (0.25–0.7 s) fragments from random
+zombies within 35 m, faster the more there are (cap 10 at once). Reversed takes are made on first use only (half the
+decoded memory). All in `audio/ZombieVoice.ts` (`VARIATION`, `slice`, `grain`) and `ZombiesClient` (crowd).

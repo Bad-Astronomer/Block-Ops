@@ -30,7 +30,7 @@ choice: [ADR-0009](../adr/0009-zombies-architecture.md).
   (Easy / Normal / Hard). Max players 1–8.
 - FR-2 Waves with a whistle start, intermission, zombie count and health formulas, an alive cap, special waves, the boss.
 - FR-3 Zombie types Shambler, Crawler, Gasser, Sapper, Brute, The Major, with the behaviours in ZOMBIES.md.
-- FR-4 Personal points (earn table), **Share 500**, buying: gates, wall-buys, ammo, Quartermaster's crate, Armourer's bench.
+- FR-4 Personal points (earn table), ~~Share 500~~ (cut 2026-12-15: gun dropping replaces it), buying: gates, wall-buys, ammo, Quartermaster's crate, Armourer's bench.
 - FR-5 Limited reserve ammo in Zombies (TDM unchanged), ammo crates, drops.
 - FR-6 Breaches with 5 planks: zombies tear, players repair (hold **E**).
 - FR-7 Down → revive (hold **E** 3 s) → bleed out (30 s) → back next wave; solo self-revive once; lose when all are down.
@@ -173,7 +173,7 @@ choice: [ADR-0009](../adr/0009-zombies-architecture.md).
 |---|---|---|
 | **Z0 Zombie models** | Zombie skins (6 Shambler variants, Gasser, Brute, Sapper, The Major), `ZombieAnimator` with the full pose set, Crawler / Brute / Gasser / Major body variants, head-off + death, a **zombie lab** tab in `/characters.html` (spawn N walking zombies, scrub each animation), 32-character stress test in Mudline | Owner OKs the look and the walk; 32 animated characters hold 60 fps on the M4 Air |
 | **Z1 Survive** | Mode setting + `Mode` split (TDM unchanged), `modes` tag, zombies layout for Home Trench + 3 comm trenches (3 gates), the **horde director** (surges + loners + pressure, §4.9) and **wave rules** (alive cap 75–100, sizes, 30 s break + ready-up, big ones must die), points, 3 wall-buys, `BTN.USE`, down / revive / bleed-out / self-revive, lose screen, basic immersive HUD | A group can play waves 1–10 in the first area; owner says the core loop is fun |
-| **Z2 The whole line** | All areas + gates (front line, saps, tunnel, bunker door, cross tunnel, north), **wire over the top** (cut a lane), breaches + planks + repair, limited ammo + supply crates, **the fallen** (searchable bodies, loot table), **no-man's-land exposure + gas attacks + gas masks**, Crawler + Gasser, drops, Share 500, full immersive HUD, **flares** (also in TDM), special Gas wave | All of Mudline is played in a full game; trenches pay, no-man's-land punishes |
+| **Z2 The whole line** | All areas + gates (front line, saps, tunnel, bunker door, cross tunnel, north), **wire over the top** (cut a lane), breaches + planks + repair, limited ammo + supply crates, **the fallen** (searchable bodies, loot table), **no-man's-land exposure + gas attacks + gas masks**, Crawler + Gasser, drops, full immersive HUD, **flares** (also in TDM), special Gas wave | All of Mudline is played in a full game; trenches pay, no-man's-land punishes |
 | **Z3 Power and the win** | Generator + stalls + trench-lamp bake variant, Quartermaster's crate, Armourer's bench, Sapper + Brute, **The Major**, field telephone + relief hold + win screen, Goal / Endless settings, Keep going | A full game can be won at wave 10; owner signs off the ending |
 | **Z4 Extras** | Bot squadmates, endless polish, more special waves and skins, easter-egg quest (optional) | Owner's call |
 
