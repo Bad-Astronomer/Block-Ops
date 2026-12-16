@@ -786,6 +786,8 @@ export class Game {
         this.shellArcs.onDistant = (x, y, z) => this.sfx.distantGun(x, y, z);
         this.scene.add(this.shellArcs.group);
         this.zworld.attachPhysics(physics.world);
+        // Zombies now we know it: off the empty slot 1, onto the pistol.
+        if (this.s) this.selectSlot(this.wantSlot, true);
         // Airdrops: the plane's drone along its 1 km pass (over the drop spot halfway), and the crate thudding down.
         this.zworld.onPlane = (x, z, b) => this.sfx.planeFlyover(x - Math.sin(b) * 500, z - Math.cos(b) * 500, x + Math.sin(b) * 500, z + Math.cos(b) * 500, AIRDROP.alt, AIRDROP.plane);
         this.zworld.onCrateLand = (x, y, z) => this.sfx.zombieStep(x, y, z, this.camera.position.distanceTo(this.boomPos.set(x, y, z)), 1);
@@ -1413,6 +1415,8 @@ export class Game {
       this.zhud.setCrossing(zw.fogState === 1 && this.camera.position.z > -6.4);
       const pr = this.zworld.prompt(s.player.feet, me?.loadout ?? [], s.weapon.loadout[s.weapon.st.slot]?.id ?? null, this.zhud.pointsNow, downed);
       // Hold to buy (owner, 2026-12-15): the bar fills while E is held on the same thing; the server does the buying.
+      // Can't pay for it: no E, no bar, just what it is and what it costs (owner, 2026-12-16).
+      if (pr?.hold && !pr.ok) { pr.key = ''; pr.hold = false; }
       const holdKey = pr?.hold ? pr.text : '';
       const eDown = this.input.down('KeyE') && !this.zDowned;
       if (!eDown) this.zHoldLatch = false;
@@ -1881,7 +1885,7 @@ export class Game {
       this.hudHeadTex = look.tex;
       this.hud.setHead(headUrl(look.tex));
     }
-    this.hud.setLoadout(w.loadout);
+    this.hud.setLoadout(w.loadout, this.emptyPrimary(s, SLOT.primary)); // (Zombies: slot 1 empty until a gun)
     this.hud.hideNades(this.zworld ? ZOMBIES_NADES.hidden : NO_HIDDEN_NADES); // Zombies: frag + molotov only
     const practice = s.kind === 'practice';
     for (let i = 0; i < w.loadout.length; i++) {

@@ -803,11 +803,21 @@ export class ZombieTest {
     }
     // A wall gun you're looking at (only then: owner, round 8).
     const buy = this.aimedBuy(p);
-    if (buy >= 0) return { key: 'w' + buy, hold: BUY_HOLD, run: () => this.buyWall(p, buy) };
+    // (Owner, 2026-12-16: nothing to hold E for unless you can pay for it.)
+    if (buy >= 0) {
+      const w = this.layout.wallBuys[buy]!;
+      const owned = p.loadoutIds[0] === w.weapon || p.loadoutIds[1] === w.weapon;
+      if (this.pointsOf(p.id) < (owned ? Math.round(w.cost / 2) : w.cost)) return null;
+      return { key: 'w' + buy, hold: BUY_HOLD, run: () => this.buyWall(p, buy) };
+    }
     const lying = this.guns.nearest(f.x, f.y, f.z);
     if (lying && Math.hypot(lying.x - f.x, lying.z - f.z) < PICKUP_R * 0.75) return { key: 'gun', hold: 0, run: () => this.guns.pickUp(lying, p.id) };
     const c = this.layout.ammoCrates[this.crateSpot];
-    if (c && Math.abs(c.p[1] - f.y) <= 1.2 && Math.hypot(c.p[0] - f.x, c.p[2] - f.z) < USE_RANGE) return { key: 'crate', hold: BUY_HOLD, run: () => this.useCrate(p) };
+    if (c && Math.abs(c.p[1] - f.y) <= 1.2 && Math.hypot(c.p[0] - f.x, c.p[2] - f.z) < USE_RANGE) {
+      const held = this.host.heldWeapon(p.id);
+      if (this.crateUsed.has(p.id) && held && this.pointsOf(p.id) < crateCost(this.layout, held)) return null;
+      return { key: 'crate', hold: BUY_HOLD, run: () => this.useCrate(p) };
+    }
     if (lying) return { key: 'gun', hold: 0, run: () => this.guns.pickUp(lying, p.id) };
     // The generator, once it can be started: a long hold (it's a big moment).
     if (this.power === POWER_READY && atGenerator(f)) return { key: 'gen', hold: GENERATOR.hold, run: () => this.startGenerator(p) };
@@ -840,6 +850,7 @@ export class ZombieTest {
         this.host.broadcast('zstate', this.stateMsg());
       } };
     }
+    if (this.pointsOf(p.id) < g.cost) return null;
     return { key: 'g' + gate, hold: BUY_HOLD, run: () => {
       if (this.pointsOf(p.id) < g.cost) return this.host.sendTo(p.id, 'notice', `You need ${g.cost} points`);
       this.award(p.id, -g.cost);
