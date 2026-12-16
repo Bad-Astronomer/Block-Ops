@@ -629,6 +629,20 @@ Owner, 2026-12-16 (the break and the surface):
     ("Get up close and hold E to start it"), running. **The supply plane is sent right at the start of a wave** (it
     takes ~17 s to get there). **The wave ends with the barrage:** its points come when it lands, and the "wave
     cleared" horn sounds a moment after (the barrage drowned it out).
+77. Owner, 2026-12-16 (another round):
+    - **Slot 1 is empty until you get a gun:** 1 does nothing, you start on the pistol (2), the knife is on 3.
+    - **Repairing a barricade needs it on your screen** (within ~55° of where you look; you can still be shooting).
+    - **The barrage brings decoys:** as the warning starts, three hordes of eight climb out in the middle of
+      no-man's-land, well away from the trenches, for the shells to land on.
+    - **Waiting on the generator with no way to it open** (the tunnel barricade or a sap's sandbags), a lone zombie
+      turns up every 7 s or so (at most 3 about), so there are points to earn the way with. No more stuck games.
+    - **Once the south is sealed** its barricade and exit markers go.
+    - **Poison gas looks like the smoke grenade:** big voxel cubes, poison green. The Crossing's front is a bank of
+      them across the map, rolling over as it comes on, the haze behind; a Gasser's cloud is a puff of them (the
+      burst of small cubes is gone).
+    - Map: the left corner barricade moved onto solid ground (x −24.4; its end hung over the sap), the loose shovel
+      is a shovel in a dirt pile, the pickaxe is gone, the crate that made a step on the east of the front line is
+      against the back wall.
 71. **No way up during the break.** An exit gate can't be opened or cut between waves ("The way up stays shut between
     waves"); closing one still works. The surface is only ever reached during a wave, under the guns.
 72. **The generator is the objective.** Once wave 5 is over the break doesn't count down (no ready-up either): the

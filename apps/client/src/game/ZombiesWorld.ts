@@ -4,6 +4,7 @@ import { CROSSING, atGenerator, POWER_DEAD, POWER_READY, POWER_ON, GENERATOR, FR
 import { WEAPON_MATERIAL, loadWeaponModel } from '../render/WeaponModels.ts';
 import { visualFor } from './WeaponCatalog.ts';
 import { enableFlashlights, pointLights } from '../render/Flashlights.ts';
+import { gasFx } from '../render/GasFx.ts';
 import type { Effects } from '../render/Effects.ts';
 
 /**
@@ -160,6 +161,9 @@ export class ZombiesWorld {
     this.group.add(this.gen.g);
     // White chalk arrows on the tunnel walls pointing the way to the bunker door (owner, 2026-12-16).
     this.group.add(buildChalkArrows());
+    // Poison gas cubes (the Crossing's front; the Gassers' clouds too).
+    gasFx.clear();
+    this.group.add(gasFx.group);
     // The fortress front line: a second wire belt out in front of the parapet (solid for players, like the lip wire).
     for (const m of buildWire(FRONT_BELT, new Set(), new Set(), wood, [])) this.group.add(m);
     // The ammo crate: a lidded box against the wall, a pale band so it reads in the dark, and the same soft glow behind.
@@ -315,7 +319,7 @@ export class ZombiesWorld {
       if (Math.hypot(d.x - feet.x, d.y - feet.y, d.z - feet.z) < DOWNED_REACH) return { key: 'Hold E', text: `Pick up ${d.name}`, ok: true, kind: 'revive' };
     }
     const repairing = this.repairB >= 0 ? Math.min(1, this.repairT / BREACH.repair) : -1;
-    if (breachToRepair(this.layout.breaches, this.planks, feet) >= 0) return { key: 'Hold E', text: 'Repair the barricade', ok: true, progress: repairing, kind: 'repair' };
+    if (breachToRepair(this.layout.breaches, this.planks, feet, this.lookYaw) >= 0) return { key: 'Hold E', text: 'Repair the barricade', ok: true, progress: repairing, kind: 'repair' };
     // Same order as the server's useTarget: the airdrop, the wall gun you look at, guns lying close, the crate, gates.
     const ac0 = this.airCrate;
     if (ac0?.landed && Math.hypot(ac0.x - feet.x, ac0.z - feet.z) <= AIRDROP.reach && Math.abs(ac0.y - feet.y) <= 1.5) return { key: 'E', text: 'Grab the supplies', ok: true, kind: 'supplies' };
@@ -373,7 +377,7 @@ export class ZombiesWorld {
    * own clock; this only shows the wait). Resets when you let go, move off, or a plank goes on.
    */
   tickRepair(feet: { x: number; y: number; z: number }, holding: boolean, dt: number) {
-    const b = holding ? breachToRepair(this.layout.breaches, this.planks, feet) : -1;
+    const b = holding ? breachToRepair(this.layout.breaches, this.planks, feet, this.lookYaw) : -1;
     if (b !== this.repairB) { this.repairB = b; this.repairT = 0; }
     if (b >= 0) this.repairT += dt;
   }
@@ -386,6 +390,7 @@ export class ZombiesWorld {
   aimAt(camera: THREE.Camera) {
     camera.getWorldPosition(this.aimRay.origin);
     camera.getWorldDirection(this.aimRay.direction);
+    this.lookYaw = Math.atan2(-this.aimRay.direction.x, -this.aimRay.direction.z);
     this.aimedBuy = aimedWallBuy(this.layout.wallBuys, this.buyCentres, this.aimRay.origin, this.aimRay.direction);
     this.wallGuns.forEach((g, i) => { if (g.outline) g.outline.visible = i === this.aimedBuy; });
     // The generator, when you look at it from close enough (owner, 2026-12-16): outlined, and the prompt says how it is.
@@ -395,6 +400,8 @@ export class ZombiesWorld {
     this.aimedGen = aimed;
   }
   private aimedGen = false;
+  /** Where you look (yaw, 0 = −z), for the barricade you can repair (it has to be on screen). */
+  private lookYaw = 0;
   private aimHit = new THREE.Vector3();
 
   /** 'zgun': a gun thrown [0, id, weapon, x, y, z, vx, vy, vz], lying [1, id, weapon, x, y, z], or gone [2, id]. */
@@ -474,6 +481,7 @@ export class ZombiesWorld {
   updateDrops(dt: number, cam?: THREE.Vector3) {
     this.updateAir(dt);
     this.updateFog(dt, cam);
+    gasFx.update(dt);
     // The generator's work lamp: always on, so you find the side room by the bunker door (lit only while you're near
     // enough to see it: the shader takes six point lights).
     const [lx, ly, lz] = GENERATOR.lamp;
@@ -520,6 +528,7 @@ export class ZombiesWorld {
     this.exitIdx.forEach((gi, e) => {
       if (!this.exitBought[e] || k >= out.length) return;
       const b = this.layout.gates[gi]!.box;
+      if (this.fogState === 2 && b[2] > 0) return; // (the south is sealed)
       const o = out[k++]!;
       o.x = (b[0] + b[3]) / 2; o.y = b[4] + 0.7; o.z = (b[2] + b[5]) / 2; o.open = !!this.exitOpen[e];
     });
@@ -538,6 +547,7 @@ export class ZombiesWorld {
       this.group.add(this.fog.g);
     }
     if (this.fog) this.fog.g.visible = st !== 0;
+    gasFx.setFront(st === 0 ? null : this.fogFront, CROSSING.from);
   }
 
   /** Per frame: the gas wall eases to where the server says its front is, and churns. */
@@ -549,6 +559,7 @@ export class ZombiesWorld {
     this.fogFront += (this.fogTarget - this.fogFront) * Math.min(1, dt * 2);
     f.t += dt;
     placeGasWall(f, this.fogFront, f.t);
+    gasFx.setFront(this.fogFront, CROSSING.from);
   }
 
   /** While the gas is coming: the north door (where to go), for its marker. */
@@ -1384,8 +1395,8 @@ function stencilTexture(): THREE.CanvasTexture {
 interface GasWall { g: THREE.Group; body: THREE.Mesh; banks: THREE.Mesh[]; t: number }
 
 /**
- * The gas: a tinted haze filling everything south of its front (trenches, tunnels and all), with three banks of
- * billowing cloud at the front, scrolling against each other. Not dimmed by the night fog: it has to be seen coming.
+ * The gas: a tinted haze filling everything south of its front (trenches, tunnels and all), not dimmed by the night fog
+ * (it has to be seen coming). The rolling cubes at its front are GasFx.
  */
 function buildGasWall(): GasWall {
   const g = new THREE.Group();
@@ -1395,18 +1406,8 @@ function buildGasWall(): GasWall {
   const body = new THREE.Mesh(new THREE.BoxGeometry(70, 12, 1), [haze, haze, none, none, haze, haze]);
   body.renderOrder = 2;
   g.add(body);
-  const tex = gasTexture();
+  // (The churning front is cubes now: render/GasFx.ts.)
   const banks: THREE.Mesh[] = [];
-  for (let k = 0; k < 3; k++) {
-    const t = tex.clone();
-    t.wrapS = THREE.RepeatWrapping;
-    t.repeat.set(3 + k, 1);
-    t.needsUpdate = true;
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(70, 9), new THREE.MeshBasicMaterial({ map: t, color: [0xa3ae5a, 0x8c9748, 0x7a843e][k]!, transparent: true, opacity: 0.6 - k * 0.12, depthWrite: false, side: THREE.DoubleSide, fog: false }));
-    m.renderOrder = 3;
-    g.add(m);
-    banks.push(m);
-  }
   return { g, body, banks, t: 0 };
 }
 
@@ -1437,36 +1438,6 @@ function rampTexture(): THREE.CanvasTexture {
   x.fillRect(0, 0, 4, 128);
   RAMP = new THREE.CanvasTexture(c);
   return RAMP;
-}
-
-let GAS_TEX: THREE.CanvasTexture | null = null;
-/** Soft lumps of cloud along the bottom, thinning upwards (drawn once). */
-function gasTexture(): THREE.CanvasTexture {
-  if (GAS_TEX) return GAS_TEX;
-  const c = document.createElement('canvas');
-  c.width = 256; c.height = 128;
-  const x = c.getContext('2d')!;
-  let seed = 41;
-  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  for (let k = 0; k < 70; k++) {
-    const cx = rnd() * 256, cy = 40 + rnd() * 100, r = 18 + rnd() * 34;
-    const gr = x.createRadialGradient(cx, cy, 0, cx, cy, r);
-    gr.addColorStop(0, `rgba(255,255,255,${0.16 + rnd() * 0.14})`);
-    gr.addColorStop(1, 'rgba(255,255,255,0)');
-    x.fillStyle = gr;
-    for (const dx of [-256, 0, 256]) { x.save(); x.translate(dx, 0); x.fillRect(cx - r, cy - r, r * 2, r * 2); x.restore(); }
-  }
-  // Fade out towards the top.
-  x.globalCompositeOperation = 'destination-in';
-  const fade = x.createLinearGradient(0, 0, 0, 128);
-  fade.addColorStop(0, 'rgba(0,0,0,0)');
-  fade.addColorStop(0.45, 'rgba(0,0,0,0.8)');
-  fade.addColorStop(1, 'rgba(0,0,0,1)');
-  x.fillStyle = fade;
-  x.fillRect(0, 0, 256, 128);
-  GAS_TEX = new THREE.CanvasTexture(c);
-  GAS_TEX.colorSpace = THREE.SRGBColorSpace;
-  return GAS_TEX;
 }
 
 interface WallGun { holder: THREE.Group; outline: THREE.Mesh | null; box: THREE.Box3 | null }

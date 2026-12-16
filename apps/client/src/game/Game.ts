@@ -250,6 +250,7 @@ export class Game {
     w.layout.breaches.forEach((br, b) => {
       const n = planks[b] ?? 5;
       if (n >= 5 || count >= this.zMarks.length) return;
+      if (w.fogState === 2 && br.z > 0) return; // the south is sealed: its barricades are nothing to you now
       const p = this.zMarkPos.set(br.x, br.y + 1.55, br.z);
       if (cam.position.distanceTo(p) > (n === 0 ? 40 : 20)) return;
       p.project(cam);
@@ -1613,14 +1614,24 @@ export class Game {
     return 1 - s.weapon.ads * (1 - adsFov);
   }
 
+  /**
+   * Zombies (owner, 2026-12-16): slot 1 is empty until you get a gun (the sim keeps a knife there as a placeholder): 1
+   * does nothing, you start on the pistol (2), the knife is on 3.
+   */
+  private emptyPrimary(s: Session, slot: number): boolean {
+    return slot === SLOT.primary && !!this.zworld && s.weapon.loadout[0]?.kind !== 'gun';
+  }
+
   /** A slot you can switch to (grenade slots only while you still have that grenade). */
   private slotUsable(s: Session, slot: number): boolean {
+    if (this.emptyPrimary(s, slot)) return false;
     const d = s.weapon.loadout[slot];
     return !!d && (d.kind !== 'grenade' || (s.weapon.st.mags[slot] ?? 0) > 0);
   }
 
   /** Switch to a loadout slot (0 primary, 1 secondary, 2 melee, 3 / 4 grenades): viewmodel + HUD; the sim switches via the input. */
   selectSlot(slot: number, silent = false) {
+    if (this.s && this.emptyPrimary(this.s, slot)) slot = SLOT.secondary; // (nothing on 1: the pistol)
     if (slot !== this.wantSlot) this.lastSlot = this.wantSlot;
     this.wantSlot = slot;
     const s = this.s;
@@ -1628,7 +1639,7 @@ export class Game {
     const optic = this.opticInSlot(slot);
     this.viewmodel.setReticle(optic ? this.reticleFor(optic) : null);
     this.vmReady = this.viewmodel.setWeapon(visualFor(id), !!s?.weapon.st.suppressed[slot], optic, s?.weapon.st.grip[slot] || null, s?.weapon.st.rail[slot] || null);
-    if (s) this.hud.setLoadout(s.weapon.loadout);
+    if (s) this.hud.setLoadout(s.weapon.loadout, this.emptyPrimary(s, SLOT.primary));
     this.hud.setSlot(slot, !silent);
     if (!silent) this.sfx.dry();
   }

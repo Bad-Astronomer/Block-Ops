@@ -80,15 +80,26 @@ export interface BreachDef {
  * Repairing: stand anywhere across the trench in front of a breach (up to `reach` m out from the lip, along it no
  * further than its ends + `side`), below the lip, and hold E.
  */
+/** Repairing: the barricade within this angle (cos of it) of where you look, sideways (about 55°, on screen). */
+export const REPAIR_VIEW_COS = Math.cos((55 * Math.PI) / 180);
 export const BREACH = { planks: 5, repair: 0.7, tearGap: 1.1, points: 10, paidPlanks: 20, width: 2, reach: 2.6, side: 0.3 } as const;
 
-/** The breach someone at `feet` can repair (in the trench in front of it, below its lip, not full), or −1. Server and client. */
-export function breachToRepair(breaches: readonly BreachDef[], planks: ArrayLike<number>, feet: { x: number; y: number; z: number }): number {
+/**
+ * The breach someone at `feet` can repair (in the trench in front of it, below its lip, not full), or −1. Server and client.
+ * `yaw` (where they look): the barricade has to be on their screen, roughly (owner, 2026-12-16: within REPAIR_VIEW of
+ * straight ahead, sideways; they needn't aim at it, they can be shooting).
+ */
+export function breachToRepair(breaches: readonly BreachDef[], planks: ArrayLike<number>, feet: { x: number; y: number; z: number }, yaw?: number): number {
   let best = -1, bestD = Infinity;
+  const fx = yaw === undefined ? 0 : -Math.sin(yaw), fz = yaw === undefined ? 0 : -Math.cos(yaw);
   breaches.forEach((br, b) => {
     if ((planks[b] ?? 0) >= BREACH.planks || feet.y > br.y - 0.6) return;
     const out = (br.z - feet.z) * br.ground; // metres from the lip into the trench (the trench is opposite the ground)
     if (out < -0.2 || out > BREACH.reach || Math.abs(feet.x - br.x) > BREACH.width / 2 + BREACH.side) return;
+    if (yaw !== undefined) {
+      const dx = br.x - feet.x, dz = br.z - feet.z, d = Math.hypot(dx, dz);
+      if (d > 0.5 && (dx * fx + dz * fz) / d < REPAIR_VIEW_COS) return;
+    }
     if (out < bestD) { bestD = out; best = b; }
   });
   return best;
@@ -304,7 +315,7 @@ export const MUDLINE_ZOMBIES: ZombiesLayout = {
     { x: 5, z: 41, y: 0, ground: 1 },
     // Front line: a fortress (owner, 2026-12-15): no barricades along its lip, only one at each end (west and east,
     // by the saps). The dead break in there and come along the line; the exit gates are the other ways in.
-    { x: -25.5, z: 24, y: 0, ground: -1 },
+    { x: -24.4, z: 24, y: 0, ground: -1 }, // (on solid ground: at −25.5 its west end hung over the sap's mouth)
     { x: 25, z: 23, y: 0, ground: -1 },
     // The north side, the same barricades mirrored (owner, 2026-12-16: after the Crossing the fight moves there, and the
     // dead only ever come in at a barricade).
@@ -312,7 +323,7 @@ export const MUDLINE_ZOMBIES: ZombiesLayout = {
     { x: 3.5, z: -36, y: 0, ground: 1 },
     { x: -5, z: -41, y: 0, ground: -1 },
     { x: 5, z: -41, y: 0, ground: -1 },
-    { x: -25.5, z: -24, y: 0, ground: 1 },
+    { x: -24.4, z: -24, y: 0, ground: 1 },
     { x: 25, z: -23, y: 0, ground: 1 },
   ],
   // Front line, against the back wall beside each comm trench's mouth: west, middle, east. One is picked per game.

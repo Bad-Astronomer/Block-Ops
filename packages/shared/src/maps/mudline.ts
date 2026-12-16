@@ -478,8 +478,8 @@ mirrored(() => {
     const x0 = -30 + 6 * k;
     const fr = fireRow(x0);
     // Gaps: the exits, the tunnel landing, and the traverse ends (where the next bay's trench is)
-    // (also a gap at each far corner, where Zombies has its barricades: x −25.5 and 25)
-    const gaps = [[-28, -24.2], [23.8, 28], ...EXITS.map((e) => [e, e + 2]), ...FRONT_BRIDGES.map((b) => [b - BRIDGE_W / 2 - 0.1, b + BRIDGE_W / 2 + 0.1]), [-2, 2]].sort((p, q) => p[0]! - q[0]!);
+    // (also a gap at each far corner, where Zombies has its barricades: x −24.4 and 25)
+    const gaps = [[-28, -23.1], [23.8, 28], ...EXITS.map((e) => [e, e + 2]), ...FRONT_BRIDGES.map((b) => [b - BRIDGE_W / 2 - 0.1, b + BRIDGE_W / 2 + 0.1]), [-2, 2]].sort((p, q) => p[0]! - q[0]!);
     let a = x0;
     for (const [g0, g1] of gaps as [number, number][]) {
       if (g1 <= a || g0 >= x0 + 6) continue;
@@ -496,10 +496,10 @@ mirrored(() => {
   ammo(-29.3, -12.3, FLOOR);
   ammo(29.3, -12.3, FLOOR, 90);
   // Kit lying about in the trenches
-  prop('survival/tool-shovel', -18.4, FLOOR, -26.6, 80, 3);
-  prop('survival/tool-pickaxe', 16.3, FLOOR, -26.5, 95, 3);
+  // (a shovel stuck in its pile of dirt: the loose tools stood up on end, owner 2026-12-16)
+  prop('graveyard/shovel-dirt', -18.4, FLOOR, fireRow(-18.4) - LINE_W + 0.5, 80, 1.6);
   ammo(-6.6, -26.5, FLOOR, 90);
-  ammo(25.4, -26.5, FLOOR);
+  ammo(18.6, fireRow(18.6) - LINE_W + 0.45, FLOOR); // against the back wall (in the bay it made a step to shoot from)
 
   // ── No-man's-land: wire belts (gaps at the exits, so each exit has a way through)
   // (Broken over the saps, owner 2026-12-16: on top of the wire the dead could drop into the sap.)

@@ -120,6 +120,13 @@ const FIRST_BREAK = 10;
 const BARRAGE = { warn: 8, shells: 26, spread: 1.6 } as const;
 /** The barrage's aimed shells: one per bunch of zombies up top (a bunch spans BUNCH_R m), at most BUNCHES of them. */
 const BUNCH_R = 3, BUNCHES = 28;
+/** The hordes that climb out for the barrage to land on: how many, of how many each, and how far out (z, our side). */
+const DECOYS = { hordes: 3, each: 8, z: [5, 13] } as const;
+/**
+ * Waiting on the generator with no way to it open yet (owner, 2026-12-16): a lone zombie now and then (every `every` s,
+ * at most `max` about), so there are points to be had for opening the way.
+ */
+const TRICKLE = { every: 7, max: 3 } as const;
 /** Recycle a zombie that hasn't gained 2 m on its route in this long (stuck, wandering a tunnel…) (s). */
 const STUCK_AFTER = 25;
 /** …or is this far from every player (m). */
@@ -436,6 +443,12 @@ export class ZombieTest {
     return [this.wave, this.phase === 'wave' ? 1 : 0, this.phase === 'break' ? Math.max(0, Math.ceil(this.breakT)) : 0, ready, standing, this.barrageT >= 0 && this.phase === 'break' ? 2 : this.waitingOnGenerator() ? 1 : 0];
   }
 
+  private trickleT = 0;
+  /** Is there a way open to the generator (the tunnel barricade, or a sap's sandbags to the cross tunnel)? */
+  private wayToGenerator(): boolean {
+    return this.layout.gates.some((g, i) => this.gateOpen[i] && (g.id === 'tunnel' || g.id === 'sap-west' || g.id === 'sap-east'));
+  }
+
   /** The break waits for the generator (owner, 2026-12-16): once it's ready, starting it is what starts the next wave. */
   private waitingOnGenerator(): boolean {
     return this.phase === 'break' && this.power === POWER_READY;
@@ -624,7 +637,7 @@ export class ZombieTest {
     for (let b = 0; b < this.layout.breaches.length; b++) this.tearCd[b] = Math.max(0, this.tearCd[b]! - dt);
     for (const p of ps) {
       const r = this.repairs.get(p.id);
-      const b = p.alive && !p.zDowned && p.zUse ? breachToRepair(this.layout.breaches, this.horde.planks, p.body.feet) : -1;
+      const b = p.alive && !p.zDowned && p.zUse ? breachToRepair(this.layout.breaches, this.horde.planks, p.body.feet, p.yaw) : -1;
       if (b < 0) {
         if (r) r.t = 0;
         continue;
@@ -782,7 +795,7 @@ export class ZombieTest {
       if (d !== p && d.zDowned && Math.hypot(d.body.feet.x - f.x, d.body.feet.y - f.y, d.body.feet.z - f.z) < DOWNED_RANGE) return null;
     }
     // Repairing a barricade (tickRepairs).
-    if (breachToRepair(this.layout.breaches, this.horde.planks, f) >= 0) return null;
+    if (breachToRepair(this.layout.breaches, this.horde.planks, f, p.yaw) >= 0) return null;
     const a = this.air;
     if (a && a.stage === 'ground' && Math.hypot(a.x - f.x, a.z - f.z) <= AIRDROP.reach && Math.abs(a.y - f.y) <= 1.5) {
       return { key: 'air', hold: 0, run: () => this.takeAirdrop(p) };
@@ -981,7 +994,17 @@ export class ZombieTest {
 
   private tickBreak(dt: number) {
     if (!this.tgt.length) return; // nobody standing: the clock waits
-    if (this.waitingOnGenerator()) return; // the next wave waits until someone starts it
+    if (this.waitingOnGenerator()) {
+      // The next wave waits until someone starts it; if there's no way to it open yet, a few stragglers to earn it with.
+      if (this.barrageT < 0 && !this.wayToGenerator() && (this.trickleT -= dt) <= 0) {
+        this.trickleT = TRICKLE.every;
+        if (this.horde.alive < TRICKLE.max) {
+          const t = this.tgt[Math.floor(Math.random() * this.tgt.length)]!;
+          this.spawnAround(t, 'shambler', 18, 32);
+        }
+      }
+      return;
+    }
     if (this.barrageT >= 0) return; // the break starts once the barrage is over (owner, 2026-12-16)
     this.breakT -= dt;
     if (this.breakT <= 0) this.startWave();
@@ -996,7 +1019,30 @@ export class ZombieTest {
     for (let e = 0; e < this.exitIdx.length; e++) if (this.exitOpen[e]) this.horde.setBlocked(this.layout.gates[this.exitIdx[e]!]!.box, true);
     this.barrageT = BARRAGE.warn;
     this.barrageShells = BARRAGE.shells;
+    this.spawnDecoys();
     this.host.broadcast('zbar', [BARRAGE.warn]);
+  }
+
+  /**
+   * Out in no-man's-land, well away from the trenches, a few hordes climb out as the barrage comes (owner, 2026-12-16):
+   * there for the shells to land on. They walk for the trenches, but the way in is shut until it lands.
+   */
+  private spawnDecoys() {
+    const nav = this.horde.nav;
+    const side = this.cross === 2 ? -1 : 1;
+    let made = 0;
+    for (let tries = 0; tries < 60 && made < DECOYS.hordes; tries++) {
+      const n = this.randomSurfaceNode();
+      if (n < 0) break;
+      const cx = nav.px[n]!, cz = nav.pz[n]!;
+      if (cz * side < DECOYS.z[0] || cz * side > DECOYS.z[1] || Math.abs(cx) > DEEP_MUD.x + 4) continue;
+      made++;
+      for (let k = 0; k < DECOYS.each; k++) {
+        const a = Math.random() * Math.PI * 2, r = Math.random() * 2.5;
+        const m = nav.nodeAt(cx + Math.sin(a) * r, cz + Math.cos(a) * r, nav.py[n]!, 1, 1);
+        if (m >= 0) this.spawnAt('shambler', nav.px[m]!, nav.py[m]!, nav.pz[m]!);
+      }
+    }
   }
 
   private tickBarrage(dt: number) {

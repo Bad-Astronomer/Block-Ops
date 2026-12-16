@@ -79,6 +79,7 @@ export class Hud {
   private reloadFill!: HTMLElement;
   private ammoUnit!: HTMLElement;
   private loadout: readonly WeaponDef[] | null = null;
+  private emptyFirst = false;
   /** Per slot: its weapon row or grenade tile; grenade tiles' charge pips. */
   private rows: HTMLElement[] = [];
   private pips: (HTMLElement | null)[] = [];
@@ -250,9 +251,10 @@ export class Hud {
    * The weapon slots, rebuilt when the loadout changes (Valorant layout): guns + knife as rows on the right edge
    * (icon · key), grenades as tiles at the bottom centre (icon, key, one pip per grenade carried).
    */
-  setLoadout(defs: readonly WeaponDef[]) {
-    if (defs === this.loadout) return;
+  setLoadout(defs: readonly WeaponDef[], emptyFirst = false) {
+    if (defs === this.loadout && emptyFirst === this.emptyFirst) return;
     this.loadout = defs;
+    this.emptyFirst = emptyFirst;
     this.rows = [];
     this.pips = [];
     this.nadeCounts = [];
@@ -263,6 +265,16 @@ export class Hud {
       el.className = nade ? 'nade-tile' : 'wp-row';
       if (nade) el.dataset.id = d.id; // its colour ring (frag red, smoke pale blue…)
       // Keycaps like the tablet's; the weapon in hand gets its name under the icon.
+      // (Zombies: slot 1 empty until you have a gun: just its key, dimmed.)
+      if (i === 0 && emptyFirst) {
+        el.classList.add('empty');
+        el.innerHTML = `<span class="wp-main"><span class="ic"></span></span><i class="key-glyph cap k">1</i>`;
+        this.rows.push(el);
+        this.pips.push(null);
+        list.push(el);
+        this.nadeCounts.push(-2);
+        return;
+      }
       el.innerHTML = nade
         ? `<span class="pp"></span><span class="ic"><img alt=""></span><i class="key-glyph cap k">${i + 1}</i>`
         : `<span class="wp-main"><span class="ic"><img alt=""></span><span class="nm">${d.name.toUpperCase()}</span></span><i class="key-glyph cap k">${i + 1}</i>`;

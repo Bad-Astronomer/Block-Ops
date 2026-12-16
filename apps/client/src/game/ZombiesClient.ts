@@ -6,6 +6,7 @@ import type { Effects } from '../render/Effects.ts';
 import { enableFlashlights, pointLights } from '../render/Flashlights.ts';
 import { VOICE_TYPES, rollRate, type DarkStyle, type ZPool } from '../audio/ZombieVoice.ts';
 import type { MovingVoice } from '../audio/Sfx.ts';
+import { gasFx } from '../render/GasFx.ts';
 
 /** What the horde sounds like (audio/Sfx.ts zombie section); set by Game. Positions are world, `dist` from you. */
 export interface ZombieSounds {
@@ -65,7 +66,6 @@ interface View {
 
 const BLOOD = [0x4a0c0c, 0x6e1010, 0x2a0606];
 const MUD = [0x3a3128, 0x2c251e, 0x4a3d30, 0x3a3128, 0x241e18, 0x4a3d30];
-const GAS = [0x6f7d2a, 0x8a9a35, 0x55621f, 0x7d8a2e, 0x9aa848, 0x4a5418];
 /** A Gasser's cloud (server: GAS_CLOUD): how long it hangs and how wide it is (m). */
 const GAS_TIME = 6, GAS_R = 3.2;
 /** Share of ordinary (head-on) deaths that still burst into blocks (owner: far rarer than before; head pops always do). */
@@ -91,8 +91,6 @@ export class ZombiesClient {
   private cam = new THREE.Vector3();
   /** Surge detection: rises counted in the current window, their summed position, when the window opened. */
   private rise = { n: 0, x: 0, z: 0, t: 0, cool: 0 };
-  /** Gasser clouds: where, time left, time to the next puff. */
-  private gas: { x: number; y: number; z: number; t: number; puff: number }[] = [];
   /** A burrowing Sapper's trail: time to its next spray of mud, by slot. */
   private trail = new Map<number, number>();
   private clock = 0;
@@ -242,8 +240,8 @@ export class ZombiesClient {
     if (!s) return;
     if (v.kind === 'gasser') {
       s.burst(v.x, v.y + 1, v.zz, this.distTo(v.x, v.y, v.zz));
-      this.effects.cubeBurst(this.tmp.set(v.x, v.y + 1, v.zz), GAS, 1.4);
-      this.gas.push({ x: v.x, y: v.y, z: v.zz, t: GAS_TIME, puff: 0 });
+      // Its cloud: the smoke grenade's cubes, poison green (owner, 2026-12-16).
+      gasFx.cloud(v.x, v.y, v.zz, GAS_R, GAS_TIME);
     }
     if (v.kind === 'major') this.say(v, 'drone', null, 120, 0.8);
     else if (v.kind === 'brute') this.say(v, 'growl', null, 60, 0.85);
@@ -321,27 +319,11 @@ export class ZombiesClient {
     }
   }
 
-  /** Gasser clouds: green puffs drifting up for as long as the cloud hangs there (cheap: a few cubes now and then). */
-  private gasTick(dt: number) {
-    for (let g = this.gas.length - 1; g >= 0; g--) {
-      const c = this.gas[g]!;
-      c.t -= dt;
-      c.puff -= dt;
-      if (c.puff <= 0) {
-        c.puff = 0.3;
-        const a = Math.random() * Math.PI * 2, r = Math.random() * GAS_R * 0.8;
-        this.effects.cubeBurst(this.tmp.set(c.x + Math.sin(a) * r, c.y + 0.4 + Math.random(), c.z + Math.cos(a) * r), GAS, 0.45);
-      }
-      if (c.t <= 0) this.gas.splice(g, 1);
-    }
-  }
-
   /** Per frame: smooth toward the snapshot, animate (distance LOD), the boss's lantern light, the horde's sounds. */
   update(dt: number, cam: THREE.Vector3) {
     const k = 1 - Math.exp(-dt * 14);
     this.cam.copy(cam);
     this.clock += dt;
-    this.gasTick(dt);
     let crowd = 0;
     for (const v of this.views.values()) {
       if (!v.dead) {
@@ -400,7 +382,6 @@ export class ZombiesClient {
   }
 
   clear() {
-    this.gas.length = 0;
     this.trail.clear();
     for (const v of [...this.views.values()]) this.drop(v);
   }
