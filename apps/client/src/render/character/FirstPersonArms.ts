@@ -74,8 +74,8 @@ const tmpInv = new THREE.Matrix4();
 const shoulder = new THREE.Vector3();
 const behindPt = new THREE.Vector3();
 const downV = new THREE.Vector3();
-/** Straight back along a gun (gun-local +z), far enough that the arm reaches out to it. */
-const BACK = new THREE.Vector3(0, 0, 1);
+/** Back from a Twins grip towards the shoulder (camera frame: +z back, −y down): live-tunable. */
+export const BACK = new THREE.Vector3(0, -0.14, 1);
 const target = new THREE.Vector3();
 const dir = new THREE.Vector3();
 
@@ -240,7 +240,11 @@ export class FirstPersonArms {
    * line, straight back from the grip (mesh-local), so each arm runs in line with its gun, through the kick and the reload.
    */
   private behind(gun: THREE.Object3D): THREE.Vector3 {
-    return this.gripPoint(behindPt).add(BACK).applyMatrix4(gun.matrixWorld).applyMatrix4(tmpInv);
+    // Straight back from the grip in the camera's frame (not the gun's), a little below it: the arms sit a touch lower
+    // than the guns (owner), and don't swing up into view when the guns tip down for a sprint or the reload (owner:
+    // the shoulders showed while sprinting).
+    this.gripPoint(behindPt).applyMatrix4(gun.matrixWorld).applyMatrix4(tmpInv);
+    return behindPt.addScaledVector(BACK, 3);
   }
 
   /** A gun's own down (gun-local −y) in mesh space: the Twins' elbows bend that way, so each arm rolls with its gun's cant. */

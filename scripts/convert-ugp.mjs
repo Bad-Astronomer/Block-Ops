@@ -33,7 +33,8 @@ const OUT = {
   Silencer_3: { out: 'attachments/ugp/silencer-3', girth: 1.25 },
   // The Twins (owner, 2026-12-16): first Pistol_4 (the silver one; its extended mag didn't fit), now Pistol_2, the
   // Service's outline in silver and wood (the only pistol in the pack not already in the game with a flush mag).
-  Pistol_2: { out: 'ugp/pistol-twin' },
+  // (Owner: silver: every metal part silver in three shades, the slide included; the wood grips kept.)
+  Pistol_2: { out: 'ugp/pistol-twin-silver', tint: { LightMetal: [0.55, 0.56, 0.59], Metal: [0.36, 0.365, 0.38], Black: [0.26, 0.265, 0.28] } },
 };
 
 /** Scale the cross-section (everything but the longest axis) about the centre; normals follow. */
