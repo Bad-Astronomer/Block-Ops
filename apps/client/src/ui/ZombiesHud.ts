@@ -118,6 +118,8 @@ export class ZombiesHud {
     return this.phase === 1;
   }
   private points = 0;
+  /** The wave's cleared but the barrage is still coming: the horn waits for it. */
+  private clearPending = false;
   private iReady = false;
 
   /** A wave starts (true) or is cleared (false): the horn (Game wires it to the sound). */
@@ -128,7 +130,15 @@ export class ZombiesHud {
     if (!Array.isArray(m)) return;
     this.activate();
     const [wave = 0, phase = 0, left = 0, ready = 0, standing = 0, objective = 0] = m;
-    if (phase === 0 && this.phase === 1 && wave > 0 && wave === this.lastWave) this.onWave(false); // wave cleared
+    // Wave cleared: the horn sounds once the barrage is over (owner, 2026-12-16: it drowned it out), a moment after it lands.
+    if (phase === 0 && this.phase === 1 && wave > 0 && wave === this.lastWave) {
+      if (objective === 2) this.clearPending = true;
+      else this.onWave(false);
+    }
+    if (this.clearPending && objective !== 2) {
+      this.clearPending = false;
+      setTimeout(() => this.onWave(false), 1800);
+    }
     this.phase = phase;
     if (wave === 0) this.clearOver();
     this.wave.textContent = roman(wave);

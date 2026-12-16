@@ -623,6 +623,12 @@ Owner, 2026-12-16 (the break and the surface):
     barrage used to miss the dead standing in a crater, and spare a player in one). While the warning runs, the dead
     can't get in: the barricades and the open exits are shut to them (you can still come back down), and nobody
     tears planks.
+76. Owner, 2026-12-16: **chalk arrows are sparse**, one where each tunnel starts (the middle tunnel where you come down,
+    each end of the cross tunnel, just out of the north door) and one on the tunnel floor pointing into the generator's
+    room. **Looking at the generator outlines it** and says how it is: broken ("Hold out until wave 5 is over"), ready
+    ("Get up close and hold E to start it"), running. **The supply plane is sent right at the start of a wave** (it
+    takes ~17 s to get there). **The wave ends with the barrage:** its points come when it lands, and the "wave
+    cleared" horn sounds a moment after (the barrage drowned it out).
 71. **No way up during the break.** An exit gate can't be opened or cut between waves ("The way up stays shut between
     waves"); closing one still works. The surface is only ever reached during a wave, under the guns.
 72. **The generator is the objective.** Once wave 5 is over the break doesn't count down (no ready-up either): the

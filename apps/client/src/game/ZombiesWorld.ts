@@ -345,9 +345,13 @@ export class ZombiesWorld {
     }
     if (lying) return take(lying);
     // The generator: dead until wave 5 is over, then a long hold starts it.
-    if (atGenerator(feet)) {
-      if (this.power === POWER_READY) return { key: 'Hold E', text: 'Start the generator', ok: true, hold: true, holdTime: GENERATOR.hold, kind: 'power' };
-      if (this.power === POWER_DEAD) return { key: '', text: `No power yet. It runs once wave ${GENERATOR.fromWave} is over`, ok: false, kind: 'use', sub: 'Generator' };
+    // The generator: up close (once it can be started) a hold starts it; looked at, it says how it is.
+    const nearGen = atGenerator(feet);
+    if (nearGen && this.power === POWER_READY) return { key: 'Hold E', text: 'Start the generator', ok: true, hold: true, holdTime: GENERATOR.hold, kind: 'power' };
+    if (this.aimedGen || nearGen) {
+      if (this.power === POWER_DEAD) return { key: '', text: 'The generator is broken', ok: false, kind: 'use', sub: `Hold out until wave ${GENERATOR.fromWave} is over` };
+      if (this.power === POWER_READY) return { key: '', text: 'The generator', ok: true, kind: 'use', sub: 'Get up close and hold E to start it' };
+      return { key: '', text: 'The generator is running', ok: true, kind: 'use', sub: 'The bunker doors are open' };
     }
     let gate = -1, bestD = USE_RANGE;
     this.layout.gates.forEach((g, i) => {
@@ -384,7 +388,14 @@ export class ZombiesWorld {
     camera.getWorldDirection(this.aimRay.direction);
     this.aimedBuy = aimedWallBuy(this.layout.wallBuys, this.buyCentres, this.aimRay.origin, this.aimRay.direction);
     this.wallGuns.forEach((g, i) => { if (g.outline) g.outline.visible = i === this.aimedBuy; });
+    // The generator, when you look at it from close enough (owner, 2026-12-16): outlined, and the prompt says how it is.
+    const hit = this.aimedBuy < 0 ? this.aimRay.intersectBox(GEN_AIM_BOX, this.aimHit) : null;
+    const aimed = !!hit && hit.distanceTo(this.aimRay.origin) < GEN_AIM_RANGE;
+    if (aimed !== this.aimedGen && this.gen) for (const o of this.gen.outline) o.visible = aimed;
+    this.aimedGen = aimed;
   }
+  private aimedGen = false;
+  private aimHit = new THREE.Vector3();
 
   /** 'zgun': a gun thrown [0, id, weapon, x, y, z, vx, vy, vz], lying [1, id, weapon, x, y, z], or gone [2, id]. */
   onGun(m: unknown[]) {
@@ -1012,7 +1023,7 @@ function lampGlowMaterial(): THREE.SpriteMaterial {
 }
 
 /** The generator's moving parts: the body (shakes when running), the flywheel, the status bulb (dead, ready, on). */
-interface GeneratorParts { g: THREE.Group; body: THREE.Group; fly: THREE.Object3D; bulb: THREE.MeshBasicMaterial; t: number }
+interface GeneratorParts { g: THREE.Group; body: THREE.Group; fly: THREE.Object3D; bulb: THREE.MeshBasicMaterial; t: number; outline: THREE.Object3D[] }
 
 /**
  * The generator (owner, 2026-12-16: low poly, but it has to look like a machine): an olive-drab engine on a steel
@@ -1108,7 +1119,21 @@ function buildGenerator(): GeneratorParts {
     seg.rotation.y = 0;
   }
   box(g, 0.04, 1.9, 0.04, cable, 0.78 - cx, 0.95, 6.85 - cz); // up the wall beside the door
-  return { g, body, fly, bulb, t: 0 };
+  // Its outline while you look at it (like the wall guns): each part again, back faces pushed out.
+  const outline: THREE.Object3D[] = [];
+  body.updateMatrixWorld(true);
+  const parts: THREE.Mesh[] = [];
+  body.traverse((o) => { if (o instanceof THREE.Mesh && o.material !== bulb) parts.push(o); });
+  for (const p of parts) {
+    const o = new THREE.Mesh(p.geometry, OUTLINE_MATERIAL);
+    o.position.copy(p.position);
+    o.rotation.copy(p.rotation);
+    o.scale.copy(p.scale);
+    o.visible = false;
+    p.parent!.add(o);
+    outline.push(o);
+  }
+  return { g, body, fly, bulb, t: 0, outline };
 }
 
 /** An iron door: the slab (rolls up into the roof), its travel (m), how far it's gone (0..1, target), and its lamp. */
@@ -1167,9 +1192,9 @@ function buildIronDoor(gate: GateDef): IronDoor {
 }
 
 /**
- * White chalk arrows on the tunnel walls (owner, 2026-12-16: hand drawn, not a perfect sign) pointing the way to the
- * bunker door: down the middle tunnel and along both halves of the cross tunnel. Unlit (dimmed) so they read in the
- * dark, the way chalk catches what little light there is.
+ * White chalk arrows (owner, 2026-12-16: hand drawn, not a perfect sign; sparse, one where each tunnel starts) pointing
+ * the way to the bunker door, and one on the tunnel floor pointing into the generator's room. Unlit (dimmed) so they
+ * read in the dark, the way chalk catches what little light there is.
  */
 function buildChalkArrows(): THREE.Group {
   const out = new THREE.Group();
@@ -1182,16 +1207,21 @@ function buildChalkArrows(): THREE.Group {
     if (flip) m.scale.x = -1;
     out.add(m);
   };
-  // Middle tunnel (x −1…1, south of the bunker): on its west wall, facing +x; the arrow's right is −z (to the door).
-  for (const [z, t] of [[17.2, 0.05], [12.9, -0.04], [10.4, 0.03], [7.7, -0.02]] as const) put(-0.985, -2.75, z, Math.PI / 2, false, t);
-  // The north tunnel (the Crossing, owner 2026-12-16): from the bunker's north door out to the north front line, on its
-  // west wall too; the arrow's right is −z, which is now the way out.
-  for (const [z, t] of [[-7.8, 0.03], [-10.6, -0.04], [-13.2, 0.05], [-17.2, -0.02]] as const) put(-0.985, -2.75, z, Math.PI / 2, false, t);
-  // Cross tunnel (z 14…16): on its north wall (z 16), facing −z; the arrow's right is −x, so the west half is flipped.
-  for (const [x, t] of [[5.2, 0.04], [13, -0.03], [20.6, 0.05]] as const) {
-    put(x, -2.75, 15.985, Math.PI, false, t);
-    put(-x, -2.75, 15.985, Math.PI, true, -t);
-  }
+  // Middle tunnel (x −1…1, south of the bunker), where you come down into it: on its west wall, facing +x; the arrow's
+  // right is −z (to the door).
+  put(-0.985, -2.75, 17.2, Math.PI / 2, false, 0.05);
+  // The north tunnel (the Crossing): just out of the bunker's north door; −z is the way out.
+  put(-0.985, -2.75, -7.8, Math.PI / 2, false, 0.03);
+  // Cross tunnel (z 14…16), at each end: on its north wall (z 16), facing −z; the arrow's right is −x, so the west end's
+  // is flipped.
+  put(20.6, -2.75, 15.985, Math.PI, false, 0.05);
+  put(-20.6, -2.75, 15.985, Math.PI, true, -0.05);
+  // On the floor of the middle tunnel by the side room, pointing in at the generator (+x).
+  const floor = new THREE.Mesh(geo, mat);
+  floor.position.set(-0.05, -3.985, (GENERATOR.box[2] + GENERATOR.box[5]) / 2);
+  floor.rotation.set(-Math.PI / 2, 0, 0.06);
+  floor.scale.setScalar(1.25);
+  out.add(floor);
   return out;
 }
 
@@ -1489,6 +1519,10 @@ function glowMaterial(): THREE.MeshBasicMaterial {
   GLOW = new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: true });
   return GLOW;
 }
+
+/** Looking at the generator: its box (a little bigger) and how far away it still counts. */
+const GEN_AIM_BOX = new THREE.Box3(new THREE.Vector3(GENERATOR.box[0] - 0.1, GENERATOR.box[1], GENERATOR.box[2] - 0.1), new THREE.Vector3(GENERATOR.box[3] + 0.1, GENERATOR.box[4] + 0.45, GENERATOR.box[5] + 0.1));
+const GEN_AIM_RANGE = 6;
 
 /** Same reach as the server's (ZombieTest DOWNED_RANGE). */
 const DOWNED_REACH = 1.8;

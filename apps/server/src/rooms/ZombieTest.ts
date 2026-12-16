@@ -1067,6 +1067,7 @@ export class ZombieTest {
   /** It lands: everyone and everything up top dies, the crate goes, the exits shut. */
   private barrageLands() {
     this.horde.lockBreaches(false);
+    for (const t of this.tgt) this.award(t.id, PTS.wave); // the wave's over now
     for (const p of this.host.humans()) {
       if (!p.alive || p.body.feet.y <= UP_TOP_Y) continue;
       this.host.broadcast('boom', [-1, 0, 0, round(p.body.feet.x), round(p.body.feet.y), round(p.body.feet.z), 0]);
@@ -1231,8 +1232,7 @@ export class ZombieTest {
     if (small <= this.leftover) {
       this.phase = 'break';
       this.breakT = BREAK;
-      this.startBarrage(); // (it takes the airdrop with it)
-      for (const t of this.tgt) this.award(t.id, PTS.wave);
+      this.startBarrage(); // (it takes the airdrop with it; the wave's points come when it lands)
       if (this.wave >= GENERATOR.fromWave && this.power === POWER_DEAD) {
         this.power = POWER_READY;
         this.host.broadcast('zstate', this.stateMsg());
