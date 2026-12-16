@@ -55,8 +55,8 @@ export const FP_GUN_HANDS: Record<string, FpHands> = {
   sixer: { grip: 0.14, drop: 0.6, supportDrop: 1.15, supportZ: 0.02 },
   // Grip right at the back of a long slide.
   whisper: { grip: 0.18 },
-  // The Twins: the fist high on the handle, just under the slide, like the other pistols' (owner, 2026-12-16).
-  twins: { grip: 0.2, drop: 0.15 },
+  // The Twins: the fist round the handle only, under the slide (owner, 2026-12-16: it clipped into the barrel).
+  twins: { grip: 0.17, drop: 0.6 },
   // Snipers: the tall scope lifts the model's centreline, so both hands sat high over the stock (owner: lower).
   longbow: { drop: 0.6, supportDrop: 0.75 },
   sparrow: { drop: 0.6, supportDrop: 0.75 },
@@ -75,7 +75,7 @@ const shoulder = new THREE.Vector3();
 const behindPt = new THREE.Vector3();
 const downV = new THREE.Vector3();
 /** Back from a Twins grip towards the shoulder (camera frame: +z back, −y down): live-tunable. */
-export const BACK = new THREE.Vector3(0, -0.14, 1);
+export const BACK = new THREE.Vector3(0, -0.3, 1);
 const target = new THREE.Vector3();
 const dir = new THREE.Vector3();
 

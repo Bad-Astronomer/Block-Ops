@@ -280,7 +280,7 @@ export class Viewmodel {
       }
       // The Twins: one in each hand, held out in front, never aimed (no sights to bring up).
       if (this.dual) {
-        this.hip.set(0, -0.063 - wm.sightY, -0.35); // (owner: closer, and as low in the frame as the Whisper)
+        this.hip.set(0, -0.033 - wm.sightY, -0.35); // (owner: closer; then the guns up a little, the arms lower)
         this.adsPos.copy(this.hip);
       }
       this.gun.position.set(this.dual ? DUAL.x : 0, 0, 0);
