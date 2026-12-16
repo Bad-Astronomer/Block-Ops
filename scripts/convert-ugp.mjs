@@ -31,8 +31,9 @@ const OUT_DIR = join(ROOT, 'apps/client/public/models/weapons');
 const OUT = {
   Silencer_2: { out: 'attachments/ugp/silencer-2', girth: 1.25 },
   Silencer_3: { out: 'attachments/ugp/silencer-3', girth: 1.25 },
-  // The Twins (owner, 2026-12-16: the silver pistol in the pack): Pistol_4, its metal brightened to read as silver.
-  Pistol_4: { out: 'ugp/pistol-silver', girth: 1.2, tint: { LightMetal: [0.5, 0.51, 0.54], Metal: [0.25, 0.255, 0.265], Black: [0.03, 0.03, 0.032] } },
+  // The Twins (owner, 2026-12-16): first Pistol_4 (the silver one; its extended mag didn't fit), now Pistol_2, the
+  // Service's outline in silver and wood (the only pistol in the pack not already in the game with a flush mag).
+  Pistol_2: { out: 'ugp/pistol-twin' },
 };
 
 /** Scale the cross-section (everything but the longest axis) about the centre; normals follow. */

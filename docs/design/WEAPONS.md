@@ -109,7 +109,7 @@ to the pistol; late in a game chewing through the horde matters more than ammo).
   (left, then right), each with a slide snap. Always both.
 - **Rail: the Compact Light on the right gun** (owner, after trying it: "lasers are just weird", so no laser pairs).
   Suppressors on both or neither. The HUD shows each gun's rounds (left | right).
-- **Look** (owner, after trying it: "maximum coolness"): the **silver pistol** from the Ultimate Gun Pack (Pistol_4,
+- **Look** (owner, after trying it: "maximum coolness"): **Pistol_2** from the Ultimate Gun Pack (the Service's outline in silver and wood; owner: the silver Pistol_4 had an extended mag, and every other pistol in the packs is already in use) (was Pistol_4,
   brightened to read as silver), 0.18 m, the single pistols' size (owner, after trying 0.25, 0.163 and 0.2). Held **canted in, top towards the middle,
   and turned in towards the crosshair** (both in first person and as others see you); each shot flips its own gun's
   muzzle up and snaps the cant a little further; drawing them twirls both once round the trigger guard.
