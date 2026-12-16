@@ -617,6 +617,12 @@ Owner, 2026-12-16 (the break and the surface):
     Owner, later the same day: the shells **land on the dead up top** too (one on each bunch of them, one after another
     as it hits, alongside the random fire), and **the break starts once the barrage is over**: its clock (and ready-up)
     waits through the warning, and the break panel stays hidden while the barrage card is up.
+    After playing it: **a wave ends only when no zombie in the trenches is still getting anywhere** (stuck ones, with no
+    way to anyone or no ground gained for 8 s, don't count; the barrage quietly clears those that are out of sight).
+    Up top it's unchanged: a handful may be left for the shells. "Up top" now takes in the craters (above −1.05: the
+    barrage used to miss the dead standing in a crater, and spare a player in one). While the warning runs, the dead
+    can't get in: the barricades and the open exits are shut to them (you can still come back down), and nobody
+    tears planks.
 71. **No way up during the break.** An exit gate can't be opened or cut between waves ("The way up stays shut between
     waves"); closing one still works. The surface is only ever reached during a wave, under the guns.
 72. **The generator is the objective.** Once wave 5 is over the break doesn't count down (no ready-up either): the

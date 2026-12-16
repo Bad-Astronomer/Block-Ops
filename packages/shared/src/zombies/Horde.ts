@@ -705,12 +705,27 @@ export class Horde {
    */
   emergeOk: Uint8Array | null = null;
 
+  /**
+   * Every breach shut to the horde for now (the barrage's warning, owner 2026-12-16: the dead left up top can't get in
+   * while it comes), or back to normal (boarded ones dearer, open ones free).
+   */
+  lockBreaches(on: boolean) {
+    if (!this.breachOf || this.breachesLocked === on) return;
+    this.breachesLocked = on;
+    for (let e = 0; e < this.breachOf.length; e++) {
+      const b = this.breachOf[e]!;
+      if (b >= 0) this.flow.setEdge(e, on, this.planks[b]! > 0 ? BOARDED_COST : 0);
+    }
+    this.flowT = 0;
+  }
+  private breachesLocked = false;
+
   /** A breach's planks changed (torn off, repaired). */
   setPlanks(b: number, n: number) {
     if (!this.breachOf || b < 0 || b >= this.planks.length) return;
     const was = this.planks[b]! > 0;
     this.planks[b] = n;
-    if (was === n > 0) return;
+    if (was === n > 0 || this.breachesLocked) return;
     for (let e = 0; e < this.breachOf.length; e++) if (this.breachOf[e] === b) this.flow.setEdge(e, false, n > 0 ? BOARDED_COST : 0);
     this.flowT = 0;
   }

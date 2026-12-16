@@ -148,6 +148,13 @@ export const MAJOR = { every: 14, n: 5, rMin: 3, rMax: 6.5, splash: 4.5, splashD
 
 /** A player standing above ground (not down in a trench, dugout or tunnel) is exposed (ZOMBIES.md). */
 const EXPOSED_Y = -0.6;
+/**
+ * Up top for the barrage and the end of a wave (owner, 2026-12-16): above this you're on the surface or in one of
+ * no-man's-land's craters (−0.45 to −0.9 deep), not in a trench (floors −2, fire steps −1.2).
+ */
+const UP_TOP_Y = -1.05;
+/** A zombie in the trenches that hasn't gained ground on its route for this long (s), or has no route, is stuck. */
+const STUCK_FOR = 8;
 
 interface Planned {
   /** Seconds into the wave. */
@@ -310,6 +317,7 @@ export class ZombieTest {
     this.barrageT = -1;
     this.barrageShells = 0;
     this.barrageHits.length = 0;
+    this.horde.lockBreaches(false);
     this.toShut.clear();
     this.cross = 0;
     this.gasT = 0;
@@ -604,7 +612,7 @@ export class ZombieTest {
 
   private tear(b: number, kind: string) {
     const left = this.horde.planks[b] ?? 0;
-    if (left <= 0 || this.tearCd[b]! > 0) return;
+    if (left <= 0 || this.tearCd[b]! > 0 || this.barrageT > 0) return; // (no tearing while the barrage comes)
     this.tearCd[b] = BREACH.tearGap;
     // A Brute (or the Major) smashes the whole barricade at once (ZOMBIES.md).
     this.horde.setPlanks(b, kind === 'brute' || kind === 'major' ? 0 : left - 1);
@@ -919,7 +927,7 @@ export class ZombieTest {
     for (let i = 0; i < h.cap; i++) {
       if (h.state[i] === ZState.Free || h.state[i] === ZState.Dead) continue;
       const far = this.tgt.every((t) => Math.hypot(t.x - h.x[i]!, t.z - h.z[i]!) > DANGER_R + 3); // (one close holds the wave open)
-      if (keep > 0 && far && h.y[i]! > EXPOSED_Y && !BIG.has(ZOMBIE_STATS[h.kind[i]!]!.id)) { keep--; continue; }
+      if (keep > 0 && far && h.y[i]! > UP_TOP_Y && !BIG.has(ZOMBIE_STATS[h.kind[i]!]!.id)) { keep--; continue; }
       this.damage(i, 99999, false, 0, { x: h.x[i]!, y: h.y[i]! + 1, z: h.z[i]! });
     }
   }
@@ -982,6 +990,10 @@ export class ZombieTest {
   // ---- the barrage at the end of every wave (owner, 2026-12-16) --------------------------------------------------------
 
   private startBarrage() {
+    // While it comes, the dead left up top can't get in: the barricades shut to them, and the open exits too (you can
+    // still come back down through those).
+    this.horde.lockBreaches(true);
+    for (let e = 0; e < this.exitIdx.length; e++) if (this.exitOpen[e]) this.horde.setBlocked(this.layout.gates[this.exitIdx[e]!]!.box, true);
     this.barrageT = BARRAGE.warn;
     this.barrageShells = BARRAGE.shells;
     this.host.broadcast('zbar', [BARRAGE.warn]);
@@ -1032,7 +1044,7 @@ export class ZombieTest {
   private surfaceBunches(): { x: number; y: number; z: number }[] {
     const h = this.horde, out: { x: number; y: number; z: number; n: number }[] = [];
     for (let i = 0; i < h.cap; i++) {
-      if (h.state[i] === ZState.Free || h.state[i] === ZState.Dead || h.y[i]! <= EXPOSED_Y) continue;
+      if (h.state[i] === ZState.Free || h.state[i] === ZState.Dead || h.y[i]! <= UP_TOP_Y) continue;
       const c = out.find((b) => Math.hypot(b.x - h.x[i]!, b.z - h.z[i]!) < BUNCH_R);
       if (c) c.n++;
       else out.push({ x: h.x[i]!, y: h.y[i]!, z: h.z[i]!, n: 1 });
@@ -1046,7 +1058,7 @@ export class ZombieTest {
     this.host.broadcast('zshell', [1, round(x), round(y), round(z)]);
     const h = this.horde;
     for (let i = 0; i < h.cap; i++) {
-      if (h.state[i] === ZState.Free || h.state[i] === ZState.Dead || h.y[i]! <= EXPOSED_Y) continue;
+      if (h.state[i] === ZState.Free || h.state[i] === ZState.Dead || h.y[i]! <= UP_TOP_Y) continue;
       if (!all && Math.hypot(h.x[i]! - x, h.z[i]! - z) > BUNCH_R + 1.5) continue;
       this.damage(i, 99999, false, 0, { x: h.x[i]!, y: h.y[i]! + 1, z: h.z[i]! });
     }
@@ -1054,11 +1066,19 @@ export class ZombieTest {
 
   /** It lands: everyone and everything up top dies, the crate goes, the exits shut. */
   private barrageLands() {
+    this.horde.lockBreaches(false);
     for (const p of this.host.humans()) {
-      if (!p.alive || p.body.feet.y <= EXPOSED_Y) continue;
+      if (!p.alive || p.body.feet.y <= UP_TOP_Y) continue;
       this.host.broadcast('boom', [-1, 0, 0, round(p.body.feet.x), round(p.body.feet.y), round(p.body.feet.z), 0]);
       this.host.bleedOut(p.id);
       this.host.notice(`${p.name} was caught in the barrage`);
+    }
+    // The stuck ones down in the trenches, well away from everyone, go quietly (nobody sees it; no points).
+    const h = this.horde;
+    for (let i = 0; i < h.cap; i++) {
+      if (h.state[i] === ZState.Free || h.state[i] === ZState.Dead || h.y[i]! > UP_TOP_Y || !this.stuck(i)) continue;
+      if (this.tgt.some((t) => Math.hypot(t.x - h.x[i]!, t.z - h.z[i]!) < 15)) continue;
+      h.remove(i);
     }
     // The dead up top: a shell on each bunch of them, one after another over the spread (tickBarrage).
     this.barrageHits = this.surfaceBunches().map((c, k, all) => ({ ...c, t: (k / Math.max(1, all.length)) * BARRAGE.spread * 0.9 }));
@@ -1193,6 +1213,8 @@ export class ZombieTest {
     }
     // Wave end: all spawned, no big one alive, none close to anyone, only a handful of small fry left.
     if (this.plan.length) return;
+    // Owner, 2026-12-16: up top, a handful of small fry may be left (the barrage takes them); in the trenches, none
+    // that are still getting somewhere (the stuck ones don't count: the barrage clears those away).
     let small = 0;
     for (let i = 0; i < h.cap; i++) {
       const st = h.state[i];
@@ -1203,7 +1225,8 @@ export class ZombieTest {
         const dx = h.x[i]! - t.x, dz = h.z[i]! - t.z;
         if (dx * dx + dz * dz < DANGER_R * DANGER_R && Math.abs(h.y[i]! - t.y) < 4) return;
       }
-      small++;
+      if (h.y[i]! > UP_TOP_Y) small++;
+      else if (!this.stuck(i)) return;
     }
     if (small <= this.leftover) {
       this.phase = 'break';
@@ -1216,6 +1239,14 @@ export class ZombieTest {
         this.host.notice('Start the generator by the bunker door. The next wave waits for it');
       }
     }
+  }
+
+  /** A zombie with no way to anyone, or one that hasn't gained ground on its way for STUCK_FOR s. */
+  private stuck(i: number): boolean {
+    const h = this.horde;
+    if (h.state[i] !== ZState.Chase) return false; // fighting, climbing, rising, charging: getting somewhere
+    const node = h.node[i]!;
+    return node < 0 || h.flow.dist[node] === Infinity || this.sinceProgress[i]! > STUCK_FOR;
   }
 
   private pickKind(exposedTarget: boolean): string {
