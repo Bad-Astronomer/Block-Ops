@@ -18,6 +18,13 @@ const GROUND_PROBE = 0.06;
  * on its edge (where it would slide back off). Still limited by the forward cast, so it never passes through walls.
  */
 const STEP_MIN_FORWARD = 0.2;
+/**
+ * Flying lands (Minecraft: only by moving down onto a block) when sinking faster than FLY_LAND_VY (m/s) onto a floor
+ * under the middle of you: the contact on the capsule's round bottom at most ~0.15 m from its centre (normal 0.9).
+ * Owner bug 2026-12-16: grazing a roof / awning rim while flying forward ended flight, and you walked off the edge.
+ */
+const FLY_LAND_NY = 0.9;
+const FLY_LAND_VY = 0.5;
 /** Walking off a ledge / down stairs this high keeps you on the ground (our snap-to-ground). */
 const SNAP_DOWN = STEP_HEIGHT;
 
@@ -63,6 +70,8 @@ export class PlayerBody {
   readonly feet: V3 = { x: 0, y: 0, z: 0 };
   private height: number = PLAYER.standHeight;
   private wasGrounded = false;
+  /** Contact normal (y) of the last ground probe hit. */
+  private probeNy = 1;
   private body: RAPIER.RigidBody;
   private col: RAPIER.Collider;
   private controller: RAPIER.KinematicCharacterController;
@@ -248,8 +257,12 @@ export class PlayerBody {
     }
     if (desired.y > 0 && moved.y < desired.y * 0.5) v.y = 0; // bonked head
 
+    if (grounded && this.move.flying) {
+      // Sinking onto a floor ends flight (Minecraft); grazing an edge or hovering just over one keeps you flying.
+      if (this.probeNy >= FLY_LAND_NY && desired.y < -FLY_LAND_VY * dt) this.move.flying = false;
+      else grounded = false;
+    }
     if (grounded && !this.wasGrounded && v.y < -4) ev.landed = -v.y;
-    if (grounded && this.move.flying) this.move.flying = false; // touching the ground ends flight (Minecraft)
     this.move.grounded = grounded && !this.move.jumped;
     if (this.move.grounded && v.y < 0) v.y = 0;
     this.wasGrounded = this.move.grounded;
@@ -271,6 +284,9 @@ export class PlayerBody {
     let hit = cast(true);
     if (hit && hit.normal1.y < MIN_FLOOR_NY) hit = cast(false);
     if (!hit || hit.normal1.y < MIN_FLOOR_NY) return null;
+    // On the capsule's side (normal2 points out of it): straight down when the floor is under us, tilted when its
+    // round bottom rests on an edge. (normal1 is the block's face normal, flat even at the edge.)
+    this.probeNy = -hit.normal2.y;
     return hit.time_of_impact;
   }
 
