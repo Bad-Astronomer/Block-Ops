@@ -28,6 +28,7 @@ const SHOULDER_L = new THREE.Vector3(-0.26, -0.36, 0.12);
  * filled the bottom of the screen). Live-tunable.
  */
 export const TWINS_SHOULDERS = {
+  // (r / l: unused now, the shoulders go on each gun's line: behind().)
   r: new THREE.Vector3(0.16, -0.3, 0.4), l: new THREE.Vector3(-0.16, -0.3, 0.4),
   /** Elbows: down, a little out. */
   poleR: new THREE.Vector3(0.3, -1, 0), poleL: new THREE.Vector3(-0.3, -1, 0),
@@ -71,6 +72,10 @@ const LEFT_AWAY = new THREE.Vector3(-0.12, -0.42, -0.2);
 const away = new THREE.Vector3();
 const tmpInv = new THREE.Matrix4();
 const shoulder = new THREE.Vector3();
+const behindPt = new THREE.Vector3();
+const downV = new THREE.Vector3();
+/** Straight back along a gun (gun-local +z), far enough that the arm reaches out to it. */
+const BACK = new THREE.Vector3(0, 0, 1);
 const target = new THREE.Vector3();
 const dir = new THREE.Vector3();
 
@@ -212,14 +217,15 @@ export class FirstPersonArms {
     if (this.useRightAt) target.copy(this.rightAt);
     else this.gripPoint(target);
     target.applyMatrix4(gun.matrixWorld).applyMatrix4(tmpInv);
-    this.reachArm(BONE.armRU, this.dual ? TWINS_SHOULDERS.r : SHOULDER_R, target, this.dual ? TWINS_SHOULDERS.poleR : POLE_R, cam);
+    if (this.dual) this.reachArm(BONE.armRU, this.behind(gun), target, this.gunDown(gun), cam, true);
+    else this.reachArm(BONE.armRU, SHOULDER_R, target, POLE_R, cam);
 
     if (h.support === null) return;
     if (this.dual && gunL) {
       // The Twins: the left fist on the left pistol's grip (the same point on the mirrored gun).
       gunL.updateWorldMatrix(true, false);
       this.gripPoint(target).applyMatrix4(gunL.matrixWorld).applyMatrix4(tmpInv);
-      this.reachArm(BONE.armLU, TWINS_SHOULDERS.l, target, TWINS_SHOULDERS.poleL, cam);
+      this.reachArm(BONE.armLU, this.behind(gunL), target, this.gunDown(gunL), cam, true);
       return;
     }
     if (this.useLeftAt) target.copy(this.leftAt);
@@ -229,10 +235,25 @@ export class FirstPersonArms {
     this.reachArm(BONE.armLU, SHOULDER_L, target, POLE_L, cam);
   }
 
-  private reachArm(upper: number, anchor: THREE.Vector3, hand: THREE.Vector3, pole: THREE.Vector3, cam: THREE.Object3D) {
+  /**
+   * The Twins (owner, 2026-12-16: "arms straight out, the handles perpendicular to them"): the shoulder on the gun's own
+   * line, straight back from the grip (mesh-local), so each arm runs in line with its gun, through the kick and the reload.
+   */
+  private behind(gun: THREE.Object3D): THREE.Vector3 {
+    return this.gripPoint(behindPt).add(BACK).applyMatrix4(gun.matrixWorld).applyMatrix4(tmpInv);
+  }
+
+  /** A gun's own down (gun-local −y) in mesh space: the Twins' elbows bend that way, so each arm rolls with its gun's cant. */
+  private gunDown(gun: THREE.Object3D): THREE.Vector3 {
+    return downV.set(0, -1, 0).transformDirection(gun.matrixWorld).transformDirection(tmpInv);
+  }
+
+  private reachArm(upper: number, anchor: THREE.Vector3, hand: THREE.Vector3, pole: THREE.Vector3, cam: THREE.Object3D, meshLocal = false) {
     const a = this.layout.arm;
-    const reach = (a.upper + a.grip) * 0.92; // keep a slight bend in the elbow
-    shoulder.copy(anchor).applyMatrix4(cam.matrixWorld).applyMatrix4(tmpInv);
+    // Keep a slight bend in the elbow (the Twins: dead straight, owner: "arms straight out").
+    const reach = (a.upper + a.grip) * (meshLocal ? 0.999 : 0.92);
+    if (meshLocal) shoulder.copy(anchor);
+    else shoulder.copy(anchor).applyMatrix4(cam.matrixWorld).applyMatrix4(tmpInv);
     dir.subVectors(hand, shoulder);
     const d = dir.length();
     if (d > reach) shoulder.addScaledVector(dir, (d - reach) / d);
