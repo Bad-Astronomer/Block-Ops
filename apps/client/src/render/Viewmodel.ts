@@ -36,6 +36,12 @@ const bell = (u: number, a: number, b: number) => (u <= a || u >= b ? 0 : Math.s
  */
 export const DUAL = { x: 0.13, toe: 0.11, cant: 0.5 };
 /**
+ * The Twins running (owner, 2026-12-16: the first try left two slide backs floating at the bottom edge): muzzles
+ * angled at the ground ahead (`pitch` rad), lower (`drop` m) and a little further out (`back` m), the cant eased off,
+ * and the two hands pumping in turn with the stride (`pump` m). Live-tunable.
+ */
+export const DUAL_RUN = { pitch: 0.45, drop: 0.05, back: -0.03, cant: 0.2, pump: 0.018 };
+/**
  * The Twins' reload (fractions of it): both mags drop out (the guns tip up a little, `release`), both guns go down off
  * the bottom of the screen (`down`), then come back up one at a time, left first (`up`, `rise` long), each with a
  * snap as its slide goes forward.
@@ -857,7 +863,7 @@ export class Viewmodel {
     const dualSprint = this.dual ? 0 : 1;
     const lowSprint = kind === 'knife' || kind === 'grenade';
     base.x -= dualSprint * this.sprint * (lowSprint ? 0.0 : pistolSprint ? 0.02 : 0.04);
-    base.y -= this.sprint * (lowSprint ? 0.07 : pistolSprint || this.dual ? 0.06 : 0.05);
+    base.y -= this.sprint * (lowSprint ? 0.07 : pistolSprint ? 0.06 : this.dual ? 0 : 0.05); // (the Twins: DUAL_RUN)
     // Draw: the new weapon swings up from below.
     const d = this.draw * this.draw;
     base.y -= d * 0.18;
@@ -919,9 +925,11 @@ export class Viewmodel {
         z = 0.03 * snap;
       }
       const out = Math.sign(x);
-      g.position.set(x + out * 0.03 * sp, y, z + kick * 0.05);
+      // Running: each hand pumps on its own beat of the stride (opposite phases).
+      const pump = Math.sin(this.bobT + (out > 0 ? 0 : Math.PI)) * DUAL_RUN.pump * sp;
+      g.position.set(x, y - DUAL_RUN.drop * sp + pump, z + kick * 0.05 + DUAL_RUN.back * sp);
       // Kick: the muzzle flips up and the cant snaps a little further over.
-      g.rotation.set(rx + kick * 0.2 - 0.45 * sp, toe - out * 0.35 * sp, cant * (1 + kick * 0.18 - 0.5 * sp));
+      g.rotation.set(rx + kick * 0.2 - DUAL_RUN.pitch * sp, toe, cant * (1 + kick * 0.18 - DUAL_RUN.cant * sp));
     };
     one(this.gun, DUAL.x, DUAL.toe, DUAL.cant, this.kickR, R.up[1]);
     one(this.gunL, -DUAL.x, -DUAL.toe, -DUAL.cant, this.kickL, R.up[0]);

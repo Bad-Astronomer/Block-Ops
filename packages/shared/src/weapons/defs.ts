@@ -331,7 +331,7 @@ export const SIXER: GunDef = {
  * Owner's calls: hold to fire (they alternate), right-click fires both at once (no aiming: the higher rate is paid for
  * in accuracy), a ~3.5 s reload (CS 4.5), and "not too strong in TDM": damage 36 → 30, armor ratio 1.3 (the single
  * pistols' 1.5), about 500 a minute, a slightly slower walk (245), and accuracy that falls apart within six rounds of
- * holding the trigger. Rail: a flashlight on the right gun (DUAL_RAIL); suppressors on both or neither.
+ * holding the trigger. Rail: a flashlight on the right gun (DUAL_RAIL); no suppressor.
  */
 export const TWINS: GunDef = {
   kind: 'gun', class: 'pistol', id: 'twins', name: 'Twins', cs: 'Dual Elites',
@@ -380,8 +380,8 @@ G18.suppressor = { damage: 22 };
 G18.slots = { optic: PISTOL_OPTICS, barrel: SUPPRESSOR_SLOT, rail: PISTOL_RAIL };
 HANDCANNON.slots = { optic: PISTOL_OPTICS, rail: PISTOL_RAIL };
 SIXER.slots = { optic: PISTOL_OPTICS, rail: PISTOL_RAIL };
-TWINS.suppressor = { damage: 27 };
-TWINS.slots = { barrel: SUPPRESSOR_SLOT, rail: DUAL_RAIL };
+// (Owner, 2026-12-16: no suppressor on the Twins.)
+TWINS.slots = { rail: DUAL_RAIL };
 
 // ------------------------------------------------------------------ suppressed variants
 const suppressedCache = new WeakMap<GunDef, GunDef>();
