@@ -22,6 +22,17 @@ const ARM_SCALE = 0.5;
  */
 const SHOULDER_R = new THREE.Vector3(0.24, -0.34, 0.22);
 const SHOULDER_L = new THREE.Vector3(-0.26, -0.36, 0.12);
+/**
+ * The Twins (owner, 2026-12-16, from screenshots: "arms straight out with the pistols on them"): each shoulder right
+ * behind its gun, so the arm runs straight out along it; thinner arms (`scale`: so close to the eye the usual ones
+ * filled the bottom of the screen). Live-tunable.
+ */
+export const TWINS_SHOULDERS = {
+  r: new THREE.Vector3(0.16, -0.3, 0.4), l: new THREE.Vector3(-0.16, -0.3, 0.4),
+  /** Elbows: down, a little out. */
+  poleR: new THREE.Vector3(0.3, -1, 0), poleL: new THREE.Vector3(-0.3, -1, 0),
+  scale: 0.36,
+};
 /** Elbows point down and outward. */
 const POLE_R = new THREE.Vector3(0.9, -1, 0.2);
 const POLE_L = new THREE.Vector3(-0.9, -1, 0.2);
@@ -43,6 +54,8 @@ export const FP_GUN_HANDS: Record<string, FpHands> = {
   sixer: { grip: 0.14, drop: 0.6, supportDrop: 1.15, supportZ: 0.02 },
   // Grip right at the back of a long slide.
   whisper: { grip: 0.18 },
+  // The Twins: the fist high on the handle, just under the slide, like the other pistols' (owner, 2026-12-16).
+  twins: { grip: 0.2, drop: 0.15 },
   // Snipers: the tall scope lifts the model's centreline, so both hands sat high over the stock (owner: lower).
   longbow: { drop: 0.6, supportDrop: 0.75 },
   sparrow: { drop: 0.6, supportDrop: 0.75 },
@@ -134,6 +147,7 @@ export class FirstPersonArms {
   /** Holding the Twins: both arms out, each on its own gun. */
   setDual(on: boolean) {
     this.dual = on;
+    this.mesh.scale.setScalar(on ? TWINS_SHOULDERS.scale : ARM_SCALE);
   }
 
   setHidden(hidden: boolean) {
@@ -198,14 +212,14 @@ export class FirstPersonArms {
     if (this.useRightAt) target.copy(this.rightAt);
     else this.gripPoint(target);
     target.applyMatrix4(gun.matrixWorld).applyMatrix4(tmpInv);
-    this.reachArm(BONE.armRU, SHOULDER_R, target, POLE_R, cam);
+    this.reachArm(BONE.armRU, this.dual ? TWINS_SHOULDERS.r : SHOULDER_R, target, this.dual ? TWINS_SHOULDERS.poleR : POLE_R, cam);
 
     if (h.support === null) return;
     if (this.dual && gunL) {
       // The Twins: the left fist on the left pistol's grip (the same point on the mirrored gun).
       gunL.updateWorldMatrix(true, false);
       this.gripPoint(target).applyMatrix4(gunL.matrixWorld).applyMatrix4(tmpInv);
-      this.reachArm(BONE.armLU, SHOULDER_L, target, POLE_L, cam);
+      this.reachArm(BONE.armLU, TWINS_SHOULDERS.l, target, TWINS_SHOULDERS.poleL, cam);
       return;
     }
     if (this.useLeftAt) target.copy(this.leftAt);

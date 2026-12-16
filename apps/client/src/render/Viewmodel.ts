@@ -34,7 +34,7 @@ const bell = (u: number, a: number, b: number) => (u <= a || u >= b ? 0 : Math.s
  * The Twins (owner, 2026-12-16: "maximum coolness"; tilted in towards the crosshair): how far each pistol sits from the
  * middle, how much it turns in towards the crosshair (yaw) and how far it's canted over, top inwards (roll).
  */
-const DUAL_X = 0.15, DUAL_TOE = 0.11, DUAL_CANT = 0.5;
+export const DUAL = { x: 0.13, toe: 0.11, cant: 0.5 };
 /**
  * The Twins' reload (fractions of it): both mags drop out (the guns tip up a little, `release`), both guns go down off
  * the bottom of the screen (`down`), then come back up one at a time, left first (`up`, `rise` long), each with a
@@ -280,11 +280,11 @@ export class Viewmodel {
       }
       // The Twins: one in each hand, held out in front, never aimed (no sights to bring up).
       if (this.dual) {
-        this.hip.set(0, -0.085 - wm.sightY, -0.46);
+        this.hip.set(0, -0.018 - wm.sightY, -0.35); // (owner: back towards the camera and a little lower)
         this.adsPos.copy(this.hip);
       }
-      this.gun.position.set(this.dual ? DUAL_X : 0, 0, 0);
-      this.gunL.position.set(-DUAL_X, 0, 0);
+      this.gun.position.set(this.dual ? DUAL.x : 0, 0, 0);
+      this.gunL.position.set(-DUAL.x, 0, 0);
       // Per-weapon nudges from the catalog.
       if (v.pose?.hip) this.hip.add(new THREE.Vector3(...v.pose.hip));
       if (v.pose?.ads) this.adsPos.add(new THREE.Vector3(...v.pose.ads));
@@ -909,8 +909,8 @@ export class Viewmodel {
       // Kick: the muzzle flips up and the cant snaps a little further over.
       g.rotation.set(rx + kick * 0.2 - twirl, toe, cant * (1 + kick * 0.18));
     };
-    one(this.gun, DUAL_X, DUAL_TOE, DUAL_CANT, this.kickR, R.up[1]);
-    one(this.gunL, -DUAL_X, -DUAL_TOE, -DUAL_CANT, this.kickL, R.up[0]);
+    one(this.gun, DUAL.x, DUAL.toe, DUAL.cant, this.kickR, R.up[1]);
+    one(this.gunL, -DUAL.x, -DUAL.toe, -DUAL.cant, this.kickL, R.up[0]);
     // Both empty mags drop out of the grips at the start of the reload.
     if (u >= R.drop && !this.magsOut) {
       this.magsOut = true;
