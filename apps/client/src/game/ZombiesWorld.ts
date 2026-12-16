@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { atGenerator, POWER_DEAD, POWER_READY, POWER_ON, GENERATOR, FRONT_BELT, exitGates, groundHeight, useDistance, AIRDROP, BREACH, CRATE, FIRE_STEPS, crateCost, aimedWallBuy, wallGunCentre, MUDLINE, MUDLINE_LIP_WIRE, MUDLINE_LIP_WIRE_BRIDGE, MUDLINE_LIP_WIRE_LOW, MUDLINE_ZOMBIES, RAPIER, USE_RANGE, WEAPONS, addLipWire, addZombieMapPieces, breachToRepair, gateGroups, type BreachDef, type GateDef, type WallBuyDef, type ZombiesLayout } from '@blockops/shared';
+import { CROSSING, atGenerator, POWER_DEAD, POWER_READY, POWER_ON, GENERATOR, FRONT_BELT, exitGates, groundHeight, useDistance, AIRDROP, BREACH, CRATE, FIRE_STEPS, crateCost, aimedWallBuy, wallGunCentre, MUDLINE, MUDLINE_LIP_WIRE, MUDLINE_LIP_WIRE_BRIDGE, MUDLINE_LIP_WIRE_LOW, MUDLINE_ZOMBIES, RAPIER, USE_RANGE, WEAPONS, addLipWire, addZombieMapPieces, breachToRepair, gateGroups, type BreachDef, type GateDef, type WallBuyDef, type ZombiesLayout } from '@blockops/shared';
 import { WEAPON_MATERIAL, loadWeaponModel } from '../render/WeaponModels.ts';
 import { visualFor } from './WeaponCatalog.ts';
 import { enableFlashlights, pointLights } from '../render/Flashlights.ts';
@@ -43,6 +43,14 @@ export class ZombiesWorld {
   private power = POWER_DEAD;
   private gen: GeneratorParts | null = null;
   private ironDoors = new Map<number, IronDoor>();
+  /**
+   * The Crossing's gas (owner, 2026-12-16): 0 none, 1 rolling in, 2 the south sealed; where its front is (drawn,
+   * easing towards the server's), and the gas wall itself.
+   */
+  fogState = 0;
+  fogFront: number = CROSSING.from + 4;
+  private fogTarget: number = CROSSING.from + 4;
+  private fog: GasWall | null = null;
   /** Between waves (set by Game): the exits stay shut (owner, 2026-12-16). */
   between = true;
   /** Nailing a plank back: which breach, and how far into it (s). */
@@ -454,6 +462,7 @@ export class ZombiesWorld {
 
   updateDrops(dt: number, cam?: THREE.Vector3) {
     this.updateAir(dt);
+    this.updateFog(dt, cam);
     // The generator's work lamp: always on, so you find the side room by the bunker door (lit only while you're near
     // enough to see it: the shader takes six point lights).
     const [lx, ly, lz] = GENERATOR.lamp;
@@ -504,6 +513,36 @@ export class ZombiesWorld {
       o.x = (b[0] + b[3]) / 2; o.y = b[4] + 0.7; o.z = (b[2] + b[5]) / 2; o.open = !!this.exitOpen[e];
     });
     return k;
+  }
+
+  /** 'zfog': the gas rolling in over the south, or the south sealed, or none (a new game). */
+  onFog(m: number[]) {
+    const [st = 0, z = CROSSING.from] = m;
+    const was = this.fogState;
+    this.fogState = st;
+    this.fogTarget = st === 1 ? z : st === 2 ? CROSSING.to : CROSSING.from + 4;
+    if (st === 0 || was === 0) this.fogFront = st === 1 ? Math.max(z, CROSSING.from) : this.fogTarget;
+    if (st !== 0 && !this.fog) {
+      this.fog = buildGasWall();
+      this.group.add(this.fog.g);
+    }
+    if (this.fog) this.fog.g.visible = st !== 0;
+  }
+
+  /** Per frame: the gas wall eases to where the server says its front is, and churns. */
+  private updateFog(dt: number, cam?: THREE.Vector3) {
+    const f = this.fog;
+    if (!f || !f.g.visible) return;
+    // From inside it, the screen itself goes sick (Game); the haze box would only show hard edges round the walls.
+    f.body.visible = !cam || cam.z < this.fogFront;
+    this.fogFront += (this.fogTarget - this.fogFront) * Math.min(1, dt * 2);
+    f.t += dt;
+    placeGasWall(f, this.fogFront, f.t);
+  }
+
+  /** While the gas is coming: the north door (where to go), for its marker. */
+  get crossingMark(): { x: number; y: number; z: number } | null {
+    return this.fogState === 1 ? { x: 0, y: -1.9, z: -6.5 } : null;
   }
 
   /** The generator, while it's waiting to be started (its marker), or null. */
@@ -1145,6 +1184,9 @@ function buildChalkArrows(): THREE.Group {
   };
   // Middle tunnel (x −1…1, south of the bunker): on its west wall, facing +x; the arrow's right is −z (to the door).
   for (const [z, t] of [[17.2, 0.05], [12.9, -0.04], [10.4, 0.03], [7.7, -0.02]] as const) put(-0.985, -2.75, z, Math.PI / 2, false, t);
+  // The north tunnel (the Crossing, owner 2026-12-16): from the bunker's north door out to the north front line, on its
+  // west wall too; the arrow's right is −z, which is now the way out.
+  for (const [z, t] of [[-7.8, 0.03], [-10.6, -0.04], [-13.2, 0.05], [-17.2, -0.02]] as const) put(-0.985, -2.75, z, Math.PI / 2, false, t);
   // Cross tunnel (z 14…16): on its north wall (z 16), facing −z; the arrow's right is −x, so the west half is flipped.
   for (const [x, t] of [[5.2, 0.04], [13, -0.03], [20.6, 0.05]] as const) {
     put(x, -2.75, 15.985, Math.PI, false, t);
@@ -1306,6 +1348,95 @@ function stencilTexture(): THREE.CanvasTexture {
   STENCIL = new THREE.CanvasTexture(c);
   STENCIL.colorSpace = THREE.SRGBColorSpace;
   return STENCIL;
+}
+
+/** The Crossing's gas (owner, 2026-12-16): a body of sickly haze over the south, and churning banks at its front. */
+interface GasWall { g: THREE.Group; body: THREE.Mesh; banks: THREE.Mesh[]; t: number }
+
+/**
+ * The gas: a tinted haze filling everything south of its front (trenches, tunnels and all), with three banks of
+ * billowing cloud at the front, scrolling against each other. Not dimmed by the night fog: it has to be seen coming.
+ */
+function buildGasWall(): GasWall {
+  const g = new THREE.Group();
+  // Thick near the ground, thinning to nothing ~5 m up (an alpha ramp on the sides); no lid, so no hard top edge.
+  const haze = new THREE.MeshBasicMaterial({ color: 0x5d6830, transparent: true, opacity: 0.4, alphaMap: rampTexture(), depthWrite: false, side: THREE.DoubleSide, fog: false });
+  const none = new THREE.MeshBasicMaterial({ visible: false });
+  const body = new THREE.Mesh(new THREE.BoxGeometry(70, 12, 1), [haze, haze, none, none, haze, haze]);
+  body.renderOrder = 2;
+  g.add(body);
+  const tex = gasTexture();
+  const banks: THREE.Mesh[] = [];
+  for (let k = 0; k < 3; k++) {
+    const t = tex.clone();
+    t.wrapS = THREE.RepeatWrapping;
+    t.repeat.set(3 + k, 1);
+    t.needsUpdate = true;
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(70, 9), new THREE.MeshBasicMaterial({ map: t, color: [0xa3ae5a, 0x8c9748, 0x7a843e][k]!, transparent: true, opacity: 0.6 - k * 0.12, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+    m.renderOrder = 3;
+    g.add(m);
+    banks.push(m);
+  }
+  return { g, body, banks, t: 0 };
+}
+
+function placeGasWall(f: GasWall, front: number, t: number) {
+  const back = CROSSING.from + 2;
+  const len = Math.max(0.1, back - front);
+  f.body.scale.z = len;
+  f.body.position.set(0, 0.5, front + len / 2);
+  f.banks.forEach((m, k) => {
+    m.position.set(0, -0.2 + k * 0.4, front + 0.3 + k * 1.3 + Math.sin(t * 0.7 + k) * 0.25);
+    (m.material as THREE.MeshBasicMaterial).map!.offset.x = t * (0.012 + k * 0.007) * (k % 2 ? -1 : 1);
+  });
+}
+
+let RAMP: THREE.CanvasTexture | null = null;
+/** Alpha up a 12 m box from y −5.5: full to just over the ground, gone by ~5 m up. */
+function rampTexture(): THREE.CanvasTexture {
+  if (RAMP) return RAMP;
+  const c = document.createElement('canvas');
+  c.width = 4; c.height = 128;
+  const x = c.getContext('2d')!;
+  const g = x.createLinearGradient(0, 128, 0, 0); // canvas bottom = v 0 = the bottom of the box
+  g.addColorStop(0, '#fff');
+  g.addColorStop(0.55, '#fff');
+  g.addColorStop(0.9, '#000');
+  g.addColorStop(1, '#000');
+  x.fillStyle = g;
+  x.fillRect(0, 0, 4, 128);
+  RAMP = new THREE.CanvasTexture(c);
+  return RAMP;
+}
+
+let GAS_TEX: THREE.CanvasTexture | null = null;
+/** Soft lumps of cloud along the bottom, thinning upwards (drawn once). */
+function gasTexture(): THREE.CanvasTexture {
+  if (GAS_TEX) return GAS_TEX;
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 128;
+  const x = c.getContext('2d')!;
+  let seed = 41;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let k = 0; k < 70; k++) {
+    const cx = rnd() * 256, cy = 40 + rnd() * 100, r = 18 + rnd() * 34;
+    const gr = x.createRadialGradient(cx, cy, 0, cx, cy, r);
+    gr.addColorStop(0, `rgba(255,255,255,${0.16 + rnd() * 0.14})`);
+    gr.addColorStop(1, 'rgba(255,255,255,0)');
+    x.fillStyle = gr;
+    for (const dx of [-256, 0, 256]) { x.save(); x.translate(dx, 0); x.fillRect(cx - r, cy - r, r * 2, r * 2); x.restore(); }
+  }
+  // Fade out towards the top.
+  x.globalCompositeOperation = 'destination-in';
+  const fade = x.createLinearGradient(0, 0, 0, 128);
+  fade.addColorStop(0, 'rgba(0,0,0,0)');
+  fade.addColorStop(0.45, 'rgba(0,0,0,0.8)');
+  fade.addColorStop(1, 'rgba(0,0,0,1)');
+  x.fillStyle = fade;
+  x.fillRect(0, 0, 256, 128);
+  GAS_TEX = new THREE.CanvasTexture(c);
+  GAS_TEX.colorSpace = THREE.SRGBColorSpace;
+  return GAS_TEX;
 }
 
 interface WallGun { holder: THREE.Group; outline: THREE.Mesh | null; box: THREE.Box3 | null }

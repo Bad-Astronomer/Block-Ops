@@ -1044,7 +1044,9 @@ export class MatchRoom extends Room {
   /** Spawn at the point furthest from living enemies; full health, fresh weapon, spawn protection. */
   private respawn(p: ServerPlayer, notify = true): SpawnMsg {
     // Maps with team yards: only this team's spawns. Maps without: any spawn.
-    const own = this.map.spawns.filter((sp) => sp.team === undefined || sp.team === p.team);
+    // (Zombies, after the Crossing: everyone comes back on the north side.)
+    const side = this.zombies?.crossed ? 1 : p.team;
+    const own = this.map.spawns.filter((sp) => sp.team === undefined || sp.team === side);
     const pool = own.length ? own : this.map.spawns;
     let best = pool[0]!;
     let bestScore = -Infinity;

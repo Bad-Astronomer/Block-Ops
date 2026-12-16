@@ -287,10 +287,12 @@ export const MUDLINE_ZOMBIES: ZombiesLayout = {
     // The collapse in the bunker's roof, sandbagged over (owner, 2026-12-16: the dead only ever come in at a
     // barricade, and this was a way down into the bunker). The finale opens it.
     { id: 'collapse', kind: 'sandbags', prompt: '', done: '', cost: 0, fixed: true, box: [-4, -1.4, -1, 4, -0.95, 1] },
-    // The north side (Z3) is the mirror of the south: its ways over the top are wired shut too, so nobody walks in
-    // from no-man's-land early.
-    // (all shut for good until the north side is played: the campaign's part 3)
-    ...[1, 2, 3, 4].map((n) => mirrorNorth(exitWire([-22, -9, 8, 21][n - 1]!, [24, 24, 25, 25][n - 1]!, n, false))),
+    // The north side (the mirror of the south), played after the Crossing (owner, 2026-12-16): the two middle exits
+    // can be cut there too, dearer (1,500); the outer two stay wired shut.
+    ...[1, 2, 3, 4].map((n) => {
+      const g = mirrorNorth(exitWire([-22, -9, 8, 21][n - 1]!, [24, 24, 25, 25][n - 1]!, n, n === 2 || n === 3));
+      return g.kind === 'exit' ? { ...g, cost: 1500 } : g;
+    }),
     mirrorNorth({ id: 'nest-west', kind: 'wire', prompt: '', done: '', cost: 0, fixed: true, box: [-22.6, -1.4, 11, -21.4, 0.6, 13] }),
     mirrorNorth({ id: 'nest-east', kind: 'wire', prompt: '', done: '', cost: 0, fixed: true, box: [21.4, -1.4, 11, 22.6, 0.6, 13] }),
   ],
@@ -304,6 +306,14 @@ export const MUDLINE_ZOMBIES: ZombiesLayout = {
     // by the saps). The dead break in there and come along the line; the exit gates are the other ways in.
     { x: -25.5, z: 24, y: 0, ground: -1 },
     { x: 25, z: 23, y: 0, ground: -1 },
+    // The north side, the same barricades mirrored (owner, 2026-12-16: after the Crossing the fight moves there, and the
+    // dead only ever come in at a barricade).
+    { x: -10, z: -36, y: 0, ground: 1 },
+    { x: 3.5, z: -36, y: 0, ground: 1 },
+    { x: -5, z: -41, y: 0, ground: -1 },
+    { x: 5, z: -41, y: 0, ground: -1 },
+    { x: -25.5, z: -24, y: 0, ground: 1 },
+    { x: 25, z: -23, y: 0, ground: 1 },
   ],
   // Front line, against the back wall beside each comm trench's mouth: west, middle, east. One is picked per game.
   ammoCrates: [
@@ -576,6 +586,19 @@ export const GENERATOR = { box: [2.9, -4, 8.3, 3.9, -2.9, 9.7] as const, lamp: [
  * for `hold` s within `reach` m of it to start it, and the bunker's iron door opens.
  */
 export const POWER_DEAD = 0, POWER_READY = 1, POWER_ON = 2;
+/**
+ * The Crossing (owner, 2026-12-16): starting the generator opens both bunker doors and poison gas rolls in over the
+ * south, from the back of the Home Trench (z `from`) to the bunker's south door (z `to`) in `time` s; wave 6 starts
+ * `waveIn` s after the generator. Anyone south of the gas front takes `dps`. Once everyone is through the south door
+ * (z < `through`), or `sealAfter` s have gone by, the south door shuts for good: whoever's still south dies, and the
+ * game goes on in the north (respawns, airdrops, the dead's spawns).
+ */
+export const CROSSING = { from: 44, to: 6.9, time: 60, dps: 20, sealAfter: 80, through: 5.9, waveIn: 3 } as const;
+/** Where the gas front is (z) `t` s after it started. */
+export function gasFront(t: number): number {
+  return CROSSING.from - (CROSSING.from - CROSSING.to) * Math.min(1, Math.max(0, t) / CROSSING.time);
+}
+
 /** Is someone at `feet` close enough to the generator to work it? */
 export function atGenerator(feet: { x: number; y: number; z: number }): boolean {
   const [x0, y0, z0, x1, , z1] = GENERATOR.box;

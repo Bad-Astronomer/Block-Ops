@@ -72,6 +72,8 @@ const CSS = `
 #zm-mud { bottom: 17%; --acc: #c9a36a; }
 #zm-exp { top: 19%; --acc: #e0533f; }
 #zm-bar { top: 11%; --acc: #e0533f; }
+#zm-cross { top: 11%; --acc: #b5c45e; }
+.zm-mark.ico.way { border-color: rgba(181,196,94,.6); color: #d4e08a; }
 #zm-bar .ic { animation: zm-pulse .7s ease-in-out infinite; }
 #zm-bar .n { font-variant-numeric: tabular-nums; color: #fff; font-weight: 800; }
 #zm-break .obj { display: block; color: #f0d48a; letter-spacing: .14em; }
@@ -188,7 +190,7 @@ export class ZombiesHud {
     const root = document.createElement('div');
     root.id = 'zm-hud';
     root.innerHTML = '<div id="zm-wave"></div><div id="zm-break" hidden></div><div id="zm-pts"></div><div id="zm-banner"></div>' +
-      '<div id="zm-gas" hidden></div><div id="zm-marks"></div><div id="zm-exp" class="zm-alert" hidden></div><div id="zm-bar" class="zm-alert" hidden></div><div id="zm-mud" class="zm-alert" hidden></div><div id="zm-prompt" hidden></div><div id="zm-revive" hidden></div><div id="zm-down" hidden></div><div id="zm-over" hidden></div>';
+      '<div id="zm-gas" hidden></div><div id="zm-marks"></div><div id="zm-exp" class="zm-alert" hidden></div><div id="zm-bar" class="zm-alert" hidden></div><div id="zm-cross" class="zm-alert" hidden></div><div id="zm-mud" class="zm-alert" hidden></div><div id="zm-prompt" hidden></div><div id="zm-revive" hidden></div><div id="zm-down" hidden></div><div id="zm-over" hidden></div>';
     hud.append(root);
     this.root = root;
     this.wave = root.querySelector('#zm-wave')!;
@@ -235,10 +237,12 @@ export class ZombiesHud {
         m.el.classList.toggle('ico', kind !== 'breach');
         m.el.classList.toggle('open', kind === 'gate-open' || (kind === 'breach' && item.n === 0));
         m.el.classList.toggle('power', kind === 'power');
+        m.el.classList.toggle('way', kind === 'way');
         if (kind === 'breach') m.el.innerHTML = Array.from({ length: 5 }, (_, i) => (i < item.n ? '<i></i>' : '<i class="gone"></i>')).join('');
         else if (kind === 'gate-open') m.el.innerHTML = GATE_OPEN_ICON + '<span>OPEN</span>';
         else if (kind === 'gate-shut') m.el.innerHTML = GATE_SHUT_ICON + '<span>SHUT</span>';
         else if (kind === 'power') m.el.innerHTML = POWER_ICON + `<span>${esc(item.label ?? '')}</span>`;
+        else if (kind === 'way') m.el.innerHTML = WAY_ICON + `<span>${esc(item.label ?? '')}</span>`;
         else m.el.innerHTML = SUPPLY_ICON + `<span>${esc(item.label ?? '')}</span>`;
       }
     });
@@ -274,6 +278,17 @@ export class ZombiesHud {
     };
     draw();
     this.barTimer = window.setInterval(draw, 200);
+  }
+
+  private crossing = false;
+  /** The Crossing (owner, 2026-12-16): the gas is coming and you're still south of the north door. */
+  setCrossing(on: boolean) {
+    if (on === this.crossing) return;
+    this.crossing = on;
+    const el = this.el('zm-cross');
+    if (!el) return;
+    if (on && !el.innerHTML) el.innerHTML = `<div class="ic">${GAS_ICON}</div><div class="tx"><b>POISON GAS</b><span>Get through the bunker to the north side</span></div>`;
+    el.hidden = !on || this.overShown;
   }
 
   /** Deep mud underfoot (Zombies): a warning while you're in it. */
@@ -344,7 +359,7 @@ export class ZombiesHud {
     el.hidden = false;
     this.overShown = true;
     // The end screen stands alone: no "you're down", prompts or warnings under it.
-    for (const id of ['zm-down', 'zm-prompt', 'zm-revive', 'zm-mud', 'zm-exp', 'zm-bar']) { const o = this.el(id); if (o) o.hidden = true; }
+    for (const id of ['zm-down', 'zm-prompt', 'zm-revive', 'zm-mud', 'zm-exp', 'zm-bar', 'zm-cross']) { const o = this.el(id); if (o) o.hidden = true; }
     this.promptKey = '';
   }
   private overShown = false;
@@ -393,6 +408,10 @@ const GATE_OPEN_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" strok
   '<path d="M4 3v18M20 3v18M4 7l5-3v13l-5 3"/><path d="M14 17V8M11 11l3-3 3 3"/></svg>';
 /** The generator: a lightning bolt. */
 const POWER_ICON = '<svg viewBox="0 0 24 24" fill="rgba(240,212,138,.25)" stroke="#f0d48a" stroke-width="1.8" stroke-linejoin="round"><path d="M13.5 2.5 5 13.5h6l-1.5 8 8.5-11h-6z"/></svg>';
+/** The way north (the Crossing): an arrow going on through a door. */
+const WAY_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="#d4e08a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V5h7v16"/><path d="M10 13h11M17 9l4 4-4 4"/></svg>';
+/** The gas (the Crossing): a cloud with drips. */
+const GAS_ICON = '<svg viewBox="0 0 24 24" fill="rgba(181,196,94,.2)" stroke="#b5c45e" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7 15a4 4 0 0 1 .5-8A5 5 0 0 1 17 8a3.5 3.5 0 0 1 0 7z"/><path d="M9 18v2M13 18v3M16 18v1.5" fill="none"/></svg>';
 /** Prompts with a card: [tag, accent]. Kinds not here are the small, plain ones. */
 const PROMPT_TAGS: Record<string, [string, string]> = {
   area: ['NEW AREA', '#d8b96a'],

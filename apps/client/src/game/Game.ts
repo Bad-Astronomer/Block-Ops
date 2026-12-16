@@ -276,6 +276,21 @@ export class Game {
       m.kind = gm.open ? 'gate-open' : 'gate-shut';
       m.label = '';
     }
+    // The Crossing: while the gas comes, the bunker's north door is where to go (owner, 2026-12-16).
+    const cm = w.crossingMark;
+    if (cm && cam.position.z > cm.z && count < this.zMarks.length) {
+      const p = this.zMarkPos.set(cm.x, cm.y, cm.z);
+      const d = cam.position.distanceTo(p);
+      p.project(cam);
+      if (p.z <= 1 && Math.abs(p.x) <= 1.1 && Math.abs(p.y) <= 1.1) {
+        const m = this.zMarks[count++]!;
+        m.x = (p.x * 0.5 + 0.5) * innerWidth;
+        m.y = (-p.y * 0.5 + 0.5) * innerHeight;
+        m.n = 5;
+        m.kind = 'way';
+        m.label = `NORTH ${Math.round(d)} m`;
+      }
+    }
     // The generator, once it can be started: a point of interest from anywhere (owner, 2026-12-16).
     const gm = w.generatorMark;
     if (gm && count < this.zMarks.length) {
@@ -810,6 +825,8 @@ export class Game {
     net.onZOver = (m) => this.zhud.onOver(m);
     net.onZExposed = (m) => this.zhud.setExposed(m[0] === 1);
     net.onZBarrage = (m) => this.zhud.setBarrage(m[0] ?? 0);
+    net.onZFog = (m) => this.zworld?.onFog(m);
+    if (net.lastZFog) this.zworld?.onFog(net.lastZFog);
     net.onZGas = ([secs = 0]) => (this.zGas = Math.max(this.zGas, secs));
     net.onZAir = (m) => this.zworld?.onAir(m);
     net.onZGun = (m) => this.zworld?.onGun(m);
@@ -1389,6 +1406,10 @@ export class Game {
       this.breachMarks();
       this.zworld.aimAt(this.camera);
       this.zworld.between = !this.zhud.inWave;
+      // The Crossing: in the gas, the screen goes sick; south of the north door while it comes, the card says go.
+      const zw = this.zworld;
+      if (zw.fogState !== 0 && this.camera.position.z > zw.fogFront) this.zGas = Math.max(this.zGas, 1.5);
+      this.zhud.setCrossing(zw.fogState === 1 && this.camera.position.z > -6.4);
       const pr = this.zworld.prompt(s.player.feet, me?.loadout ?? [], s.weapon.loadout[s.weapon.st.slot]?.id ?? null, this.zhud.pointsNow, downed);
       // Hold to buy (owner, 2026-12-15): the bar fills while E is held on the same thing; the server does the buying.
       const holdKey = pr?.hold ? pr.text : '';

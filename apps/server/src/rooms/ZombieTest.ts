@@ -1,6 +1,6 @@
 import { Shelling } from './Shelling.ts';
 import { GunDrops, PICKUP_R, type GunItem } from './GunDrops.ts';
-import { SHELL_WHISTLE, atGenerator, GENERATOR, POWER_DEAD, POWER_READY, POWER_ON,
+import { CROSSING, gasFront, SHELL_WHISTLE, atGenerator, GENERATOR, POWER_DEAD, POWER_READY, POWER_ON,
   Horde,
   PLAYER_MOVE_FILTER,
   RAPIER,
@@ -118,8 +118,6 @@ const FIRST_BREAK = 10;
  * `spread` s from that moment, all over no-man's-land.
  */
 const BARRAGE = { warn: 8, shells: 26, spread: 1.6 } as const;
-/** After the generator starts, this long until the next wave (owner: starting it is what starts the wave). */
-const AFTER_GENERATOR = 10;
 /** Recycle a zombie that hasn't gained 2 m on its route in this long (stuck, wandering a tunnel…) (s). */
 const STUCK_AFTER = 25;
 /** …or is this far from every player (m). */
@@ -190,6 +188,15 @@ export class ZombieTest {
   private holds = new Map<number, { key: string; t: number; latch: boolean }>();
   /** The generator (owner, 2026-12-16): dead, ready (after wave GENERATOR.fromWave), or running (the bunker's open). */
   private power = POWER_DEAD;
+  /** The Crossing (owner, 2026-12-16): 0 not yet, 1 the gas is rolling in, 2 the south is sealed (we're north). */
+  private cross = 0;
+  private gasT = 0;
+  private fogSendT = 0;
+  private fogHurtT = 0;
+  /** The fight has moved north (respawns, airdrops, the barrage's shells). */
+  get crossed(): boolean {
+    return this.cross === 2;
+  }
   /** The end-of-wave barrage: seconds until it lands (−1: none coming), and its shells still to launch. */
   private barrageT = -1;
   private barrageShells = 0;
@@ -301,6 +308,9 @@ export class ZombieTest {
     this.barrageT = -1;
     this.barrageShells = 0;
     this.toShut.clear();
+    this.cross = 0;
+    this.gasT = 0;
+    this.host.broadcast('zfog', [0]);
     this.host.broadcast('zbar', [0]);
     for (let e = 0; e < this.exitIdx.length; e++) this.applyExit(e);
     this.holds.clear();
@@ -341,6 +351,7 @@ export class ZombieTest {
     this.host.sendTo(id, 'zcrate', [this.crateUsed.has(id) ? 0 : 1, this.crateSpot]);
     this.guns.welcome((msg) => this.host.sendTo(id, 'zgun', msg));
     if (this.air && this.air.stage !== 'plane') this.host.sendTo(id, 'zair', [4, round(this.air.x), round(this.air.y), round(this.air.z)]);
+    this.host.sendTo(id, 'zfog', this.fogMsg());
   }
 
   // ---- airdrops ------------------------------------------------------------------------------------------------------
@@ -375,17 +386,19 @@ export class ZombieTest {
    */
   private dropSpot(): { x: number; y: number; z: number } | null {
     const nav = this.horde.nav;
-    const front = this.exitIdx.map((gi, e) => ({ g: this.layout.gates[gi]!, e })).filter(({ g }) => /^exit-\d$/.test(g.id));
+    const north = this.cross === 2;
+    const front = this.exitIdx.map((gi, e) => ({ g: this.layout.gates[gi]!, e })).filter(({ g }) => (north ? /^exit-\d-north$/ : /^exit-\d$/).test(g.id) && g.kind === 'exit');
     const open = front.filter(({ e }) => this.exitBought[e] && this.exitOpen[e]);
     const pool = open.length ? open : front;
     for (let tries = 0; tries < 80 && pool.length; tries++) {
       const { g } = pool[Math.floor(Math.random() * pool.length)]!;
       const cx = (g.box[0] + g.box[3]) / 2;
-      const lip = Math.min(g.box[2], g.box[5]) - 0.5; // the stairs come up just past the box, on the no-man's-land side
+      const s = north ? -1 : 1; // which way is the trench (south +z, north −z)
+      const lip = (s > 0 ? Math.min(g.box[2], g.box[5]) : Math.max(g.box[2], g.box[5])) - s * 0.5; // the stairs come up just past the box
       const x = cx + (Math.random() * 2 - 1) * AIRDROP.nearExit;
-      const z = lip - (AIRDROP.beyond[0] + Math.random() * (AIRDROP.beyond[1] - AIRDROP.beyond[0]));
+      const z = lip - s * (AIRDROP.beyond[0] + Math.random() * (AIRDROP.beyond[1] - AIRDROP.beyond[0]));
       if (Math.abs(x) > DEEP_MUD.x - 1) continue;
-      if (z < 2) continue; // our half of no-man's-land (the north side's drops come with the Crossing)
+      if (z * s < 2) continue; // our half of no-man's-land
       const k = nav.nodeAt(x, z, 0, 1, 1);
       if (k < 0 || !this.isSurface[k]) continue;
       return { x: nav.px[k]!, y: nav.py[k]!, z: nav.pz[k]! };
@@ -482,6 +495,7 @@ export class ZombieTest {
     this.tickGas(dt);
     this.tickAirdrop(dt);
     this.tickBarrage(dt);
+    this.tickCrossing(dt);
     this.majorCallT -= dt;
     this.recycle(dt);
     // Free dead slots once the death animation has played on clients.
@@ -822,11 +836,76 @@ export class ZombieTest {
   private startGenerator(p: ZPlayer) {
     if (this.power !== POWER_READY) return;
     this.power = POWER_ON;
+    // Both iron doors open: the way through to the north side.
+    for (const id of ['bunker', 'bunker-north']) {
+      const i = this.layout.gates.findIndex((g) => g.id === id);
+      if (i >= 0) this.openGate(i);
+    }
+    this.host.notice(`${p.name} started the generator. Gas is coming. Get through the bunker to the north side`);
+    // The Crossing: the gas rolls in over the south, and the next wave comes with it.
+    this.cross = 1;
+    this.gasT = 0;
+    this.fogSendT = 0;
+    this.host.broadcast('zfog', this.fogMsg());
+    if (this.phase === 'break') this.breakT = CROSSING.waveIn;
+  }
+
+  // ---- the Crossing (owner, 2026-12-16) ------------------------------------------------------------------------------
+
+  /** 'zfog' [0] no gas · [1, front z] rolling in · [2] the south is sealed (full of it). */
+  private fogMsg(): number[] {
+    return this.cross === 0 ? [0] : this.cross === 1 ? [1, round(gasFront(this.gasT))] : [2];
+  }
+
+  private tickCrossing(dt: number) {
+    if (this.cross !== 1 || this.over >= 0) return;
+    this.gasT += dt;
+    const front = gasFront(this.gasT);
+    this.fogSendT -= dt;
+    if (this.fogSendT <= 0) {
+      this.fogSendT = 0.5;
+      this.host.broadcast('zfog', this.fogMsg());
+    }
+    // The gas hurts whoever it's caught up with (anywhere south of its front, above or below ground).
+    this.fogHurtT -= dt;
+    if (this.fogHurtT <= 0) {
+      this.fogHurtT = 0.5;
+      for (const p of this.host.humans()) {
+        if (!p.alive || p.body.feet.z <= front) continue;
+        this.host.hurt(p.id, CROSSING.dps * 0.5, p.body.feet.x, p.body.feet.z + 3);
+        this.host.sendTo(p.id, 'zgas', [2]);
+      }
+    }
+    // Everyone through the south door (or time's up): seal it.
+    const ps = this.host.humans().filter((p) => p.alive);
+    if ((ps.length && ps.every((p) => p.body.feet.z < CROSSING.through)) || this.gasT >= CROSSING.sealAfter) this.sealSouth();
+  }
+
+  /** The south door shuts for good: whoever's still south is lost to the gas, and so are the dead there. */
+  private sealSouth() {
+    this.cross = 2;
     const i = this.layout.gates.findIndex((g) => g.id === 'bunker');
-    if (i >= 0) this.openGate(i);
-    else this.host.broadcast('zstate', this.stateMsg());
-    this.host.notice(`${p.name} started the generator. The bunker door is open`);
-    if (this.phase === 'break') this.breakT = AFTER_GENERATOR; // and that starts the next wave
+    if (i >= 0) this.closeGate(i);
+    for (const p of this.host.humans()) {
+      if (!p.alive || p.body.feet.z < CROSSING.through) continue;
+      this.host.bleedOut(p.id);
+      this.host.notice(`${p.name} didn't make it out of the gas`);
+    }
+    const h = this.horde;
+    for (let k = 0; k < h.cap; k++) {
+      if (h.state[k] === ZState.Free || h.state[k] === ZState.Dead || h.z[k]! < CROSSING.to - 0.4) continue;
+      this.damage(k, 99999, false, 0, { x: h.x[k]!, y: h.y[k]! + 1, z: h.z[k]! });
+    }
+    // Exit gates left open in the south don't matter any more; shut them so nothing walks about there.
+    for (let e = 0; e < this.exitIdx.length; e++) {
+      const g = this.layout.gates[this.exitIdx[e]!]!;
+      if (!this.exitOpen[e] || g.box[2] < 0) continue;
+      this.exitOpen[e] = 0;
+      this.applyExit(e);
+    }
+    this.host.broadcast('zstate', this.stateMsg());
+    this.host.broadcast('zfog', this.fogMsg());
+    this.host.notice('The south is sealed. Hold the north');
   }
 
   /** Dev: the wave cleared now (testing the barrage): nothing more to spawn, every zombie dead. */
@@ -917,7 +996,7 @@ export class ZombieTest {
     const launchAt = SHELL_WHISTLE;
     while (this.barrageShells > 0 && this.barrageT <= launchAt - BARRAGE.spread * (1 - this.barrageShells / BARRAGE.shells)) {
       this.barrageShells--;
-      const pt = this.shells.randomSpot(this.barrageShells % 3 === 0 ? 0 : 1);
+      const pt = this.shells.randomSpot(this.barrageShells % 3 === 0 ? 0 : this.cross === 2 ? -1 : 1);
       if (pt) this.shells.strike(pt.x, pt.y, pt.z, undefined, true);
     }
     if (before > 0 && this.barrageT <= 0) this.barrageLands();

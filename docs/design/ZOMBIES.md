@@ -620,3 +620,17 @@ Owner, 2026-12-16 (the break and the surface):
     HUD says START THE GENERATOR, "The next wave waits for it". Starting it opens the bunker door and the next wave
     comes 10 s later. With the barrage and the shut exits, everyone is in the trenches when it starts, ready to be
     drawn north.
+73. **The Crossing** (built the same day): starting the generator opens **both** iron doors, and poison gas rolls in
+    over the south, from the back of the Home Trench to the bunker's south door in 60 s (a sick green haze, thick at
+    the ground and thinning upwards, with churning banks at its front; you see it coming from anywhere). Wave 6 starts
+    3 s after the generator (it replaces the 10 s of decision 72), so the horde chases you through. Inside the gas the
+    screen goes sick and it hurts (20 a second: down in about 5 s). A card says POISON GAS, "Get through the bunker
+    to the north side", and a marker shows the north door with its distance; chalk arrows in the north tunnel point
+    out to the north front line.
+74. **The south is sealed** as soon as everyone alive is through the bunker's south door (or 80 s after the generator):
+    the door shuts for good, anyone still south dies ("didn't make it out of the gas"), the zombies there with them.
+    From then on the game is in the north: respawns are in the north spawn trench, the airdrops land in front of the
+    north line, the barrage's shells fall on the north side.
+75. **The north has the south's barricades** (the Home Trench's four, the front line's two corners), mirrored, so the
+    dead get in there only at barricades too, and its two middle exits can be cut (1,500). (The rest of the north, its
+    MGs, dearer doors, an ammo crate and the flamethrower, is part 3.)

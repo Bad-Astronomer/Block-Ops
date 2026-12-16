@@ -87,6 +87,7 @@ const runs: [string, [number, number, number], string[]][] = [
   ['home', HOME, ['west', 'west-front', 'sap-west']],
   ['home', HOME, ['west', 'west-front', 'tunnel']],
   ['home', HOME, ['west', 'west-front', 'tunnel', 'bunker']],
+  ['home', HOME, ['west', 'west-front', 'tunnel', 'bunker', 'bunker-north']], // the Crossing
   ['surface', SURFACE, []],
   ['surface', SURFACE, ['exit-2']],
   ['surface', SURFACE, ['bunker']],

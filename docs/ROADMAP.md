@@ -144,9 +144,9 @@ play area, loot (the fallen) only in trenches, surges + loners, cap 75–100, 30
     - [x] The generator is the objective: after wave 5 the break waits for it; starting it brings the next wave in 10 s (2026-12-16)
     - [x] The barrage at the end of every wave: 8 s warning, then anyone up top dies (scripted), the surface is cleared, every exit shuts; no opening exits between waves (2026-12-16)
     - [x] One door on each way to the bunker (cross tunnel barricades gone); no way in for the dead but the barricades (sap wire, the collapse covered; `zombie-entries`); chalk arrows to the bunker; prompts styled by how much they matter (2026-12-16)
-    - [ ] Area gas: the south fills over ~60 s (hurts anyone there), a thin chasing horde, "Get to the bunker. Head north." on screen
-    - [ ] Seal the south once everyone is north (or the gas is full); the director spawns for the north from wave 6; downed / dead come back north
-    - [ ] Airdrops switch to the north side
+    - [x] Area gas: the south fills over 60 s (hurts anyone there), wave 6 starts 3 s after the generator and chases you through, "POISON GAS / Get through the bunker to the north side" card + north door marker (2026-12-16)
+    - [x] Seal the south once everyone is through the bunker's south door (or 80 s); whoever's south dies; respawns in the north (2026-12-16)
+    - [x] Airdrops (and the barrage's shells) switch to the north side; the north gets the south's barricades and two exits at 1,500 (2026-12-16)
   - [ ] **Part 3: the north**
     - [ ] North front line as a fortress (2 corner barricades, exit gates at 1,500)
     - [ ] Doors after the Crossing get dearer each time (≈ 1,500 → 2,500 → 4,000 → 6,000 for the north spawn trench)
