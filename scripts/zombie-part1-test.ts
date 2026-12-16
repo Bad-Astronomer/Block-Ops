@@ -75,8 +75,10 @@ await walk(0, 27);
 await walk(-8, 26.2);
 await walk(-8, 23.7);
 await holdE('exit 2: cut the wire, set a gate');
-await tapE('exit 2: close it (a tap now)');
+await walk(-8, 25.6); // a step back on the floor: the open gate swings back into the trench
+await tapE('exit 2: close it (a tap, from the floor)');
 await tapE('exit 2: open it again');
+await walk(-8, 23.7);
 // Wait for the first wave, then go up through the gate and back down.
 for (let i = 0; i < 40 && lastWave < 1; i++) await wait(0.5);
 await wait(1);

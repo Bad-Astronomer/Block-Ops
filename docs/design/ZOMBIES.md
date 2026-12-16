@@ -578,3 +578,6 @@ reached consistently; "a ton of fun"; the problem was ammo and points):
     comes up at the nearest open spot.
 62. **The generator** sits in the side room by the bunker's door (was planned for the front line), solid, with a caged
     work lamp that's always on. Its marker and the hold-to-start come with part 2 (the Crossing).
+
+63. A set exit gate opens / closes from up to 4 m away (it swings back into the trench, and stepping close enough to
+    close it used to put you in the gateway).

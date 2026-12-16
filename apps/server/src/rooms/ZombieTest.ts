@@ -13,7 +13,7 @@ import {
   type ZombiesLayout,
   zombieKindIndex,
   type MapDef,
-  type Vec3, WEAPONS, crateCost, gateReach, wallGunCentre, aimedWallBuy, PLAYER, ZSNAP_FULL_EVERY, ZSNAP_REC, writeZRec, zsnapWants, MUDLINE_LIP_WIRE, addLipWire, gateGroups, BREACH, ZOMBIES_SOLO, addZombieMapPieces, breachToRepair, zombieNavFor, inFire, type GrenadeArea, AIRDROP, BUY_HOLD, exitGates, DEEP_MUD, FRONT_BELT } from '@blockops/shared';
+  type Vec3, WEAPONS, crateCost, wallGunCentre, aimedWallBuy, PLAYER, ZSNAP_FULL_EVERY, ZSNAP_REC, writeZRec, zsnapWants, MUDLINE_LIP_WIRE, addLipWire, gateGroups, BREACH, ZOMBIES_SOLO, addZombieMapPieces, breachToRepair, zombieNavFor, inFire, type GrenadeArea, AIRDROP, BUY_HOLD, exitGates, useDistance, DEEP_MUD, FRONT_BELT } from '@blockops/shared';
 
 /**
  * Zombies **test mode** (dev server only, TRD-006): the shared horde engine running for real in a room — waves on
@@ -760,7 +760,8 @@ export class ZombieTest {
     let gate = -1, gateD = USE_RANGE;
     this.layout.gates.forEach((g, i) => {
       if (g.fixed || (g.kind !== 'exit' && this.gateOpen[i])) return;
-      const d = gateReach(g, f);
+      const e = this.exitIdx.indexOf(i);
+      const d = useDistance(g, f, e >= 0 && !!this.exitBought[e]);
       if (d < gateD) { gateD = d; gate = i; }
     });
     if (gate < 0) return null;

@@ -448,6 +448,16 @@ export const USE_RANGE = 1.8;
  * tap bought things by accident). Picking things up stays a tap.
  */
 export const BUY_HOLD = 0.5;
+/**
+ * A set exit gate opens and closes from this far (m, gateReach) (owner, 2026-12-16: the gate swings back into the
+ * trench, and stepping close enough to close it put you in the gateway, so it said you were in the way).
+ */
+export const EXIT_REACH = 4;
+/** How far gate `g` can be used from: further for an exit gate that has been set. Scaled so the nearest wins fairly. */
+export function useDistance(g: GateDef, feet: { x: number; y: number; z: number }, setExit: boolean): number {
+  const d = gateReach(g, feet);
+  return setExit ? d * (USE_RANGE / EXIT_REACH) : d;
+}
 
 /**
  * The fortress front line (owner, 2026-12-15): a second belt of wire out in front of each front line's parapet, the
