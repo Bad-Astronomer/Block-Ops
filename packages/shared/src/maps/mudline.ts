@@ -186,6 +186,9 @@ for (let k = 0; k < 10; k++) {
 // Exits over the top (2 m wide): from the trench floor up through the fire-step row into no-man's-land.
 const EXITS = [-22, -9, 8, 21];
 for (const x of EXITS) stairs(x, fireRow(x), 0, 1, FLOOR, 4);
+// Solid ground at the west corner (owner, 2026-12-16): the first metre of the second bay's fire step filled in, so the
+// lip between the sap and that bay is 3 m wide, room for the corner barricade (Zombies) to stand on it, like the east one.
+carve(-24, -23, fireRow(-24), fireRow(-24) + 1, { lo: 0, hi: undefined });
 
 // ── Saps + MG nests at both ends of the front line
 for (const sx of [-1, 1]) {

@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { groundHeight } from '@blockops/shared';
-import { patchFlashlights } from './Flashlights.ts';
 
 /**
  * Poison gas (owner, 2026-12-16: "like our smoke grenade, big green cubes rolling in"): the smoke grenade's voxel look
@@ -15,15 +14,21 @@ const FRONT_STEP = 1.45; // m between cubes along the front
 const FRONT_ROWS = [0.2, 1.5, 2.9];
 const X0 = -35, X1 = 35;
 const CLOUD_CUBES = 34;
-const CORE = new THREE.Color(0x56631f), TOP = new THREE.Color(0x8b9a3a), LOW = new THREE.Color(0x3d4716);
+/**
+ * Owner, after seeing it: the gas glows, all of it alike (it read wrong with the haze glowing and the cubes only showing
+ * under a flashlight). Unlit, not dimmed by the night fog, darker low down.
+ */
+const CLOUD_LOW = new THREE.Color(0x6a7a28), CLOUD_TOP = new THREE.Color(0xa6b84c);
+const CORE = new THREE.Color(0x3f4919), TOP = new THREE.Color(0x66742a), LOW = new THREE.Color(0x2a3210);
 
-interface Cube { ox: number; oy: number; oz: number; size: number; phase: number; rim: boolean; color: THREE.Color }
+interface Cube { ox: number; oy: number; oz: number; size: number; phase: number; rim: boolean; color: THREE.Color; /** a Gasser's: see-through, so it doesn't blind you */ thin?: boolean }
 interface Cloud { x: number; y: number; z: number; r: number; life: number; age: number; slot: number; cubes: Cube[] }
 
 export class GasFx {
   readonly group = new THREE.Group();
   private core: THREE.InstancedMesh;
   private rim: THREE.InstancedMesh;
+  private thin: THREE.InstancedMesh;
   private front: { z: number; from: number; cubes: (Cube & { x: number; base: number })[] } | null = null;
   private clouds: Cloud[] = [];
   private used = 0;
@@ -37,15 +42,13 @@ export class GasFx {
 
   constructor() {
     const box = new THREE.BoxGeometry(1, 1, 1);
-    const mat = (rim: boolean) => {
-      const m = new THREE.MeshLambertMaterial({ color: 0x3b4416, emissive: 0x4f5c1d, transparent: rim, opacity: rim ? 0.5 : 1, depthWrite: !rim });
-      patchFlashlights(m);
-      return m;
-    };
-    this.core = new THREE.InstancedMesh(box, mat(false), MAX);
-    this.rim = new THREE.InstancedMesh(box, mat(true), MAX);
+    const mat = (opacity: number) => new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: opacity < 1, opacity, depthWrite: opacity >= 1, fog: false });
+    this.core = new THREE.InstancedMesh(box, mat(1), MAX);
+    this.rim = new THREE.InstancedMesh(box, mat(0.5), MAX);
+    this.thin = new THREE.InstancedMesh(box, mat(0.26), MAX);
     this.rim.renderOrder = 2;
-    for (const im of [this.core, this.rim]) {
+    this.thin.renderOrder = 2;
+    for (const im of [this.core, this.rim, this.thin]) {
       im.frustumCulled = false;
       im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       for (let i = 0; i < MAX; i++) {
@@ -90,8 +93,9 @@ export class GasFx {
     const cubes: Cube[] = [];
     for (let i = 0; i < CLOUD_CUBES; i++) {
       const a = rnd() * Math.PI * 2, d = Math.sqrt(rnd()) * r * 0.85, h = Math.pow(rnd(), 0.8) * 2.2;
-      const color = new THREE.Color().copy(LOW).lerp(TOP, Math.min(1, h / 2.2 + (rnd() - 0.5) * 0.2));
-      cubes.push({ ox: Math.cos(a) * d, oy: 0.35 + h, oz: Math.sin(a) * d, size: 0.7 + rnd() * 0.7, phase: rnd() * 6.28, rim: d > r * 0.6 || h > 1.6, color });
+      // (Brighter than the front's: see-through, it would vanish at night in the front's dark greens.)
+      const color = new THREE.Color().copy(CLOUD_LOW).lerp(CLOUD_TOP, Math.min(1, h / 2.2 + (rnd() - 0.5) * 0.2));
+      cubes.push({ ox: Math.cos(a) * d, oy: 0.35 + h, oz: Math.sin(a) * d, size: 0.7 + rnd() * 0.7, phase: rnd() * 6.28, rim: true, thin: true, color });
     }
     this.clouds.push({ x, y, z, r, life, age: 0, slot: 0, cubes });
     if (this.clouds.length > 6) this.clouds.shift();
@@ -110,12 +114,14 @@ export class GasFx {
       if (i >= MAX) return;
       this.core.setColorAt(i, c.color);
       this.rim.setColorAt(i, c.color);
+      this.thin.setColorAt(i, c.color);
       i++;
     };
     if (this.front) for (const c of this.front.cubes) set(c);
     for (const cl of this.clouds) for (const c of cl.cubes) set(c);
     if (this.core.instanceColor) this.core.instanceColor.needsUpdate = true;
     if (this.rim.instanceColor) this.rim.instanceColor.needsUpdate = true;
+    if (this.thin.instanceColor) this.thin.instanceColor.needsUpdate = true;
   }
 
   update(dt: number) {
@@ -125,8 +131,8 @@ export class GasFx {
     let i = 0;
     const put = (c: Cube, x: number, y: number, z: number, size: number, roll: number) => {
       if (i >= MAX) return;
-      const mesh = c.rim ? this.rim : this.core;
-      (c.rim ? this.core : this.rim).setMatrixAt(i, this.zero);
+      const mesh = c.thin ? this.thin : c.rim ? this.rim : this.core;
+      for (const o of [this.core, this.rim, this.thin]) if (o !== mesh) o.setMatrixAt(i, this.zero);
       if (size <= 0.02) mesh.setMatrixAt(i, this.zero);
       else {
         this.e.set(roll, c.phase, 0, 'YXZ');
@@ -165,10 +171,12 @@ export class GasFx {
     for (; i < this.used; i++) {
       this.core.setMatrixAt(i, this.zero);
       this.rim.setMatrixAt(i, this.zero);
+      this.thin.setMatrixAt(i, this.zero);
     }
     this.used = n;
     this.core.instanceMatrix.needsUpdate = true;
     this.rim.instanceMatrix.needsUpdate = true;
+    this.thin.instanceMatrix.needsUpdate = true;
   }
 }
 

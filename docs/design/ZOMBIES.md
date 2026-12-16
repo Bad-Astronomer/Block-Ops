@@ -643,6 +643,12 @@ Owner, 2026-12-16 (the break and the surface):
     - Map: the left corner barricade moved onto solid ground (x −24.4; its end hung over the sap), the loose shovel
       is a shovel in a dirt pile, the pickaxe is gone, the crate that made a step on the east of the front line is
       against the back wall.
+78. After playing it: the barrage now really kills everything up top (a bug stopped all but its first aimed shell; and
+    the dead still climbing out of the mud up there count as up top); the decoy hordes come up in the middle of
+    no-man's-land (2 to 8 m from the centre line), too far to reach the trench before it lands. The gas glows, all of
+    it alike (the cubes only showed under a flashlight next to a glowing haze). A Gasser's cloud always comes (it
+    hung on the sounds having loaded) and is see-through. The west corner's ground is widened (a metre of the next
+    bay's fire step filled in) and its barricade centred on it (x −24.5), like the east one.
 71. **No way up during the break.** An exit gate can't be opened or cut between waves ("The way up stays shut between
     waves"); closing one still works. The surface is only ever reached during a wave, under the guns.
 72. **The generator is the objective.** Once wave 5 is over the break doesn't count down (no ready-up either): the

@@ -121,7 +121,7 @@ const BARRAGE = { warn: 8, shells: 26, spread: 1.6 } as const;
 /** The barrage's aimed shells: one per bunch of zombies up top (a bunch spans BUNCH_R m), at most BUNCHES of them. */
 const BUNCH_R = 3, BUNCHES = 28;
 /** The hordes that climb out for the barrage to land on: how many, of how many each, and how far out (z, our side). */
-const DECOYS = { hordes: 3, each: 8, z: [5, 13] } as const;
+const DECOYS = { hordes: 3, each: 8, z: [2, 8] } as const; // (the middle of no-man's-land: 15 m+ from the trench, too far to reach it in 8 s)
 /**
  * Waiting on the generator with no way to it open yet (owner, 2026-12-16): a lone zombie now and then (every `every` s,
  * at most `max` about), so there are points to be had for opening the way.
@@ -324,6 +324,7 @@ export class ZombieTest {
     this.barrageT = -1;
     this.barrageShells = 0;
     this.barrageHits.length = 0;
+    this.barrageAfter = -1;
     this.horde.lockBreaches(false);
     this.toShut.clear();
     this.cross = 0;
@@ -1056,6 +1057,22 @@ export class ZombieTest {
       this.applyExit(e);
       this.host.broadcast('zstate', this.stateMsg());
     }
+    // After it lands: the aimed shells over its spread, then everything left up top dies.
+    if (this.barrageAfter >= 0) {
+      this.barrageAfter += dt;
+      while (this.barrageHits.length && this.barrageHits[0]!.t <= this.barrageAfter) {
+        const b = this.barrageHits.shift()!;
+        this.shellOnZombies(b.x, b.y, b.z);
+      }
+      if (this.barrageAfter >= BARRAGE.spread) {
+        // Whatever got away from its shell: a last shell on each bunch left, and every one up top dies, hit or not.
+        for (const c of this.surfaceBunches()) this.shellOnZombies(c.x, c.y, c.z, true);
+        const h = this.horde;
+        for (let i = 0; i < h.cap; i++) if (h.state[i] !== ZState.Free && h.state[i] !== ZState.Dead && this.upTop(i)) this.damage(i, 99999, false, 0, { x: h.x[i]!, y: h.y[i]! + 1, z: h.z[i]! });
+        this.barrageHits.length = 0;
+        this.barrageAfter = -1;
+      }
+    }
     if (this.barrageT < 0) return;
     const before = this.barrageT;
     this.barrageT -= dt;
@@ -1066,21 +1083,25 @@ export class ZombieTest {
       const pt = this.shells.randomSpot(this.barrageShells % 3 === 0 ? 0 : this.cross === 2 ? -1 : 1);
       if (pt) this.shells.strike(pt.x, pt.y, pt.z, undefined, true);
     }
-    if (before > 0 && this.barrageT <= 0) this.barrageLands();
-    // Shells on the dead up top, one per bunch, over the barrage's spread (owner, 2026-12-16: you see them hit).
-    if (this.barrageT <= 0) {
-      const into = -this.barrageT;
-      while (this.barrageHits.length && this.barrageHits[0]!.t <= into) {
-        const b = this.barrageHits.shift()!;
-        this.shellOnZombies(b.x, b.y, b.z);
-      }
-    }
-    if (this.barrageT <= -BARRAGE.spread) {
-      // Whatever got away from its shell: one more on each bunch left, and that's the surface cleared.
-      for (const c of this.surfaceBunches()) this.shellOnZombies(c.x, c.y, c.z, true);
-      this.barrageHits.length = 0;
+    if (before > 0 && this.barrageT <= 0) {
+      // (Found 2026-12-16: the countdown going below zero used to stop this tick early, so only the first aimed shell
+      // ever landed. The time after landing has its own clock now.)
       this.barrageT = -1;
+      this.barrageAfter = 0;
+      this.barrageLands();
     }
+  }
+
+  /** Seconds since the barrage landed, while its aimed shells are still coming down (−1: not now). */
+  private barrageAfter = -1;
+
+  /** Is zombie i up top (the surface, a crater, or climbing out of the mud there)? */
+  private upTop(i: number): boolean {
+    const h = this.horde;
+    if (h.y[i]! > UP_TOP_Y) return true;
+    if (h.state[i] !== ZState.Rise) return false;
+    const k = this.horde.nav.nearest(h.x[i]!, 0, h.z[i]!);
+    return k >= 0 && !!this.isSurface[k];
   }
 
   /** Shells due on the dead up top: when (s after the barrage lands) and where. */
@@ -1090,7 +1111,7 @@ export class ZombieTest {
   private surfaceBunches(): { x: number; y: number; z: number }[] {
     const h = this.horde, out: { x: number; y: number; z: number; n: number }[] = [];
     for (let i = 0; i < h.cap; i++) {
-      if (h.state[i] === ZState.Free || h.state[i] === ZState.Dead || h.y[i]! <= UP_TOP_Y) continue;
+      if (h.state[i] === ZState.Free || h.state[i] === ZState.Dead || !this.upTop(i)) continue;
       const c = out.find((b) => Math.hypot(b.x - h.x[i]!, b.z - h.z[i]!) < BUNCH_R);
       if (c) c.n++;
       else out.push({ x: h.x[i]!, y: h.y[i]!, z: h.z[i]!, n: 1 });
@@ -1104,7 +1125,7 @@ export class ZombieTest {
     this.host.broadcast('zshell', [1, round(x), round(y), round(z)]);
     const h = this.horde;
     for (let i = 0; i < h.cap; i++) {
-      if (h.state[i] === ZState.Free || h.state[i] === ZState.Dead || h.y[i]! <= UP_TOP_Y) continue;
+      if (h.state[i] === ZState.Free || h.state[i] === ZState.Dead || !this.upTop(i)) continue;
       if (!all && Math.hypot(h.x[i]! - x, h.z[i]! - z) > BUNCH_R + 1.5) continue;
       this.damage(i, 99999, false, 0, { x: h.x[i]!, y: h.y[i]! + 1, z: h.z[i]! });
     }
@@ -1170,6 +1191,9 @@ export class ZombieTest {
       this.barrageShells = 0;
       this.host.broadcast('zbar', [0]);
     }
+    this.barrageAfter = -1;
+    this.barrageHits.length = 0;
+    this.horde.lockBreaches(false);
     this.wave = Math.max(0, Math.round(n) - 1);
     this.startWave();
     this.host.broadcast('zhud', this.hudMsg());

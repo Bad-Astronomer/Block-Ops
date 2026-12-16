@@ -166,6 +166,8 @@ export class ZombiesClient {
         this.effects.cubeBurst(at.setY(v.y + 1.25 * v.root.scale.x), [0x6e1010, 0x4a0c0c, 0x6e1010, 0x2a0606, 0x6e1010, 0x4a0c0c], 0.5);
       } else if (Math.random() < BODY_BURST) this.effects.cubeBurst(at, pal, 0.4);
       // Otherwise they just tumble and lie there (owner): you can't be sure it's dead.
+      // A Gasser bursts into its cloud: the smoke grenade's cubes, poison green and see-through (owner, 2026-12-16).
+      if (v.kind === 'gasser') gasFx.cloud(v.x, v.y, v.zz, GAS_R, GAS_TIME);
       this.deathSound(v);
     } else if (v.boss) {
       v.boss.die();
@@ -240,8 +242,6 @@ export class ZombiesClient {
     if (!s) return;
     if (v.kind === 'gasser') {
       s.burst(v.x, v.y + 1, v.zz, this.distTo(v.x, v.y, v.zz));
-      // Its cloud: the smoke grenade's cubes, poison green (owner, 2026-12-16).
-      gasFx.cloud(v.x, v.y, v.zz, GAS_R, GAS_TIME);
     }
     if (v.kind === 'major') this.say(v, 'drone', null, 120, 0.8);
     else if (v.kind === 'brute') this.say(v, 'growl', null, 60, 0.85);

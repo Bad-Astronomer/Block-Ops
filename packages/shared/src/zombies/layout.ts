@@ -315,7 +315,7 @@ export const MUDLINE_ZOMBIES: ZombiesLayout = {
     { x: 5, z: 41, y: 0, ground: 1 },
     // Front line: a fortress (owner, 2026-12-15): no barricades along its lip, only one at each end (west and east,
     // by the saps). The dead break in there and come along the line; the exit gates are the other ways in.
-    { x: -24.4, z: 24, y: 0, ground: -1 }, // (on solid ground: at −25.5 its west end hung over the sap's mouth)
+    { x: -24.5, z: 24, y: 0, ground: -1 }, // (on the corner's solid ground: the map fills in a metre of fire step for it)
     { x: 25, z: 23, y: 0, ground: -1 },
     // The north side, the same barricades mirrored (owner, 2026-12-16: after the Crossing the fight moves there, and the
     // dead only ever come in at a barricade).
@@ -323,7 +323,7 @@ export const MUDLINE_ZOMBIES: ZombiesLayout = {
     { x: 3.5, z: -36, y: 0, ground: 1 },
     { x: -5, z: -41, y: 0, ground: -1 },
     { x: 5, z: -41, y: 0, ground: -1 },
-    { x: -24.4, z: -24, y: 0, ground: 1 },
+    { x: -24.5, z: -24, y: 0, ground: 1 },
     { x: 25, z: -23, y: 0, ground: 1 },
   ],
   // Front line, against the back wall beside each comm trench's mouth: west, middle, east. One is picked per game.

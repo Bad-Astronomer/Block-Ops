@@ -1401,7 +1401,7 @@ interface GasWall { g: THREE.Group; body: THREE.Mesh; banks: THREE.Mesh[]; t: nu
 function buildGasWall(): GasWall {
   const g = new THREE.Group();
   // Thick near the ground, thinning to nothing ~5 m up (an alpha ramp on the sides); no lid, so no hard top edge.
-  const haze = new THREE.MeshBasicMaterial({ color: 0x5d6830, transparent: true, opacity: 0.4, alphaMap: rampTexture(), depthWrite: false, side: THREE.DoubleSide, fog: false });
+  const haze = new THREE.MeshBasicMaterial({ color: 0x4a5426, transparent: true, opacity: 0.35, alphaMap: rampTexture(), depthWrite: false, side: THREE.DoubleSide, fog: false });
   const none = new THREE.MeshBasicMaterial({ visible: false });
   const body = new THREE.Mesh(new THREE.BoxGeometry(70, 12, 1), [haze, haze, none, none, haze, haze]);
   body.renderOrder = 2;
