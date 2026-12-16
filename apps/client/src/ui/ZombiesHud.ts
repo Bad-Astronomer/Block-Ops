@@ -4,6 +4,8 @@
  * state. Switching it on hides the TDM-only parts (score bar, minimap, kill feed). Its own small stylesheet, so the
  * shared HUD styles stay untouched.
  */
+import { segBar } from './Segments.ts';
+
 const CSS = `
 #hud.zm #match-bar, #hud.zm #minimap, #hud.zm #killfeed { display: none !important; }
 #zm-hud { position: absolute; inset: 0; pointer-events: none; font-family: inherit; }
@@ -31,10 +33,10 @@ const CSS = `
   75% { opacity: 1; } 100% { opacity: 0; } }
 #zm-prompt { position: absolute; left: 50%; bottom: 24%; transform: translateX(-50%); font-size: 15px; font-weight: 700; color: #ecebe8;
   text-shadow: 0 1px 3px rgba(0,0,0,.9); white-space: nowrap; letter-spacing: .02em; text-align: center; }
-/* Prompts that matter (owner, 2026-12-16: a new area, a barricade, the generator): a card, a tag in caps over the line.
+/* Prompts that matter (owner, 2026-12-16: a new area, a barricade, the generator): bigger, a tag in coloured caps over
+   the line. No card or accent edge (owner: that reads as AI-made); a soft shadow with no edge keeps it readable.
    Small stuff (ammo, picking up, a gate you've already set): plain, smaller, a quiet italic line under it. */
-#zm-prompt.major { padding: 7px 16px 8px; border-radius: 4px; border-bottom: 2px solid var(--acc);
-  background: linear-gradient(180deg, rgba(14,12,10,.84), rgba(14,12,10,.6)); box-shadow: 0 6px 18px rgba(0,0,0,.4); font-size: 16px; }
+#zm-prompt.major { padding: 12px 34px; font-size: 16px; background: radial-gradient(closest-side, rgba(0,0,0,.45), rgba(0,0,0,0)); }
 #zm-prompt .tag { display: block; margin-bottom: 4px; font-size: 10px; font-weight: 900; letter-spacing: .26em; color: var(--acc); }
 #zm-prompt.minor { font-size: 13px; font-weight: 600; color: #c9c7c2; }
 #zm-prompt.minor kbd { font-size: 11px; line-height: 16px; border-color: #6c6e74; }
@@ -46,8 +48,9 @@ const CSS = `
   background: radial-gradient(ellipse at center, rgba(40,0,0,0) 35%, rgba(120,0,0,.55)); }
 #zm-down b { font-size: 34px; font-weight: 900; letter-spacing: .1em; color: #d8423a; text-shadow: 0 2px 6px rgba(0,0,0,.9); }
 #zm-down span { font-size: 14px; font-weight: 700; color: #ecebe8; letter-spacing: .06em; text-shadow: 0 1px 3px rgba(0,0,0,.9); }
-.zm-bar { width: 220px; height: 5px; background: rgba(0,0,0,.5); border-radius: 3px; overflow: hidden; }
-.zm-bar i { display: block; height: 100%; width: 0; background: #ecebe8; }
+/* Progress (holds, repairs, picking someone up): the game's segmented bar (ui/Segments.ts), never a continuous one. */
+.seg-bar.zm-seg { display: grid; width: 220px; height: 5px; }
+#zm-prompt .seg-bar.zm-seg { width: 150px; margin: 7px auto 0; }
 #zm-revive { position: absolute; left: 50%; bottom: 30%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px;
   font-size: 13px; font-weight: 700; color: #ecebe8; text-shadow: 0 1px 3px rgba(0,0,0,.9); }
 #zm-over { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
@@ -55,12 +58,11 @@ const CSS = `
 #zm-over b { font-size: 56px; font-weight: 900; letter-spacing: .12em; color: #b8231b; text-shadow: 0 3px 8px rgba(0,0,0,.9); }
 #zm-over span { font-size: 16px; font-weight: 700; color: #ecebe8; letter-spacing: .05em; }
 #zm-over small { font-size: 12px; color: #8b8d93; letter-spacing: .12em; margin-top: 14px; }
-/* Alerts (owner, 2026-12-15: nicer than plain text): a dark card with a coloured edge, an icon in a ring, a small
-   caps title and one line. Red only for danger (the open: artillery), the mud in muted amber. */
+/* Alerts (owner, 2026-12-15: nicer than plain text): an icon in a ring, a small caps title and one line. No card or
+   accent edge (owner, 2026-12-16); a soft edgeless shadow behind. Red only for danger, the mud in muted amber. */
 .zm-alert { position: absolute; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 11px;
-  padding: 9px 16px 9px 10px; border-radius: 4px; border-left: 3px solid var(--acc);
-  background: linear-gradient(90deg, rgba(14,12,10,.86), rgba(14,12,10,.62)); box-shadow: 0 6px 18px rgba(0,0,0,.45);
-  text-shadow: 0 1px 2px rgba(0,0,0,.8); animation: zm-alert-in .22s ease-out; pointer-events: none; }
+  padding: 14px 36px; background: radial-gradient(closest-side, rgba(0,0,0,.5), rgba(0,0,0,0));
+  text-shadow: 0 1px 2px rgba(0,0,0,.8); animation: zm-alert-in .22s ease-out; pointer-events: none; white-space: nowrap; }
 .zm-alert[hidden] { display: none; }
 .zm-alert .ic { width: 32px; height: 32px; flex: none; border-radius: 50%; display: grid; place-items: center;
   background: color-mix(in srgb, var(--acc) 16%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--acc) 55%, transparent); }
@@ -313,7 +315,7 @@ export class ZombiesHud {
     el.hidden = !key;
     if (!p || !key) return;
     const cost = p.cost !== undefined ? `<span class="cost${p.ok ? '' : ' no'}">${p.cost.toLocaleString('en-US')}</span>` : '';
-    const bar = prog >= 0 ? `<div class="zm-bar" style="margin:6px auto 0;width:160px"><i style="width:${Math.round(prog * 100)}%"></i></div>` : '';
+    const bar = prog >= 0 ? segBar(prog, 10, 'zm-seg') : '';
     const kind = p.kind ?? 'use';
     const major = PROMPT_TAGS[kind];
     el.className = major ? 'major' : 'minor';
@@ -334,7 +336,7 @@ export class ZombiesHud {
     el.hidden = !this.downed || this.overShown;
     if (!this.downed) return;
     el.innerHTML = prog > 0
-      ? `<b>YOU'RE DOWN</b><span>Someone's getting you up</span><div class="zm-bar"><i style="width:${Math.round(prog * 100)}%"></i></div>`
+      ? `<b>YOU'RE DOWN</b><span>Someone's getting you up</span>${segBar(prog, 12, 'zm-seg')}`
       : `<b>YOU'RE DOWN</b><span>Bleeding out in ${secs}</span><span style="opacity:.7">Hang on, a teammate can pick you up</span>`;
   }
   downed = false;
@@ -345,7 +347,7 @@ export class ZombiesHud {
     if (!el) return;
     const p = m[1] ?? -1;
     el.hidden = p < 0;
-    if (p >= 0) el.innerHTML = `Picking up ${esc(name)}<div class="zm-bar"><i style="width:${Math.round(p * 100)}%"></i></div>`;
+    if (p >= 0) el.innerHTML = `Picking up ${esc(name)}${segBar(p, 12, 'zm-seg')}`;
   }
 
   /** 'zover' [wave, kills, …]: the line fell. Shows until the new game starts. */
