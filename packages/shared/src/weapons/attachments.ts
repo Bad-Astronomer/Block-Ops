@@ -35,6 +35,11 @@ export interface AttachmentDef {
   hipSpreadMul?: number;
   /** Lasers: beam colour (hex). */
   beam?: number;
+  /**
+   * The Twins' rail (owner, 2026-12-16): a pair, what sits under the left gun and the right one. One T switches them
+   * together. `kind` is 'laser' when either is a laser (the hip-fire bonus), else 'light'.
+   */
+  pair?: { left?: 'light' | 'laser'; right?: 'light' | 'laser' };
 }
 
 const A = (id: string, name: string, kind: AttachmentDef['kind'], adsFov: number, zoom: string): AttachmentDef => ({ id, name, slot: 'optic', kind, adsFov, zoom });
@@ -58,8 +63,18 @@ export const ATTACHMENTS: Record<string, AttachmentDef> = Object.fromEntries(
     { id: 'laser-b', name: 'Blue Laser', slot: 'rail', kind: 'laser', hipSpreadMul: 0.8, beam: 0x3d8bff } as AttachmentDef,
     { id: 'flashlight-a', name: 'Flashlight', slot: 'rail', kind: 'light' } as AttachmentDef,
     { id: 'flashlight-b', name: 'Compact Light', slot: 'rail', kind: 'light' } as AttachmentDef,
+    { id: 'pair-light-laser', name: 'Light + Laser', slot: 'rail', kind: 'laser', hipSpreadMul: 0.8, beam: 0xff3b2f, pair: { left: 'light', right: 'laser' } } as AttachmentDef,
+    { id: 'pair-lasers', name: 'Twin Lasers', slot: 'rail', kind: 'laser', hipSpreadMul: 0.8, beam: 0xff3b2f, pair: { left: 'laser', right: 'laser' } } as AttachmentDef,
+    { id: 'pair-light', name: 'Light', slot: 'rail', kind: 'light', pair: { left: 'light' } } as AttachmentDef,
   ].map((a) => [a.id, a]),
 );
+
+/** Does this rail attachment carry a light / a laser (either gun of a pair counts)? */
+export function railHas(id: string | undefined, kind: 'light' | 'laser'): boolean {
+  const a = id ? ATTACHMENTS[id] : undefined;
+  if (!a || a.slot !== 'rail') return false;
+  return a.pair ? a.pair.left === kind || a.pair.right === kind : a.kind === kind;
+}
 
 /** Combined handling of a gun's attachments (multiplies each attachment's recoilMul / adsSpeedMul). */
 export function handlingOf(ids: readonly (string | undefined)[]): { recoilMul: number; adsSpeedMul: number; hipSpreadMul: number } {
@@ -73,6 +88,12 @@ export function handlingOf(ids: readonly (string | undefined)[]): { recoilMul: n
   }
   return { recoilMul, adsSpeedMul, hipSpreadMul };
 }
+
+/**
+ * The Twins' rail (owner, 2026-12-16): one slot holding a pair. Light + Laser (light under the left gun, laser under the
+ * right), Twin Lasers, or a Light on the left gun only. No two lights: each is a real light (cost on the M4 Air).
+ */
+export const DUAL_RAIL = ['pair-light-laser', 'pair-lasers', 'pair-light'];
 
 /** Rail slot: lasers and flashlights (one at a time). */
 export const RAIL_SLOT = ['laser-a', 'laser-b', 'flashlight-a', 'flashlight-b'];

@@ -82,6 +82,18 @@ export const ATT_VISUALS: Record<string, AttachmentVisual> = {
   'laser-b': { file: 'attachments/laser-b', length: 0.085, reticle: 'none', eyeRelief: 0 },
   'flashlight-a': { file: 'attachments/flashlight-a', length: 0.13, reticle: 'none', eyeRelief: 0 },
   'flashlight-b': { file: 'attachments/flashlight-b', length: 0.11, reticle: 'none', eyeRelief: 0 },
+  // The Twins' rail pairs (owner, 2026-12-16): the menu card shows one part; on the guns each part is mounted on its
+  // own pistol (RAIL_PAIRS).
+  'pair-light-laser': { file: 'attachments/laser-a', length: 0.085, reticle: 'none', eyeRelief: 0 },
+  'pair-lasers': { file: 'attachments/laser-a', length: 0.085, reticle: 'none', eyeRelief: 0 },
+  'pair-light': { file: 'attachments/flashlight-b', length: 0.11, reticle: 'none', eyeRelief: 0 },
+};
+
+/** What a Twins rail pair puts on each pistol (attachment ids with models of their own). */
+export const RAIL_PAIRS: Record<string, { left?: string; right?: string }> = {
+  'pair-light-laser': { left: 'flashlight-b', right: 'laser-a' },
+  'pair-lasers': { left: 'laser-a', right: 'laser-a' },
+  'pair-light': { left: 'flashlight-b' },
 };
 
 /** Snipers sit further out so the scope isn't clipped by the screen edge / near plane. */
@@ -113,6 +125,8 @@ export const CATALOG: WeaponVisual[] = [
   { id: 'g18', name: 'G-18', file: 'pistol-b', length: 0.18, kind: 'pistol', pose: PISTOL_CLOSE_SMALL, attTheme: 'grey', mounts: { optic: [0, 0.041, 0.035], rail: { at: [0, 0.027, -0.05], side: 'under', scale: 0.55, laserInset: 0.012, lightInset: 0.004 } }, opticEyeRelief: 0.27, suppressor: { file: 'attachments/ugp/silencer-2', length: 0.164 } },
   // Whisper already looked right: keep its previous on-screen size (closer than the other pistols).
   { id: 'whisper', name: 'Whisper', file: 'pistol-d', length: 0.22, kind: 'pistol', pose: PISTOL_CLOSE, mounts: { optic: [0, 0.034, 0.05], rail: { at: [0, 0.003, -0.05], side: 'under', scale: 0.62, laserInset: 0.014, lightInset: 0.004 } }, opticEyeRelief: 0.27, suppressor: { file: 'attachments/ugp/silencer-2', length: 0.149 } },
+  // Twins (owner, 2026-12-16): the Service's model twice, the left one mirrored (Viewmodel / Character).
+  { id: 'twins', name: 'Twins', file: 'pistol-a', length: 0.18, kind: 'pistol', attTheme: 'grey', mounts: { rail: { at: [0, 0.014, -0.05], side: 'under', scale: 0.55, laserInset: 0.012, lightInset: 0.004 } }, suppressor: { file: 'attachments/ugp/silencer-2', length: 0.164 } },
   { id: 'service', name: 'Service', file: 'pistol-a', length: 0.18, kind: 'pistol', pose: PISTOL_CLOSE_SMALL, attTheme: 'grey', mounts: { optic: [0, 0.04, 0.035], rail: { at: [0, 0.014, -0.05], side: 'under', scale: 0.55, laserInset: 0.012, lightInset: 0.004 } }, opticEyeRelief: 0.27, suppressor: { file: 'attachments/ugp/silencer-2', length: 0.164 } },
   // Revolvers
   { id: 'sixer', name: 'Sixer', file: 'revolver-c', length: 0.28, kind: 'pistol', attTheme: 'grey', mounts: { optic: [0, 0.036, 0.02], rail: { at: [0, 0.021, -0.08], side: 'under', scale: 0.7, laserInset: 0.014, lightInset: 0.004 } }, opticScale: 1.6, opticEyeRelief: 0.27 }, // owner: Micro Dot 60% bigger, sunk into the frame

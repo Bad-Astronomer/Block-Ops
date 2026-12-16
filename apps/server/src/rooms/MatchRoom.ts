@@ -1,6 +1,5 @@
 import { Room, matchMaker, type Client } from 'colyseus';
 import {
-  ATTACHMENTS,
   SAFFRON,
   mapById,
   timesOf,
@@ -66,6 +65,7 @@ import {
   SHOTGUN_PIERCE,
   applyDowned,
   applyMounted,
+  railHas,
   MG,
   applyMud,
   inDeepMud,
@@ -1768,8 +1768,9 @@ export class MatchRoom extends Room {
         slotFlags(p.weapon.slot) |
         (p.weapon.cook >= 0 ? PF.COOKING : 0) |
         (p.weapon.suppressed[p.weapon.slot] ? PF.SUPPRESSED : 0) |
-        (p.railOn && ATTACHMENTS[p.weapon.rail[p.weapon.slot] ?? '']?.kind === 'laser' ? PF.LASER : 0) |
-        (p.railOn && ATTACHMENTS[p.weapon.rail[p.weapon.slot] ?? '']?.kind === 'light' ? PF.LIGHT : 0) |
+        // (A pair on the Twins can be both: light and laser.)
+        (p.railOn && railHas(p.weapon.rail[p.weapon.slot], 'laser') ? PF.LASER : 0) |
+        (p.railOn && railHas(p.weapon.rail[p.weapon.slot], 'light') ? PF.LIGHT : 0) |
         (p.weapon.reloading > 0 ? PF.RELOADING : 0) |
         (this.serverTick - p.swingTick < SWING_FLAG_TICKS ? PF.SWING | (p.swingStab ? PF.STAB : 0) : 0);
       const f = p.body.feet;

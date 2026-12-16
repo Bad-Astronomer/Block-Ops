@@ -15,7 +15,7 @@
  */
 
 import { DEFAULT_GRENADES, FRAG, GRENADES, GRENADE_BY_ID, type GrenadeDef, type GrenadeIds } from './grenades.ts';
-import { GRIP_SLOT, LIGHT_SLOT, PISTOL_OPTICS, PISTOL_RAIL, RAIL_SLOT, RIFLE_OPTICS, SHOTGUN_OPTICS, SUPPRESSOR_SLOT, type AttSlot } from './attachments.ts';
+import { DUAL_RAIL, GRIP_SLOT, LIGHT_SLOT, PISTOL_OPTICS, PISTOL_RAIL, RAIL_SLOT, RIFLE_OPTICS, SHOTGUN_OPTICS, SUPPRESSOR_SLOT, type AttSlot } from './attachments.ts';
 
 export type FireMode = 'auto' | 'semi' | 'burst';
 export type GunClass = 'rifle' | 'sniper' | 'shotgun' | 'smg' | 'pistol';
@@ -108,6 +108,11 @@ export interface GunDef {
   unscopeOnShot?: boolean;
   /** Ground rules: 'any' = any hit kills (AWP), 'head' = a headshot kills (Scout, Sixer). Ignores the room's health. */
   oneHit?: 'any' | 'head';
+  /**
+   * Two guns, one in each hand (the Twins; owner, 2026-12-16): no aiming at all (right-click fires both at once
+   * instead: a `volley` of two rounds, then `volleyCycle` s before the next shot), the rounds alternate left / right.
+   */
+  dual?: { volleyCycle: number };
   /** Our addition (CS has no ADS): FOV multiplier while aiming and a spread multiplier. */
   adsFov: number;
   adsSpreadMul: number;
@@ -320,6 +325,24 @@ export const SIXER: GunDef = {
   kick: { type: 'punch', up: 4 }, oneHit: 'head', adsFov: 0.78, adsSpreadMul: 0.85,
 };
 
+/**
+ * Twins: a pistol in each hand (owner, 2026-12-16; CS 1.6's dual pistols, wpn_elite.cpp: 36 damage, range modifier
+ * 0.75, 30 rounds, time-based accuracy 0.88 → 0.55, spread air 1.3 / moving 0.175 / duck 0.08 / stand 0.1, punch 2).
+ * Owner's calls: hold to fire (they alternate), right-click fires both at once (no aiming: the higher rate is paid for
+ * in accuracy), a ~3.5 s reload (CS 4.5), and "not too strong in TDM": damage 36 → 30, armor ratio 1.3 (the single
+ * pistols' 1.5), about 500 a minute, a slightly slower walk (245), and accuracy that falls apart within six rounds of
+ * holding the trigger. Rail: a pair (DUAL_RAIL), one T for both; suppressors on both or neither.
+ */
+export const TWINS: GunDef = {
+  kind: 'gun', class: 'pistol', id: 'twins', name: 'Twins', cs: 'Dual Elites',
+  damage: 30, armorRatio: 1.3, rangeMod: 0.75, rpm: 500, magSize: 30, reloadTime: 3.5, range: 100,
+  modes: ['auto'], drawTime: 0.5, maxSpeed: 245,
+  accuracy: { type: 'time', init: 0.88, recover: 0.325, rate: 0.275, min: 0.55, max: 0.88 },
+  spread: { air: [0, 1.3], move: [0, 0.175], moveSpeed: 0.05, duck: [0, 0.08], stand: [0, 0.1] },
+  kick: { type: 'punch', up: 1.5 }, adsFov: 1, adsSpreadMul: 1,
+  dual: { volleyCycle: 0.32 },
+};
+
 // ------------------------------------------------------------------ melee
 /**
  * CS knife (wpn_knife.cpp): backstab ×3. Balance: slash 15 → 40 (owner: 3 slashes).
@@ -357,6 +380,8 @@ G18.suppressor = { damage: 22 };
 G18.slots = { optic: PISTOL_OPTICS, barrel: SUPPRESSOR_SLOT, rail: PISTOL_RAIL };
 HANDCANNON.slots = { optic: PISTOL_OPTICS, rail: PISTOL_RAIL };
 SIXER.slots = { optic: PISTOL_OPTICS, rail: PISTOL_RAIL };
+TWINS.suppressor = { damage: 27 };
+TWINS.slots = { barrel: SUPPRESSOR_SLOT, rail: DUAL_RAIL };
 
 // ------------------------------------------------------------------ suppressed variants
 const suppressedCache = new WeakMap<GunDef, GunDef>();
@@ -382,7 +407,7 @@ export function effectiveGun(def: GunDef, suppressed: boolean): GunDef {
 
 // ------------------------------------------------------------------ loadouts
 export const PRIMARIES: GunDef[] = [KV47, R4, BX, LONGBOW, SPARROW, BREACHER, AUTO12, BUZZ5, HORNET];
-export const SECONDARIES: GunDef[] = [SERVICE, WHISPER, G18, HANDCANNON, SIXER];
+export const SECONDARIES: GunDef[] = [SERVICE, WHISPER, G18, HANDCANNON, SIXER, TWINS];
 export const ALL_WEAPONS: WeaponDef[] = [...PRIMARIES, ...SECONDARIES, KARAMBIT];
 /** Every weapon and grenade by id. */
 export const WEAPONS: Record<string, WeaponDef> = Object.fromEntries([...ALL_WEAPONS, ...GRENADES].map((w) => [w.id, w]));

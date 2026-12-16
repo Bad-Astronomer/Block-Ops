@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RAIL_PAIRS } from '../game/WeaponCatalog.ts';
 import { DEFAULT_GRENADES, DEFAULT_LOADOUT, PF, TICK_RATE, rayHitPlayer, snapSlot, type AttachmentSet, type HitZone, type LoadoutIds, type GrenadeIds, type RosterEntry, type SnapshotMsg } from '@blockops/shared';
 import { Character, type CharacterAnim } from '../render/character/Character.ts';
 import { skinStore } from './Skins.ts';
@@ -269,7 +270,20 @@ export class RemotePlayers {
     for (const r of this.remotes.values()) {
       if (r.dead || !r.avatar.root.visible || (!r.laser && !r.light)) continue;
       const railId = this.railOf(r);
-      if (!railId || !r.avatar.railEmitterWorld(this.railFrom)) continue;
+      if (!railId) continue;
+      const pair = RAIL_PAIRS[railId];
+      if (pair) {
+        // The Twins: each pistol's own part, along its own barrel.
+        for (const left of [false, true]) {
+          const part = left ? pair.left : pair.right;
+          if (!part || !r.avatar.railEmitterWorld(this.railFrom, left)) continue;
+          r.avatar.barrelDirWorld(this.railDir, left);
+          const laser = part.startsWith('laser');
+          cb(this.railFrom, this.railDir, part, laser && r.laser, !laser && r.light);
+        }
+        continue;
+      }
+      if (!r.avatar.railEmitterWorld(this.railFrom)) continue;
       // Along their gun's barrel (follows their run / reload poses), like your own laser.
       r.avatar.barrelDirWorld(this.railDir);
       cb(this.railFrom, this.railDir, railId, r.laser, r.light);

@@ -97,7 +97,7 @@ import { GASSER_CLOUD, gasFx } from '../render/GasFx.ts';
 import { ZombiesWorld } from './ZombiesWorld.ts';
 import { ShellArcs } from './ShellArcs.ts';
 import { skinStore } from '../net/Skins.ts';
-import { ATT_VISUALS, modelFilesFor, visualFor, type WeaponVisual } from './WeaponCatalog.ts';
+import { ATT_VISUALS, RAIL_PAIRS, modelFilesFor, visualFor, type WeaponVisual } from './WeaponCatalog.ts';
 
 const MAX_PITCH = Math.PI / 2 - 0.01;
 /** Flashlights also light other players and the practice dummies (and whatever they hold). */
@@ -1959,7 +1959,10 @@ export class Game {
     if (gun) {
       const full = w.reloading > 0 && !st.shellReloading; // shell reloads count up round by round instead
       const spare = w.st.reserve[w.st.slot] ?? -1; // Zombies: spare rounds instead of the magazine size
-      this.hud.setAmmo(w.mag, spare >= 0 ? spare : this.zworld ? Infinity : gun.magSize, full ? Math.min(1, 1 - w.reloading / gun.reloadTime) : -1, gun.magSize);
+      // The Twins (owner, 2026-12-16): each gun's rounds, left | right (they fire right, left, right...).
+      const fired = gun.magSize - w.mag;
+      const split: [number, number] | undefined = gun.dual ? [gun.magSize / 2 - Math.floor(fired / 2), gun.magSize / 2 - Math.ceil(fired / 2)] : undefined;
+      this.hud.setAmmo(w.mag, spare >= 0 ? spare : this.zworld ? Infinity : gun.magSize, full ? Math.min(1, 1 - w.reloading / gun.reloadTime) : -1, gun.magSize, split);
       this.hud.setFireMode(w.mode);
     } else if (def?.kind === 'grenade') {
       this.hud.setAmmo(practice ? -1 : (st.mags[slot] ?? 0), -1);
@@ -2243,6 +2246,7 @@ export class Game {
     if (res.results.length) s.firedSinceSpawn = true;
     if (res.reloaded || (s.weapon.st.shellReloading && s.weapon.mag !== lastMag)) this.sfx.shell();
     let shotSoundDone = false;
+    const twins = !!s.weapon.gun?.dual; // (each round: its own gun's flash, kick and bang)
     if (res.swing) this.viewmodel.onSwing(res.swing === 'stab');
     if (res.pinPulled) {
       this.viewmodel.onPinPull();
@@ -2255,16 +2259,16 @@ export class Game {
       (a, dmg) => this.burnLocal(s, a, dmg),
     );
     for (const shot of res.results) {
-      if (!shotSoundDone && !shot.melee) this.viewmodel.onShot();
+      if ((!shotSoundDone || twins) && !shot.melee) this.viewmodel.onShot();
       if (shot.melee) {
         this.sfx.slide();
       } else {
-        if (!shotSoundDone) this.sfx.shot(s.weapon.def.id, s.weapon.suppressed); // one sound per trigger pull (pellets!)
+        if (!shotSoundDone || twins) this.sfx.shot(s.weapon.def.id, s.weapon.suppressed); // one sound per trigger pull (pellets!)
         shotSoundDone = true;
         this.punch = Math.min(0.02, this.punch + 0.006);
         const muzzle = this.muzzleWorld();
         // Muzzle flash lights up the surroundings for a moment (suppressed: barely)
-        if (!shot.melee && res.results.indexOf(shot) === 0)
+        if (!shot.melee && (twins || res.results.indexOf(shot) === 0))
           pointLights.flash(muzzle.x, muzzle.y, muzzle.z, MUZZLE_COLOR, s.weapon.suppressed ? 0.5 : 3.2, s.weapon.suppressed ? 4 : 9, 0.07);
         this.effects.tracer(muzzle, shot.end, s.weapon.suppressed); // suppressed: slightly fainter (owner)
         s.nades.carve(muzzle, shot.end); // bullets carve the smoke (visual only)
@@ -2440,7 +2444,22 @@ export class Game {
     b.begin();
     const def = ATTACHMENTS[s.weapon.rail];
     let lights = 0;
-    if (s.alive && def && this.railOn && (def.kind === 'laser' || def.kind === 'light')) {
+    const pair = RAIL_PAIRS[s.weapon.rail];
+    if (s.alive && pair && this.railOn && !this.scoped) {
+      // The Twins (owner, 2026-12-16): each pistol's own part, from its own emitter along its own barrel; one T for both.
+      const cam = this.camera.position;
+      for (const left of [false, true]) {
+        const part = ATTACHMENTS[(left ? pair.left : pair.right) ?? ''];
+        const ndc = part ? this.viewmodel.railNDC(this.railNdc, left) : null;
+        if (!part || !ndc) continue;
+        this.railFrom.set(ndc.x, ndc.y, 0.5).unproject(this.camera).sub(cam).normalize().multiplyScalar(0.9).add(cam);
+        const van = this.viewmodel.barrelVanishNDC(this.railNdc, left);
+        const dir = van ? this.railDir.set(van.x, van.y, 0.5).unproject(this.camera).sub(cam).normalize() : this.camera.getWorldDirection(this.railDir);
+        const dist = this.railCast(s, this.railFrom, dir, this.railTo, this.railNormal);
+        if (part.kind === 'laser') b.laser(this.railFrom, this.railTo, part.beam ?? 0xff3b2f, dist >= 0);
+        else if (lights < MAX_LIGHTS) setFlashlight(lights++, this.railFrom, dir);
+      }
+    } else if (s.alive && def && this.railOn && (def.kind === 'laser' || def.kind === 'light')) {
       const cam = this.camera.position;
       const fwd = this.camera.getWorldDirection(this.railFwd);
       // Origin: the rail's emitter on the viewmodel, carried into the world along its screen ray (like tracers).

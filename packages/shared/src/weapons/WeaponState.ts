@@ -265,7 +265,8 @@ export function tickWeapon(
   const g = effectiveGun(def, !!st.suppressed[s]);
   // Bolt snipers drop out of the scope until the next round is chambered (CS AWP/Scout).
   const scopeBlocked = !!g.unscopeOnShot && st.cooldown > 0 && st.lastFire > 0;
-  const adsTarget = inp.alt && st.reloading <= 0 && st.draw <= 0 && !scopeBlocked ? 1 : 0;
+  // (The Twins never aim: right-click is their volley.)
+  const adsTarget = !g.dual && inp.alt && st.reloading <= 0 && st.draw <= 0 && !scopeBlocked ? 1 : 0;
   st.ads = scopeBlocked ? 0 : st.ads + (adsTarget - st.ads) * Math.min(1, dt * 14 * handlingOf([st.grip[s], st.optic[s], st.rail[s]]).adsSpeedMul);
 
   // Trigger released (CS ItemPostFrame): pistols reset the shot count; others decay it.
@@ -344,6 +345,20 @@ export function tickWeapon(
     return out;
   }
 
+  // The Twins' volley (owner, 2026-12-16): right-click fires both guns at once, then a pause.
+  if (g.dual && altPressed && st.cooldown <= 0 && st.draw <= 0) {
+    if (st.mags[s]! <= 0) {
+      out.dry = true;
+      st.cooldown = 0.25;
+      startReload();
+      return out;
+    }
+    fire(g, st, ctx, out, rngFor);
+    if (st.mags[s]! > 0) fire(g, st, ctx, out, rngFor);
+    st.cooldown = g.dual.volleyCycle;
+    if (st.mags[s] === 0) startReload();
+    return out;
+  }
   if (trigger && st.cooldown <= 0 && st.draw <= 0) {
     if (st.mags[s]! <= 0) {
       out.dry = true;

@@ -72,6 +72,8 @@ export class FirstPersonArms {
   /** Hidden with the viewmodel (sniper scope overlay); survives a weapon model finishing loading meanwhile. */
   private hidden = false;
   private weaponId = '';
+  /** The Twins (owner, 2026-12-16): the left hand holds a second pistol (Viewmodel passes it to update). */
+  private dual = false;
   /** Live-tunable per-gun hand table (dev / scripted checks). */
   readonly gunHands = FP_GUN_HANDS;
 
@@ -129,6 +131,11 @@ export class FirstPersonArms {
     this.bones[BONE.armLU]!.scale.setScalar(oneHand ? 0 : 1);
   }
 
+  /** Holding the Twins: both arms out, each on its own gun. */
+  setDual(on: boolean) {
+    this.dual = on;
+  }
+
   setHidden(hidden: boolean) {
     this.hidden = hidden;
     this.mesh.visible = !hidden && this.hold !== null;
@@ -178,7 +185,7 @@ export class FirstPersonArms {
   }
 
   /** Put the hands on the gun. Call after the viewmodel has posed the gun for this frame. */
-  update(gun: THREE.Object3D) {
+  update(gun: THREE.Object3D, gunL: THREE.Object3D | null = null) {
     const h = this.hold;
     if (!h || !this.mesh.visible) return;
     gun.updateWorldMatrix(true, false);
@@ -194,6 +201,13 @@ export class FirstPersonArms {
     this.reachArm(BONE.armRU, SHOULDER_R, target, POLE_R, cam);
 
     if (h.support === null) return;
+    if (this.dual && gunL) {
+      // The Twins: the left fist on the left pistol's grip (the same point on the mirrored gun).
+      gunL.updateWorldMatrix(true, false);
+      this.gripPoint(target).applyMatrix4(gunL.matrixWorld).applyMatrix4(tmpInv);
+      this.reachArm(BONE.armLU, SHOULDER_L, target, POLE_L, cam);
+      return;
+    }
     if (this.useLeftAt) target.copy(this.leftAt);
     else this.supportPoint(target);
     target.applyMatrix4(gun.matrixWorld).applyMatrix4(tmpInv);

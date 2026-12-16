@@ -1,4 +1,4 @@
-import { ATT_VISUALS } from '../game/WeaponCatalog.ts';
+import { ATT_VISUALS, RAIL_PAIRS } from '../game/WeaponCatalog.ts';
 import * as THREE from 'three';
 import { WEAPONS } from '@blockops/shared';
 import { WEAPON_MATERIAL, loadWeaponModel } from './WeaponModels.ts';
@@ -29,6 +29,15 @@ const RELOAD_MIX = { x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0 };
 const TAP = { in: 0.56, hit: 0.7, settle: 0.1 };
 const POSE_KEYS = ['x', 'y', 'z', 'rx', 'ry', 'rz'] as const;
 const ease = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
+const bell = (u: number, a: number, b: number) => (u <= a || u >= b ? 0 : Math.sin(((u - a) / (b - a)) * Math.PI));
+/** The Twins (owner, 2026-12-16): how far each pistol sits from the middle, and how much they turn in towards it. */
+const DUAL_X = 0.135, DUAL_TOE = 0.05;
+/**
+ * The Twins' reload (fractions of it): both mags drop out (the guns tip up a little, `release`), both guns go down off
+ * the bottom of the screen (`down`), then come back up one at a time, left first (`up`, `rise` long), each with a
+ * snap as its slide goes forward.
+ */
+const DUAL_RELOAD = { release: [0, 0.16], drop: 0.06, down: [0.12, 0.32], up: [0.42, 0.64], rise: 0.18, snap: 0.08 } as const;
 
 export class Viewmodel {
   readonly scene = new THREE.Scene();
@@ -81,6 +90,25 @@ export class Viewmodel {
   private tmpB = new THREE.Vector3();
   /** Your arms (skin set by the game from your locker choice / team outfit). */
   readonly arms = new FirstPersonArms(defaultSkinTexture('swat'));
+  /**
+   * The Twins (owner, 2026-12-16): a second pistol in the left hand (the same model mirrored), with its own flash,
+   * kick, suppressor and rail item. The rounds alternate right, left (`side`: the last one to fire, 0 right / 1 left).
+   */
+  private dual = false;
+  private gunL = new THREE.Group();
+  private modelL: THREE.Mesh | null = null;
+  private flashL: THREE.Group;
+  private flashTimeL = 0;
+  private kickR = 0;
+  private kickL = 0;
+  private side = 1;
+  private supL: THREE.Mesh | null = null;
+  private railGroupL: THREE.Group | null = null;
+  private railEmitterL: THREE.Vector3 | null = null;
+  /** Empty magazines falling out of the Twins (viewmodel scene). */
+  private mags: { m: THREE.Mesh; vy: number; vx: number; t: number }[] = [];
+  private magsOut = false;
+  private magMat = new THREE.MeshLambertMaterial({ color: 0x2a2c30 });
 
   constructor(sunDir: THREE.Vector3) {
     const dark = new THREE.MeshLambertMaterial({ color: 0x2b2f36 });
@@ -120,6 +148,11 @@ export class Viewmodel {
     this.flash.position.set(0, 0.015, -0.64);
     this.flash.visible = false;
     this.gun.add(this.flash);
+    this.flashL = this.flash.clone();
+    this.gunL.add(this.flashL);
+    this.gunL.scale.x = -1; // the left pistol: a mirror image of the right one
+    this.gunL.visible = false;
+    this.root.add(this.gunL);
 
     this.placeholder.scale.setScalar(0.72);
     this.gun.add(this.placeholder);
@@ -174,6 +207,16 @@ export class Viewmodel {
       this.arms.setWeapon(v.id, v.kind, wm.box);
       const def = WEAPONS[v.id === 'knife' ? 'karambit' : v.id];
       const gun = def?.kind === 'gun' ? def : null;
+      this.dual = !!gun?.dual;
+      if (this.modelL) this.gunL.remove(this.modelL);
+      this.modelL = null;
+      this.gunL.visible = this.dual;
+      if (this.dual) {
+        this.modelL = new THREE.Mesh(wm.geometry, WEAPON_MATERIAL);
+        this.gunL.add(this.modelL);
+      }
+      this.arms.setDual(this.dual);
+      this.side = 1;
       this.cycleKind = gun?.class === 'sniper' && gun.unscopeOnShot ? 'bolt' : v.id === 'breacher' ? 'pump' : null;
       // Scope-in is blocked until the fire cooldown (60 / rpm) runs out (WeaponState), so the bolt finishes right then.
       this.bolt.time = gun ? Math.max(0.3, 60 / gun.rpm - this.bolt.start) : FP_CYCLE.bolt.time;
@@ -183,6 +226,7 @@ export class Viewmodel {
 
       // Muzzle flash just past the barrel tip, sized to the gun.
       this.flash.position.set(wm.muzzle.x, wm.muzzle.y, wm.muzzle.z - 0.02);
+      this.flashL.position.copy(this.flash.position);
       void this.setSuppressed(this.suppressed);
       this.flashBase = v.kind === 'pistol' ? 0.45 : v.kind === 'smg' ? 0.6 : 0.8;
       this.flash.scale.setScalar(this.flashBase);
@@ -231,6 +275,13 @@ export class Viewmodel {
           this.hip.set(0.13, -0.13 - wm.sightY, -L * 0.5 - 0.02);
           this.adsPos.set(0, -wm.sightY - 0.014, -Math.max(L * 0.5 + 0.03, 0.3));
       }
+      // The Twins: one in each hand, held out in front, never aimed (no sights to bring up).
+      if (this.dual) {
+        this.hip.set(0, -0.105 - wm.sightY, -0.5);
+        this.adsPos.copy(this.hip);
+      }
+      this.gun.position.set(this.dual ? DUAL_X : 0, 0, 0);
+      this.gunL.position.set(-DUAL_X, 0, 0);
       // Per-weapon nudges from the catalog.
       if (v.pose?.hip) this.hip.add(new THREE.Vector3(...v.pose.hip));
       if (v.pose?.ads) this.adsPos.add(new THREE.Vector3(...v.pose.ads));
@@ -374,9 +425,30 @@ export class Viewmodel {
       this.railGroup = null;
       this.railEmitter = null;
     }
+    if (this.railGroupL) {
+      this.gunL.remove(this.railGroupL);
+      this.railGroupL = null;
+      this.railEmitterL = null;
+    }
     const mount = this.visual?.mounts?.rail;
     if (!id || !mount) return;
     const token = this.loadToken;
+    const pair = RAIL_PAIRS[id];
+    if (pair) {
+      // The Twins: each part on its own pistol (the left one mirrored with it).
+      const theme = this.visual?.attTheme;
+      const [r, l] = await Promise.all([pair.right ? mountRail(pair.right, mount, 1, theme) : null, pair.left ? mountRail(pair.left, mount, 1, theme) : null]);
+      if (token !== this.loadToken || this.railId !== id) return;
+      if (this.railGroup) this.gun.remove(this.railGroup);
+      if (this.railGroupL) this.gunL.remove(this.railGroupL);
+      this.railGroup = r?.group ?? null;
+      this.railEmitter = r?.emitter ?? null;
+      if (r) this.gun.add(r.group);
+      this.railGroupL = l?.group ?? null;
+      this.railEmitterL = l?.emitter ?? null;
+      if (l) this.gunL.add(l.group);
+      return;
+    }
     const r = await mountRail(id, mount, 1, this.visual?.attTheme);
     if (!r || token !== this.loadToken || this.railId !== id) return;
     if (this.railGroup) this.gun.remove(this.railGroup);
@@ -391,21 +463,24 @@ export class Viewmodel {
    * Where the barrel points on screen (NDC of its vanishing point), so a world-space beam lines up with the gun even
    * though the viewmodel has its own camera / FOV. Null when the barrel points away from the view (rare poses).
    */
-  barrelVanishNDC(out: THREE.Vector3): THREE.Vector3 | null {
+  barrelVanishNDC(out: THREE.Vector3, left = false): THREE.Vector3 | null {
+    const gun = left ? this.gunL : this.gun;
     this.camera.updateMatrixWorld();
-    this.gun.updateWorldMatrix(true, false);
-    const d = this.tmpDir.set(0, 0, -1).transformDirection(this.gun.matrixWorld).transformDirection(this.camera.matrixWorldInverse);
+    gun.updateWorldMatrix(true, false);
+    const d = this.tmpDir.set(0, 0, -1).transformDirection(gun.matrixWorld).transformDirection(this.camera.matrixWorldInverse);
     if (d.z > -0.05) return null;
     const p = this.camera.projectionMatrix.elements;
     return out.set((p[0]! * d.x) / -d.z, (p[5]! * d.y) / -d.z, 0.5);
   }
 
-  /** Screen position (NDC) of the rail's emitter, or null without a laser / light. */
-  railNDC(out: THREE.Vector3): THREE.Vector3 | null {
-    if (!this.railEmitter) return null;
+  /** Screen position (NDC) of the rail's emitter, or null without a laser / light. `left`: the Twins' left pistol. */
+  railNDC(out: THREE.Vector3, left = false): THREE.Vector3 | null {
+    const em = left ? this.railEmitterL : this.railEmitter;
+    if (!em) return null;
+    const gun = left ? this.gunL : this.gun;
     this.camera.updateMatrixWorld();
-    this.gun.updateWorldMatrix(true, false);
-    return out.copy(this.railEmitter).applyMatrix4(this.gun.matrixWorld).project(this.camera);
+    gun.updateWorldMatrix(true, false);
+    return out.copy(em).applyMatrix4(gun.matrixWorld).project(this.camera);
   }
 
   async setSuppressed(on: boolean) {
@@ -416,6 +491,10 @@ export class Viewmodel {
       this.gun.remove(this.suppressorMesh);
       this.suppressorMesh = null;
     }
+    if (this.supL) {
+      this.gunL.remove(this.supL);
+      this.supL = null;
+    }
     let tipZ = this.muzzle.z;
     if (on && sup) {
       const token = this.loadToken;
@@ -425,9 +504,14 @@ export class Viewmodel {
       // Centred model, barrel along −Z: back end sits a little over the muzzle.
       this.suppressorMesh.position.set(this.muzzle.x, this.muzzle.y, this.muzzle.z - sup.length / 2 + 0.008);
       this.gun.add(this.suppressorMesh);
+      if (this.dual) {
+        this.supL = this.suppressorMesh.clone();
+        this.gunL.add(this.supL);
+      }
       tipZ = this.muzzle.z - sup.length;
     }
     this.flash.position.set(this.muzzle.x, this.muzzle.y, tipZ - 0.02);
+    this.flashL.position.copy(this.flash.position);
   }
 
   /** Hide the viewmodel (e.g. while looking through a scope overlay). */
@@ -443,9 +527,10 @@ export class Viewmodel {
 
   /** Muzzle tip in normalised device coords of the viewmodel camera (for tracer origins). */
   muzzleNDC(out: THREE.Vector3): THREE.Vector3 {
+    const flash = this.dual && this.side === 1 ? this.flashL : this.flash; // the Twins: the gun that just fired
     this.camera.updateMatrixWorld();
-    this.flash.updateWorldMatrix(true, false);
-    return this.flash.getWorldPosition(out).project(this.camera);
+    flash.updateWorldMatrix(true, false);
+    return flash.getWorldPosition(out).project(this.camera);
   }
 
   resize(aspect: number) {
@@ -483,6 +568,19 @@ export class Viewmodel {
     if (this.sprint > 0.01 && this.lastOpts) {
       this.sprint = 0;
       this.update(0, this.lastOpts);
+    }
+    if (this.dual) {
+      // The Twins: the other gun fires, and only that one kicks and flashes.
+      this.side = 1 - this.side;
+      if (this.side === 0) this.kickR = 1;
+      else this.kickL = 1;
+      if (this.suppressed) return;
+      const f = this.side === 0 ? this.flash : this.flashL;
+      if (this.side === 0) this.flashTime = 0.045;
+      else this.flashTimeL = 0.045;
+      f.rotation.z = Math.random() < 0.5 ? 0 : Math.PI / 4;
+      f.scale.setScalar((0.8 + Math.random() * 0.5) * this.flashBase);
+      return;
     }
     this.kick = 1;
     // Bolt / pump guns cycle after each shot (shotgun pellets arrive together: count one blast).
@@ -602,6 +700,7 @@ export class Viewmodel {
     const arms = this.arms;
     arms.useLeftAt = arms.useRightAt = false;
     arms.leftAway = 0;
+    if (this.dual) return; // the Twins: each hand stays on its own gun (they move the guns)
     const h = arms.holdInfo;
     if (!h) return;
     const box = arms.gunBox;
@@ -700,6 +799,10 @@ export class Viewmodel {
     this.throwT += dt;
     this.flashTime -= dt;
     this.flash.visible = this.flashTime > 0;
+    this.flashTimeL -= dt;
+    this.flashL.visible = this.flashTimeL > 0;
+    this.kickR = Math.max(0, this.kickR - dt * 9);
+    this.kickL = Math.max(0, this.kickL - dt * 9);
     this.kick = Math.max(0, this.kick - dt * 9);
     this.draw = Math.max(0, this.draw - dt * 5);
     this.land = Math.max(0, this.land - dt * 4);
@@ -732,14 +835,14 @@ export class Viewmodel {
     const kind = this.visual?.kind;
     const magReload = opts.reload > 0 && !opts.shellReload && kind !== 'pistol' && kind !== 'knife';
     this.magB += ((magReload ? 1 : 0) - this.magB) * Math.min(1, dt * 10);
-    const rl = this.reloadB * (kind === 'pistol' ? 0.7 : 1);
+    const rl = this.dual ? 0 : this.reloadB * (kind === 'pistol' ? 0.7 : 1); // (the Twins: their own reload, poseTwins)
     const rp = RELOAD_MIX;
     const mb = this.magB;
     for (const k of POSE_KEYS) rp[k] = this.reloadPose[k] + (this.magReloadPose[k] - this.reloadPose[k]) * mb;
     if (magReload) this.magJolts(Math.min(1, opts.reload), rp);
     // Pistols get the same beats (owner), a bit smaller; the rack is the slide snapping forward.
     // Not on shell-by-shell reloads (Sixer): a shell is too quick for the beats (owner).
-    else if (kind === 'pistol' && opts.reload > 0 && !opts.shellReload) this.magJolts(Math.min(1, opts.reload), rp, 0.8, -1);
+    else if (kind === 'pistol' && !this.dual && opts.reload > 0 && !opts.shellReload) this.magJolts(Math.min(1, opts.reload), rp, 0.8, -1);
     base.x += rl * rp.x;
     base.y += rl * rp.y;
     base.z += rl * rp.z;
@@ -776,7 +879,58 @@ export class Viewmodel {
       const spin = this.draw > 0 ? (1 - this.draw) * Math.PI * 2 : 0;
       this.gun.rotation.set(this.knifeRot.x, this.knifeRot.y, this.knifeRot.z + spin);
     }
+    if (this.dual) this.poseTwins(opts.reload, dt);
     this.animateHands(opts.reload, !!opts.shellReload);
-    this.arms.update(this.gun);
+    this.arms.update(this.gun, this.dual ? this.gunL : null);
+  }
+
+  /** The Twins, per frame: each gun's kick, and the reload (DUAL_RELOAD) with the empty mags falling away. */
+  private poseTwins(reload: number, dt: number) {
+    const u = reload > 0 ? Math.min(1, reload) : -1;
+    const R = DUAL_RELOAD;
+    const one = (g: THREE.Group, x: number, toe: number, kick: number, up: number) => {
+      let y = 0, rx = 0, z = 0;
+      if (u >= 0) {
+        const tilt = bell(u, R.release[0], R.release[1]);
+        let dip = u < R.down[0] ? 0 : ease((u - R.down[0]) / (R.down[1] - R.down[0]));
+        const rise = ease((u - up) / R.rise);
+        dip *= 1 - rise;
+        const snap = bell(u, up + R.rise, up + R.rise + R.snap);
+        y = -0.34 * dip;
+        rx = 0.3 * tilt - 0.6 * dip - 0.12 * snap;
+        z = 0.03 * snap;
+      }
+      g.position.set(x, y, z + kick * 0.045);
+      g.rotation.set(rx + kick * 0.14, toe, 0);
+    };
+    one(this.gun, DUAL_X, DUAL_TOE, this.kickR, R.up[1]);
+    one(this.gunL, -DUAL_X, -DUAL_TOE, this.kickL, R.up[0]);
+    // Both empty mags drop out of the grips at the start of the reload.
+    if (u >= R.drop && !this.magsOut) {
+      this.magsOut = true;
+      const box = this.arms.gunBox;
+      for (const g of [this.gun, this.gunL]) {
+        g.updateWorldMatrix(true, false);
+        const m = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.055, 0.028), this.magMat);
+        m.position.set(0, box.min.y - 0.01, box.max.z - 0.3 * (box.max.z - box.min.z)).applyMatrix4(g.matrixWorld);
+        m.quaternion.setFromRotationMatrix(g.matrixWorld);
+        this.scene.add(m);
+        this.mags.push({ m, vy: -0.4, vx: g === this.gun ? 0.05 : -0.05, t: 0 });
+      }
+    }
+    if (u < 0) this.magsOut = false;
+    for (let i = this.mags.length - 1; i >= 0; i--) {
+      const mg = this.mags[i]!;
+      mg.t += dt;
+      mg.vy -= 3.5 * dt;
+      mg.m.position.y += mg.vy * dt;
+      mg.m.position.x += mg.vx * dt;
+      mg.m.rotation.x += dt * 2;
+      if (mg.t > 0.7) {
+        this.scene.remove(mg.m);
+        mg.m.geometry.dispose();
+        this.mags.splice(i, 1);
+      }
+    }
   }
 }

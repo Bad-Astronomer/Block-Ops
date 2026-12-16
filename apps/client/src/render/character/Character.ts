@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { PLAYER, WEAPONS } from '@blockops/shared';
 import { WEAPON_MATERIAL, loadWeaponModel } from '../WeaponModels.ts';
-import { visualFor } from '../../game/WeaponCatalog.ts';
+import { RAIL_PAIRS, visualFor } from '../../game/WeaponCatalog.ts';
 import { mountGrip, mountOptic, mountRail } from '../Optics.ts';
 import { BONE, BONE_COUNT, characterLayout, type CharacterLayout } from './CharacterGeometry.ts';
 import { solveLimb } from './Ik.ts';
@@ -56,7 +56,11 @@ const HOLD_GUN: Record<string, Partial<Hold>> = {
   hornet: { grip: 0.42, support: 0.72 },
   auto12: { grip: 0.28 },
   sixer: { grip: 0.22, support: 0.22 },
+  // The Twins: one in each hand, square to the front (the guns sit TWINS_X either side of the middle).
+  twins: { x: 0, twist: 0, rear: -0.4 },
 };
+/** The Twins (owner, 2026-12-16): how far each pistol is from the middle of the chest (m). */
+const TWINS_X = 0.17;
 export const holdFor = (id: string, kind: string): Hold => ({ ...(HOLD[kind] ?? HOLD.rifle!), ...HOLD_GUN[id] });
 
 /**
@@ -153,6 +157,12 @@ export class Character {
   private weaponId: string | undefined;
   private suppressor: THREE.Mesh | null = null;
   private suppressedOn = false;
+  /** The Twins (owner, 2026-12-16): the left hand's pistol (the same model mirrored), its suppressor and rail item. */
+  private gunL: THREE.Mesh;
+  private dual = false;
+  private supL: THREE.Mesh | null = null;
+  private railGroupL: THREE.Group | null = null;
+  private railEmitterL: THREE.Vector3 | null = null;
   private opticId: string | null = null;
   private opticGroup: THREE.Group | null = null;
   private muzzle = new THREE.Vector3();
@@ -196,6 +206,11 @@ export class Character {
     this.gun.castShadow = true;
     this.gun.visible = false;
     this.aim.add(this.gun);
+    this.gunL = new THREE.Mesh(new THREE.BufferGeometry(), WEAPON_MATERIAL);
+    this.gunL.castShadow = true;
+    this.gunL.visible = false;
+    this.gunL.scale.x = -1;
+    this.aim.add(this.gunL);
     this.bones[BONE.pelvis]!.add(this.aim);
     this.root.add(this.mesh);
   }
@@ -313,6 +328,8 @@ export class Character {
     this.cookB = 0;
     this.gun.scale.setScalar(1);
     this.isNade = def?.kind === 'grenade';
+    this.dual = !!gun?.dual;
+    this.gunL.visible = false;
     if (!id) {
       this.hold = null;
       this.gun.visible = false;
@@ -332,8 +349,13 @@ export class Character {
       this.gun.geometry = wm.geometry;
       this.gun.material = WEAPON_MATERIAL;
       // The aim frame pivots at the gun's back end (see update), so the model sits in front of it.
-      this.gun.position.set(0, 0, -wm.box.max.z);
+      this.gun.position.set(this.dual ? TWINS_X : 0, 0, -wm.box.max.z);
       this.gun.visible = true;
+      if (this.dual) {
+        this.gunL.geometry = wm.geometry;
+        this.gunL.position.set(-TWINS_X, 0, -wm.box.max.z);
+        this.gunL.visible = true;
+      }
     });
   }
 
@@ -407,12 +429,40 @@ export class Character {
       this.railGroup = null;
       this.railEmitter = null;
     }
+    if (this.railGroupL) {
+      this.gunL.remove(this.railGroupL);
+      this.railGroupL = null;
+      this.railEmitterL = null;
+    }
     if (!this.hold || !this.weaponId) return;
     const v = visualFor(this.weaponId);
     const mount = v.mounts?.rail;
     if (!this.railId || !mount) return;
     const hold = holdFor(this.weaponId, v.kind);
     const id = this.railId, weapon = this.weaponId;
+    const pair = RAIL_PAIRS[id];
+    if (pair) {
+      // The Twins: each part on its own pistol.
+      for (const left of [false, true]) {
+        const part = left ? pair.left : pair.right;
+        if (!part) continue;
+        void mountRail(part, mount, hold.scale, v.attTheme).then((r) => {
+          if (!r || this.railId !== id || this.weaponId !== weapon) return;
+          if (left) {
+            if (this.railGroupL) return;
+            this.railGroupL = r.group;
+            this.railEmitterL = r.emitter;
+            this.gunL.add(r.group);
+          } else {
+            if (this.railGroup) return;
+            this.railGroup = r.group;
+            this.railEmitter = r.emitter;
+            this.gun.add(r.group);
+          }
+        });
+      }
+      return;
+    }
     void mountRail(id, mount, hold.scale, v.attTheme).then((r) => {
       if (!r || this.railId !== id || this.weaponId !== weapon || this.railGroup) return;
       this.railGroup = r.group;
@@ -422,16 +472,19 @@ export class Character {
   }
 
   /** World direction the gun's barrel points (follows run / reload poses). */
-  barrelDirWorld(out: THREE.Vector3): THREE.Vector3 {
-    this.gun.updateWorldMatrix(true, false);
-    return out.set(0, 0, -1).transformDirection(this.gun.matrixWorld);
+  barrelDirWorld(out: THREE.Vector3, left = false): THREE.Vector3 {
+    const gun = left ? this.gunL : this.gun;
+    gun.updateWorldMatrix(true, false);
+    return out.set(0, 0, -1).transformDirection(gun.matrixWorld);
   }
 
-  /** World position of the rail emitter (beam / light origin); false without one. */
-  railEmitterWorld(out: THREE.Vector3): boolean {
-    if (!this.railEmitter) return false;
-    this.gun.updateWorldMatrix(true, false);
-    out.copy(this.railEmitter).applyMatrix4(this.gun.matrixWorld);
+  /** World position of the rail emitter (beam / light origin); false without one. `left`: the Twins' left pistol. */
+  railEmitterWorld(out: THREE.Vector3, left = false): boolean {
+    const em = left ? this.railEmitterL : this.railEmitter;
+    if (!em) return false;
+    const gun = left ? this.gunL : this.gun;
+    gun.updateWorldMatrix(true, false);
+    out.copy(em).applyMatrix4(gun.matrixWorld);
     return true;
   }
 
@@ -447,6 +500,10 @@ export class Character {
       this.gun.remove(this.suppressor);
       this.suppressor = null;
     }
+    if (this.supL) {
+      this.gunL.remove(this.supL);
+      this.supL = null;
+    }
     if (!this.hold || !this.weaponId) return;
     const v = visualFor(this.weaponId);
     if (!this.suppressedOn || !v.suppressor) return;
@@ -458,6 +515,10 @@ export class Character {
       this.suppressor = new THREE.Mesh(sm.geometry, WEAPON_MATERIAL);
       this.suppressor.position.set(this.muzzle.x, this.muzzle.y, this.muzzle.z - len / 2 + 0.006);
       this.gun.add(this.suppressor);
+      if (this.dual) {
+        this.supL = this.suppressor.clone();
+        this.gunL.add(this.supL);
+      }
     });
   }
 
@@ -597,7 +658,13 @@ export class Character {
         if (nF > 0) target.lerp(tmpV.set(joint.x + 0.05, joint.y - 0.45, joint.z + 0.2), nF * 0.7);
         this.arm(armL, target, poleElbowL);
       } else if (h.support === null) this.restArm(armL, -1, moving);
-      else if (this.reloadB > 0.5) this.reloadHand(armL, box, g, h);
+      else if (this.dual) {
+        // The Twins: the left hand on the left pistol's grip (mirrored), reloading or not.
+        handPoint(box, h.grip, h.gripDrop ?? 0.55, target);
+        target.x = -target.x;
+        target.add(this.gunL.position).applyMatrix4(tmpM2);
+        this.arm(armL, target, poleElbowL);
+      } else if (this.reloadB > 0.5) this.reloadHand(armL, box, g, h);
       else if (pistol) {
         pistolSupport(box, h.grip, target).add(g).applyMatrix4(tmpM2);
         this.arm(armL, target, poleElbowL);

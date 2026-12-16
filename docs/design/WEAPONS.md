@@ -95,6 +95,22 @@ Scoped snipers are inaccurate when not scoped (no-scopes are a fun gamble, not r
 | **Hand Cannon** | Desert Eagle (CS: 54 dmg) | 50 | 0.3 s | 7 | semi | 2B · 1H | Big recoil, rewards aim |
 | **Whisper** | USP-S / silenced USP (CS CZ) | 30 / 34 | 0.15 s | 12 | Barrel slot: suppressor | 4B · 2H | **Suppressor on: better accuracy, quieter, slightly fainter tracer, slightly less damage** |
 | **G-18** | Glock-18 (CS: 25 dmg, burst) | 22 | 0.12 s | 20 | semi/burst-3 | 5B · 2H | Burst is deadly up close |
+| **Twins** | CS dual pistols (Dual Elites: 36 dmg) | 30 | 0.12 s | 30 (15 + 15) | auto (they alternate) | 4B · 1H | A pistol in each hand; never aims. See below |
+
+#### The Twins (owner, 2026-12-16)
+
+A secondary in every mode, and in Zombies the late-game secondary upgrade (people keep their primary's ammo and switch
+to the pistol; late in a game chewing through the horde matters more than ammo).
+- **Hold to fire**: the guns alternate right, left, about 480 a minute. **Right-click fires both at once** (2 rounds,
+  then 0.32 s). **No aiming at all** (no zoom, no optic slot): the fire rate is paid for in accuracy.
+- **"Not too strong in TDM"** (owner): 30 damage (CS 36), armor ratio 1.3 (the single pistols 1.5), range modifier 0.75,
+  walk 245, and pistol accuracy that falls apart within six rounds of holding the trigger (spread 0.012 → 0.045).
+- **Reload ~3.5 s** (CS 4.5): both empty mags drop out, both guns go down off screen, they come back up one at a time
+  (left, then right), each with a slide snap. Always both.
+- **Rail: one slot holding a pair**, one T for both: **Light + Laser** (the light under the left gun, the laser under
+  the right), **Twin Lasers**, or **Light** (left gun only). No two lights: each is a real light (M4 Air cost).
+  Suppressors on both or neither. The HUD shows each gun's rounds (left | right).
+- Others see a pistol in each hand, each with its own rail item.
 
 ### Melee
 

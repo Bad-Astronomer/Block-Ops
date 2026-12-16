@@ -59,6 +59,8 @@ const GUN_VOICES: Record<string, GunVoice> = {
   // Pistols: the Service a plain crack, the Whisper a touch heavier, the G-18 high and fast, the Hand Cannon and
   // the Sixer booming (the Sixer rings)
   service: { crack: [3000, 0.06, 0.56, 0.8], body: [900, 0.14, 0.38], thump: [250, 90, 0.07, 0.35], level: 1.9 },
+  // The Twins (owner, 2026-12-16): a little lighter and snappier than the Service (one bang per gun, twice as many).
+  twins: { crack: [3200, 0.05, 0.52, 0.85], body: [960, 0.12, 0.34], thump: [260, 95, 0.06, 0.3], level: 1.75 },
   whisper: { crack: [2600, 0.06, 0.56, 0.7], body: [780, 0.16, 0.42], thump: [210, 75, 0.08, 0.4], level: 1.68 },
   g18: { crack: [3500, 0.045, 0.46, 1], body: [1100, 0.1, 0.3], thump: [300, 120, 0.05, 0.28], level: 2.5 },
   handcannon: { crack: [1700, 0.1, 0.75, 0.6], body: [460, 0.42, 0.75], thump: [120, 34, 0.2, 0.75], tail: [280, 0.6, 0.2], level: 0.9 },

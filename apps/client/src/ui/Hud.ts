@@ -229,11 +229,12 @@ export class Hud {
    * Melee: max 0 (hidden). Grenades: max −1, `mag` = how many left (−1 = unlimited, practice).
    */
   /** `max`: the number beside the magazine (spare rounds in Zombies, else the magazine size); `magSize`: for "low". */
-  setAmmo(mag: number, max: number, reload = -1, magSize = max) {
+  setAmmo(mag: number, max: number, reload = -1, magSize = max, split?: [number, number]) {
     const nade = max < 0;
     // Hidden only with nothing to shoot (knife: no magazine at all). A gun on its last magazine has 0 spare: still shown.
     this.toggle(this.ammo, 'none', max === 0 && magSize === 0);
-    this.set(this.ammoMag, 'mag', nade && mag < 0 ? '∞' : String(mag));
+    // The Twins: each gun's rounds, left | right.
+    this.set(this.ammoMag, 'mag', nade && mag < 0 ? '∞' : split ? `${split[0]} | ${split[1]}` : String(mag));
     this.set(this.ammoUnit, 'unit', nade ? 'LEFT' : max === Infinity ? '∞' : String(max));
     // Low = a quarter of a magazine or less (was measured against the spare rounds: red on a full gun in Zombies).
     const low = magSize > 0 && mag >= 0 && mag <= magSize * 0.25;
