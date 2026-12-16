@@ -24,12 +24,15 @@ const OUT_DIR = join(ROOT, 'apps/client/public/models/weapons');
 /**
  * Source OBJ (without extension) → served path under models/weapons (without .glb) + fixes.
  *   girth  scale the cross-section (the two short axes) about the model's centre, keeping its length
+ *   tint   material name → linear RGB, replacing the MTL colour
  * Owner, 2026-12-13: suppressors = Silencer 2 on pistols, Silencer 3 on everything else, both 25% chubbier so they
  * match our chunky guns.
  */
 const OUT = {
   Silencer_2: { out: 'attachments/ugp/silencer-2', girth: 1.25 },
   Silencer_3: { out: 'attachments/ugp/silencer-3', girth: 1.25 },
+  // The Twins (owner, 2026-12-16: the silver pistol in the pack): Pistol_4, its metal brightened to read as silver.
+  Pistol_4: { out: 'ugp/pistol-silver', girth: 1.2, tint: { LightMetal: [0.5, 0.51, 0.54], Metal: [0.25, 0.255, 0.265], Black: [0.03, 0.03, 0.032] } },
 };
 
 /** Scale the cross-section (everything but the longest axis) about the centre; normals follow. */
@@ -137,11 +140,12 @@ function toGlb(groups, mats) {
   return Buffer.concat([header, jh, jsonBuf, bh, binBuf]);
 }
 
-for (const [name, { out, girth }] of Object.entries(OUT)) {
+for (const [name, { out, girth, tint }] of Object.entries(OUT)) {
   const obj = readFileSync(join(SRC, name + '.obj'), 'utf8');
   const mtlName = /^mtllib\s+(.+)$/m.exec(obj)?.[1]?.trim();
   const mats = mtlName ? parseMtl(readFileSync(join(SRC, mtlName), 'utf8')) : {};
   const groups = parseObj(obj);
+  for (const [m, rgb] of Object.entries(tint ?? {})) mats[m] = [...rgb, 1];
   if (girth) applyGirth(groups, girth);
   const path = join(OUT_DIR, out + '.glb');
   mkdirSync(dirname(path), { recursive: true });

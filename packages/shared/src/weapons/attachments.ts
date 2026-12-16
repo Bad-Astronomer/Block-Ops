@@ -63,9 +63,6 @@ export const ATTACHMENTS: Record<string, AttachmentDef> = Object.fromEntries(
     { id: 'laser-b', name: 'Blue Laser', slot: 'rail', kind: 'laser', hipSpreadMul: 0.8, beam: 0x3d8bff } as AttachmentDef,
     { id: 'flashlight-a', name: 'Flashlight', slot: 'rail', kind: 'light' } as AttachmentDef,
     { id: 'flashlight-b', name: 'Compact Light', slot: 'rail', kind: 'light' } as AttachmentDef,
-    { id: 'pair-light-laser', name: 'Light + Laser', slot: 'rail', kind: 'laser', hipSpreadMul: 0.8, beam: 0xff3b2f, pair: { left: 'light', right: 'laser' } } as AttachmentDef,
-    { id: 'pair-lasers', name: 'Twin Lasers', slot: 'rail', kind: 'laser', hipSpreadMul: 0.8, beam: 0xff3b2f, pair: { left: 'laser', right: 'laser' } } as AttachmentDef,
-    { id: 'pair-light', name: 'Light', slot: 'rail', kind: 'light', pair: { left: 'light' } } as AttachmentDef,
   ].map((a) => [a.id, a]),
 );
 
@@ -90,10 +87,10 @@ export function handlingOf(ids: readonly (string | undefined)[]): { recoilMul: n
 }
 
 /**
- * The Twins' rail (owner, 2026-12-16): one slot holding a pair. Light + Laser (light under the left gun, laser under the
- * right), Twin Lasers, or a Light on the left gun only. No two lights: each is a real light (cost on the M4 Air).
+ * The Twins' rail (owner, 2026-12-16, after trying pairs of a light and a laser: "lasers are just weird"): the Compact
+ * Light, on the right gun. (AttachmentDef.pair and the client's RAIL_PAIRS stay for a pair later.)
  */
-export const DUAL_RAIL = ['pair-light-laser', 'pair-lasers', 'pair-light'];
+export const DUAL_RAIL = ['flashlight-b'];
 
 /** Rail slot: lasers and flashlights (one at a time). */
 export const RAIL_SLOT = ['laser-a', 'laser-b', 'flashlight-a', 'flashlight-b'];

@@ -563,7 +563,7 @@ export function zombieKit(slots: Partial<Record<string, string[]>> | undefined):
     const id = prefs.find((p) => slots[slot]?.includes(p));
     if (id) out[slot] = id;
   };
-  first('rail', ['flashlight-a', 'flashlight-b', 'pair-light-laser']); // (the Twins: a light and a laser)
+  first('rail', ['flashlight-a', 'flashlight-b']);
   first('underbarrel', ['foregrip-a']);
   first('optic', ['holo-b', 'holo-a', 'reflex-a']);
   return out;

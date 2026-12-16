@@ -331,7 +331,7 @@ export const SIXER: GunDef = {
  * Owner's calls: hold to fire (they alternate), right-click fires both at once (no aiming: the higher rate is paid for
  * in accuracy), a ~3.5 s reload (CS 4.5), and "not too strong in TDM": damage 36 → 30, armor ratio 1.3 (the single
  * pistols' 1.5), about 500 a minute, a slightly slower walk (245), and accuracy that falls apart within six rounds of
- * holding the trigger. Rail: a pair (DUAL_RAIL), one T for both; suppressors on both or neither.
+ * holding the trigger. Rail: a flashlight on the right gun (DUAL_RAIL); suppressors on both or neither.
  */
 export const TWINS: GunDef = {
   kind: 'gun', class: 'pistol', id: 'twins', name: 'Twins', cs: 'Dual Elites',

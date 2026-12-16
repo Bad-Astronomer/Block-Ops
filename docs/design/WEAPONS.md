@@ -107,10 +107,13 @@ to the pistol; late in a game chewing through the horde matters more than ammo).
   walk 245, and pistol accuracy that falls apart within six rounds of holding the trigger (spread 0.012 → 0.045).
 - **Reload ~3.5 s** (CS 4.5): both empty mags drop out, both guns go down off screen, they come back up one at a time
   (left, then right), each with a slide snap. Always both.
-- **Rail: one slot holding a pair**, one T for both: **Light + Laser** (the light under the left gun, the laser under
-  the right), **Twin Lasers**, or **Light** (left gun only). No two lights: each is a real light (M4 Air cost).
+- **Rail: the Compact Light on the right gun** (owner, after trying it: "lasers are just weird", so no laser pairs).
   Suppressors on both or neither. The HUD shows each gun's rounds (left | right).
-- Others see a pistol in each hand, each with its own rail item.
+- **Look** (owner, after trying it: "maximum coolness"): the **silver pistol** from the Ultimate Gun Pack (Pistol_4,
+  brightened to read as silver), bigger than the single pistols (0.25 m). Held **canted in, top towards the middle,
+  and turned in towards the crosshair** (both in first person and as others see you); each shot flips its own gun's
+  muzzle up and snaps the cant a little further; drawing them twirls both once round the trigger guard.
+- Others see a pistol in each hand, canted the same way.
 
 ### Melee
 

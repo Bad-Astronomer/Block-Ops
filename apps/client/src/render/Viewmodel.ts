@@ -30,8 +30,11 @@ const TAP = { in: 0.56, hit: 0.7, settle: 0.1 };
 const POSE_KEYS = ['x', 'y', 'z', 'rx', 'ry', 'rz'] as const;
 const ease = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 const bell = (u: number, a: number, b: number) => (u <= a || u >= b ? 0 : Math.sin(((u - a) / (b - a)) * Math.PI));
-/** The Twins (owner, 2026-12-16): how far each pistol sits from the middle, and how much they turn in towards it. */
-const DUAL_X = 0.135, DUAL_TOE = 0.05;
+/**
+ * The Twins (owner, 2026-12-16: "maximum coolness"; tilted in towards the crosshair): how far each pistol sits from the
+ * middle, how much it turns in towards the crosshair (yaw) and how far it's canted over, top inwards (roll).
+ */
+const DUAL_X = 0.15, DUAL_TOE = 0.11, DUAL_CANT = 0.5;
 /**
  * The Twins' reload (fractions of it): both mags drop out (the guns tip up a little, `release`), both guns go down off
  * the bottom of the screen (`down`), then come back up one at a time, left first (`up`, `rise` long), each with a
@@ -277,7 +280,7 @@ export class Viewmodel {
       }
       // The Twins: one in each hand, held out in front, never aimed (no sights to bring up).
       if (this.dual) {
-        this.hip.set(0, -0.105 - wm.sightY, -0.5);
+        this.hip.set(0, -0.085 - wm.sightY, -0.46);
         this.adsPos.copy(this.hip);
       }
       this.gun.position.set(this.dual ? DUAL_X : 0, 0, 0);
@@ -888,7 +891,9 @@ export class Viewmodel {
   private poseTwins(reload: number, dt: number) {
     const u = reload > 0 ? Math.min(1, reload) : -1;
     const R = DUAL_RELOAD;
-    const one = (g: THREE.Group, x: number, toe: number, kick: number, up: number) => {
+    // Drawn: both guns twirl once round their trigger guards as they come up (like the karambit's flip).
+    const twirl = this.draw > 0 ? (1 - ease(1 - this.draw)) * Math.PI * 2 : 0;
+    const one = (g: THREE.Group, x: number, toe: number, cant: number, kick: number, up: number) => {
       let y = 0, rx = 0, z = 0;
       if (u >= 0) {
         const tilt = bell(u, R.release[0], R.release[1]);
@@ -900,11 +905,12 @@ export class Viewmodel {
         rx = 0.3 * tilt - 0.6 * dip - 0.12 * snap;
         z = 0.03 * snap;
       }
-      g.position.set(x, y, z + kick * 0.045);
-      g.rotation.set(rx + kick * 0.14, toe, 0);
+      g.position.set(x, y, z + kick * 0.05);
+      // Kick: the muzzle flips up and the cant snaps a little further over.
+      g.rotation.set(rx + kick * 0.2 - twirl, toe, cant * (1 + kick * 0.18));
     };
-    one(this.gun, DUAL_X, DUAL_TOE, this.kickR, R.up[1]);
-    one(this.gunL, -DUAL_X, -DUAL_TOE, this.kickL, R.up[0]);
+    one(this.gun, DUAL_X, DUAL_TOE, DUAL_CANT, this.kickR, R.up[1]);
+    one(this.gunL, -DUAL_X, -DUAL_TOE, -DUAL_CANT, this.kickL, R.up[0]);
     // Both empty mags drop out of the grips at the start of the reload.
     if (u >= R.drop && !this.magsOut) {
       this.magsOut = true;

@@ -59,8 +59,8 @@ const HOLD_GUN: Record<string, Partial<Hold>> = {
   // The Twins: one in each hand, square to the front (the guns sit TWINS_X either side of the middle).
   twins: { x: 0, twist: 0, rear: -0.4 },
 };
-/** The Twins (owner, 2026-12-16): how far each pistol is from the middle of the chest (m). */
-const TWINS_X = 0.17;
+/** The Twins (owner, 2026-12-16): how far each pistol is from the middle of the chest (m), turned in and canted over. */
+const TWINS_X = 0.17, TWINS_TOE = 0.1, TWINS_CANT = 0.45;
 export const holdFor = (id: string, kind: string): Hold => ({ ...(HOLD[kind] ?? HOLD.rifle!), ...HOLD_GUN[id] });
 
 /**
@@ -350,12 +350,16 @@ export class Character {
       this.gun.material = WEAPON_MATERIAL;
       // The aim frame pivots at the gun's back end (see update), so the model sits in front of it.
       this.gun.position.set(this.dual ? TWINS_X : 0, 0, -wm.box.max.z);
+      this.gun.rotation.set(0, this.dual ? TWINS_TOE : 0, this.dual ? TWINS_CANT : 0);
       this.gun.visible = true;
       if (this.dual) {
         this.gunL.geometry = wm.geometry;
         this.gunL.position.set(-TWINS_X, 0, -wm.box.max.z);
+        this.gunL.rotation.set(0, -TWINS_TOE, -TWINS_CANT);
         this.gunL.visible = true;
       }
+      this.gun.updateMatrix(); // (the hands read these before the first render)
+      this.gunL.updateMatrix();
     });
   }
 
@@ -647,7 +651,10 @@ export class Character {
       tmpM2.copy(body.matrix).invert().multiply(this.aim.matrix);
       const g = this.gun.position, box = this.gunBox, h = this.hold;
       const pistol = h.support !== null && h.support === h.grip;
-      handPoint(box, h.grip, h.gripDrop ?? 0.55, target).add(g);
+      handPoint(box, h.grip, h.gripDrop ?? 0.55, target);
+      // (The Twins are turned and canted: the hand goes through the gun's whole transform.)
+      if (this.dual) target.applyMatrix4(this.gun.matrix);
+      else target.add(g);
       this.boltHand(target, box);
       this.arm(armR, target.applyMatrix4(tmpM2), nW > 0.01 ? poleNade.copy(poleElbowR).lerp(POLE_ELBOW_UP, nW) : poleElbowR);
       if (h.support === null && nadeAct > 0.01 && this.isNade) {
@@ -660,9 +667,7 @@ export class Character {
       } else if (h.support === null) this.restArm(armL, -1, moving);
       else if (this.dual) {
         // The Twins: the left hand on the left pistol's grip (mirrored), reloading or not.
-        handPoint(box, h.grip, h.gripDrop ?? 0.55, target);
-        target.x = -target.x;
-        target.add(this.gunL.position).applyMatrix4(tmpM2);
+        handPoint(box, h.grip, h.gripDrop ?? 0.55, target).applyMatrix4(this.gunL.matrix).applyMatrix4(tmpM2);
         this.arm(armL, target, poleElbowL);
       } else if (this.reloadB > 0.5) this.reloadHand(armL, box, g, h);
       else if (pistol) {
