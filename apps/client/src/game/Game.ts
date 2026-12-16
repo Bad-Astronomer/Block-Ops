@@ -278,6 +278,23 @@ export class Game {
       m.kind = gm.open ? 'gate-open' : 'gate-shut';
       m.label = '';
     }
+    // Teammates who are down (owner, 2026-12-16): a red skull over them, their name and how far, from anywhere.
+    const net = this.s?.net;
+    for (const id of this.zDownedIds) {
+      if (!net || id === net.myId || count >= this.zMarks.length) continue;
+      const pos = this.s?.remotes?.positionOf(id);
+      if (!pos) continue;
+      const p = this.zMarkPos.set(pos.x, pos.y + 1.3, pos.z);
+      const d = cam.position.distanceTo(p);
+      p.project(cam);
+      if (p.z > 1 || Math.abs(p.x) > 1.1 || Math.abs(p.y) > 1.1) continue;
+      const m = this.zMarks[count++]!;
+      m.x = (p.x * 0.5 + 0.5) * innerWidth;
+      m.y = (-p.y * 0.5 + 0.5) * innerHeight;
+      m.n = 0;
+      m.kind = 'down';
+      m.label = `${(net.roster.get(id)?.name ?? 'DOWN').toUpperCase()} ${Math.round(d)} m`;
+    }
     // The Crossing: while the gas comes, the bunker's north door is where to go (owner, 2026-12-16).
     const cm = w.crossingMark;
     if (cm && cam.position.z > cm.z && count < this.zMarks.length) {
@@ -411,6 +428,7 @@ export class Game {
         head: headUrl(skinStore.look(r.id, r.team).tex), bot: r.bot,
         dead: r.id === net.myId ? !s.alive : (s.remotes?.isDead(r.id) ?? false),
         ping: r.id === net.myId ? Math.round(net.pingMs) : (net.pings.get(r.id) ?? -1),
+        points: zombies ? (r.id === net.myId ? this.zhud.pointsNow : net.zPoints.get(r.id) ?? 0) : undefined,
       });
     }
     const secs = Math.ceil(net.remaining);

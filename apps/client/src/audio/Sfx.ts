@@ -104,6 +104,15 @@ const FOLEY_SEND = 4;
 const STEP_GAIN = 0.4;
 /** Zombie voices: how many ambient ones at once (TRD-006: 6), and their level. */
 const ZOMBIE_VOICES = 6;
+/**
+ * A budget on positional sounds (owner, 2026-12-16: on 6-8 player Zombies servers the audio cut out for some players).
+ * Each one is a little graph of its own (panner, filter, gain, up to three reverb sends), and a horde's footsteps plus a
+ * squad's automatic fire make hundreds a second: the browser's audio thread falls behind and drops out. Counted as
+ * live for LIVE_FOR s after they start; past LIVE_BUSY the least important ones (zombie steps and breaths, far shots)
+ * are skipped, past LIVE_MAX everything positional is. Zombie footsteps also have a cap of their own, per STEP_WINDOW s.
+ */
+const LIVE_FOR = 1.2, LIVE_BUSY = 48, LIVE_MAX = 90;
+const STEP_MAX = 6, STEP_WINDOW = 0.5;
 /** A zombie voice that can follow its zombie while it plays. */
 export interface MovingVoice {
   dur: number;
@@ -322,8 +331,27 @@ export class Sfx {
   private lastPanner: PannerNode | null = null;
   private lastAir: BiquadFilterNode | null = null;
 
+  /** Start times (ctx seconds) of positional sounds still counted as live, oldest first. */
+  private live: number[] = [];
+  /** How many positional sounds are live now. */
+  private liveCount(): number {
+    const now = this.ctx?.currentTime ?? 0;
+    let k = 0;
+    while (k < this.live.length && this.live[k]! < now - LIVE_FOR) k++;
+    if (k) this.live.splice(0, k);
+    return this.live.length;
+  }
+  /** Too much going on for a sound of this kind? (`minor`: zombie steps and breaths, far shots.) */
+  private overBudget(minor: boolean): boolean {
+    const n = this.liveCount();
+    return n >= LIVE_MAX || (minor && n >= LIVE_BUSY);
+  }
+  /** Zombie footsteps started recently (ctx seconds). */
+  private steps: number[] = [];
+
   private spatial(x: number, y: number, z: number, muffle: number, ref = 10, rolloff = 0.8): AudioNode {
     const c = this.ctx!;
+    this.live.push(c.currentTime);
     const src = this.envAt(x, y, z, this.tmpEnv);
     const lis = this.lis;
     const occluded = this.occludedAt(x, y, z);
@@ -408,7 +436,7 @@ export class Sfx {
 
   /** Another player's shot at a world position: panned + distance falloff + air muffling. */
   shotAt(x: number, y: number, z: number, dist: number, gun: string, suppressed = false) {
-    if (!this.ok) return;
+    if (!this.ok || this.overBudget(dist > 30)) return;
     if (suppressed && dist > 35) return; // suppressed shots don't carry far
     // The cannon carries: half the air muffling and a little extra level at range, so you hear it map-wide
     const cannon = !suppressed && !!GUN_VOICES[gun]?.cannon;
@@ -1070,6 +1098,7 @@ export class Sfx {
     const k = this.zkit;
     if (!this.ok || !k?.bank.ready) return null;
     if (group && this.zActive[group] >= (group === 'amb' ? ZOMBIE_VOICES : RUN_SCREAMS)) return null;
+    if (this.overBudget(group === 'amb')) return null;
     // Screams carry further than moans (they must be heard from behind and far off).
     const run = group === 'run';
     const reach = run ? 80 : 45;
@@ -1106,7 +1135,7 @@ export class Sfx {
    */
   zombieGrain(x: number, y: number, z: number, dist: number, gain: number) {
     const k = this.zkit;
-    if (!this.ok || !k?.bank.ready || this.grains >= HORDE_GRAINS) return;
+    if (!this.ok || !k?.bank.ready || this.grains >= HORDE_GRAINS || this.overBudget(true)) return;
     const dur = k.grain(this.spatial(x, y, z, Math.min(1, dist / 40), 4, 1), gain * ZOMBIE_GAIN);
     if (dur > 0) {
       this.grains++;
@@ -1116,13 +1145,20 @@ export class Sfx {
 
   /** Ragged breathing from one that's right next to you. */
   zombieBreath(x: number, y: number, z: number) {
-    if (!this.ok || !this.zkit) return;
+    if (!this.ok || !this.zkit || this.overBudget(true)) return;
     this.zkit.breath(this.spatial(x, y, z, 0, 2, 1.4), 0.5 * ZOMBIE_GAIN);
   }
 
   /** A zombie's footstep: mud, quiet; `heavy` (Brute 1, the Major 2) adds weight and a thump you feel. */
   zombieStep(x: number, y: number, z: number, dist: number, heavy: number) {
-    if (!this.ok) return;
+    if (!this.ok || this.overBudget(heavy < 3)) return;
+    if (!heavy) {
+      // At most STEP_MAX zombie steps per STEP_WINDOW s: a crowd reads as a crowd without one each.
+      const now = this.ctx!.currentTime;
+      while (this.steps.length && this.steps[0]! < now - STEP_WINDOW) this.steps.shift();
+      if (this.steps.length >= STEP_MAX) return;
+      this.steps.push(now);
+    }
     const dest = this.spatial(x, y, z, Math.min(1, dist / 40), heavy ? 10 : 3, heavy ? 0.8 : 1);
     const def = STEP_SOUNDS.mud;
     if (heavy < 3) this.playTake(def.takes, def.rate * (heavy ? 0.62 - 0.08 * heavy : 0.9 + Math.random() * 0.15), def.gain * (heavy ? 1.8 + heavy * 0.6 : 1.15), dest);

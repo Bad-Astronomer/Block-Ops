@@ -145,6 +145,8 @@ export class NetSession {
   onZShell: (m: number[]) => void = () => {};
   /** Zombies: a Gasser's poison cloud, where it burst ('zgc' [x, y, z]). */
   onZGasCloud: (m: number[]) => void = () => {};
+  /** Zombies: everyone's points ('zboard' [id, points, ...]), for the Tab board. */
+  zPoints = new Map<number, number>();
   /** Zombies: you're out in the open during a wave ('zexp' [1]) or back down ([0]): the artillery warning. */
   onZExposed: (m: number[]) => void = () => {};
   /** Zombies: the end-of-wave barrage is coming ('zbar' [seconds until it lands]; [0] = none). */
@@ -264,6 +266,10 @@ export class NetSession {
     this.on('zover', (m: number[]) => this.onZOver(m));
     this.on('zshell', (m: number[]) => this.onZShell(m));
     this.on('zgc', (m: number[]) => this.onZGasCloud(m));
+    this.on('zboard', (m: number[]) => {
+      this.zPoints.clear();
+      for (let i = 0; i + 1 < m.length; i += 2) this.zPoints.set(m[i]!, m[i + 1]!);
+    });
     this.on('zexp', (m: number[]) => this.onZExposed(m));
     this.on('zbar', (m: number[]) => this.onZBarrage(m));
     this.on('zfog', (m: number[]) => { this.lastZFog = m; this.onZFog(m); });

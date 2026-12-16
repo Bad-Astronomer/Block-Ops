@@ -649,6 +649,13 @@ Owner, 2026-12-16 (the break and the surface):
     it alike (the cubes only showed under a flashlight next to a glowing haze). A Gasser's cloud always comes (it
     hung on the sounds having loaded) and is see-through. The west corner's ground is widened (a metre of the next
     bay's fire step filled in) and its barricade centred on it (x −24.5), like the east one.
+79. Owner, 2026-12-16 (6-8 player sessions): **everyone's points on the Tab board** (POINTS first, sorted by it).
+    **The barrage goes by the ground under you, not your height** (upTopAt): jumping in a trench is safe, crouching
+    on the surface or in a crater isn't. **Your own frag or fire puts you down like any other hurt** and never
+    finishes you while you're down (it used to kill outright: downed players lying in their own fire vanished).
+    **Downed teammates get a red skull marker** with their name and distance. **A budget on positional sounds**
+    (zombie footsteps capped at 6 per half second; past ~48 live sounds the minor ones are skipped, past 90 all
+    positional ones) against the audio cutting out.
 71. **No way up during the break.** An exit gate can't be opened or cut between waves ("The way up stays shut between
     waves"); closing one still works. The surface is only ever reached during a wave, under the guns.
 72. **The generator is the objective.** Once wave 5 is over the break doesn't count down (no ready-up either): the

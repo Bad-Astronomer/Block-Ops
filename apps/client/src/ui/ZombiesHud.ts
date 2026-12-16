@@ -75,6 +75,8 @@ const CSS = `
 #zm-exp { top: 19%; --acc: #e0533f; }
 #zm-bar { top: 11%; --acc: #e0533f; }
 #zm-cross { top: 11%; --acc: #b5c45e; }
+.zm-mark.ico.down { background: rgba(120,20,16,.8); border-color: rgba(255,150,130,.5); color: #fff; animation: zm-down 1s ease-in-out infinite; }
+@keyframes zm-down { 50% { box-shadow: 0 0 12px rgba(224,83,63,.6); } }
 .zm-mark.ico.way { border-color: rgba(181,196,94,.6); color: #d4e08a; }
 #zm-bar .ic { animation: zm-pulse .7s ease-in-out infinite; }
 #zm-bar .n { font-variant-numeric: tabular-nums; color: #fff; font-weight: 800; }
@@ -253,11 +255,13 @@ export class ZombiesHud {
         m.el.classList.toggle('open', kind === 'gate-open' || (kind === 'breach' && item.n === 0));
         m.el.classList.toggle('power', kind === 'power');
         m.el.classList.toggle('way', kind === 'way');
+        m.el.classList.toggle('down', kind === 'down');
         if (kind === 'breach') m.el.innerHTML = Array.from({ length: 5 }, (_, i) => (i < item.n ? '<i></i>' : '<i class="gone"></i>')).join('');
         else if (kind === 'gate-open') m.el.innerHTML = GATE_OPEN_ICON + '<span>OPEN</span>';
         else if (kind === 'gate-shut') m.el.innerHTML = GATE_SHUT_ICON + '<span>SHUT</span>';
         else if (kind === 'power') m.el.innerHTML = POWER_ICON + `<span>${esc(item.label ?? '')}</span>`;
         else if (kind === 'way') m.el.innerHTML = WAY_ICON + `<span>${esc(item.label ?? '')}</span>`;
+        else if (kind === 'down') m.el.innerHTML = SKULL_ICON + `<span>${esc(item.label ?? '')}</span>`;
         else m.el.innerHTML = SUPPLY_ICON + `<span>${esc(item.label ?? '')}</span>`;
       }
     });
@@ -423,6 +427,8 @@ const GATE_OPEN_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" strok
   '<path d="M4 3v18M20 3v18M4 7l5-3v13l-5 3"/><path d="M14 17V8M11 11l3-3 3 3"/></svg>';
 /** The generator: a lightning bolt. */
 const POWER_ICON = '<svg viewBox="0 0 24 24" fill="rgba(240,212,138,.25)" stroke="#f0d48a" stroke-width="1.8" stroke-linejoin="round"><path d="M13.5 2.5 5 13.5h6l-1.5 8 8.5-11h-6z"/></svg>';
+/** A teammate down: a skull. */
+const SKULL_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3c-4.4 0-7.5 3-7.5 7 0 2.3 1 4 2.5 5v3h10v-3c1.5-1 2.5-2.7 2.5-5 0-4-3.1-7-7.5-7z" fill="rgba(255,255,255,.12)"/><circle cx="9" cy="11" r="1.6" fill="#fff"/><circle cx="15" cy="11" r="1.6" fill="#fff"/><path d="M10 18v3M14 18v3"/></svg>';
 /** The way north (the Crossing): an arrow going on through a door. */
 const WAY_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="#d4e08a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V5h7v16"/><path d="M10 13h11M17 9l4 4-4 4"/></svg>';
 /** The gas (the Crossing): a cloud with drips. */

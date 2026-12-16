@@ -1462,6 +1462,14 @@ export class MatchRoom extends Room {
   }
 
   private damage(v: ServerPlayer, attacker: ServerPlayer, amount: number, head: boolean, weapon: string, mods = 0) {
+    // Zombies (found 2026-12-16): the only player damage left is your own frag or fire, and it must follow the mode's
+    // rules like any other hurt: it puts you down, and never finishes you while you're down (it used to kill outright,
+    // and downed players lying in their own fire vanished).
+    if (this.zombies) {
+      const f = attacker.body.feet;
+      this.zombieHurt(v, amount, f.x, f.z);
+      return;
+    }
     if (!v.alive || this.serverTick < v.protectedUntil || this.phase !== 'playing') return;
     if (v.cheat.god) return; // /god
     const dealt = Math.min(v.hp, amount);

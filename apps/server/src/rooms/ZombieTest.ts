@@ -1,6 +1,6 @@
 import { Shelling } from './Shelling.ts';
 import { GunDrops, PICKUP_R, type GunItem } from './GunDrops.ts';
-import { CROSSING, gasFront, SHELL_WHISTLE, atGenerator, GENERATOR, POWER_DEAD, POWER_READY, POWER_ON,
+import { upTopAt, CROSSING, gasFront, SHELL_WHISTLE, atGenerator, GENERATOR, POWER_DEAD, POWER_READY, POWER_ON,
   Horde,
   PLAYER_MOVE_FILTER,
   RAPIER,
@@ -155,11 +155,7 @@ export const MAJOR = { every: 14, n: 5, rMin: 3, rMax: 6.5, splash: 4.5, splashD
 
 /** A player standing above ground (not down in a trench, dugout or tunnel) is exposed (ZOMBIES.md). */
 const EXPOSED_Y = -0.6;
-/**
- * Up top for the barrage and the end of a wave (owner, 2026-12-16): above this you're on the surface or in one of
- * no-man's-land's craters (−0.45 to −0.9 deep), not in a trench (floors −2, fire steps −1.2).
- */
-const UP_TOP_Y = -1.05;
+// (Up top for the barrage and the end of a wave: upTopAt in the shared layout, by the ground under you.)
 /** A zombie in the trenches that hasn't gained ground on its route for this long (s), or has no route, is stuck. */
 const STUCK_FOR = 8;
 
@@ -204,6 +200,8 @@ export class ZombieTest {
   private holds = new Map<number, { key: string; t: number; latch: boolean }>();
   /** The generator (owner, 2026-12-16): dead, ready (after wave GENERATOR.fromWave), or running (the bunker's open). */
   private power = POWER_DEAD;
+  private boardT = 0;
+  private boardKey = '';
   /** The Crossing (owner, 2026-12-16): 0 not yet, 1 the gas is rolling in, 2 the south is sealed (we're north). */
   private cross = 0;
   private gasT = 0;
@@ -521,6 +519,17 @@ export class ZombieTest {
     this.tickAirdrop(dt);
     this.tickBarrage(dt);
     this.tickCrossing(dt);
+    // Everyone's points for the Tab board (owner, 2026-12-16), about once a second while they change.
+    if ((this.boardT -= dt) <= 0) {
+      this.boardT = 1;
+      const msg: number[] = [];
+      for (const p of this.host.humans()) msg.push(p.id, this.pointsOf(p.id));
+      const key = msg.join(',');
+      if (key !== this.boardKey) {
+        this.boardKey = key;
+        this.host.broadcast('zboard', msg);
+      }
+    }
     this.majorCallT -= dt;
     this.recycle(dt);
     // Free dead slots once the death animation has played on clients.
@@ -952,7 +961,7 @@ export class ZombieTest {
     for (let i = 0; i < h.cap; i++) {
       if (h.state[i] === ZState.Free || h.state[i] === ZState.Dead) continue;
       const far = this.tgt.every((t) => Math.hypot(t.x - h.x[i]!, t.z - h.z[i]!) > DANGER_R + 3); // (one close holds the wave open)
-      if (keep > 0 && far && h.y[i]! > UP_TOP_Y && !BIG.has(ZOMBIE_STATS[h.kind[i]!]!.id)) { keep--; continue; }
+      if (keep > 0 && far && this.upTop(i) && !BIG.has(ZOMBIE_STATS[h.kind[i]!]!.id)) { keep--; continue; }
       this.damage(i, 99999, false, 0, { x: h.x[i]!, y: h.y[i]! + 1, z: h.z[i]! });
     }
   }
@@ -1109,7 +1118,7 @@ export class ZombieTest {
   /** Is zombie i up top (the surface, a crater, or climbing out of the mud there)? */
   private upTop(i: number): boolean {
     const h = this.horde;
-    if (h.y[i]! > UP_TOP_Y) return true;
+    if (upTopAt(h.x[i]!, h.y[i]!, h.z[i]!)) return true;
     if (h.state[i] !== ZState.Rise) return false;
     const k = this.horde.nav.nearest(h.x[i]!, 0, h.z[i]!);
     return k >= 0 && !!this.isSurface[k];
@@ -1147,7 +1156,7 @@ export class ZombieTest {
     this.horde.lockBreaches(false);
     for (const t of this.tgt) this.award(t.id, PTS.wave); // the wave's over now
     for (const p of this.host.humans()) {
-      if (!p.alive || p.body.feet.y <= UP_TOP_Y) continue;
+      if (!p.alive || !upTopAt(p.body.feet.x, p.body.feet.y, p.body.feet.z)) continue;
       this.host.broadcast('boom', [-1, 0, 0, round(p.body.feet.x), round(p.body.feet.y), round(p.body.feet.z), 0]);
       this.host.bleedOut(p.id);
       this.host.notice(`${p.name} was caught in the barrage`);
@@ -1155,7 +1164,7 @@ export class ZombieTest {
     // The stuck ones down in the trenches, well away from everyone, go quietly (nobody sees it; no points).
     const h = this.horde;
     for (let i = 0; i < h.cap; i++) {
-      if (h.state[i] === ZState.Free || h.state[i] === ZState.Dead || h.y[i]! > UP_TOP_Y || !this.stuck(i)) continue;
+      if (h.state[i] === ZState.Free || h.state[i] === ZState.Dead || this.upTop(i) || !this.stuck(i)) continue;
       if (this.tgt.some((t) => Math.hypot(t.x - h.x[i]!, t.z - h.z[i]!) < 15)) continue;
       h.remove(i);
     }
@@ -1307,7 +1316,7 @@ export class ZombieTest {
         const dx = h.x[i]! - t.x, dz = h.z[i]! - t.z;
         if (dx * dx + dz * dz < DANGER_R * DANGER_R && Math.abs(h.y[i]! - t.y) < 4) return;
       }
-      if (h.y[i]! > UP_TOP_Y) small++;
+      if (this.upTop(i)) small++;
       else if (!this.stuck(i)) return;
     }
     if (small <= this.leftover) {

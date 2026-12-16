@@ -20,6 +20,8 @@ export interface BoardRow {
   dead: boolean;
   /** Round trip in ms (−1: not reported yet). */
   ping: number;
+  /** Zombies: their points (owner, 2026-12-16: everyone's, on the board). */
+  points?: number;
 }
 export interface BoardData {
   zombies: boolean;
@@ -57,14 +59,20 @@ export function boardHead(d: BoardData): string {
 export function boardTable(d: BoardData): string {
   const kd = (r: BoardRow) => (r.deaths ? r.kills / r.deaths : r.kills).toFixed(2);
   const hsp = (r: BoardRow) => (r.kills ? Math.round((r.hs / r.kills) * 100) : 0) + '%';
+  // Zombies: POINTS first, then kills, downs (deaths), headshots and ping (no assists or K/D there).
+  const z = d.zombies;
   const row = (r: BoardRow, color: string) =>
     `<tr class="${r.id === d.myId ? 'me' : ''}${r.dead ? ' dead' : ''}">` +
     `<td class="p"><img src="${r.head}" alt="" style="box-shadow:0 0 0 1px ${color}"><span>${esc(r.name)}</span>${r.dead ? glyph('skull', 'sb-dead') : ''}</td>` +
-    `<td>${r.kills}</td><td>${r.deaths}</td><td>${r.assists}</td><td>${kd(r)}</td><td>${hsp(r)}</td><td class="pg">${pingCell(r.ping, r.bot)}</td></tr>`;
+    (z
+      ? `<td class="pts">${(r.points ?? 0).toLocaleString('en-US')}</td><td>${r.kills}</td><td>${r.deaths}</td><td>${hsp(r)}</td>`
+      : `<td>${r.kills}</td><td>${r.deaths}</td><td>${r.assists}</td><td>${kd(r)}</td><td>${hsp(r)}</td>`) +
+    `<td class="pg">${pingCell(r.ping, r.bot)}</td></tr>`;
   const sorted = (team: number | null) =>
-    d.rows.filter((r) => team === null || r.team === team).sort((a, b) => b.kills - a.kills || a.deaths - b.deaths || b.assists - a.assists);
+    d.rows.filter((r) => team === null || r.team === team).sort((a, b) => (z ? (b.points ?? 0) - (a.points ?? 0) : 0) || b.kills - a.kills || a.deaths - b.deaths || b.assists - a.assists);
+  const cols = z ? 6 : 7;
   const group = (label: string, color: string, total: string, rows: BoardRow[]) =>
-    `<tr class="res-grp"><th colspan="7" style="color:${color}">${label}<span>${total}</span></th></tr>` + rows.map((r) => row(r, color)).join('');
+    `<tr class="res-grp"><th colspan="${cols}" style="color:${color}">${label}<span>${total}</span></th></tr>` + rows.map((r) => row(r, color)).join('');
   let body: string;
   if (d.zombies || !d.scores) {
     body = group('SQUAD', MATE_CSS, `${d.rows.length}`, sorted(null));
@@ -74,7 +82,7 @@ export function boardTable(d: BoardData): string {
       group('ENEMIES', ENEMY_CSS, String(d.scores[(1 - d.myTeam) as 0 | 1]), sorted(1 - d.myTeam));
   }
   return (
-    `<div class="res-table sb-table"><table><thead><tr><th>PLAYER</th><th>K</th><th>D</th><th>A</th><th>K/D</th><th>HS</th><th class="pg">PING</th></tr></thead>` +
+    `<div class="res-table sb-table"><table><thead><tr><th>PLAYER</th>${z ? '<th>POINTS</th><th>K</th><th>D</th><th>HS</th>' : '<th>K</th><th>D</th><th>A</th><th>K/D</th><th>HS</th>'}<th class="pg">PING</th></tr></thead>` +
     `<tbody>${body}</tbody></table></div>`
   );
 }
@@ -82,7 +90,7 @@ export function boardTable(d: BoardData): string {
 /** A stable key for "did anything on the board change" (heads are data URLs: ids stand in for them). */
 export function boardKey(d: BoardData): string {
   let k = `${d.clock}|${d.goal}|${d.scores}|${d.myTeam}|`;
-  for (const r of d.rows) k += `${r.id},${r.name},${r.team},${r.kills},${r.deaths},${r.assists},${r.hs},${r.dead ? 1 : 0},${r.ping};`;
+  for (const r of d.rows) k += `${r.id},${r.name},${r.team},${r.kills},${r.deaths},${r.assists},${r.hs},${r.dead ? 1 : 0},${r.ping},${r.points ?? ''};`;
   return k;
 }
 

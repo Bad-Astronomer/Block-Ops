@@ -521,6 +521,16 @@ export function groundHeight(x: number, z: number): number {
 }
 
 /**
+ * Out in the open for the barrage (owner, 2026-12-16): the ground under you is the surface or a crater (above −1.05:
+ * trench floors are −2, fire steps −1.2), and you're on it, not under it in a tunnel or the bunker. Going by the ground,
+ * not your height: jumping in a trench doesn't put you up top, crouching on the surface doesn't take you down.
+ */
+export function upTopAt(x: number, y: number, z: number): boolean {
+  const g = groundHeight(x, z);
+  return g > -1.05 && y > g - 1.0;
+}
+
+/**
  * A run of wire [x0, y0, z0, x1, y1, z1] cut into the stretches that have ground under them (not over a crater, a
  * trench or a stairwell): its pieces, as boxes in `out`. Pieces shorter than `min` are dropped.
  */
