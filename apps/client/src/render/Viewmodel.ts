@@ -40,7 +40,7 @@ export const DUAL = { x: 0.13, toe: 0.11, cant: 0.5 };
  * angled at the ground ahead (`pitch` rad), lower (`drop` m) and a little further out (`back` m), the cant eased off,
  * and the two hands pumping in turn with the stride (`pump` m). Live-tunable.
  */
-export const DUAL_RUN = { pitch: 0.45, drop: 0.05, back: -0.03, cant: 0.2, pump: 0.005, bob: 0.4 }; // (owner: the gun / hand shake subtle; bob = share of the usual weapon bob)
+export const DUAL_RUN = { pitch: 0.45, drop: 0.05, back: -0.03, cant: 0.2, pump: 0.008, bob: 0.6 }; // (owner: the gun / hand shake subtle; bob = share of the usual weapon bob)
 /**
  * The Twins' reload (fractions of it): both mags drop out (the guns tip up a little, `release`), both guns go down off
  * the bottom of the screen (`down`), then come back up one at a time, left first (`up`, `rise` long), each with a
