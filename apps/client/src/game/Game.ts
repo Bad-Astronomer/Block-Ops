@@ -272,6 +272,21 @@ export class Game {
       m.kind = gm.open ? 'gate-open' : 'gate-shut';
       m.label = '';
     }
+    // The generator, once it can be started: a point of interest from anywhere (owner, 2026-12-16).
+    const gm = w.generatorMark;
+    if (gm && count < this.zMarks.length) {
+      const p = this.zMarkPos.set(gm.x, gm.y, gm.z);
+      const d = cam.position.distanceTo(p);
+      p.project(cam);
+      if (p.z <= 1 && Math.abs(p.x) <= 1.1 && Math.abs(p.y) <= 1.1) {
+        const m = this.zMarks[count++]!;
+        m.x = (p.x * 0.5 + 0.5) * innerWidth;
+        m.y = (-p.y * 0.5 + 0.5) * innerHeight;
+        m.n = 5;
+        m.kind = 'power';
+        m.label = `${Math.round(d)} m`;
+      }
+    }
     // The airdrop crate once it's down: where it is and how far.
     const a = w.airdropAt;
     if (a && count < this.zMarks.length) {
@@ -1335,7 +1350,7 @@ export class Game {
     if (this.zworld) void this.sfx.zombiesOn(); // loads the horde's voices once (Zombies games only)
     this.zombies?.update(frameDt, this.camera.position);
     this.shellArcs?.update(frameDt, this.zhud.inWave, this.mapMid);
-    this.zworld?.updateDrops(frameDt);
+    this.zworld?.updateDrops(frameDt, this.camera.position);
     if (this.zworld) this.zombieFog();
     if (this.zworld && this.s?.net && this.s.alive) {
       // The E prompt: what's in reach (a downed teammate, a gate, a wall-buy).
@@ -1359,8 +1374,9 @@ export class Game {
       if (holdKey && eDown && !this.zHoldLatch) {
         if (holdKey !== this.zHoldKey) { this.zHoldKey = holdKey; this.zHoldT = 0; }
         this.zHoldT += frameDt;
-        pr!.progress = Math.min(1, this.zHoldT / BUY_HOLD);
-        if (this.zHoldT >= BUY_HOLD) this.zHoldLatch = true; // done: like the server, nothing more until E is let go
+        const need = pr!.holdTime ?? BUY_HOLD;
+        pr!.progress = Math.min(1, this.zHoldT / need);
+        if (this.zHoldT >= need) this.zHoldLatch = true; // done: like the server, nothing more until E is let go
       } else {
         this.zHoldKey = '';
         this.zHoldT = 0;

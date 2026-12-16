@@ -30,7 +30,15 @@ const CSS = `
 @keyframes zm-banner { 0% { opacity: 0; transform: translateX(-50%) scale(1.15); } 12% { opacity: 1; transform: translateX(-50%) scale(1); }
   75% { opacity: 1; } 100% { opacity: 0; } }
 #zm-prompt { position: absolute; left: 50%; bottom: 24%; transform: translateX(-50%); font-size: 15px; font-weight: 700; color: #ecebe8;
-  text-shadow: 0 1px 3px rgba(0,0,0,.9); white-space: nowrap; letter-spacing: .02em; }
+  text-shadow: 0 1px 3px rgba(0,0,0,.9); white-space: nowrap; letter-spacing: .02em; text-align: center; }
+/* Prompts that matter (owner, 2026-12-16: a new area, a barricade, the generator): a card, a tag in caps over the line.
+   Small stuff (ammo, picking up, a gate you've already set): plain, smaller, a quiet italic line under it. */
+#zm-prompt.major { padding: 7px 16px 8px; border-radius: 4px; border-bottom: 2px solid var(--acc);
+  background: linear-gradient(180deg, rgba(14,12,10,.84), rgba(14,12,10,.6)); box-shadow: 0 6px 18px rgba(0,0,0,.4); font-size: 16px; }
+#zm-prompt .tag { display: block; margin-bottom: 4px; font-size: 10px; font-weight: 900; letter-spacing: .26em; color: var(--acc); }
+#zm-prompt.minor { font-size: 13px; font-weight: 600; color: #c9c7c2; }
+#zm-prompt.minor kbd { font-size: 11px; line-height: 16px; border-color: #6c6e74; }
+#zm-prompt .sub { display: block; margin-top: 3px; font-size: 11px; font-weight: 500; font-style: italic; letter-spacing: .03em; color: #8b8d93; }
 #zm-prompt kbd { display: inline-block; padding: 0 6px; margin-right: 8px; border: 1px solid #8b8d93; border-radius: 3px; font: 800 12px/18px inherit; }
 #zm-prompt .cost { margin-left: 10px; color: #ecebe8; font-variant-numeric: tabular-nums; }
 #zm-prompt .cost.no { color: #d8423a; }
@@ -69,6 +77,8 @@ const CSS = `
   color: #c9c7c2; border: 1px solid rgba(236,235,232,.14); }
 .zm-mark.ico svg { width: 16px; height: 16px; flex: none; }
 .zm-mark.ico.open { background: rgba(120,20,16,.78); border-color: rgba(255,150,130,.45); color: #fff; }
+.zm-mark.ico.power { border-color: rgba(232,195,90,.6); color: #f0d48a; animation: zm-poi 1.6s ease-in-out infinite; }
+@keyframes zm-poi { 50% { box-shadow: 0 0 12px rgba(232,195,90,.45); } }
 #zm-marks { position: absolute; inset: 0; pointer-events: none; }
 .zm-mark { position: absolute; left: 0; top: 0; display: flex; gap: 3px; padding: 4px 6px; border-radius: 3px;
   background: rgba(12,10,8,.55); transform: translate(-50%, -100%); }
@@ -215,9 +225,11 @@ export class ZombiesHud {
         m.key = key;
         m.el.classList.toggle('ico', kind !== 'breach');
         m.el.classList.toggle('open', kind === 'gate-open' || (kind === 'breach' && item.n === 0));
+        m.el.classList.toggle('power', kind === 'power');
         if (kind === 'breach') m.el.innerHTML = Array.from({ length: 5 }, (_, i) => (i < item.n ? '<i></i>' : '<i class="gone"></i>')).join('');
         else if (kind === 'gate-open') m.el.innerHTML = GATE_OPEN_ICON + '<span>OPEN</span>';
         else if (kind === 'gate-shut') m.el.innerHTML = GATE_SHUT_ICON + '<span>SHUT</span>';
+        else if (kind === 'power') m.el.innerHTML = POWER_ICON + `<span>${esc(item.label ?? '')}</span>`;
         else m.el.innerHTML = SUPPLY_ICON + `<span>${esc(item.label ?? '')}</span>`;
       }
     });
@@ -245,18 +257,25 @@ export class ZombiesHud {
 
   private promptKey = '';
   /** What E does right here (ZombiesWorld.prompt), or nothing. */
-  setPrompt(p: { key: string; text: string; cost?: number; ok: boolean; progress?: number } | null, hidden = false) {
+  setPrompt(p: { key: string; text: string; cost?: number; ok: boolean; progress?: number; kind?: string; tag?: string; sub?: string } | null, hidden = false) {
     const el = this.el('zm-prompt');
     if (!el) return;
     const prog = p?.progress !== undefined && p.progress >= 0 ? Math.round(p.progress * 20) / 20 : -1;
-    const key = p && !hidden && !this.overShown ? `${p.key}|${p.text}|${p.cost}|${p.ok}|${prog}` : '';
+    const key = p && !hidden && !this.overShown ? `${p.key}|${p.text}|${p.cost}|${p.ok}|${prog}|${p.kind}|${p.sub}` : '';
     if (key === this.promptKey) return;
     this.promptKey = key;
     el.hidden = !key;
     if (!p || !key) return;
     const cost = p.cost !== undefined ? `<span class="cost${p.ok ? '' : ' no'}">${p.cost.toLocaleString('en-US')}</span>` : '';
     const bar = prog >= 0 ? `<div class="zm-bar" style="margin:6px auto 0;width:160px"><i style="width:${Math.round(prog * 100)}%"></i></div>` : '';
-    el.innerHTML = `<kbd>${p.key}</kbd>${esc(p.text)}${cost}${bar}`;
+    const kind = p.kind ?? 'use';
+    const major = PROMPT_TAGS[kind];
+    el.className = major ? 'major' : 'minor';
+    el.style.setProperty('--acc', major?.[1] ?? '#8b8d93');
+    const kbd = p.key ? `<kbd>${p.key}</kbd>` : '';
+    const tag = major ? `<span class="tag">${esc(p.tag ?? major[0])}</span>` : '';
+    const sub = !major && p.sub ? `<span class="sub">${esc(p.sub)}</span>` : '';
+    el.innerHTML = `${tag}${kbd}${esc(p.text)}${cost}${sub}${bar}`;
   }
 
   /** 'zdown' [down 0/1, seconds left, being picked up 0..1]. */
@@ -341,6 +360,17 @@ const GATE_SHUT_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="#c9c7c2" st
 /** An exit gate, open: the posts, the frame swung back, an arrow up through the gap. */
 const GATE_OPEN_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' +
   '<path d="M4 3v18M20 3v18M4 7l5-3v13l-5 3"/><path d="M14 17V8M11 11l3-3 3 3"/></svg>';
+/** The generator: a lightning bolt. */
+const POWER_ICON = '<svg viewBox="0 0 24 24" fill="rgba(240,212,138,.25)" stroke="#f0d48a" stroke-width="1.8" stroke-linejoin="round"><path d="M13.5 2.5 5 13.5h6l-1.5 8 8.5-11h-6z"/></svg>';
+/** Prompts with a card: [tag, accent]. Kinds not here are the small, plain ones. */
+const PROMPT_TAGS: Record<string, [string, string]> = {
+  area: ['NEW AREA', '#d8b96a'],
+  power: ['GENERATOR', '#e8c35a'],
+  repair: ['BARRICADE', '#e0533f'],
+  revive: ['TEAMMATE DOWN', '#e0533f'],
+  weapon: ['WEAPON', '#c9c7c2'],
+  supplies: ['SUPPLIES', '#c9c7c2'],
+};
 /** The airdrop: a crate under its canopy. */
 const SUPPLY_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="#ecebe8" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">' +
   '<path d="M4 9a8 6 0 0 1 16 0z" fill="rgba(236,235,232,.12)"/><path d="M5 9l5 7M19 9l-5 7M12 9v7"/><rect x="8.5" y="16" width="7" height="5" rx=".5"/></svg>';

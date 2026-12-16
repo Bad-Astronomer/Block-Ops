@@ -581,3 +581,27 @@ reached consistently; "a ton of fun"; the problem was ammo and points):
 
 63. A set exit gate opens / closes from up to 4 m away (it swings back into the trench, and stepping close enough to
     close it used to put you in the gateway).
+
+Owner, 2026-12-16 (after playing part 1 again):
+
+64. **One door on each way to the bunker.** The cross tunnel's own barricades are gone: the saps' sandbags open the
+    sap, the cross tunnel and the far sap; the tunnel barricade opens the middle tunnel. Both end at the bunker's door.
+65. **The dead only come in at a barricade.** Two leaks closed: the no-man's-land wire belt ran over both saps (the dead
+    walked on top of it and dropped in), and the bunker's collapsed roof was an open way down (now covered with
+    timber and sandbags; the finale opens it). `npx tsx scripts/zombie-entries.ts` lists every way down that skips a
+    barricade, by the horde's own rules (it should say 0).
+66. **The bunker door is iron and the generator opens it.** Not for sale any more. The generator is dead until wave 5 is
+    over, then it's ready: a blinking amber light on its panel, a notice, and a bolt marker with its distance on screen
+    from anywhere. Hold E 3 s at it: the bunker's lights come on and the iron door rolls up into the roof. A cable runs
+    along the floor from the generator to the door. The north iron door stays shut until the Crossing's north half.
+    (Starting it doesn't end the break yet: that comes with the gas push, when there's a reason to move.)
+67. **White chalk arrows** on the tunnel walls point the way to the bunker door: down the middle tunnel, and along both
+    halves of the cross tunnel towards the middle. Hand drawn, unlit so they read in the dark.
+68. **Prompts say how much they matter, at a glance.** Opening an area, setting an exit, repairing a barricade, starting
+    the generator, buying a gun, picking someone up: a card with a coloured tag over the line (NEW AREA, WAY OUT,
+    BARRICADE, GENERATOR, WEAPON, TEAMMATE DOWN). Ammo, the crate, picking up a gun, opening / closing a set gate:
+    plain, smaller, with a quiet italic line under it (Ammo refill, Ammo crate, Exit gate).
+69. The generator and the airdrop look like what they are (still low poly): the generator an olive engine on a skid
+    with a radiator, a strapped fuel tank, gauges and a spoked flywheel (it turns when running), an exhaust, a shaded
+    work lamp; the airdrop a battened, strapped crate on a pallet under a two-tone parachute with its rigging lines, a
+    red flare on top, the canopy left crumpled beside it once it's down.

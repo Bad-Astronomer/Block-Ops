@@ -1,6 +1,6 @@
 import { Shelling } from './Shelling.ts';
 import { GunDrops, PICKUP_R, type GunItem } from './GunDrops.ts';
-import {
+import { atGenerator, GENERATOR, POWER_DEAD, POWER_READY, POWER_ON,
   Horde,
   PLAYER_MOVE_FILTER,
   RAPIER,
@@ -178,6 +178,8 @@ export class ZombieTest {
   private exitOpen = new Uint8Array(0);
   /** Holding E on something that needs a hold (buys, gates): what, for how long, and done until E is let go. */
   private holds = new Map<number, { key: string; t: number; latch: boolean }>();
+  /** The generator (owner, 2026-12-16): dead, ready (after wave GENERATOR.fromWave), or running (the bunker's open). */
+  private power = POWER_DEAD;
   /** Players told they're out in the open (artillery warning). */
   private exposedNow = new Set<number>();
   private seeds: Int32Array;
@@ -280,6 +282,7 @@ export class ZombieTest {
     for (let b = 0; b < this.layout.breaches.length; b++) this.horde.setPlanks(b, BREACH.planks);
     this.exitBought.fill(0);
     this.exitOpen.fill(0);
+    this.power = POWER_DEAD;
     for (let e = 0; e < this.exitIdx.length; e++) this.applyExit(e);
     this.holds.clear();
     for (const id of this.exposedNow) this.host.sendTo(id, 'zexp', [0]);
@@ -555,13 +558,13 @@ export class ZombieTest {
     this.host.broadcast('zstate', this.stateMsg());
   }
 
-  /** 'zstate' [open-gates bit mask (exit gates: bought), planks per breach..., open-exits mask]. */
+  /** 'zstate' [open-gates bit mask (exit gates: bought), planks per breach..., open-exits mask, power]. */
   stateMsg(): number[] {
     let mask = 0;
     for (let i = 0; i < this.gateOpen.length; i++) if (this.gateOpen[i]) mask |= 1 << i;
     let open = 0;
     for (let e = 0; e < this.exitOpen.length; e++) if (this.exitOpen[e]) open |= 1 << e;
-    return [mask, ...this.horde.planks, open];
+    return [mask, ...this.horde.planks, open, this.power];
   }
 
   // ---- breaches (owner, round 4): the dead tear the planks off, you nail them back --------------------------------
@@ -756,10 +759,12 @@ export class ZombieTest {
     const c = this.layout.ammoCrates[this.crateSpot];
     if (c && Math.abs(c.p[1] - f.y) <= 1.2 && Math.hypot(c.p[0] - f.x, c.p[2] - f.z) < USE_RANGE) return { key: 'crate', hold: BUY_HOLD, run: () => this.useCrate(p) };
     if (lying) return { key: 'gun', hold: 0, run: () => this.guns.pickUp(lying, p.id) };
+    // The generator, once it can be started: a long hold (it's a big moment).
+    if (this.power === POWER_READY && atGenerator(f)) return { key: 'gen', hold: GENERATOR.hold, run: () => this.startGenerator(p) };
     // The nearest gate in reach: a closed one to buy open, or an exit gate (buy / open / close).
     let gate = -1, gateD = USE_RANGE;
     this.layout.gates.forEach((g, i) => {
-      if (g.fixed || (g.kind !== 'exit' && this.gateOpen[i])) return;
+      if (g.fixed || g.kind === 'iron' || (g.kind !== 'exit' && this.gateOpen[i])) return;
       const e = this.exitIdx.indexOf(i);
       const d = useDistance(g, f, e >= 0 && !!this.exitBought[e]);
       if (d < gateD) { gateD = d; gate = i; }
@@ -795,6 +800,26 @@ export class ZombieTest {
       } else this.openGate(gate);
       this.host.notice(`${p.name} ${g.done}`);
     } };
+  }
+
+  /**
+   * Someone got the generator going (owner, 2026-12-16): the bunker's lights come on and its iron door opens.
+   * (The Crossing's gas push and the north side come later: ROADMAP Z3 part 2.)
+   */
+  private startGenerator(p: ZPlayer) {
+    if (this.power !== POWER_READY) return;
+    this.power = POWER_ON;
+    const i = this.layout.gates.findIndex((g) => g.id === 'bunker');
+    if (i >= 0) this.openGate(i);
+    else this.host.broadcast('zstate', this.stateMsg());
+    this.host.notice(`${p.name} started the generator. The bunker door is open`);
+  }
+
+  /** Dev: the generator ready now (testing). */
+  devPower() {
+    if (this.power !== POWER_DEAD) return;
+    this.power = POWER_READY;
+    this.host.broadcast('zstate', this.stateMsg());
   }
 
   /** Where each wall gun hangs (for the aim test). */
@@ -946,6 +971,11 @@ export class ZombieTest {
       this.breakT = BREAK;
       this.endAirdrop();
       for (const t of this.tgt) this.award(t.id, PTS.wave);
+      if (this.wave >= GENERATOR.fromWave && this.power === POWER_DEAD) {
+        this.power = POWER_READY;
+        this.host.broadcast('zstate', this.stateMsg());
+        this.host.notice('The generator by the bunker door can be started');
+      }
     }
   }
 

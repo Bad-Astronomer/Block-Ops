@@ -525,6 +525,8 @@ export class MatchRoom extends Room {
         const p = this.players.get(client.sessionId);
         if (p && this.zombies && typeof n === 'number' && Number.isFinite(n)) this.zombies.award(p.id, Math.round(n));
       });
+      // Dev only: the generator ready without playing to wave 5 ('zpower').
+      this.onMessage('zpower', () => this.zombies?.devPower());
       this.onMessage('tune', (_client, msg: unknown) => {
         const m = (msg ?? {}) as { path?: unknown; value?: unknown; reset?: unknown };
         if (m.reset === true) tuneOverrides = {};

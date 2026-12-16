@@ -25,7 +25,10 @@ import { MUDLINE } from '../maps/mudline.ts';
  * gate (a wire-wrapped timber frame), which you then open and close with a tap of E, for free. Owner, after playing it:
  * the gate can't be broken. Closed, it's a wall for everyone; open, it's a way up for you and a way in for the dead.
  */
-export type GateKind = 'gate' | 'wire' | 'sandbags' | 'barricade' | 'exit';
+/**
+ * `iron` (owner, 2026-12-16): the bunker's steel doors. Not for sale: the generator opens them (GENERATOR).
+ */
+export type GateKind = 'gate' | 'wire' | 'sandbags' | 'barricade' | 'exit' | 'iron';
 
 export interface GateDef {
   id: string;
@@ -274,14 +277,16 @@ export const MUDLINE_ZOMBIES: ZombiesLayout = {
     { id: 'sap-east', kind: 'sandbags', prompt: 'Clear the sandbags', done: 'opened the east sap', cost: 1000, box: [26, -2, 20.35, 28, 0, 20.65] },
     { id: 'nest-west', kind: 'wire', prompt: '', done: '', cost: 0, fixed: true, box: [-22.6, -1.4, 11, -21.4, 0.6, 13] },
     { id: 'nest-east', kind: 'wire', prompt: '', done: '', cost: 0, fixed: true, box: [21.4, -1.4, 11, 22.6, 0.6, 13] },
-    // The tunnel down from behind the middle of the front line, and the cross tunnel's ends beside the saps.
+    // The tunnel down from behind the middle of the front line. Owner, 2026-12-16: one door on each way to the bunker,
+    // so the cross tunnel has none of its own any more: the saps' sandbags open it (sap → cross tunnel → tunnel).
     { id: 'tunnel', kind: 'barricade', prompt: 'Break the barricade', done: 'opened the tunnel', cost: 1000, box: [-1, -2.8, 21.35, 1, 0, 21.65] },
-    { id: 'cross-west', kind: 'barricade', prompt: 'Break the barricade', done: 'opened the cross tunnel', cost: 1000, box: [-21.7, -4, 14, -21.4, -1.6, 16] },
-    { id: 'cross-east', kind: 'barricade', prompt: 'Break the barricade', done: 'opened the cross tunnel', cost: 1000, box: [21.4, -4, 14, 21.7, -1.6, 16] },
-    // The bunker under the central crater: its door at the tunnel mouth (the collapse in its roof opens onto no-man's-land).
-    { id: 'bunker', kind: 'gate', prompt: 'Open the bunker door', done: 'opened the bunker', cost: 1250, box: [-1, -4, 6.35, 1, -1.6, 6.65] },
-    // The north tunnel's mouth into the bunker: the north side opens later (Z3), so this stays shut for now.
-    { id: 'bunker-north', kind: 'gate', prompt: 'Open the north tunnel', done: 'opened the north tunnel', cost: 1500, box: [-1, -4, -6.65, 1, -1.6, -6.35] },
+    // The bunker under the central crater: an iron door at each tunnel mouth (owner, 2026-12-16). The generator opens
+    // the south one after wave 5; the north one stays shut until the north side is played (the campaign's part 2).
+    { id: 'bunker', kind: 'iron', prompt: '', done: 'the bunker door is open', cost: 0, box: [-1, -4, 6.35, 1, -1.6, 6.65] },
+    { id: 'bunker-north', kind: 'iron', prompt: '', done: '', cost: 0, fixed: true, box: [-1, -4, -6.65, 1, -1.6, -6.35] },
+    // The collapse in the bunker's roof, sandbagged over (owner, 2026-12-16: the dead only ever come in at a
+    // barricade, and this was a way down into the bunker). The finale opens it.
+    { id: 'collapse', kind: 'sandbags', prompt: '', done: '', cost: 0, fixed: true, box: [-4, -1.4, -1, 4, -0.95, 1] },
     // The north side (Z3) is the mirror of the south: its ways over the top are wired shut too, so nobody walks in
     // from no-man's-land early.
     // (all shut for good until the north side is played: the campaign's part 3)
@@ -565,7 +570,18 @@ export function exitGates(layout: ZombiesLayout): number[] {
  * work lamp that guides you there. Part 2 of the campaign wires it up (the Crossing); its marker shows once it's ready.
  * A solid box [x0, y0, z0, x1, y1, z1] (added by addZombieMapPieces), the lamp's spot, and which way its front faces.
  */
-export const GENERATOR = { box: [2.9, -4, 8.3, 3.9, -2.9, 9.7] as const, lamp: [2.15, -2.1, 9.0] as const, yaw: Math.PI / 2 } as const;
+export const GENERATOR = { box: [2.9, -4, 8.3, 3.9, -2.9, 9.7] as const, lamp: [2.15, -2.1, 9.0] as const, yaw: Math.PI / 2, fromWave: 5, hold: 3, reach: 1.5 } as const;
+/**
+ * The generator's state (owner, 2026-12-16): dead until wave `fromWave` is over, then ready (its marker shows); hold E
+ * for `hold` s within `reach` m of it to start it, and the bunker's iron door opens.
+ */
+export const POWER_DEAD = 0, POWER_READY = 1, POWER_ON = 2;
+/** Is someone at `feet` close enough to the generator to work it? */
+export function atGenerator(feet: { x: number; y: number; z: number }): boolean {
+  const [x0, y0, z0, x1, , z1] = GENERATOR.box;
+  const dx = Math.max(x0 - feet.x, 0, feet.x - x1), dz = Math.max(z0 - feet.z, 0, feet.z - z1);
+  return Math.hypot(dx, dz) <= GENERATOR.reach && Math.abs(feet.y - y0) < 1;
+}
 
 /**
  * Deep mud (owner, round 4): the surface out on the flanks (|x| past 17 m) bogs you down: no sprint and a bit over

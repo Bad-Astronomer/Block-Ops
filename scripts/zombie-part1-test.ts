@@ -26,7 +26,7 @@ room.onMessage('zpts', (m: number[]) => { if (m[1]) log(`points ${m[0]} (${m[1]!
 room.onMessage('loadout', (m: string[]) => log(`loadout ${m.join(' + ')}`));
 room.onMessage('zexp', (m: number[]) => log(`IN THE OPEN warning: ${m[0] ? 'ON' : 'off'}`));
 room.onMessage('zstate', (m: number[]) => {
-  const k = `mask ${m[0]}, exits open mask ${m[m.length - 1]}`;
+  const k = `mask ${m[0]}, exits open mask ${m[m.length - 2]}, power ${m[m.length - 1]}`;
   if (k !== lastState) { lastState = k; log(`zstate: ${k}`); }
 });
 let lastWave = -1;

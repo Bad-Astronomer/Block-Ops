@@ -139,8 +139,10 @@ play area, loot (the fallen) only in trenches, surges + loners, cap 75–100, 30
     - [x] Exit gates (4 per line + the MG nests): buy once (1,000), then hold E to open / close for free; closed = a barricade for the dead (strands, repair for points); open = a way in for them; HUD marks open exits
     - [ ] Playtest push + owner feedback
   - [ ] **Part 2: the Crossing**
-    - [ ] South generator in the front line (broken until wave 5 ends; hold E ≈ 5 s; ends the break)
-    - [ ] Bunker lights + iron doors at both ends (power opens / closes them; replaces the wooden bunker door)
+    - [x] The generator (side room by the bunker door, owner 2026-12-15): dead until wave 5 ends, then ready (marker + notice); hold E 3 s to start it (built 2026-12-16)
+    - [x] Bunker lights + iron doors at both ends; the generator opens the south one (built 2026-12-16; the north one waits for the north half)
+    - [ ] Starting the generator ends the break (with the gas push, when there's a reason to move)
+    - [x] One door on each way to the bunker (cross tunnel barricades gone); no way in for the dead but the barricades (sap wire, the collapse covered; `zombie-entries`); chalk arrows to the bunker; prompts styled by how much they matter (2026-12-16)
     - [ ] Area gas: the south fills over ~60 s (hurts anyone there), a thin chasing horde, "Get to the bunker. Head north." on screen
     - [ ] Seal the south once everyone is north (or the gas is full); the director spawns for the north from wave 6; downed / dead come back north
     - [ ] Airdrops switch to the north side

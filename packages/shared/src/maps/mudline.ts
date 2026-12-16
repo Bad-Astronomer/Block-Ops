@@ -502,11 +502,14 @@ mirrored(() => {
   ammo(25.4, -26.5, FLOOR);
 
   // ── No-man's-land: wire belts (gaps at the exits, so each exit has a way through)
-  wire(-33, -19, -24, -19);
+  // (Broken over the saps, owner 2026-12-16: on top of the wire the dead could drop into the sap.)
+  wire(-33, -19, -28.4, -19);
+  wire(-25.6, -19, -24, -19);
   wire(-19, -19, -11, -19);
   wire(-6, -19, 5, -19);
   wire(11, -19, 19, -19);
-  wire(24, -19, 33, -19);
+  wire(24, -19, 25.6, -19);
+  wire(28.4, -19, 33, -19);
   wire(-13, -7, -6, -7);
   wire(7, -8, 13, -8);
   // Dead trees and stumps

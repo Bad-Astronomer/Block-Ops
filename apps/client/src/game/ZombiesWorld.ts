@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { GENERATOR, FRONT_BELT, exitGates, groundHeight, useDistance, AIRDROP, BREACH, CRATE, FIRE_STEPS, crateCost, aimedWallBuy, wallGunCentre, MUDLINE, MUDLINE_LIP_WIRE, MUDLINE_LIP_WIRE_BRIDGE, MUDLINE_LIP_WIRE_LOW, MUDLINE_ZOMBIES, RAPIER, USE_RANGE, WEAPONS, addLipWire, addZombieMapPieces, breachToRepair, gateGroups, type BreachDef, type GateDef, type WallBuyDef, type ZombiesLayout } from '@blockops/shared';
+import { atGenerator, POWER_DEAD, POWER_READY, POWER_ON, GENERATOR, FRONT_BELT, exitGates, groundHeight, useDistance, AIRDROP, BREACH, CRATE, FIRE_STEPS, crateCost, aimedWallBuy, wallGunCentre, MUDLINE, MUDLINE_LIP_WIRE, MUDLINE_LIP_WIRE_BRIDGE, MUDLINE_LIP_WIRE_LOW, MUDLINE_ZOMBIES, RAPIER, USE_RANGE, WEAPONS, addLipWire, addZombieMapPieces, breachToRepair, gateGroups, type BreachDef, type GateDef, type WallBuyDef, type ZombiesLayout } from '@blockops/shared';
 import { WEAPON_MATERIAL, loadWeaponModel } from '../render/WeaponModels.ts';
 import { visualFor } from './WeaponCatalog.ts';
 import { enableFlashlights, pointLights } from '../render/Flashlights.ts';
@@ -39,6 +39,10 @@ export class ZombiesWorld {
   private exitBought = new Uint8Array(this.exitIdx.length);
   private exitOpen = new Uint8Array(this.exitIdx.length);
   private knifeRests: KnifeRest[] = [];
+  /** The generator (owner, 2026-12-16): dead / ready / running ('zstate'), its moving parts, and the iron doors. */
+  private power = POWER_DEAD;
+  private gen: GeneratorParts | null = null;
+  private ironDoors = new Map<number, IronDoor>();
   /** Nailing a plank back: which breach, and how far into it (s). */
   private repairB = -1;
   private repairT = 0;
@@ -116,6 +120,15 @@ export class ZombiesWorld {
       this.planks.push(BREACH.planks);
     });
     for (const g of this.layout.gates) {
+      if (g.kind === 'iron') {
+        const d = buildIronDoor(g);
+        this.ironDoors.set(this.gateMeshes.length, d);
+        this.gateMeshes.push(d.g);
+        this.open.push(false);
+        this.gateBodies.push(null);
+        this.group.add(d.g);
+        continue;
+      }
       const gate = buildBlocker(g, mats);
       this.gateMeshes.push(gate);
       this.open.push(false);
@@ -133,7 +146,10 @@ export class ZombiesWorld {
       this.group.add(buildExitFrame(this.layout.gates[gi]!, mats));
     }
     // The generator in the side room by the bunker's door, with its work lamp (owner, 2026-12-15).
-    this.group.add(buildGenerator(mats));
+    this.gen = buildGenerator();
+    this.group.add(this.gen.g);
+    // White chalk arrows on the tunnel walls pointing the way to the bunker door (owner, 2026-12-16).
+    this.group.add(buildChalkArrows());
     // The fortress front line: a second wire belt out in front of the parapet (solid for players, like the lip wire).
     for (const m of buildWire(FRONT_BELT, new Set(), new Set(), wood, [])) this.group.add(m);
     // The ammo crate: a lidded box against the wall, a pale band so it reads in the dark, and the same soft glow behind.
@@ -221,6 +237,7 @@ export class ZombiesWorld {
     const mask = m[0] ?? 0;
     const nb = this.layout.breaches.length;
     const openMask = m[1 + nb] ?? 0;
+    this.power = m[2 + nb] ?? POWER_DEAD;
     this.exitIdx.forEach((gi, e) => {
       const g = this.layout.gates[gi]!;
       const bought = (mask & (1 << gi)) !== 0 ? 1 : 0, open = (openMask & (1 << e)) !== 0 ? 1 : 0;
@@ -257,6 +274,16 @@ export class ZombiesWorld {
       const isOpen = (mask & (1 << i)) !== 0;
       if (isOpen === this.open[i]) return;
       this.open[i] = isOpen;
+      const iron = this.ironDoors.get(i);
+      if (iron) {
+        // The iron door rolls up into the roof (animated in updateDrops); a new game shuts it again.
+        iron.target = isOpen ? 1 : 0;
+        if (!isOpen) { iron.t = 0; iron.slab.position.y = 0; iron.slab.visible = true; }
+        if (isOpen) this.onGateOpen('iron', (g.box[0] + g.box[3]) / 2, (g.box[1] + g.box[4]) / 2, (g.box[2] + g.box[5]) / 2);
+        if (isOpen) this.removeBody(i);
+        else this.addBody(i);
+        return;
+      }
       this.gateMeshes[i]!.visible = !isOpen;
       if (isOpen) {
         this.onGateOpen(g.kind, (g.box[0] + g.box[3]) / 2, (g.box[1] + g.box[4]) / 2, (g.box[2] + g.box[5]) / 2);
@@ -275,19 +302,19 @@ export class ZombiesWorld {
    */
   prompt(feet: { x: number; y: number; z: number }, owned: readonly string[], held: string | null, points: number, downed: { name: string; x: number; y: number; z: number }[]): Prompt | null {
     for (const d of downed) {
-      if (Math.hypot(d.x - feet.x, d.y - feet.y, d.z - feet.z) < DOWNED_REACH) return { key: 'Hold E', text: `Pick up ${d.name}`, ok: true };
+      if (Math.hypot(d.x - feet.x, d.y - feet.y, d.z - feet.z) < DOWNED_REACH) return { key: 'Hold E', text: `Pick up ${d.name}`, ok: true, kind: 'revive' };
     }
     const repairing = this.repairB >= 0 ? Math.min(1, this.repairT / BREACH.repair) : -1;
-    if (breachToRepair(this.layout.breaches, this.planks, feet) >= 0) return { key: 'Hold E', text: 'Repair the barricade', ok: true, progress: repairing };
+    if (breachToRepair(this.layout.breaches, this.planks, feet) >= 0) return { key: 'Hold E', text: 'Repair the barricade', ok: true, progress: repairing, kind: 'repair' };
     // Same order as the server's useTarget: the airdrop, the wall gun you look at, guns lying close, the crate, gates.
     const ac0 = this.airCrate;
-    if (ac0?.landed && Math.hypot(ac0.x - feet.x, ac0.z - feet.z) <= AIRDROP.reach && Math.abs(ac0.y - feet.y) <= 1.5) return { key: 'E', text: 'Grab the supplies', ok: true };
+    if (ac0?.landed && Math.hypot(ac0.x - feet.x, ac0.z - feet.z) <= AIRDROP.reach && Math.abs(ac0.y - feet.y) <= 1.5) return { key: 'E', text: 'Grab the supplies', ok: true, kind: 'supplies' };
     const aimed = this.layout.wallBuys[this.aimedBuy];
     if (aimed) {
       const name = WEAPONS[aimed.weapon]?.name ?? aimed.weapon;
       const has = owned.includes(aimed.weapon);
       const cost = has ? Math.round(aimed.cost / 2) : aimed.cost;
-      return { key: 'Hold E', text: has ? `${name} ammo` : `Buy the ${name}`, cost, ok: points >= cost, hold: true };
+      return { key: 'Hold E', text: has ? `${name} ammo` : `Buy the ${name}`, cost, ok: points >= cost, hold: true, kind: has ? 'ammo' : 'weapon', sub: has ? 'Ammo refill' : undefined };
     }
     // A gun on the ground (same reach and order as the server).
     let lying: Drop | null = null, lyingD = PICKUP_R;
@@ -296,20 +323,25 @@ export class ZombiesWorld {
       const dist = Math.hypot(d.x - feet.x, d.z - feet.z);
       if (dist < lyingD) { lyingD = dist; lying = d; }
     }
-    const take = (d: Drop) => ({ key: 'E', text: `Take the ${WEAPONS[d.weapon]?.name ?? 'gun'}`, ok: true });
+    const take = (d: Drop): Prompt => ({ key: 'E', text: `Take the ${WEAPONS[d.weapon]?.name ?? 'gun'}`, ok: true, kind: 'use', sub: 'Pick up' });
     if (lying && lyingD < PICKUP_R * 0.75) return take(lying);
     const c = this.layout.ammoCrates[this.crateSpot];
     if (c && Math.abs(c.p[1] - feet.y) <= 1.2 && Math.hypot(c.p[0] - feet.x, c.p[2] - feet.z) < USE_RANGE) {
       const def = held ? WEAPONS[held] : undefined;
-      if (def?.kind !== 'gun' || def.class === 'pistol') return { key: 'E', text: 'Ammo crate: hold your main gun to fill it up', ok: false };
-      if (this.crateFree) return { key: 'Hold E', text: `Fill up the ${def.name}, first one's free`, ok: true, hold: true };
+      if (def?.kind !== 'gun' || def.class === 'pistol') return { key: '', text: 'Hold your main gun to fill it up', ok: false, kind: 'ammo', sub: 'Ammo crate' };
+      if (this.crateFree) return { key: 'Hold E', text: `Fill up the ${def.name}, first one's free`, ok: true, hold: true, kind: 'ammo', sub: 'Ammo crate' };
       const cost = crateCost(this.layout, held!);
-      return { key: 'Hold E', text: `Fill up the ${def.name}`, cost, ok: points >= cost, hold: true };
+      return { key: 'Hold E', text: `Fill up the ${def.name}`, cost, ok: points >= cost, hold: true, kind: 'ammo', sub: 'Ammo crate' };
     }
     if (lying) return take(lying);
+    // The generator: dead until wave 5 is over, then a long hold starts it.
+    if (atGenerator(feet)) {
+      if (this.power === POWER_READY) return { key: 'Hold E', text: 'Start the generator', ok: true, hold: true, holdTime: GENERATOR.hold, kind: 'power' };
+      if (this.power === POWER_DEAD) return { key: '', text: `No power yet. It runs once wave ${GENERATOR.fromWave} is over`, ok: false, kind: 'use', sub: 'Generator' };
+    }
     let gate = -1, bestD = USE_RANGE;
     this.layout.gates.forEach((g, i) => {
-      if (g.fixed || (g.kind !== 'exit' && this.open[i])) return;
+      if (g.fixed || g.kind === 'iron' || (g.kind !== 'exit' && this.open[i])) return;
       const e = this.exitIdx.indexOf(i);
       const d = useDistance(g, feet, e >= 0 && !!this.exitBought[e]);
       if (d < bestD) { bestD = d; gate = i; }
@@ -317,8 +349,8 @@ export class ZombiesWorld {
     if (gate < 0) return null;
     const g = this.layout.gates[gate]!;
     const e = this.exitIdx.indexOf(gate);
-    if (e >= 0 && this.exitBought[e]) return { key: 'E', text: this.exitOpen[e] ? 'Close the gate' : 'Open the gate', ok: true };
-    return { key: 'Hold E', text: g.prompt, cost: g.cost, ok: points >= g.cost, hold: true };
+    if (e >= 0 && this.exitBought[e]) return { key: 'E', text: this.exitOpen[e] ? 'Close the gate' : 'Open the gate', ok: true, kind: 'use', sub: 'Exit gate' };
+    return { key: 'Hold E', text: g.prompt, cost: g.cost, ok: points >= g.cost, hold: true, kind: 'area', tag: e >= 0 ? 'WAY OUT' : 'NEW AREA' };
   }
 
   /**
@@ -378,21 +410,12 @@ export class ZombiesWorld {
     }
     if (this.airCrate) { this.group.remove(this.airCrate.g); this.airCrate = null; }
     if (kind === 1 || kind === 4) {
-      const g = new THREE.Group();
-      const box = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.7, 0.9), new THREE.MeshLambertMaterial({ color: 0x4d4a36 }));
-      box.position.y = 0.35;
-      const band = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.12, 0.92), new THREE.MeshLambertMaterial({ color: 0xb8b2a0 }));
-      band.position.y = 0.4;
-      const chute = new THREE.Group();
-      const canopy = new THREE.Mesh(new THREE.SphereGeometry(2.2, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2.4), new THREE.MeshLambertMaterial({ color: 0x8c8672, side: THREE.DoubleSide }));
-      canopy.position.y = 4.2;
-      chute.add(canopy);
-      const flare = new THREE.Mesh(new THREE.SphereGeometry(0.09, 6, 4), new THREE.MeshBasicMaterial({ color: 0xff3a22, fog: false }));
-      flare.position.set(0.3, 0.8, 0.3);
-      g.add(box, band, chute, flare);
+      const { g, chute } = buildSupplyCrate();
       this.airCrate = { g, chute, x, y, z, t: kind === 4 ? AIRDROP.fall : 0, landed: kind === 4 };
       g.position.set(x, kind === 4 ? y : y + AIRDROP.drop, z);
       chute.visible = kind !== 4;
+      const heap = g.getObjectByName('heap');
+      if (heap) heap.visible = kind === 4;
       this.group.add(g);
     }
   }
@@ -418,17 +441,42 @@ export class ZombiesWorld {
         c.landed = true;
         c.g.rotation.z = 0;
         c.chute.visible = false;
+        const heap = c.g.getObjectByName('heap');
+        if (heap) heap.visible = true;
         this.onCrateLand(c.x, c.y, c.z);
       }
     }
     pointLights.steady('airdrop', c.x, c.g.position.y + 1, c.z, 0xff3a22, c.landed ? 1.6 : 2.2, c.landed ? 7 : 12);
   }
 
-  updateDrops(dt: number) {
+  updateDrops(dt: number, cam?: THREE.Vector3) {
     this.updateAir(dt);
-    // The generator's work lamp: always on, so you find the side room by the bunker door.
+    // The generator's work lamp: always on, so you find the side room by the bunker door (lit only while you're near
+    // enough to see it: the shader takes six point lights).
     const [lx, ly, lz] = GENERATOR.lamp;
-    pointLights.steady('generator', lx, ly, lz, 0xffc27a, 1.6, 7);
+    const near = !cam || Math.hypot(cam.x - lx, cam.z - lz) < 30;
+    if (near) pointLights.steady('generator', lx, ly, lz, 0xffc27a, 1.6, 7);
+    const on = this.power === POWER_ON;
+    if (near && on) pointLights.steady('bunker', 0, -2.1, 2.2, 0xffd9a0, 1.5, 9); // the bunker's lights, on the generator
+    const gen = this.gen;
+    if (gen) {
+      gen.t += dt;
+      if (on) {
+        gen.fly.rotation.x += dt * 14;
+        gen.body.position.y = Math.sin(gen.t * 60) * 0.004; // running: a fine shake
+      }
+      const blink = this.power === POWER_READY ? (Math.sin(gen.t * 6) > 0 ? 1 : 0.25) : 1;
+      gen.bulb.color.setHex(on ? 0x7fe08a : this.power === POWER_READY ? 0xffb340 : 0x3a2a20).multiplyScalar(blink);
+    }
+    for (const d of this.ironDoors.values()) {
+      if (d.t !== d.target) {
+        d.t = d.target > d.t ? Math.min(d.target, d.t + dt / 2.2) : 0;
+        const k = d.t * d.t * (3 - 2 * d.t);
+        d.slab.position.y = k * d.h;
+        d.slab.visible = d.t < 1;
+      }
+      d.lamp.color.setHex(on ? 0xffd9a0 : 0x6a1a14);
+    }
     for (const d of this.drops.values()) {
       d.t += dt;
       if (d.flying) {
@@ -453,6 +501,13 @@ export class ZombiesWorld {
       o.x = (b[0] + b[3]) / 2; o.y = b[4] + 0.7; o.z = (b[2] + b[5]) / 2; o.open = !!this.exitOpen[e];
     });
     return k;
+  }
+
+  /** The generator, while it's waiting to be started (its marker), or null. */
+  get generatorMark(): { x: number; y: number; z: number } | null {
+    if (this.power !== POWER_READY) return null;
+    const b = GENERATOR.box;
+    return { x: (b[0] + b[3]) / 2, y: b[4] + 0.9, z: (b[2] + b[5]) / 2 };
   }
 
   /** The airdrop crate once it's down (for its marker), or null. */
@@ -503,7 +558,16 @@ function buildBlocker(g: GateDef, m: Mats): THREE.Group {
     mesh.rotation.z = rz;
     inner.add(mesh);
   };
-  if (g.kind === 'gate') {
+  if (g.id === 'collapse') {
+    // The bunker's collapse, covered over: timber beams laid across the hole, sandbags weighing them down.
+    const across = alongX ? z1 - z0 : x1 - x0;
+    for (let x = -len / 2 + 0.17, k = 0; x < len / 2; x += 0.34, k++) {
+      add(new THREE.BoxGeometry(0.28, 0.16, across + 0.5), k % 3 ? m.dark : m.wood, x, h - 0.08 + (k % 2) * 0.02, 0, (k % 2 ? 1 : -1) * 0.02);
+    }
+    for (let x = -len / 2 + 0.4, k = 0; x < len / 2 - 0.2; x += 0.55 + (k % 3) * 0.2, k++) {
+      add(new THREE.BoxGeometry(0.5, 0.2, 0.34), k % 2 ? m.bag : m.bagDark, x, h + 0.1, ((k * 7) % 5 - 2) * 0.25, (k % 2 ? 1 : -1) * 0.05);
+    }
+  } else if (g.kind === 'gate') {
     const n = Math.round(len / 0.22);
     for (let i = 0; i < n; i++) add(new THREE.BoxGeometry(len / n - 0.02, h - Math.random() * 0.15, thick * 0.6), i % 2 ? m.wood : m.dark, -len / 2 + (i + 0.5) * (len / n), h / 2, 0);
     for (const y of [0.35, 0.75]) add(new THREE.BoxGeometry(len, 0.14, thick * 0.4), m.dark, 0, h * y, -thick * 0.35);
@@ -758,7 +822,21 @@ function rackDark(): THREE.MeshLambertMaterial {
 }
 
 /** What E does where you stand (the HUD prompt). `hold`: a buy-style hold (the HUD fills a bar while you hold E). */
-export interface Prompt { key: string; text: string; cost?: number; ok: boolean; progress?: number; hold?: boolean }
+export interface Prompt {
+  key: string; text: string; cost?: number; ok: boolean; progress?: number; hold?: boolean;
+  /** Seconds to hold (default BUY_HOLD). */
+  holdTime?: number;
+  /**
+   * How much it matters (owner, 2026-12-16: opening an area or fixing a barricade has to look different from topping
+   * up ammo, at a glance). area / repair / power / revive / weapon / supplies get a card and a tag over the text;
+   * ammo and use are plain, smaller, with a quiet line under them.
+   */
+  kind?: 'area' | 'repair' | 'power' | 'revive' | 'weapon' | 'supplies' | 'ammo' | 'use';
+  /** The card's tag (major kinds; defaults by kind). */
+  tag?: string;
+  /** The quiet line under a minor prompt. */
+  sub?: string;
+}
 
 /**
  * An exit gate's frame (owner, 2026-12-15): two crossed-timber trestles with a rail between, wrapped in wire strands.
@@ -891,39 +969,340 @@ function lampGlowMaterial(): THREE.SpriteMaterial {
   return LAMP_GLOW;
 }
 
-/** The generator: a squat engine on skids with a fuel tank, a flywheel and an exhaust, and a caged work lamp above. */
-function buildGenerator(m: Mats): THREE.Group {
-  const [x0, y0, z0, x1, y1, z1] = GENERATOR.box;
+/** The generator's moving parts: the body (shakes when running), the flywheel, the status bulb (dead, ready, on). */
+interface GeneratorParts { g: THREE.Group; body: THREE.Group; fly: THREE.Object3D; bulb: THREE.MeshBasicMaterial; t: number }
+
+/**
+ * The generator (owner, 2026-12-16: low poly, but it has to look like a machine): an olive-drab engine on a steel
+ * skid, a radiator grille at one end, a fuel tank strapped on top, a control panel with two gauges and a status bulb
+ * facing the tunnel, a spoked flywheel, an exhaust with a muffler, a caged work lamp hanging over it, and a cable run
+ * along the floor to the bunker's iron door (what it powers).
+ */
+function buildGenerator(): GeneratorParts {
+  const [x0, y0, z0, x1, , z1] = GENERATOR.box;
+  const g = new THREE.Group();
+  const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+  g.position.set(cx, y0, cz);
+  const body = new THREE.Group();
+  g.add(body);
+  const olive = new THREE.MeshLambertMaterial({ color: 0x545a40 });
+  const oliveLt = new THREE.MeshLambertMaterial({ color: 0x666d4c });
+  const steel = new THREE.MeshLambertMaterial({ color: 0x2c2f33 });
+  const pale = new THREE.MeshLambertMaterial({ color: 0xb3aa8c });
+  const box = (parent: THREE.Object3D, w: number, h: number, d: number, mat: THREE.Material, x: number, y: number, z: number) => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    mesh.position.set(x, y, z);
+    parent.add(mesh);
+    return mesh;
+  };
+  const cyl = (parent: THREE.Object3D, r: number, len: number, mat: THREE.Material, x: number, y: number, z: number, axis: 'x' | 'y' | 'z', seg = 10) => {
+    const geo = new THREE.CylinderGeometry(r, r, len, seg);
+    if (axis === 'x') geo.rotateZ(Math.PI / 2);
+    if (axis === 'z') geo.rotateX(Math.PI / 2);
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(x, y, z);
+    parent.add(mesh);
+    return mesh;
+  };
+  // Skid: two rails and three cross members.
+  for (const s of [-1, 1]) box(body, 0.09, 0.1, 1.38, steel, s * 0.38, 0.05, 0);
+  for (const z of [-0.55, 0, 0.55]) box(body, 0.84, 0.05, 0.08, steel, 0, 0.12, z);
+  // Engine block, a pale band round its foot, the radiator at the +z end.
+  box(body, 0.74, 0.5, 0.92, olive, 0, 0.4, -0.12);
+  box(body, 0.76, 0.06, 0.94, pale, 0, 0.19, -0.12);
+  box(body, 0.8, 0.58, 0.1, steel, 0, 0.43, 0.42);
+  for (let k = 0; k < 6; k++) box(body, 0.68, 0.025, 0.03, oliveLt, 0, 0.2 + k * 0.08, 0.485);
+  // Fuel tank on top: strapped, with a filler cap.
+  cyl(body, 0.19, 0.9, oliveLt, 0, 0.86, -0.12, 'z', 12);
+  for (const z of [-0.42, 0.18]) cyl(body, 0.198, 0.05, steel, 0, 0.86, z, 'z', 12);
+  cyl(body, 0.05, 0.08, steel, 0.06, 1.07, -0.3, 'y', 8);
+  // Control panel on the side facing the tunnel (−x): two gauges and the status bulb.
+  box(body, 0.05, 0.36, 0.46, steel, -0.395, 0.44, -0.3);
+  const gaugeFace = new THREE.MeshBasicMaterial({ color: 0x8f8a78 });
+  for (const z of [-0.42, -0.24]) {
+    cyl(body, 0.065, 0.02, gaugeFace, -0.425, 0.5, z, 'x', 12);
+    box(body, 0.012, 0.045, 0.008, steel, -0.437, 0.515, z + 0.01).rotation.x = 0.6; // the needle
+  }
+  const bulb = new THREE.MeshBasicMaterial({ color: 0x3a2a20 });
+  const b = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), bulb);
+  b.position.set(-0.43, 0.36, -0.12);
+  body.add(b);
+  box(body, 0.03, 0.03, 0.1, pale, -0.43, 0.36, -0.42); // the start switch
+  // Flywheel with spokes (turns when it's running), behind a guard.
+  const fly = new THREE.Group();
+  fly.position.set(-0.43, 0.42, 0.24);
+  body.add(fly);
+  cyl(fly, 0.22, 0.06, steel, 0, 0, 0, 'x', 14);
+  for (let k = 0; k < 3; k++) box(fly, 0.075, 0.4, 0.035, pale, -0.005, 0, 0).rotation.x = (k * Math.PI) / 3;
+  cyl(fly, 0.05, 0.08, oliveLt, -0.01, 0, 0, 'x', 8);
+  // Exhaust: up from the block, a muffler, a bend towards the wall.
+  cyl(body, 0.04, 0.45, steel, 0.22, 0.85, 0.2, 'y', 8);
+  cyl(body, 0.075, 0.28, steel, 0.22, 1.12, 0.2, 'y', 10);
+  cyl(body, 0.035, 0.22, steel, 0.33, 1.28, 0.2, 'x', 8);
+  // The work lamp: a cord from the roof, a shade, a caged bulb (the light itself is GENERATOR.lamp, lit per frame).
+  const [lx, ly, lz] = GENERATOR.lamp;
+  const lp = new THREE.Vector3(lx - cx, ly - y0, lz - cz);
+  box(g, 0.015, 2.4 - lp.y - 0.12, 0.015, steel, lp.x, (2.4 + lp.y + 0.12) / 2, lp.z);
+  const shade = new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.12, 10, 1, true), new THREE.MeshLambertMaterial({ color: 0x2a2c30, side: THREE.DoubleSide }));
+  shade.position.set(lp.x, lp.y + 0.1, lp.z);
+  g.add(shade);
+  const lampBulb = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffd9a0 }));
+  lampBulb.position.copy(lp);
+  g.add(lampBulb);
+  const cage = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.16, 0.15), new THREE.MeshLambertMaterial({ color: 0x2a2c30, wireframe: true }));
+  cage.position.set(lp.x, lp.y - 0.02, lp.z);
+  g.add(cage);
+  const glow = new THREE.Sprite(lampGlowMaterial());
+  glow.scale.setScalar(0.9);
+  glow.position.copy(lp);
+  g.add(glow);
+  // The cable to the bunker door: out of the panel, along the floor to the tunnel, down it to the door, up the wall.
+  const cable = new THREE.MeshLambertMaterial({ color: 0x141517 });
+  const pts: [number, number][] = [[x0 - 0.06, cz - 0.3], [0.78, cz - 0.3], [0.78, 6.85]];
+  for (let k = 0; k + 1 < pts.length; k++) {
+    const [ax, az] = pts[k]!, [bx, bz] = pts[k + 1]!;
+    const len = Math.hypot(bx - ax, bz - az);
+    const seg = box(g, Math.abs(bx - ax) > 0.01 ? len + 0.04 : 0.04, 0.035, Math.abs(bz - az) > 0.01 ? len + 0.04 : 0.04, cable, (ax + bx) / 2 - cx, 0.018, (az + bz) / 2 - cz);
+    seg.rotation.y = 0;
+  }
+  box(g, 0.04, 1.9, 0.04, cable, 0.78 - cx, 0.95, 6.85 - cz); // up the wall beside the door
+  return { g, body, fly, bulb, t: 0 };
+}
+
+/** An iron door: the slab (rolls up into the roof), its travel (m), how far it's gone (0..1, target), and its lamp. */
+interface IronDoor { g: THREE.Group; slab: THREE.Group; lamp: THREE.MeshBasicMaterial; h: number; t: number; target: number }
+
+/**
+ * The bunker's iron door (owner, 2026-12-16): a steel frame in the tunnel mouth, a riveted slab with ribs and a
+ * handwheel, a pale hazard band at its foot, and a lamp over it (dim red without power, warm once the generator runs).
+ * Opening, the slab rolls up into the roof.
+ */
+function buildIronDoor(gate: GateDef): IronDoor {
+  const [x0, y0, z0, x1, y1, z1] = gate.box;
   const g = new THREE.Group();
   g.position.set((x0 + x1) / 2, y0, (z0 + z1) / 2);
-  const w = x1 - x0, h = y1 - y0, d = z1 - z0;
-  const steel = new THREE.MeshLambertMaterial({ color: 0x4a4f48 });
-  const dark = new THREE.MeshLambertMaterial({ color: 0x23262a });
-  const add = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number) => {
-    const mesh = new THREE.Mesh(geo, mat);
+  const w = x1 - x0, h = y1 - y0;
+  const side = Math.sign(z0 + z1) || 1; // the tunnel side (+z for the south door)
+  const iron = new THREE.MeshLambertMaterial({ color: 0x3d4145 });
+  const ironDk = new THREE.MeshLambertMaterial({ color: 0x26292c });
+  const band = new THREE.MeshLambertMaterial({ color: 0x8a7d55 });
+  const box = (parent: THREE.Object3D, bw: number, bh: number, bd: number, mat: THREE.Material, x: number, y: number, z: number) => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bd), mat);
+    mesh.position.set(x, y, z);
+    parent.add(mesh);
+    return mesh;
+  };
+  // Frame: jambs and a lintel, proud of the earth on the tunnel side.
+  for (const s of [-1, 1]) box(g, 0.14, h, 0.36, ironDk, s * (w / 2 - 0.07), h / 2, 0);
+  box(g, w, 0.2, 0.36, ironDk, 0, h - 0.1, 0);
+  // The slab.
+  const slab = new THREE.Group();
+  g.add(slab);
+  const sw = w - 0.2, sh = h - 0.2;
+  box(slab, sw, sh, 0.12, iron, 0, sh / 2, 0);
+  for (const f of [-1, 1]) {
+    for (const y of [0.45, sh / 2, sh - 0.45]) box(slab, sw - 0.1, 0.1, 0.05, ironDk, 0, y, f * 0.08);
+    // Rivets down both edges.
+    for (let k = 0; k < 9; k++) for (const s of [-1, 1]) box(slab, 0.035, 0.035, 0.02, ironDk, s * (sw / 2 - 0.08), 0.15 + k * ((sh - 0.3) / 8), f * 0.07);
+    // A hazard band along the foot.
+    for (let k = 0; k < 6; k++) {
+      const stripe = box(slab, 0.14, 0.22, 0.012, band, -sw / 2 + 0.16 + k * ((sw - 0.32) / 5), 0.16, f * 0.066);
+      stripe.rotation.z = 0.6;
+    }
+  }
+  // Handwheel on the tunnel side.
+  const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.022, 6, 14), ironDk);
+  wheel.position.set(0, sh * 0.48, side * 0.13);
+  slab.add(wheel);
+  for (let k = 0; k < 2; k++) box(slab, 0.34, 0.025, 0.025, ironDk, 0, sh * 0.48, side * 0.13).rotation.z = k * Math.PI / 2;
+  // The lamp over the door, on the tunnel side.
+  const lamp = new THREE.MeshBasicMaterial({ color: 0x6a1a14 });
+  box(g, 0.24, 0.12, 0.1, ironDk, 0, h - 0.1, side * 0.22);
+  const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.06, 0.04), lamp);
+  bulb.position.set(0, h - 0.13, side * 0.28);
+  g.add(bulb);
+  return { g, slab, lamp, h: h * 0.72, t: 0, target: 0 };
+}
+
+/**
+ * White chalk arrows on the tunnel walls (owner, 2026-12-16: hand drawn, not a perfect sign) pointing the way to the
+ * bunker door: down the middle tunnel and along both halves of the cross tunnel. Unlit (dimmed) so they read in the
+ * dark, the way chalk catches what little light there is.
+ */
+function buildChalkArrows(): THREE.Group {
+  const out = new THREE.Group();
+  const mat = new THREE.MeshBasicMaterial({ map: chalkTexture(), color: 0xa9a7a0, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 });
+  const geo = new THREE.PlaneGeometry(0.95, 0.48);
+  const put = (x: number, y: number, z: number, yaw: number, flip: boolean, tilt: number) => {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(x, y, z);
+    m.rotation.set(0, yaw, tilt);
+    if (flip) m.scale.x = -1;
+    out.add(m);
+  };
+  // Middle tunnel (x −1…1, south of the bunker): on its west wall, facing +x; the arrow's right is −z (to the door).
+  for (const [z, t] of [[17.2, 0.05], [12.9, -0.04], [10.4, 0.03], [7.7, -0.02]] as const) put(-0.985, -2.75, z, Math.PI / 2, false, t);
+  // Cross tunnel (z 14…16): on its north wall (z 16), facing −z; the arrow's right is −x, so the west half is flipped.
+  for (const [x, t] of [[5.2, 0.04], [13, -0.03], [20.6, 0.05]] as const) {
+    put(x, -2.75, 15.985, Math.PI, false, t);
+    put(-x, -2.75, 15.985, Math.PI, true, -t);
+  }
+  return out;
+}
+
+let CHALK: THREE.CanvasTexture | null = null;
+/** A rough chalk arrow pointing right: a few wobbly passes per stroke, then rubbed out in specks. */
+function chalkTexture(): THREE.CanvasTexture {
+  if (CHALK) return CHALK;
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 128;
+  const x = c.getContext('2d')!;
+  let seed = 23;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  x.lineCap = 'round';
+  x.lineJoin = 'round';
+  const stroke = (pts: [number, number][]) => {
+    for (let pass = 0; pass < 4; pass++) {
+      x.strokeStyle = `rgba(240,238,230,${0.35 + rnd() * 0.25})`;
+      x.lineWidth = 5 + rnd() * 4;
+      x.beginPath();
+      pts.forEach(([px, py], k) => {
+        const jx = px + (rnd() - 0.5) * 5, jy = py + (rnd() - 0.5) * 5;
+        if (k === 0) x.moveTo(jx, jy);
+        else x.lineTo(jx, jy);
+      });
+      x.stroke();
+    }
+  };
+  stroke([[22, 70], [90, 66], [160, 64], [214, 62]]); // the shaft, a little uneven
+  stroke([[176, 26], [200, 46], [218, 62]]); // the head
+  stroke([[218, 62], [196, 84], [172, 104]]);
+  // Chalk doesn't cover: rub out specks all over.
+  x.globalCompositeOperation = 'destination-out';
+  for (let k = 0; k < 900; k++) {
+    x.fillStyle = `rgba(0,0,0,${0.3 + rnd() * 0.6})`;
+    x.fillRect(rnd() * 256, rnd() * 128, 1 + rnd() * 2, 1 + rnd() * 2);
+  }
+  CHALK = new THREE.CanvasTexture(c);
+  CHALK.colorSpace = THREE.SRGBColorSpace;
+  return CHALK;
+}
+
+/**
+ * The airdrop (owner, 2026-12-16: better looking, still low poly): a wooden crate on a pallet with dark edge
+ * battens, two steel straps and a stencilled band; under a parachute of alternating gores with its rigging lines down
+ * to the crate; a red flare burning on top. Once down, the canopy lies collapsed beside it ('heap').
+ */
+function buildSupplyCrate(): { g: THREE.Group; chute: THREE.Group } {
+  const g = new THREE.Group();
+  const wood = new THREE.MeshLambertMaterial({ color: 0x5f5a40 });
+  const edge = new THREE.MeshLambertMaterial({ color: 0x34301f });
+  const strap = new THREE.MeshLambertMaterial({ color: 0x1e1f21 });
+  const box = (w: number, h: number, d: number, mat: THREE.Material, x: number, y: number, z: number) => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
     mesh.position.set(x, y, z);
     g.add(mesh);
     return mesh;
   };
-  for (const s of [-1, 1]) add(new THREE.BoxGeometry(w, 0.1, 0.12), paleWood(), 0, 0.05, s * (d / 2 - 0.1)); // skids
-  add(new THREE.BoxGeometry(w * 0.8, h * 0.55, d * 0.75), steel, 0, 0.1 + h * 0.275, 0); // engine block
-  add(new THREE.CylinderGeometry(0.2, 0.2, d * 0.7, 12).rotateX(Math.PI / 2), m.metal, 0, 0.1 + h * 0.7, 0); // fuel tank
-  const fly = add(new THREE.CylinderGeometry(0.28, 0.28, 0.08, 14).rotateZ(Math.PI / 2), dark, -w / 2 + 0.02, 0.1 + h * 0.32, d * 0.18); // flywheel, facing the tunnel
-  fly.rotation.x = 0.3;
-  add(new THREE.CylinderGeometry(0.045, 0.045, 0.7, 8), dark, w * 0.25, 0.1 + h * 0.55 + 0.35, -d * 0.3); // exhaust
-  // The work lamp: a caged bulb on a bracket over it (the light itself is GENERATOR.lamp, lit every frame).
-  const [lx, ly, lz] = GENERATOR.lamp;
-  const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffd9a0 }));
-  bulb.position.set(lx - g.position.x, ly - g.position.y, lz - g.position.z);
-  g.add(bulb);
-  const cage = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.2, 0.18), new THREE.MeshLambertMaterial({ color: 0x2a2c30, wireframe: true }));
-  cage.position.copy(bulb.position);
-  g.add(cage);
-  const glow = new THREE.Sprite(lampGlowMaterial());
-  glow.scale.setScalar(0.9);
-  glow.position.copy(bulb.position);
-  g.add(glow);
-  return g;
+  // Pallet: three runners and the deck.
+  for (const x of [-0.42, 0, 0.42]) box(0.1, 0.1, 1.0, edge, x, 0.05, 0);
+  box(1.0, 0.04, 1.0, wood, 0, 0.12, 0);
+  // The crate and its edge battens.
+  const W = 0.9, H = 0.72, y0 = 0.14;
+  box(W, H, W, wood, 0, y0 + H / 2, 0);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(0.07, H + 0.02, 0.07, edge, sx * W / 2, y0 + H / 2, sz * W / 2);
+  for (const y of [y0, y0 + H]) for (const s of [-1, 1]) {
+    box(W + 0.06, 0.07, 0.07, edge, 0, y, s * W / 2);
+    box(0.07, 0.07, W + 0.06, edge, s * W / 2, y, 0);
+  }
+  // Straps over the top and down the sides.
+  for (const x of [-0.22, 0.22]) {
+    box(0.06, 0.02, W + 0.04, strap, x, y0 + H + 0.01, 0);
+    for (const s of [-1, 1]) box(0.06, H, 0.02, strap, x, y0 + H / 2, s * (W / 2 + 0.012));
+  }
+  // A stencilled band on two sides.
+  const sten = new THREE.MeshBasicMaterial({ map: stencilTexture(), transparent: true, color: 0x9d9784 });
+  for (const s of [-1, 1]) {
+    const p = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.2), sten);
+    p.position.set(s * (W / 2 + 0.002), y0 + H * 0.55, 0);
+    p.rotation.y = s * Math.PI / 2;
+    g.add(p);
+  }
+  // The flare on top: a stick and a red glow.
+  box(0.05, 0.16, 0.05, strap, 0.3, y0 + H + 0.08, 0.3);
+  const flare = new THREE.Mesh(new THREE.SphereGeometry(0.07, 6, 4), new THREE.MeshBasicMaterial({ color: 0xff3a22, fog: false }));
+  flare.position.set(0.3, y0 + H + 0.2, 0.3);
+  g.add(flare);
+  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: lampGlowMaterial().map, color: 0xff5a3a, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }));
+  halo.scale.setScalar(1.2);
+  halo.position.copy(flare.position);
+  g.add(halo);
+  // The parachute: gores in two colours, rigging lines from its rim to the crate's corners.
+  const chute = new THREE.Group();
+  const R = 2.3, top = 4.4;
+  const canopyGeo = new THREE.SphereGeometry(R, 12, 4, 0, Math.PI * 2, 0, Math.PI / 2.3).toNonIndexed();
+  const pos = canopyGeo.getAttribute('position');
+  const cols = new Float32Array(pos.count * 3);
+  const ca = new THREE.Color(0x8f8a73), cb = new THREE.Color(0x5f6448);
+  for (let v = 0; v < pos.count; v += 3) {
+    const mx = (pos.getX(v) + pos.getX(v + 1) + pos.getX(v + 2)) / 3, mz = (pos.getZ(v) + pos.getZ(v + 1) + pos.getZ(v + 2)) / 3;
+    const seg = Math.floor(((Math.atan2(mz, mx) + Math.PI) / (Math.PI * 2)) * 12);
+    const c = seg % 2 ? ca : cb;
+    for (let k = 0; k < 3; k++) cols.set([c.r, c.g, c.b], (v + k) * 3);
+  }
+  canopyGeo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+  const canopy = new THREE.Mesh(canopyGeo, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, flatShading: true }));
+  canopy.position.y = top - R * Math.cos(Math.PI / 2.3);
+  canopy.scale.y = 0.7;
+  chute.add(canopy);
+  const rimY = canopy.position.y + R * Math.cos(Math.PI / 2.3) * 0.7, rimR = R * Math.sin(Math.PI / 2.3);
+  const line: number[] = [];
+  for (let k = 0; k < 8; k++) {
+    const a = (k / 8) * Math.PI * 2;
+    const cx = Math.sign(Math.cos(a)) * W / 2 * (Math.abs(Math.cos(a)) > 0.3 ? 1 : 0), cz = Math.sign(Math.sin(a)) * W / 2 * (Math.abs(Math.sin(a)) > 0.3 ? 1 : 0);
+    line.push(Math.cos(a) * rimR, rimY, Math.sin(a) * rimR, cx, y0 + H, cz);
+  }
+  const lines = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(line, 3)), new THREE.LineBasicMaterial({ color: 0x6f6b5c }));
+  chute.add(lines);
+  g.add(chute);
+  // Collapsed on the ground beside it, once it's down.
+  // (a few crumpled folds of the two cloths, low and dark, trailing off one side)
+  const heap = new THREE.Group();
+  heap.name = 'heap';
+  heap.visible = false;
+  const fold = (r: number, x: number, z: number, sx: number, sy: number, sz: number, c: number, ry: number) => {
+    const m = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 0), new THREE.MeshLambertMaterial({ color: c, flatShading: true }));
+    m.position.set(x, r * sy * 0.45, z);
+    m.scale.set(sx, sy, sz);
+    m.rotation.y = ry;
+    heap.add(m);
+  };
+  fold(0.45, 0.85, 0.2, 1.4, 0.2, 1.0, 0x5c5949, 0.4);
+  fold(0.38, 1.4, -0.15, 1.3, 0.17, 0.85, 0x43473a, 1.1);
+  fold(0.32, 1.85, 0.3, 1.2, 0.15, 0.95, 0x5c5949, 2.0);
+  g.add(heap);
+  return { g, chute };
+}
+
+let STENCIL: THREE.CanvasTexture | null = null;
+/** "SUPPLIES" sprayed through a stencil (gaps in the letters), with a bar under it. */
+function stencilTexture(): THREE.CanvasTexture {
+  if (STENCIL) return STENCIL;
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 80;
+  const x = c.getContext('2d')!;
+  x.fillStyle = '#e8e2cc';
+  x.font = '900 44px Impact, "Arial Black", sans-serif';
+  x.textAlign = 'center';
+  x.textBaseline = 'middle';
+  x.fillText('SUPPLIES', 128, 34);
+  x.fillRect(30, 64, 196, 6);
+  // The stencil's bridges: thin gaps through every letter.
+  x.globalCompositeOperation = 'destination-out';
+  for (let k = 0; k < 9; k++) x.fillRect(22 + k * 26, 30, 4, 8);
+  STENCIL = new THREE.CanvasTexture(c);
+  STENCIL.colorSpace = THREE.SRGBColorSpace;
+  return STENCIL;
 }
 
 interface WallGun { holder: THREE.Group; outline: THREE.Mesh | null; box: THREE.Box3 | null }
