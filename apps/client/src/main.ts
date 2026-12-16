@@ -36,6 +36,10 @@ interface LoadCard {
   map?: string;
   sub?: string;
   art?: string;
+  /** Facts under the name: [icon, text]; icons: day, night, rain, size, players. */
+  meta?: [string, string][];
+  /** BETA tag on the picture (Zombies). */
+  beta?: boolean;
   /** Tip pool: 'z' Zombies, 't' Team Deathmatch, '' any. */
   tip?: string;
 }
@@ -448,8 +452,13 @@ function loadCard(mode: LoadMode | null, where: Where | null): LoadCard {
     ? (VARIANTS.find((x) => x.map === where.map && x.time === (where.time ?? 'day') && x.weather === (where.weather ?? 'clear')) ??
       VARIANTS.find((x) => x.map === where.map))
     : undefined;
-  if (!v) return { label: 'Joining the game', mode: modeName, tip };
-  return { label: 'Loading', mode: modeName, map: v.name, sub: v.blurb, art: v.thumb, tip };
+  const beta = mode === 'zombies';
+  if (!v) return { label: 'Joining the game', mode: modeName, tip, beta };
+  const meta: [string, string][] = [[v.time, v.time === 'night' ? 'Night' : 'Day']];
+  if (v.weather === 'rain') meta.push(['rain', 'Storm']);
+  meta.push(['size', `${v.size[0]} × ${v.size[1]} m`]);
+  if (mode === 'practice') meta.push(['players', 'Just you']);
+  return { label: 'Loading', mode: modeName, map: v.name, sub: v.blurb, art: v.art, meta, beta, tip };
 }
 
 /** Where a listed room plays, and its mode (so a join by code still preloads the right map). */
@@ -750,7 +759,7 @@ async function warmUp() {
     await idle(500);
   };
   await quiet();
-  await Promise.all([initPhysics(), preloadSteps(), ...VARIANTS.map((v) => preloadImage(v.thumb))]);
+  await Promise.all([initPhysics(), preloadSteps(), ...VARIANTS.flatMap((v) => [preloadImage(v.thumb), preloadImage(v.art)])]);
   // Every model: all guns with their suppressors and attachments (customize, other players, wall-buys).
   await quiet();
   await preloadWeaponFiles(ALL_GUNS.flatMap((id) => modelFilesFor(id)));

@@ -33,8 +33,10 @@ export interface MapVariant extends MapPick {
   id: string;
   name: string;
   blurb: string;
-  /** Card image under /maps/thumbs/. */
+  /** Card image under /maps/thumbs/ (640 × 400). */
   thumb: string;
+  /** Wide picture for big panels and the loading tablet, under /maps/art/ (1600 × 700, rendered in the game). */
+  art: string;
   /** Playable area, metres. */
   size: [number, number];
 }
@@ -53,6 +55,7 @@ export function mapVariants(): MapVariant[] {
           name: def.name,
           blurb: BLURB[id]?.[key] ?? '',
           thumb: `/maps/thumbs/${id}-${key}.jpg`,
+          art: `/maps/art/${id}-${key}.webp`,
           size: def.size,
         };
       }),

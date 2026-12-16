@@ -55,6 +55,20 @@ Measured on the production build with a throttled 10 Mbps connection (headless C
 - **Models** stay plain `.glb` on disk (tools read them); the playtest server gzips them on the fly (3.2 → 0.9 MB)
   in `vite.config.ts` `previewServing`. A real host (M5) should do the same.
 
+## The match loading tablet and map art (2026-12-16)
+
+- Same layout language as the tablet's own pages: the title bar (logo, a LOADING tab on the divider, signal and
+  battery), the map's picture full width like the PLAY / MATCH heroes (mode chip, big name, its line, facts: time,
+  storm, size; BETA on Zombies; a slow 16 s drift), then the progress and a tip as stat-style tiles. Boot keeps the
+  big logo.
+- **Map art** `public/maps/art/<variant>.webp` (1600 × 700, 15 to 40 KB): rendered from the real game (baked light,
+  lamps, rain; the storm at a lightning flash), used by the loading tablet and every big hero (PLAY map / host /
+  practice pages, MATCH tab). The card thumbnails `public/maps/thumbs/*.jpg` (640 × 400) are crops of the same renders.
+  Mudline night is brightened (×2.7) so it reads. Views: Saffron from the north wall over the fountain
+  (−8, 9, −38 → 2, 1, 0); Mudline from behind the wire by the east sap (12, 3, −22 → 23, 1, 0). To redo one: load the
+  menu on the dev server, `setMap` the variant, override `updateMenuCamera` with the view, hide the DOM and screenshot
+  the canvas at 1920 × 840.
+
 ## Caching
 
 - Built code under `/assets/` has hashed names: `Cache-Control: immutable` for a year (playtest server).

@@ -421,7 +421,7 @@ export class LoadoutPanel {
       return `<div class="pr-gun"><small>${slot}</small>${pic ? `<img alt="" src="${pic}">` : '<i></i>'}<b>${WEAPONS[id]?.name ?? id}</b></div>`;
     };
     this.boardEl.innerHTML =
-      `<div class="pr-hero"><img alt="" src="${v?.thumb ?? ''}"><div class="pr-hero-info"><span class="tab-chip">PRACTICE</span><b>${p.map.toUpperCase()}</b>` +
+      `<div class="pr-hero"><img alt="" src="${v?.art ?? ''}"><div class="pr-hero-info"><span class="tab-chip">PRACTICE</span><b>${p.map.toUpperCase()}</b>` +
       `<span class="pr-hero-t">${v ? pickIcons(v) : ''}<em>Just you and the straw dummies</em></span></div></div>` +
       `<div class="pr-stats">` +
       tile('DUMMIES DOWN', String(p.targets), 'they get back up') +

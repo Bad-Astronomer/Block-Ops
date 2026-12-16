@@ -333,7 +333,7 @@ export class PlayTablet {
     const pick = this.choice(m, maps.length > 1);
     const total = this.playing(m);
     const hero = pick
-      ? this.hero(pick.thumb, pick.name, pick.blurb, `${m.name.toLowerCase()} · ${pick.size[0]} × ${pick.size[1]} m`, pickIcons(pick))
+      ? this.hero(pick.art, pick.name, pick.blurb, `${m.name.toLowerCase()} · ${pick.size[0]} × ${pick.size[1]} m`, pickIcons(pick))
       : this.hero(m.art, 'Any map', 'Drops you into whichever game is busiest, on any of these maps.', m.name.toLowerCase());
     // Hosted games in this mode (under the maps).
     const hosted = this.host.rooms().filter((r) => r.metadata?.hosted && r.metadata.mode === m.meta);
@@ -377,7 +377,7 @@ export class PlayTablet {
     // The rules sit over a dimmed preview of the chosen map.
     const left = document.createElement('div');
     left.className = 'pt-hero pt-hero-form';
-    left.innerHTML = `<img alt="" src="${pick.thumb}">`;
+    left.innerHTML = `<img alt="" src="${pick.art}">`;
     const opt = (vals: [string, string][], sel: string) => vals.map(([v, t]) => `<option value="${v}"${v === sel ? ' selected' : ''}>${t}</option>`).join('');
     const form = document.createElement('div');
     form.className = 'pt-form';
@@ -412,7 +412,7 @@ export class PlayTablet {
   private renderPractice() {
     const key: ModeDef = { ...MODES[0]!, id: 'practice' as ModeId, maps: () => true };
     const pick = this.choice(key, false)!;
-    const hero = this.hero(pick.thumb, pick.name, pick.blurb, `practice · ${pick.size[0]} × ${pick.size[1]} m`, pickIcons(pick));
+    const hero = this.hero(pick.art, pick.name, pick.blurb, `practice · ${pick.size[0]} × ${pick.size[1]} m`, pickIcons(pick));
     const go = this.primary(ICON.target, 'START PRACTICE', `${pick.name} · just you and the dummies`, pickIcons(pick), () => this.host.practice(pick));
     this.page(hero, [this.mapList(key, false, () => this.show('practice', false))], null, go);
   }

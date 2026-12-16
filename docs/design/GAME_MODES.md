@@ -8,8 +8,8 @@ Owner decisions from 2026-12-12. Matches are sized for an **office break: about 
 day* (Saffron ☀, Saffron ☾, Mudline ☾; sun/moon icons, never "Day"/"Night" text). The rules below sit behind a
 **Room settings** button (gear) with a one-line summary; practice hides it. The last pick is remembered in the browser.
 Saffron ☀ is the default pick and the scene behind the main menu on boot. Arena was removed from play (owner, 2026-12-13).
-Cards come from `MAPS × timesOf()` (`ui/MapPicker.ts`); thumbnails are `public/maps/thumbs/<map>-<time>.jpg`, shot in
-`/mapview.html` with `mapview.markers(false)` and `mapview.shot(640, 400)`.
+Cards come from `MAPS × timesOf()` (`ui/MapPicker.ts`); thumbnails are `public/maps/thumbs/<map>-<time>.jpg`, crops of the
+in-game renders behind `public/maps/art/` (see LOADING.md).
 
 | Setting | Options | Default |
 |---|---|---|
