@@ -76,7 +76,8 @@ through the north trenches, call for extraction, and kill the boss up top while 
 ### Wave 10: the north spawn trench
 
 - The squad should have the **final door** open by the end of wave 9. Wave 10 is hard.
-- **The flamethrower**: a map-only wall-buy here.
+- ~~**The flamethrower**: a map-only wall-buy here.~~ Parked (owner, 2026-12-16): it moves to the finale's boss
+  fight, or gets swapped for a different weapon. Not decided.
 
 ### The finale (after wave 10)
 
@@ -148,8 +149,8 @@ up mid-fight, and F is ready-up). **Tap** for quick harmless things, **hold** fo
    grenades), the **fortress front line** (two corner barricades) and the **exit gates**.
 2. **The Crossing:** south generator, bunker lights + iron doors, the gas push, sealing the south, the north respawn.
 3. **The north:** north front line as a fortress, north comm trenches with the mounted MGs, escalating door prices, the
-   north spawn trench and the flamethrower.
-4. **The finale:** second generator, telephone, sirens, the quiet, the Major up top, the helicopter (spotlight + door
+   north spawn trench, the north ammo crate (built 2026-12-16; the flamethrower moved to part 4).
+4. **The finale** (and the flamethrower, or another weapon, for the boss fight): second generator, telephone, sirens, the quiet, the Major up top, the helicopter (spotlight + door
    gun), extraction and the "EXTRACTED" screen.
 
 Later: special ammo (phase 2), Endless (a room setting), Z4 (bot squadmates, special waves, more skins).
@@ -656,6 +657,18 @@ Owner, 2026-12-16 (the break and the surface):
     **Downed teammates get a red skull marker** with their name and distance. **A budget on positional sounds**
     (zombie footsteps capped at 6 per half second; past ~48 live sounds the minor ones are skipped, past 90 all
     positional ones) against the audio cutting out.
+80. Owner, 2026-12-16, **the north (campaign part 3)**: the ways on to the bunker (the tunnel barricade, both saps'
+    sandbags) cost **2,000**. The north's doors: off the north front line into each comm trench, **dearer each time
+    one is opened: 1,500 → 2,500 → 4,000**; on into the north spawn trench **6,000** (the last unlock). The two north
+    exits stay 1,500, the ammo crate stays cheap. When the south is sealed **the crate moves to the north front line**
+    and everyone gets a free refill from it again. **Mounted machine guns**, one at the back of each north comm trench
+    behind a low sandbag wall, aimed up it at the front line: broken until repaired (hold E 1.5 s, **750**, from wave 6
+    or once the south is sealed), a tap of E gets you on and off (you can't move; you look round 40° either side). 600
+    rounds a minute, 50 damage (×2 on the head), through up to 2 of the dead, endless ammo; **45 rounds in a row (4.5 s)
+    and it locks up too hot** until it has cooled right down (~2 s); a segmented HEAT bar shows it. Repaired once, they
+    stay working. Turned round at the gun (looking back at the spawn trench door behind it), E is for the door. On the
+    north side, guns nobody's on get an "MG" / "MG BROKEN" marker within 35 m. **The flamethrower is parked**: the
+    finale's boss fight, or a different weapon (not decided).
 71. **No way up during the break.** An exit gate can't be opened or cut between waves ("The way up stays shut between
     waves"); closing one still works. The surface is only ever reached during a wave, under the guns.
 72. **The generator is the objective.** Once wave 5 is over the break doesn't count down (no ready-up either): the

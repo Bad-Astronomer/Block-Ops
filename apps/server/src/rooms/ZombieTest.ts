@@ -1,6 +1,6 @@
 import { Shelling } from './Shelling.ts';
 import { GunDrops, PICKUP_R, type GunItem } from './GunDrops.ts';
-import { upTopAt, CROSSING, gasFront, SHELL_WHISTLE, atGenerator, GENERATOR, POWER_DEAD, POWER_READY, POWER_ON,
+import { MG, MG_POSTS, atMg, mgAt, mgStep, mgCool, mgClampAim, gateCost, type MgHeat, upTopAt, CROSSING, gasFront, SHELL_WHISTLE, atGenerator, GENERATOR, POWER_DEAD, POWER_READY, POWER_ON,
   Horde,
   PLAYER_MOVE_FILTER,
   RAPIER,
@@ -82,6 +82,8 @@ export interface ZombieHost {
   heldWeapon(id: number): string | null;
   /** After the end screen: a fresh game. */
   restart(): void;
+  /** Move a player's body (getting on a machine gun puts you behind it). */
+  placeAt(id: number, x: number, y: number, z: number): void;
   notice(text: string): void;
 }
 
@@ -214,6 +216,13 @@ export class ZombieTest {
   /** The end-of-wave barrage: seconds until it lands (−1: none coming), and its shells still to launch. */
   private barrageT = -1;
   private barrageShells = 0;
+  /**
+   * The north's machine guns (owner, 2026-12-16; MG_POSTS): repaired yet, who's on it (player id, 0 nobody), its heat.
+   * 'zmg' tells everyone (sendMgs).
+   */
+  private mgs: (MgHeat & { ok: boolean; gunner: number; yaw: number; pitch: number })[] = MG_POSTS.map(() => ({ ok: false, gunner: 0, heat: 0, over: false, cd: 0, idle: 9, yaw: 0, pitch: 0 }));
+  private mgKey = '';
+  private mgSendT = 0;
   /** Exit gates the barrage shut that someone was standing in: shut as soon as they step out. */
   private toShut = new Set<number>();
   /** Players told they're out in the open (artillery warning). */
@@ -336,7 +345,9 @@ export class ZombieTest {
     this.repairs.clear();
     this.guns.clear();
     this.crateUsed.clear();
-    this.crateSpot = Math.floor(Math.random() * this.layout.ammoCrates.length);
+    this.crateSpot = this.pickCrate(false);
+    for (const m of this.mgs) Object.assign(m, { ok: false, gunner: 0, heat: 0, over: false, cd: 0, idle: 9 });
+    this.mgKey = '';
     this.gas.length = 0;
     this.majorCallT = 0;
     this.airAt = -1;
@@ -369,6 +380,8 @@ export class ZombieTest {
     this.guns.welcome((msg) => this.host.sendTo(id, 'zgun', msg));
     if (this.air && this.air.stage !== 'plane') this.host.sendTo(id, 'zair', [4, round(this.air.x), round(this.air.y), round(this.air.z)]);
     this.host.sendTo(id, 'zfog', this.fogMsg());
+    this.mgKey = '';
+    this.mgSendT = 0;
   }
 
   // ---- airdrops ------------------------------------------------------------------------------------------------------
@@ -519,6 +532,7 @@ export class ZombieTest {
     this.tickAirdrop(dt);
     this.tickBarrage(dt);
     this.tickCrossing(dt);
+    this.tickMgs(dt);
     // Everyone's points for the Tab board (owner, 2026-12-16), about once a second while they change.
     if ((this.boardT -= dt) <= 0) {
       this.boardT = 1;
@@ -800,6 +814,9 @@ export class ZombieTest {
    */
   private useTarget(p: ZPlayer): { key: string; hold: number; run: () => void } | null {
     const f = p.body.feet;
+    // On a machine gun, E gets you off (nothing else).
+    const on = this.mgOf(p.id);
+    if (on >= 0) return { key: 'mgoff', hold: 0, run: () => this.dismount(on) };
     // Not while picking someone up (E is held for that).
     for (const d of this.host.humans()) {
       if (d !== p && d.zDowned && Math.hypot(d.body.feet.x - f.x, d.body.feet.y - f.y, d.body.feet.z - f.z) < DOWNED_RANGE) return null;
@@ -830,6 +847,19 @@ export class ZombieTest {
     if (lying) return { key: 'gun', hold: 0, run: () => this.guns.pickUp(lying, p.id) };
     // The generator, once it can be started: a long hold (it's a big moment).
     if (this.power === POWER_READY && atGenerator(f)) return { key: 'gen', hold: GENERATOR.hold, run: () => this.startGenerator(p) };
+    // A machine gun you're stood behind and facing the way it points: repair it (a hold, for points), or get on it (a tap).
+    {
+      const i = mgAt(f, p.yaw);
+      const m = this.mgs[i];
+      if (m) {
+        if (!m.ok) {
+          if (!this.mgArmed() || this.pointsOf(p.id) < MG.repairCost) return null;
+          return { key: 'mgfix' + i, hold: MG.repairHold, run: () => this.repairMg(p, i) };
+        }
+        if (m.gunner) return null;
+        return { key: 'mgon' + i, hold: 0, run: () => this.mount(p, i) };
+      }
+    }
     // The nearest gate in reach: a closed one to buy open, or an exit gate (buy / open / close).
     let gate = -1, gateD = USE_RANGE;
     this.layout.gates.forEach((g, i) => {
@@ -859,10 +889,12 @@ export class ZombieTest {
         this.host.broadcast('zstate', this.stateMsg());
       } };
     }
-    if (this.pointsOf(p.id) < g.cost) return null;
-    return { key: 'g' + gate, hold: BUY_HOLD, run: () => {
-      if (this.pointsOf(p.id) < g.cost) return this.host.sendTo(p.id, 'notice', `You need ${g.cost} points`);
-      this.award(p.id, -g.cost);
+    // (The north's doors get dearer each time one is opened: owner, 2026-12-16.)
+    const cost = gateCost(this.layout, gate, (j) => !!this.gateOpen[j]);
+    if (this.pointsOf(p.id) < cost) return null;
+    return { key: 'g' + gate + ':' + cost, hold: BUY_HOLD, run: () => {
+      if (this.pointsOf(p.id) < cost) return this.host.sendTo(p.id, 'notice', `You need ${cost} points`);
+      this.award(p.id, -cost);
       if (e >= 0) {
         // Cut the lane and set the gate, open: you bought it to go through.
         this.exitBought[e] = 1;
@@ -950,7 +982,108 @@ export class ZombieTest {
     }
     this.host.broadcast('zstate', this.stateMsg());
     this.host.broadcast('zfog', this.fogMsg());
+    // The ammo crate moves up to the north front line, and everyone gets a free refill from it again.
+    this.crateSpot = this.pickCrate(true);
+    this.crateUsed.clear();
+    this.host.broadcast('zcrate', [1, this.crateSpot]);
     this.host.notice('The south is sealed. Hold the north');
+  }
+
+  /** A crate spot on that side, at random. */
+  private pickCrate(north: boolean): number {
+    const pool: number[] = [];
+    this.layout.ammoCrates.forEach((c, i) => { if (!!c.north === north) pool.push(i); });
+    return pool.length ? pool[Math.floor(Math.random() * pool.length)]! : 0;
+  }
+
+  // ---- the north's machine guns (owner, 2026-12-16) ---------------------------------------------------------------
+
+  /** Can the guns be repaired yet (from wave MG.fromWave, or once the south is sealed)? */
+  private mgArmed(): boolean {
+    return this.wave >= MG.fromWave || this.cross === 2;
+  }
+
+  /** The gun player `id` is on, or −1. */
+  mgOf(id: number): number {
+    for (let i = 0; i < this.mgs.length; i++) if (this.mgs[i]!.gunner === id) return i;
+    return -1;
+  }
+
+  private repairMg(p: ZPlayer, i: number) {
+    const m = this.mgs[i]!;
+    if (m.ok || !this.mgArmed()) return;
+    if (this.pointsOf(p.id) < MG.repairCost) return this.host.sendTo(p.id, 'notice', `You need ${MG.repairCost} points`);
+    this.award(p.id, -MG.repairCost);
+    m.ok = true;
+    m.heat = 0;
+    m.over = false;
+    this.host.notice(`${p.name} got a machine gun working`);
+    this.sendMgs(true);
+  }
+
+  private mount(p: ZPlayer, i: number) {
+    const m = this.mgs[i]!;
+    if (!m.ok || m.gunner || this.mgOf(p.id) >= 0) return;
+    m.gunner = p.id;
+    m.cd = 0;
+    const s = MG_POSTS[i]!.seat;
+    this.host.placeAt(p.id, s[0], s[1], s[2]);
+    this.sendMgs(true);
+  }
+
+  private dismount(i: number) {
+    this.mgs[i]!.gunner = 0;
+    this.sendMgs(true);
+  }
+
+  /**
+   * One input tick of player `p` on a gun (MatchRoom, after their move): how many rounds it fires (MatchRoom fires
+   * them, along mgAim). Their own gun is quiet meanwhile (applyMounted).
+   */
+  mgInput(p: ZPlayer, fire: boolean, dt: number): number {
+    const i = this.mgOf(p.id);
+    if (i < 0) return 0;
+    const m = this.mgs[i]!;
+    [m.yaw, m.pitch] = mgClampAim(i, p.yaw, p.pitch);
+    return mgStep(m, fire && p.alive && !p.zDowned && this.over < 0, dt);
+  }
+
+  /** Where gun `i` is aimed (its gunner's look, held to its arc). */
+  mgAim(i: number): [number, number] {
+    const m = this.mgs[i]!;
+    return [m.yaw, m.pitch];
+  }
+
+  private tickMgs(dt: number) {
+    const ps = this.host.humans();
+    for (let i = 0; i < this.mgs.length; i++) {
+      const m = this.mgs[i]!;
+      if (m.gunner) {
+        const p = ps.find((o) => o.id === m.gunner);
+        // Off it: gone, dead, down, or pushed away from it.
+        if (!p || !p.alive || p.zDowned || !atMg(i, p.body.feet, MG.leave)) m.gunner = 0;
+      } else {
+        m.idle += dt;
+        mgCool(m, dt);
+      }
+    }
+    this.mgSendT -= dt;
+    this.sendMgs(false);
+  }
+
+  /**
+   * 'zmg' [armed, then per gun: repaired 0/1, gunner id (0 nobody), heat 0–100, too hot 0/1, aim yaw ×100, pitch ×100]:
+   * at most 10 a second, when something changed (`now`: straight away).
+   */
+  private sendMgs(now: boolean) {
+    if (!now && this.mgSendT > 0) return;
+    const msg: number[] = [this.mgArmed() ? 1 : 0];
+    for (const m of this.mgs) msg.push(m.ok ? 1 : 0, m.gunner, Math.round(m.heat * 100), m.over ? 1 : 0, m.gunner ? Math.round(m.yaw * 100) : 0, m.gunner ? Math.round(m.pitch * 100) : 0);
+    const key = msg.join(',');
+    if (key === this.mgKey) return;
+    this.mgKey = key;
+    this.mgSendT = 0.1;
+    this.host.broadcast('zmg', msg);
   }
 
   /** Dev: the wave cleared now (testing the barrage): nothing more to spawn, every zombie dead but `keep` up top. */

@@ -22,6 +22,9 @@ const PLACES: [string, number, number, number][] = [
   ['tunnel', 0, -4, 12],
   ['bunker', 0, -4, 3],
   ['surface', 6, 0, 10],
+  ['north front', -6, -2, -26.5],
+  ['north mid comm', 0, -2, -31],
+  ['north west comm', -13, -2, -31],
   ['north side', 0, -2, -38],
 ];
 const placeNode = PLACES.map(([, x, y, z]) => nav.nodeAt(x, z, y, 0.6, 0.6));
@@ -79,6 +82,7 @@ const missing = PLACES.filter((_, i) => placeNode[i]! < 0).map((p) => p[0]);
 if (missing.length) console.log('no nav node at:', missing.join(', '));
 const HOME: [number, number, number] = [0, -2, 38.5];
 const SURFACE: [number, number, number] = [6, 0, 10];
+const NORTH: [number, number, number] = [0, -4, -9];
 const runs: [string, [number, number, number], string[]][] = [
   ['home', HOME, []],
   ['home', HOME, ['west']],
@@ -88,6 +92,10 @@ const runs: [string, [number, number, number], string[]][] = [
   ['home', HOME, ['west', 'west-front', 'tunnel']],
   ['home', HOME, ['west', 'west-front', 'tunnel', 'bunker']],
   ['home', HOME, ['west', 'west-front', 'tunnel', 'bunker', 'bunker-north']], // the Crossing
+  // The north (owner, 2026-12-16): from the bunker's north door, nothing bought; one comm trench; on to the spawn trench.
+  ['north', NORTH, ['bunker-north']],
+  ['north', NORTH, ['bunker-north', 'middle-front-north']],
+  ['north', NORTH, ['bunker-north', 'middle-front-north', 'middle-north']],
   ['surface', SURFACE, []],
   ['surface', SURFACE, ['exit-2']],
   ['surface', SURFACE, ['bunker']],

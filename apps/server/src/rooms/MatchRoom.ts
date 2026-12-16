@@ -65,6 +65,8 @@ import {
   ZOMBIE_GUN_MUL,
   SHOTGUN_PIERCE,
   applyDowned,
+  applyMounted,
+  MG,
   applyMud,
   inDeepMud,
   type FlashMsg,
@@ -436,6 +438,7 @@ export class MatchRoom extends Room {
           return p ? (p.loadoutIds[p.weapon.slot] ?? null) : null;
         },
         restart: () => this.startMatch(),
+        placeAt: (id, x, y, z) => this.playerById(id)?.body.teleport(x, y, z),
         notice: (text) => this.broadcast('notice', text),
       });
     }
@@ -1244,6 +1247,13 @@ export class MatchRoom extends Room {
       cmd.jumpPressed = false;
     }
     if (this.zombies && inDeepMud(p.body.feet.x, p.body.feet.y)) applyMud(cmd.move); // slow going (client does the same)
+    // On a machine gun (owner, 2026-12-16): stood behind it, your own gun quiet; the trigger works the machine gun.
+    const onMg = this.zombies ? this.zombies.mgOf(p.id) : -1;
+    const mgTrigger = onMg >= 0 && cmd.weapon.fire;
+    if (onMg >= 0) {
+      applyMounted(cmd.move, cmd.weapon); // (the client does the same)
+      cmd.jumpPressed = false;
+    }
     p.body.tick(cmd.move, cmd.jumpPressed, TICK_DT);
 
     const m = p.body.move;
@@ -1264,6 +1274,15 @@ export class MatchRoom extends Room {
 
     const f = p.body.feet;
     const eye = eyeOf(f.x, f.y, f.z, m.crouched);
+    if (onMg >= 0 && this.zombies) {
+      const n = this.zombies.mgInput(p, mgTrigger, TICK_DT);
+      if (n) {
+        p.protectedUntil = 0;
+        p.firedSinceSpawn = true;
+        const [yaw, pitch] = this.zombies.mgAim(onMg);
+        for (let k = 0; k < n; k++) this.fireMg(p, onMg, eye, aimDir(yaw, pitch, (Math.random() * 2 - 1) * MG.spread, (Math.random() * 2 - 1) * MG.spread));
+      }
+    }
     const def = p.loadout[p.weapon.slot]!;
     if (def.kind === 'gun') {
       for (const shot of res.shots) {
@@ -1280,6 +1299,38 @@ export class MatchRoom extends Room {
       // Reach is to the body surface: the hit volume (pad) gives sideways forgiveness, not extra reach.
       this.fireHitscan(p, eye, dir, spec.range - def.hitPad, cmd.renderTick, (zone) => meleeDamage(spec.damage, zone, def.armorRatio), def.id, false, res.swing === 'stab' ? def.backstabMul : 1, def.hitPad);
     }
+  }
+
+  /**
+   * A round from a machine gun (owner, 2026-12-16): from the gunner's eye along the gun's aim, through up to MG.pierce
+   * of the dead. Everyone else hears and sees it come from the gun ('zmgs' [gun, end x, y, z, normal x, y, z]); the
+   * gunner's client draws its own.
+   */
+  private fireMg(p: ServerPlayer, gun: number, eye: Vec3, dir: Vec3) {
+    const z = this.zombies;
+    if (!z) return;
+    const ray = new RAPIER.Ray(eye, dir);
+    const mapHit = this.world.castRayAndGetNormal(ray, MG.range, true, undefined, PLAYER_MOVE_FILTER);
+    const mapT = mapHit ? mapHit.timeOfImpact : MG.range;
+    const hits = z.rayHitAll(eye, dir, mapT, MG.pierce);
+    const endT = hits.length ? hits[hits.length - 1]!.t : mapT;
+    const n = !hits.length && mapHit ? mapHit.normal : { x: 0, y: 0, z: 0 };
+    this.broadcast('zmgs', [gun, round(eye.x + dir.x * endT), round(eye.y + dir.y * endT), round(eye.z + dir.z * endT), round(n.x), round(n.y), round(n.z)], { except: p.client });
+    let fall = 1, anyKill = false;
+    for (const h of hits) {
+      const dmg = MG.damage * (h.head ? MG.headMul : 1) * fall;
+      fall *= MG.falloff;
+      const at = { x: eye.x + dir.x * h.t, y: eye.y + dir.y * h.t, z: eye.z + dir.z * h.t };
+      const killed = z.damage(h.i, dmg, h.head, p.yaw, at, { id: p.id, knife: false });
+      const hitMsg: HitMsg = [0, Math.round(dmg), h.head ? 1 : 0, killed ? 1 : 0];
+      p.client.send('hit', hitMsg);
+      if (killed) {
+        p.kills++;
+        if (h.head) p.headshots++;
+        anyKill = true;
+      }
+    }
+    if (anyKill) this.broadcastRoster();
   }
 
   /**

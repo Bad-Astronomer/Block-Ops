@@ -147,13 +147,15 @@ play area, loot (the fallen) only in trenches, surges + loners, cap 75–100, 30
     - [x] Area gas: the south fills over 60 s (hurts anyone there), wave 6 starts 3 s after the generator and chases you through, "POISON GAS / Get through the bunker to the north side" card + north door marker (2026-12-16)
     - [x] Seal the south once everyone is through the bunker's south door (or 80 s); whoever's south dies; respawns in the north (2026-12-16)
     - [x] Airdrops (and the barrage's shells) switch to the north side; the north gets the south's barricades and two exits at 1,500 (2026-12-16)
-  - [ ] **Part 3: the north**
-    - [ ] North front line as a fortress (2 corner barricades, exit gates at 1,500)
-    - [ ] Doors after the Crossing get dearer each time (≈ 1,500 → 2,500 → 4,000 → 6,000 for the north spawn trench)
-    - [ ] Mounted MGs in the north comm trenches: mount / dismount, endless ammo, overheat, repair for points, from wave 6
-    - [ ] The flamethrower: a new weapon type (fire stream, burns the horde) + its wall-buy in the north spawn trench
-    - [ ] North ammo crate; bodies / loot spots north if the fallen are built by then
+  - [ ] **Part 3: the north** (built 2026-12-16; owner playtest next)
+    - [x] North front line as a fortress (2 corner barricades, exit gates at 1,500; built with part 2, checked with `zombie-areas` / `zombie-entries`)
+    - [x] Doors after the Crossing get dearer each time: 1,500 → 2,500 → 4,000 into the north comm trenches, 6,000 into the north spawn trench; the ways to the bunker 2,000 (owner, 2026-12-16)
+    - [x] Mounted MGs in the north comm trenches: mount / dismount, endless ammo, overheat, repair for points (750), from wave 6 (`zombie-north-test`)
+    - [x] North ammo crate (moves north when the south is sealed, a free refill again)
+    - [ ] Playtest push + owner feedback
+    - Moved to part 4 (owner, 2026-12-16): the flamethrower, for the boss fight (or a different weapon, not decided). Bodies / loot spots wait for the fallen.
   - [ ] **Part 4: the finale**
+    - [ ] The flamethrower (or another weapon, owner undecided) for the boss fight: a new weapon type (fire stream, burns the horde)
     - [ ] Second generator (north command dugout, after wave 10) → field telephone (hold E) → sirens, north gas clears, shelling stops
     - [ ] 45 s of quiet + the telephone message; the way up through the bunker's collapse
     - [ ] The Major climbs out of the central crater with ~200 zombies; boss fight up top

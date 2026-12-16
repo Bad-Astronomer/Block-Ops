@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { CROSSING, atGenerator, POWER_DEAD, POWER_READY, POWER_ON, GENERATOR, FRONT_BELT, exitGates, groundHeight, useDistance, AIRDROP, BREACH, CRATE, FIRE_STEPS, crateCost, aimedWallBuy, wallGunCentre, MUDLINE, MUDLINE_LIP_WIRE, MUDLINE_LIP_WIRE_BRIDGE, MUDLINE_LIP_WIRE_LOW, MUDLINE_ZOMBIES, RAPIER, USE_RANGE, WEAPONS, addLipWire, addZombieMapPieces, breachToRepair, gateGroups, type BreachDef, type GateDef, type WallBuyDef, type ZombiesLayout } from '@blockops/shared';
+import { MG, MG_POSTS, mgAt, gateCost, CROSSING, atGenerator, POWER_DEAD, POWER_READY, POWER_ON, GENERATOR, FRONT_BELT, exitGates, groundHeight, useDistance, AIRDROP, BREACH, CRATE, FIRE_STEPS, crateCost, aimedWallBuy, wallGunCentre, MUDLINE, MUDLINE_LIP_WIRE, MUDLINE_LIP_WIRE_BRIDGE, MUDLINE_LIP_WIRE_LOW, MUDLINE_ZOMBIES, RAPIER, USE_RANGE, WEAPONS, addLipWire, addZombieMapPieces, breachToRepair, gateGroups, type BreachDef, type GateDef, type WallBuyDef, type ZombiesLayout } from '@blockops/shared';
 import { WEAPON_MATERIAL, loadWeaponModel } from '../render/WeaponModels.ts';
 import { visualFor } from './WeaponCatalog.ts';
 import { enableFlashlights, pointLights } from '../render/Flashlights.ts';
 import { gasFx } from '../render/GasFx.ts';
 import type { Effects } from '../render/Effects.ts';
+import { MachineGuns } from './MachineGuns.ts';
 
 /**
  * Zombies map pieces on the client (TRD-006): gates, wire, sandbags and barricades (drawn, and solid in the client's
@@ -54,6 +55,10 @@ export class ZombiesWorld {
   private fog: GasWall | null = null;
   /** Between waves (set by Game): the exits stay shut (owner, 2026-12-16). */
   between = true;
+  /** The north's machine guns (owner, 2026-12-16). */
+  readonly mgs = new MachineGuns();
+  /** Your player id (set by Game): whether you're on a gun. */
+  myId = 0;
   /** Nailing a plank back: which breach, and how far into it (s). */
   private repairB = -1;
   private repairT = 0;
@@ -161,6 +166,7 @@ export class ZombiesWorld {
     this.group.add(this.gen.g);
     // White chalk arrows on the tunnel walls pointing the way to the bunker door (owner, 2026-12-16).
     this.group.add(buildChalkArrows());
+    this.group.add(this.mgs.group);
     // Poison gas cubes (the Crossing's front; the Gassers' clouds too).
     gasFx.clear();
     this.group.add(gasFx.group);
@@ -315,6 +321,8 @@ export class ZombiesWorld {
    * gate or wall-buy; a downed teammate takes priority while you hold E).
    */
   prompt(feet: { x: number; y: number; z: number }, owned: readonly string[], held: string | null, points: number, downed: { name: string; x: number; y: number; z: number }[]): Prompt | null {
+    // On a machine gun: E gets you off, nothing else.
+    if (this.mgs.gunOf(this.myId) >= 0) return { key: 'E', text: 'Get off the machine gun', ok: true, kind: 'use', sub: 'Machine gun' };
     for (const d of downed) {
       if (Math.hypot(d.x - feet.x, d.y - feet.y, d.z - feet.z) < DOWNED_REACH) return { key: 'Hold E', text: `Pick up ${d.name}`, ok: true, kind: 'revive' };
     }
@@ -357,6 +365,17 @@ export class ZombiesWorld {
       if (this.power === POWER_READY) return { key: '', text: 'The generator', ok: true, kind: 'use', sub: 'Get up close and hold E to start it' };
       return { key: '', text: 'The generator is running', ok: true, kind: 'use', sub: 'The bunker doors are open' };
     }
+    // A machine gun you're stood behind (same order as the server): repair it, or get on it.
+    const mi = mgAt(feet, this.lookYaw);
+    if (mi >= 0) {
+      const st = this.mgs.state[mi]!;
+      if (!st.ok) {
+        if (!this.mgs.armed) return { key: '', text: 'The machine gun is broken', ok: false, kind: 'use', sub: `It can be fixed from wave ${MG.fromWave}` };
+        return { key: 'Hold E', text: 'Repair the machine gun', cost: MG.repairCost, ok: points >= MG.repairCost, hold: true, holdTime: MG.repairHold, kind: 'weapon', tag: 'MACHINE GUN' };
+      }
+      if (st.gunner) return { key: '', text: 'Someone is on the machine gun', ok: false, kind: 'use', sub: 'Machine gun' };
+      return { key: 'E', text: 'Use the machine gun', ok: true, kind: 'weapon', tag: 'MACHINE GUN' };
+    }
     let gate = -1, bestD = USE_RANGE;
     this.layout.gates.forEach((g, i) => {
       if (g.fixed || g.kind === 'iron' || (g.kind !== 'exit' && this.open[i])) return;
@@ -369,7 +388,8 @@ export class ZombiesWorld {
     const e = this.exitIdx.indexOf(gate);
     if (e >= 0 && this.between && !this.exitOpen[e]) return { key: '', text: 'The way up stays shut between waves', ok: false, kind: 'use', sub: 'Exit gate' };
     if (e >= 0 && this.exitBought[e]) return { key: 'E', text: this.exitOpen[e] ? 'Close the gate' : 'Open the gate', ok: true, kind: 'use', sub: 'Exit gate' };
-    return { key: 'Hold E', text: g.prompt, cost: g.cost, ok: points >= g.cost, hold: true, kind: 'area', tag: e >= 0 ? 'WAY OUT' : 'NEW AREA' };
+    const cost = gateCost(this.layout, gate, (j) => !!this.open[j]); // (the north's doors get dearer each time)
+    return { key: 'Hold E', text: g.prompt, cost, ok: points >= cost, hold: true, kind: 'area', tag: e >= 0 ? 'WAY OUT' : 'NEW AREA' };
   }
 
   /**
@@ -568,6 +588,23 @@ export class ZombiesWorld {
   }
 
   /** The generator, while it's waiting to be started (its marker), or null. */
+  /**
+   * The machine guns worth pointing out (owner, 2026-12-16): on the north side, each gun nobody's on, over its shield,
+   * broken (needs fixing) or ready. Fills `out`; returns how many.
+   */
+  mgMarks(out: { x: number; y: number; z: number; ready: boolean }[]): number {
+    if (this.fogState !== 2) return 0;
+    let n = 0;
+    MG_POSTS.forEach((post, i) => {
+      const s = this.mgs.state[i]!;
+      if (s.gunner || n >= out.length) return;
+      const o = out[n++]!;
+      o.x = post.p[0]; o.y = post.p[1] + 0.75; o.z = post.p[2];
+      o.ready = s.ok;
+    });
+    return n;
+  }
+
   get generatorMark(): { x: number; y: number; z: number } | null {
     if (this.power !== POWER_READY) return null;
     const b = GENERATOR.box;

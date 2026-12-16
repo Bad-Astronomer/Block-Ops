@@ -53,7 +53,7 @@ import {
   type SnapshotMsg,
   type SpawnMsg,
   type WeaponInput,
-  applyDowned, NOT_WIRE, DEEP_MUD, applyMud, inDeepMud, SHELL_WHISTLE, BUY_HOLD, ZOMBIES_NADES, AIRDROP,
+  applyDowned, applyMounted, mgClampAim, MG, NOT_WIRE, DEEP_MUD, applyMud, inDeepMud, SHELL_WHISTLE, BUY_HOLD, ZOMBIES_NADES, AIRDROP,
   BOT_WORDS, CHEAT_GUNS, KICKED_CODE, SPEED_RANGE, commandsFor, findCommand, findGun, noCheats, parseCommand, type CheatFlags, type LoadoutIds as Ids } from '@blockops/shared';
 
 const NO_HIDDEN_NADES: readonly string[] = [];
@@ -236,6 +236,15 @@ export class Game {
    */
   private zMarks = Array.from({ length: 16 }, () => ({ x: 0, y: 0, n: 0, kind: 'breach', label: '' }));
   private zGateMarks = Array.from({ length: 12 }, () => ({ x: 0, y: 0, z: 0, open: false }));
+  private zMgMarks = Array.from({ length: 3 }, () => ({ x: 0, y: 0, z: 0, ready: false }));
+  /** The machine gun you're on (−1: none), this frame. */
+  private onMg = -1;
+  /** The last 'zmg' (it can come before the Zombies world is built). */
+  private lastZMg: number[] | null = null;
+  private mgMuzzle = new THREE.Vector3();
+  private mgEnd = new THREE.Vector3();
+  private mgDir = new THREE.Vector3();
+  private mgNormal = new THREE.Vector3();
   /** Holding E for a buy: on what (the prompt's text) and for how long (s). */
   private zHoldKey = '';
   private zHoldT = 0;
@@ -324,6 +333,22 @@ export class Game {
         m.kind = 'power';
         m.label = `${Math.round(d)} m`;
       }
+    }
+    // The north's machine guns nobody's on (owner, 2026-12-16): broken (to fix) or ready, within 35 m.
+    const nm = w.mgMarks(this.zMgMarks);
+    for (let k = 0; k < nm && count < this.zMarks.length; k++) {
+      const mm = this.zMgMarks[k]!;
+      const p = this.zMarkPos.set(mm.x, mm.y, mm.z);
+      const d = cam.position.distanceTo(p);
+      if (d > 35 || d < 2) continue;
+      p.project(cam);
+      if (p.z > 1 || Math.abs(p.x) > 1.1 || Math.abs(p.y) > 1.1) continue;
+      const m = this.zMarks[count++]!;
+      m.x = (p.x * 0.5 + 0.5) * innerWidth;
+      m.y = (-p.y * 0.5 + 0.5) * innerHeight;
+      m.n = 5;
+      m.kind = 'mg';
+      m.label = mm.ready ? 'MG' : 'MG BROKEN';
     }
     // The airdrop crate once it's down: where it is and how far.
     const a = w.airdropAt;
@@ -820,6 +845,12 @@ export class Game {
           if (this.camera.position.distanceTo(this.boomPos.set(x, y, z)) < 14) this.sfx.land(6, 'wood');
         };
         if (s.remotes) s.remotes.sinkAt = (x, y) => (inDeepMud(x, y) ? DEEP_MUD.sink : 0); // others sink in deep mud too
+        this.zworld.myId = net.myId;
+        this.zworld.mgs.onRepaired = (_i, x, y, z) => {
+          this.effects.cubeBurst(new THREE.Vector3(x, y, z), [0x3b3d42, 0x8a7440, 0x2a2c30, 0x4d5238], 0.4);
+          this.sfx.gateOpen('iron', x, y, z, this.camera.position.distanceTo(this.boomPos.set(x, y, z)));
+        };
+        if (this.lastZMg) this.zworld.mgs.onState(this.lastZMg, net.myId);
       }
       this.zworld.onState(m);
       if (net.lastZCrate) net.onZCrate(net.lastZCrate); // the crate's spot may have come before the world existed
@@ -848,6 +879,11 @@ export class Game {
     net.onZExposed = (m) => this.zhud.setExposed(m[0] === 1);
     net.onZBarrage = (m) => this.zhud.setBarrage(m[0] ?? 0);
     net.onZFog = (m) => this.zworld?.onFog(m);
+    net.onZMg = (m) => {
+      this.lastZMg = m;
+      this.zworld?.mgs.onState(m, net.myId);
+    };
+    net.onZMgShot = (m) => this.remoteMgShot(m);
     if (net.lastZFog) this.zworld?.onFog(net.lastZFog);
     net.onZGas = ([secs = 0]) => (this.zGas = Math.max(this.zGas, secs));
     net.onZAir = (m) => this.zworld?.onAir(m);
@@ -1336,6 +1372,9 @@ export class Game {
       const k = this.settings.sensitivity * MOUSE_RAD * adsK * this.timeScale;
       s.player.yaw -= dx * k;
       s.player.pitch = THREE.MathUtils.clamp(s.player.pitch - dy * k, -MAX_PITCH, MAX_PITCH);
+      // On a machine gun (owner, 2026-12-16): you look round only as far as it turns.
+      this.onMg = this.zworld && s.net && s.alive ? this.zworld.mgs.gunOf(s.net.myId) : -1;
+      if (this.onMg >= 0) [s.player.yaw, s.player.pitch] = mgClampAim(this.onMg, s.player.yaw, s.player.pitch);
       if (this.input.consumePressed('F3')) {
         this.showStats = !this.showStats;
         this.settings.showStats = this.showStats;
@@ -1413,6 +1452,10 @@ export class Game {
     this.zombies?.update(frameDt, this.camera.position);
     this.shellArcs?.update(frameDt, this.zhud.inWave, this.mapMid);
     this.zworld?.updateDrops(frameDt, this.camera.position);
+    if (this.zworld && s) {
+      this.zworld.mgs.update(frameDt, this.onMg, s.player.yaw, s.player.pitch);
+      this.zhud.setMg(this.onMg >= 0 && s.alive ? this.zworld.mgs.localHeat : null);
+    }
     if (this.zworld) this.zombieFog();
     if (this.zworld && this.s?.net && this.s.alive) {
       // The E prompt: what's in reach (a downed teammate, a gate, a wall-buy).
@@ -1491,7 +1534,7 @@ export class Game {
     if (s) this.updateRails(s);
     gl.clear();
     gl.render(this.scene, this.camera);
-    if (s && s.alive) {
+    if (s && s.alive && this.onMg < 0) {
       gl.clearDepth();
       if (lensActive() && !this.scoped) {
         // Lens pipeline: world → optic housing → copy the frame → gun + lenses. Lenses sample the copy (zoomed for 2×),
@@ -2122,13 +2165,17 @@ export class Game {
         }
       : { ...NEUTRAL, yaw: p.yaw, speedMul: speedMulOf(s.weapon.def, s.weapon.ads) };
     if (this.zDowned && live) applyDowned(move, wInput); // crawling, pistol only (the server does the same)
+    // On a machine gun: stood still, your own gun quiet; the trigger works the machine gun (the server does the same).
+    const mg = live && this.zworld && s.net ? this.zworld.mgs.gunOf(s.net.myId) : -1;
+    const mgTrigger = mg >= 0 && wInput.fire;
+    if (mg >= 0) applyMounted(move, wInput);
     const mud = !!this.zworld && inDeepMud(p.feet.x, p.feet.y);
     if (mud) applyMud(move); // slow going, no sprint (the server does the same)
     if (mud !== this.inMud) {
       this.inMud = mud;
       this.zhud.setMud(mud);
     }
-    const jumpPressed = live && !this.zDowned && inp.consumePressed('Space');
+    const jumpPressed = live && !this.zDowned && inp.consumePressed('Space') && mg < 0;
     p.tick(move, jumpPressed, dt);
 
     const seq = ++s.seq;
@@ -2136,7 +2183,7 @@ export class Game {
       if (s.pending.length < MAX_PENDING) s.pending.push({ seq, move: { ...move }, jumpPressed });
       s.net.sendInput(
         encodeInput(seq, move, jumpPressed, p.pitch, {
-          fire: wInput.fire,
+          fire: wInput.fire || mgTrigger,
           alt: wInput.alt,
           reload: wInput.reload,
           toggleMode: wInput.toggleMode,
@@ -2250,8 +2297,50 @@ export class Game {
       }
     }
 
+    if (mg >= 0) this.mgFireLocal(s, mg, mgTrigger, dt);
     s.targets?.tick(dt);
     s.physics.step();
+  }
+
+  /**
+   * Your machine gun, one tick (owner, 2026-12-16): the same heat model as the server's (shared mgStep), so the rounds
+   * go off at once here: the sound, the flash, a tracer from its muzzle to where you aim, a kick to your view. The
+   * server does the hitting (hit markers come back as for any gun).
+   */
+  private mgFireLocal(s: Session, gun: number, trigger: boolean, dt: number) {
+    const w = this.zworld!;
+    const n = w.mgs.fireLocal(trigger, dt);
+    for (let k = 0; k < n; k++) {
+      const cam = this.camera.position;
+      this.camera.getWorldDirection(this.mgDir);
+      this.mgDir.x += (Math.random() * 2 - 1) * MG.spread;
+      this.mgDir.y += (Math.random() * 2 - 1) * MG.spread;
+      this.mgDir.normalize();
+      const hitT = this.railCast(s, cam, this.mgDir, this.mgEnd, this.mgNormal);
+      w.mgs.muzzle(gun, this.mgMuzzle);
+      this.effects.tracer(this.mgMuzzle, this.mgEnd, false);
+      if (hitT >= 0) this.effects.impact(this.mgEnd, this.mgNormal);
+      w.mgs.kick(gun);
+      pointLights.flash(this.mgMuzzle.x, this.mgMuzzle.y, this.mgMuzzle.z, MUZZLE_COLOR, 3.6, 10, 0.06);
+      this.sfx.shot('kv47');
+      this.punch = Math.min(0.016, this.punch + 0.004);
+      s.player.pitch += 0.0025;
+      s.player.yaw += (Math.random() - 0.5) * 0.004;
+    }
+  }
+
+  /** Someone else's machine-gun round ('zmgs' [gun, end x, y, z, normal x, y, z]): from that gun's muzzle. */
+  private remoteMgShot(m: number[]) {
+    const w = this.zworld;
+    if (!w) return;
+    const [gun = 0, ex = 0, ey = 0, ez = 0, nx = 0, ny = 0, nz = 0] = m;
+    const from = w.mgs.muzzle(gun, this.mgMuzzle);
+    this.mgEnd.set(ex, ey, ez);
+    this.effects.tracer(from, this.mgEnd, false);
+    if (nx || ny || nz) this.effects.impact(this.mgEnd, this.mgNormal.set(nx, ny, nz));
+    w.mgs.kick(gun);
+    pointLights.flash(from.x, from.y, from.z, MUZZLE_COLOR, 3.6, 10, 0.06);
+    this.sfx.shotAt(from.x, from.y, from.z, this.camera.position.distanceTo(from), 'kv47');
   }
 
   /** Kill feed, cube burst, my death (killcam + card) or my kill (skill pop-ups). */

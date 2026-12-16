@@ -91,6 +91,17 @@ const CSS = `
 .zm-mark.ico.power { border-color: rgba(232,195,90,.6); color: #f0d48a; animation: zm-poi 1.6s ease-in-out infinite; }
 @keyframes zm-poi { 50% { box-shadow: 0 0 12px rgba(232,195,90,.45); } }
 #zm-marks { position: absolute; inset: 0; pointer-events: none; }
+.zm-mark.ico.mg { border-color: rgba(201,199,194,.4); color: #ecebe8; }
+/* On a machine gun (owner, 2026-12-16): its heat as a segmented bar under the crosshair; red and "TOO HOT" when it locks. */
+#zm-mg { position: absolute; left: 50%; bottom: 33%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 5px;
+  font-size: 10px; font-weight: 900; letter-spacing: .24em; color: #c9c7c2; text-shadow: 0 1px 2px rgba(0,0,0,.8); pointer-events: none; }
+#zm-mg[hidden] { display: none; }
+#zm-mg .seg-bar { display: grid; width: 180px; height: 5px; }
+#zm-mg .seg-bar i.on { background: #d6d4cf; }
+#zm-mg.hot .seg-bar i.on { background: #e0533f; }
+#zm-mg.over { color: #e0533f; animation: zm-blink .5s steps(2) infinite; }
+#zm-mg.over .seg-bar i.on { background: #e0533f; }
+@keyframes zm-blink { 50% { opacity: .45; } }
 .zm-mark { position: absolute; left: 0; top: 0; display: flex; gap: 3px; padding: 4px 6px; border-radius: 3px;
   background: rgba(12,10,8,.55); transform: translate(-50%, -100%); }
 .zm-mark i { display: block; width: 5px; height: 12px; border-radius: 1px; background: #ecebe8; opacity: .9; }
@@ -207,7 +218,7 @@ export class ZombiesHud {
     const root = document.createElement('div');
     root.id = 'zm-hud';
     root.innerHTML = '<div id="zm-wave"></div><div id="zm-break" hidden></div><div id="zm-pts"></div><div id="zm-banner"></div>' +
-      '<div id="zm-gas" hidden></div><div id="zm-marks"></div><div id="zm-exp" class="zm-alert" hidden></div><div id="zm-bar" class="zm-alert" hidden></div><div id="zm-cross" class="zm-alert" hidden></div><div id="zm-mud" class="zm-alert" hidden></div><div id="zm-prompt" hidden></div><div id="zm-revive" hidden></div><div id="zm-down" hidden></div><div id="zm-over" hidden></div>';
+      '<div id="zm-gas" hidden></div><div id="zm-marks"></div><div id="zm-exp" class="zm-alert" hidden></div><div id="zm-bar" class="zm-alert" hidden></div><div id="zm-cross" class="zm-alert" hidden></div><div id="zm-mud" class="zm-alert" hidden></div><div id="zm-mg" hidden></div><div id="zm-prompt" hidden></div><div id="zm-revive" hidden></div><div id="zm-down" hidden></div><div id="zm-over" hidden></div>';
     hud.append(root);
     this.root = root;
     this.wave = root.querySelector('#zm-wave')!;
@@ -256,12 +267,14 @@ export class ZombiesHud {
         m.el.classList.toggle('power', kind === 'power');
         m.el.classList.toggle('way', kind === 'way');
         m.el.classList.toggle('down', kind === 'down');
+        m.el.classList.toggle('mg', kind === 'mg');
         if (kind === 'breach') m.el.innerHTML = Array.from({ length: 5 }, (_, i) => (i < item.n ? '<i></i>' : '<i class="gone"></i>')).join('');
         else if (kind === 'gate-open') m.el.innerHTML = GATE_OPEN_ICON + '<span>OPEN</span>';
         else if (kind === 'gate-shut') m.el.innerHTML = GATE_SHUT_ICON + '<span>SHUT</span>';
         else if (kind === 'power') m.el.innerHTML = POWER_ICON + `<span>${esc(item.label ?? '')}</span>`;
         else if (kind === 'way') m.el.innerHTML = WAY_ICON + `<span>${esc(item.label ?? '')}</span>`;
         else if (kind === 'down') m.el.innerHTML = SKULL_ICON + `<span>${esc(item.label ?? '')}</span>`;
+        else if (kind === 'mg') m.el.innerHTML = MG_ICON + `<span>${esc(item.label ?? '')}</span>`;
         else m.el.innerHTML = SUPPLY_ICON + `<span>${esc(item.label ?? '')}</span>`;
       }
     });
@@ -308,6 +321,21 @@ export class ZombiesHud {
     if (!el) return;
     if (on && !el.innerHTML) el.innerHTML = `<div class="ic">${GAS_ICON}</div><div class="tx"><b>POISON GAS</b><span>Get through the bunker to the north side</span></div>`;
     el.hidden = !on || this.overShown;
+  }
+
+  private mgKey = '';
+  /** On a machine gun: its heat (0..1) and whether it's locked up too hot; null when you're not on one. */
+  setMg(h: { heat: number; over: boolean } | null) {
+    const el = this.el('zm-mg');
+    if (!el) return;
+    const lit = h ? Math.round(h.heat * 20) : -1;
+    const key = h && !this.overShown ? `${lit}|${h.over}` : '';
+    if (key === this.mgKey) return;
+    this.mgKey = key;
+    el.hidden = !key;
+    if (!h || !key) return;
+    el.className = h.over ? 'over' : h.heat > 0.75 ? 'hot' : '';
+    el.innerHTML = `<span>${h.over ? 'TOO HOT' : 'HEAT'}</span>${segBar(h.heat, 20)}`;
   }
 
   /** Deep mud underfoot (Zombies): a warning while you're in it. */
@@ -378,7 +406,7 @@ export class ZombiesHud {
     el.hidden = false;
     this.overShown = true;
     // The end screen stands alone: no "you're down", prompts or warnings under it.
-    for (const id of ['zm-down', 'zm-prompt', 'zm-revive', 'zm-mud', 'zm-exp', 'zm-bar', 'zm-cross']) { const o = this.el(id); if (o) o.hidden = true; }
+    for (const id of ['zm-down', 'zm-prompt', 'zm-revive', 'zm-mud', 'zm-exp', 'zm-bar', 'zm-cross', 'zm-mg']) { const o = this.el(id); if (o) o.hidden = true; }
     this.promptKey = '';
   }
   private overShown = false;
@@ -442,6 +470,9 @@ const PROMPT_TAGS: Record<string, [string, string]> = {
   weapon: ['WEAPON', '#c9c7c2'],
   supplies: ['SUPPLIES', '#c9c7c2'],
 };
+/** A machine gun on its tripod. */
+const MG_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="#ecebe8" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">' +
+  '<path d="M3 9h13v4H3z"/><path d="M16 10.5h5"/><path d="M7 13l-3 7M9 13l3 7M8 13v7"/><path d="M5 9V7h4v2"/></svg>';
 /** The airdrop: a crate under its canopy. */
 const SUPPLY_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="#ecebe8" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">' +
   '<path d="M4 9a8 6 0 0 1 16 0z" fill="rgba(236,235,232,.12)"/><path d="M5 9l5 7M19 9l-5 7M12 9v7"/><rect x="8.5" y="16" width="7" height="5" rx=".5"/></svg>';

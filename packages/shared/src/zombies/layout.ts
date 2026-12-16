@@ -7,6 +7,9 @@ import { NAV_DROP, NAV_JUMP, NavGrid } from '../nav/NavGrid.ts';
 import type { Block, MapDef } from '../map.ts';
 import { MUDLINE_LIP_WIRE, MUDLINE_LIP_WIRE_BRIDGE } from './mudlineWire.ts';
 import { MUDLINE } from '../maps/mudline.ts';
+import { PLAYER } from '../constants.ts';
+
+const PLAYER_EYE = PLAYER.standEye;
 
 /**
  * Zombies on Mudline: the interactive layout (ZOMBIES.md → The map; TRD-006 §4.2) shared by the server (rules,
@@ -42,6 +45,20 @@ export interface GateDef {
   box: [number, number, number, number, number, number];
   /** Stays shut for good in this game (no prompt): the ways over the top that aren't used (owner, 2026-12-15). */
   fixed?: boolean;
+  /**
+   * Doors that get dearer each time (owner, 2026-12-16, the north): the price is this list's entry for how many of the
+   * doors sharing the same list are open already (the last entry once past its end). `cost` is the first price.
+   */
+  ladder?: readonly number[];
+}
+
+/** What gate `i` costs now: its ladder step if it has one (`isOpen` says which gates are open), else its cost. */
+export function gateCost(layout: ZombiesLayout, i: number, isOpen: (j: number) => boolean): number {
+  const g = layout.gates[i]!;
+  if (!g.ladder) return g.cost;
+  let n = 0;
+  layout.gates.forEach((o, j) => { if (o.ladder === g.ladder && isOpen(j)) n++; });
+  return g.ladder[Math.min(n, g.ladder.length - 1)]!;
 }
 
 export interface WallBuyDef {
@@ -113,7 +130,7 @@ export interface ZombiesLayout {
    * Where the ammo crate can stand: on the trench floor (against the wall), and which way its front faces. One big
    * crate per game, at one of these picked at random (owner, round 7: one crate, not one per comm trench).
    */
-  ammoCrates: { p: [number, number, number]; yaw: number }[];
+  ammoCrates: { p: [number, number, number]; yaw: number; /** on the north side (used after the Crossing) */ north?: boolean }[];
 }
 
 /**
@@ -276,6 +293,17 @@ const exitWire = (x: number, row: number, n: number, used = true): GateDef => us
   ? { id: 'exit-' + n, kind: 'exit', prompt: 'Cut the wire and set a gate', done: 'set a gate in the wire', cost: 1000, box: [x, -1.4, row - 2.6, x + 2, 0.6, row - 1.4] }
   : { id: 'exit-' + n, kind: 'wire', prompt: '', done: '', cost: 0, fixed: true, box: [x, -1.4, row - 2.6, x + 2, 0.6, row - 1.4] };
 
+/**
+ * The north's doors (owner, 2026-12-16): each comm trench door off the north front line costs more than the last one
+ * opened (NORTH_DOORS), and the doors on into the north spawn trench are the dearest of all (the last unlock).
+ */
+export const NORTH_DOORS: readonly number[] = [1500, 2500, 4000];
+export const NORTH_SPAWN_DOOR = 6000;
+const northGates: GateDef[] = SIDES.flatMap(([name, x0]) => [
+  { id: name + '-front-north', kind: 'gate', prompt: `Open the ${name} trench`, done: `opened the ${name} trench on the north side`, cost: NORTH_DOORS[0]!, ladder: NORTH_DOORS, box: [x0, -2, -28.65, x0 + 2, 0, -28.35] },
+  { id: name + '-north', kind: 'gate', prompt: 'Open the way to the north spawn trench', done: 'opened the north spawn trench', cost: NORTH_SPAWN_DOOR, box: [x0, -2, -35.65, x0 + 2, 0, -35.35] },
+] satisfies GateDef[]);
+
 /** The same blocker on the north side (the map is mirrored in z). */
 const mirrorNorth = (g: GateDef): GateDef => ({ ...g, id: g.id + '-north', done: g.done + ' on the north side', box: [g.box[0], g.box[1], -g.box[5], g.box[3], g.box[4], -g.box[2]] });
 
@@ -284,13 +312,14 @@ export const MUDLINE_ZOMBIES: ZombiesLayout = {
     ...commGates,
     exitWire(-22, 24, 1, false), exitWire(-9, 24, 2), exitWire(8, 25, 3), exitWire(21, 25, 4, false),
     // Saps from the ends of the front line out to the MG nests, and the nests' own ways out.
-    { id: 'sap-west', kind: 'sandbags', prompt: 'Clear the sandbags', done: 'opened the west sap', cost: 1000, box: [-28, -2, 22.35, -26, 0, 22.65] },
-    { id: 'sap-east', kind: 'sandbags', prompt: 'Clear the sandbags', done: 'opened the east sap', cost: 1000, box: [26, -2, 20.35, 28, 0, 20.65] },
+    // (Owner, 2026-12-16: the ways on to the bunker cost 2,000: the saps lead there through the cross tunnel.)
+    { id: 'sap-west', kind: 'sandbags', prompt: 'Clear the sandbags', done: 'opened the west sap', cost: 2000, box: [-28, -2, 22.35, -26, 0, 22.65] },
+    { id: 'sap-east', kind: 'sandbags', prompt: 'Clear the sandbags', done: 'opened the east sap', cost: 2000, box: [26, -2, 20.35, 28, 0, 20.65] },
     { id: 'nest-west', kind: 'wire', prompt: '', done: '', cost: 0, fixed: true, box: [-22.6, -1.4, 11, -21.4, 0.6, 13] },
     { id: 'nest-east', kind: 'wire', prompt: '', done: '', cost: 0, fixed: true, box: [21.4, -1.4, 11, 22.6, 0.6, 13] },
     // The tunnel down from behind the middle of the front line. Owner, 2026-12-16: one door on each way to the bunker,
     // so the cross tunnel has none of its own any more: the saps' sandbags open it (sap → cross tunnel → tunnel).
-    { id: 'tunnel', kind: 'barricade', prompt: 'Break the barricade', done: 'opened the tunnel', cost: 1000, box: [-1, -2.8, 21.35, 1, 0, 21.65] },
+    { id: 'tunnel', kind: 'barricade', prompt: 'Break the barricade', done: 'opened the tunnel', cost: 2000, box: [-1, -2.8, 21.35, 1, 0, 21.65] },
     // The bunker under the central crater: an iron door at each tunnel mouth (owner, 2026-12-16). The generator opens
     // the south one after wave 5; the north one stays shut until the north side is played (the campaign's part 2).
     { id: 'bunker', kind: 'iron', prompt: '', done: 'the bunker door is open', cost: 0, box: [-1, -4, 6.35, 1, -1.6, 6.65] },
@@ -306,6 +335,8 @@ export const MUDLINE_ZOMBIES: ZombiesLayout = {
     }),
     mirrorNorth({ id: 'nest-west', kind: 'wire', prompt: '', done: '', cost: 0, fixed: true, box: [-22.6, -1.4, 11, -21.4, 0.6, 13] }),
     mirrorNorth({ id: 'nest-east', kind: 'wire', prompt: '', done: '', cost: 0, fixed: true, box: [21.4, -1.4, 11, 22.6, 0.6, 13] }),
+    // The north comm trenches: a door off the front line into each, and one on into the north spawn trench.
+    ...northGates,
   ],
   breaches: [
     // Home Trench: two over the fire steps on the front wall, two on the back wall between the dugouts.
@@ -331,6 +362,10 @@ export const MUDLINE_ZOMBIES: ZombiesLayout = {
     { p: [-16.9, -2, 27.42], yaw: 0 },
     { p: [-2.6, -2, 27.42], yaw: 0 },
     { p: [9.8, -2, 27.42], yaw: 0 },
+    // The north front line (owner, 2026-12-16): the crate moves here when the south is sealed.
+    { p: [-16.9, -2, -27.42], yaw: Math.PI, north: true },
+    { p: [-2.6, -2, -27.42], yaw: Math.PI, north: true },
+    { p: [9.8, -2, -27.42], yaw: Math.PI, north: true },
   ],
   wallBuys: [
     // Home Trench: on a rack planted in the floor of the command dugout, in front of the map table, facing the door
@@ -344,6 +379,112 @@ export const MUDLINE_ZOMBIES: ZombiesLayout = {
     { weapon: 'auto12', cost: 1500, p: [13.98, -0.9, 31.5], yaw: Math.PI / 2 },
   ],
 };
+
+// 'zstate' sends the open gates as a 32-bit mask.
+if (MUDLINE_ZOMBIES.gates.length > 31) throw new Error(`${MUDLINE_ZOMBIES.gates.length} gates: the 'zstate' mask holds 31`);
+
+/**
+ * Mounted machine guns (owner, 2026-12-16; ZOMBIES.md → Waves 6–9): one at the back of each north comm trench, aimed up
+ * it at the front line. Broken until someone repairs one (hold E `repairHold` s, `repairCost` points; from wave
+ * `fromWave`, or once the south is sealed); then a tap of E gets you on (you're stood behind it, can't move, and look
+ * round only within `arc` either side and `pitch` [down, up]) and another gets you off. Endless ammo but it heats up:
+ * `heatPerShot` a round (1 = too hot), cooling by `cool` a second once you've let go for `coolDelay` s; too hot, it
+ * won't fire until it has cooled right down (`overCool` a second). Rounds do `damage` (× `headMul` on the head) and go
+ * on through up to `pierce` of the dead (each after the first `falloff` less), with a little `spread` (rad).
+ */
+export const MG = {
+  fromWave: 6, repairCost: 750, repairHold: 1.5, rpm: 600, damage: 50, headMul: 2, pierce: 2, falloff: 0.75, spread: 0.012, range: 90,
+  heatPerShot: 1 / 45, cool: 0.35, coolDelay: 0.25, overCool: 0.45,
+  arc: (40 * Math.PI) / 180, pitch: [(-25 * Math.PI) / 180, (18 * Math.PI) / 180] as const,
+  /** How close to its seat (m) you have to be to use it, and how far you can be pushed off it before you're off. */
+  reach: 1.4, leave: 0.8,
+  /** How far round from the gun's line you can be looking and still get on it (rad): anything but looking back at the door behind it. */
+  facing: (115 * Math.PI) / 180,
+} as const;
+
+export interface MgPostDef {
+  /** The gun's pivot (where it turns). */
+  p: [number, number, number];
+  /** The way it points when centred (yaw, 0 = −z). */
+  yaw: number;
+  /** Where the gunner stands (feet). */
+  seat: [number, number, number];
+}
+/** One a comm trench, near its north end (the spawn trench door is behind it), pointing up it (+z) at the front line. */
+export const MG_POSTS: readonly MgPostDef[] = [-14, -1, 12].map((x0) => ({
+  p: [x0 + 1, -2 + PLAYER_EYE - 0.42, -33.15] as [number, number, number],
+  yaw: Math.PI,
+  seat: [x0 + 1, -2, -34.25] as [number, number, number],
+}));
+
+/** Can someone at `feet` use machine gun `i` (stand at its seat)? */
+export function atMg(i: number, feet: { x: number; y: number; z: number }, r: number = MG.reach): boolean {
+  const s = MG_POSTS[i]!.seat;
+  return Math.hypot(feet.x - s[0], feet.z - s[2]) <= r && Math.abs(feet.y - s[1]) < 0.8;
+}
+/**
+ * The machine gun someone at `feet` looking along `yaw` can use, or −1: at its seat and facing the way it points
+ * (within MG.facing). The spawn trench's door is right behind the gun: turned round, E is for the door.
+ */
+export function mgAt(feet: { x: number; y: number; z: number }, yaw: number): number {
+  for (let i = 0; i < MG_POSTS.length; i++) {
+    if (!atMg(i, feet)) continue;
+    let d = yaw - MG_POSTS[i]!.yaw;
+    d -= Math.round(d / (Math.PI * 2)) * Math.PI * 2;
+    if (Math.abs(d) <= MG.facing) return i;
+  }
+  return -1;
+}
+
+/** Where a gunner on post `i` can look: yaw within MG.arc of the gun's line, pitch within MG.pitch. */
+export function mgClampAim(i: number, yaw: number, pitch: number): [number, number] {
+  const c = MG_POSTS[i]!.yaw;
+  let d = yaw - c;
+  d -= Math.round(d / (Math.PI * 2)) * Math.PI * 2;
+  d = Math.max(-MG.arc, Math.min(MG.arc, d));
+  return [c + d, Math.max(MG.pitch[0], Math.min(MG.pitch[1], pitch))];
+}
+
+/** A gun's heat (shared: the server fires it, the gunner's client runs the same to show it at once). */
+export interface MgHeat { heat: number; over: boolean; cd: number; idle: number }
+/** One input tick of a gunner holding (or not) the trigger: how many rounds go off. */
+export function mgStep(st: MgHeat, fire: boolean, dt: number): number {
+  st.cd = Math.max(0, st.cd - dt);
+  let shots = 0;
+  if (fire && !st.over) {
+    st.idle = 0;
+    while (st.cd <= 1e-6) { // (a hair over 0: six 1/60 s ticks to a round at 600 a minute, not seven by rounding)
+      shots++;
+      st.cd += 60 / MG.rpm;
+      st.heat += MG.heatPerShot;
+      if (st.heat >= 1) { st.heat = 1; st.over = true; break; }
+    }
+  } else {
+    st.idle += dt;
+    mgCool(st, dt);
+  }
+  return shots;
+}
+/** Cooling (an unmanned gun, or the trigger let go). */
+export function mgCool(st: MgHeat, dt: number) {
+  if (st.over) {
+    st.heat -= MG.overCool * dt;
+    if (st.heat <= 0) { st.heat = 0; st.over = false; }
+  } else if (st.idle >= MG.coolDelay) st.heat = Math.max(0, st.heat - MG.cool * dt);
+}
+
+/** The same input changes on client (prediction) and server while you're on a machine gun: stood still, your own gun quiet. */
+export function applyMounted(move: MoveInput, weapon: WeaponInput) {
+  move.forward = 0;
+  move.right = 0;
+  move.jump = false;
+  move.crouch = false;
+  move.sprint = false;
+  move.ads = false;
+  weapon.fire = false;
+  weapon.alt = false;
+  weapon.reload = false;
+}
 
 /**
  * Buying a wall gun means looking at it (owner, round 8: standing near one bought it by accident too often). The gun is
