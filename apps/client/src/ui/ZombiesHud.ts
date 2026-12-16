@@ -132,7 +132,10 @@ export class ZombiesHud {
     this.phase = phase;
     if (wave === 0) this.clearOver();
     this.wave.textContent = roman(wave);
-    if (phase === 0 && objective === 1) {
+    if (phase === 0 && objective === 2) {
+      // The barrage is on: its own card says it all; the break (and its clock) starts once it's over.
+      this.brk.hidden = true;
+    } else if (phase === 0 && objective === 1) {
       // The next wave waits for the generator (owner, 2026-12-16).
       this.brk.innerHTML = '<span class="obj">START THE GENERATOR<small>The next wave waits for it</small></span>';
       this.brk.hidden = false;

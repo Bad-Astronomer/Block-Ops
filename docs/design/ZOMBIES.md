@@ -614,6 +614,9 @@ Owner, 2026-12-16 (the break and the surface):
     (no running from it: it isn't the shells that kill, it's being up there when it lands). Every zombie on the
     surface dies with them, the airdrop goes (this replaces the single shell that took it), and **every exit gate
     slams shut** (one with someone standing in it shuts as soon as they step out).
+    Owner, later the same day: the shells **land on the dead up top** too (one on each bunch of them, one after another
+    as it hits, alongside the random fire), and **the break starts once the barrage is over**: its clock (and ready-up)
+    waits through the warning, and the break panel stays hidden while the barrage card is up.
 71. **No way up during the break.** An exit gate can't be opened or cut between waves ("The way up stays shut between
     waves"); closing one still works. The surface is only ever reached during a wave, under the guns.
 72. **The generator is the objective.** Once wave 5 is over the break doesn't count down (no ready-up either): the
