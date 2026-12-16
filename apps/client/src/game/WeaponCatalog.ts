@@ -120,8 +120,8 @@ export const CATALOG: WeaponVisual[] = [
   // Whisper already looked right: keep its previous on-screen size (closer than the other pistols).
   { id: 'whisper', name: 'Whisper', file: 'pistol-d', length: 0.22, kind: 'pistol', pose: PISTOL_CLOSE, mounts: { optic: [0, 0.034, 0.05], rail: { at: [0, 0.003, -0.05], side: 'under', scale: 0.62, laserInset: 0.014, lightInset: 0.004 } }, opticEyeRelief: 0.27, suppressor: { file: 'attachments/ugp/silencer-2', length: 0.149 } },
   // Twins (owner, 2026-12-16): the silver pistol from the Ultimate Gun Pack (Pistol_4, scripts/convert-ugp.mjs), one in
-  // each hand (the left one mirrored: Viewmodel / Character), bigger than the single pistols; the flashlight on the right one.
-  { id: 'twins', name: 'Twins', file: 'ugp/pistol-silver', length: 0.25, kind: 'pistol', attTheme: 'grey', mounts: { rail: { at: [0, 0.03, -0.075], side: 'under', scale: 0.62, lightInset: 0.004 } }, suppressor: { file: 'attachments/ugp/silencer-2', length: 0.17 } },
+  // each hand (the left one mirrored: Viewmodel / Character); the flashlight on the right one.
+  { id: 'twins', name: 'Twins', file: 'ugp/pistol-silver', length: 0.163, kind: 'pistol', attTheme: 'grey', mounts: { rail: { at: [0, 0.0195, -0.049], side: 'under', scale: 0.4, lightInset: 0.003 } }, suppressor: { file: 'attachments/ugp/silencer-2', length: 0.11 } }, // (owner: 35% smaller than 0.25)
   { id: 'service', name: 'Service', file: 'pistol-a', length: 0.18, kind: 'pistol', pose: PISTOL_CLOSE_SMALL, attTheme: 'grey', mounts: { optic: [0, 0.04, 0.035], rail: { at: [0, 0.014, -0.05], side: 'under', scale: 0.55, laserInset: 0.012, lightInset: 0.004 } }, opticEyeRelief: 0.27, suppressor: { file: 'attachments/ugp/silencer-2', length: 0.164 } },
   // Revolvers
   { id: 'sixer', name: 'Sixer', file: 'revolver-c', length: 0.28, kind: 'pistol', attTheme: 'grey', mounts: { optic: [0, 0.036, 0.02], rail: { at: [0, 0.021, -0.08], side: 'under', scale: 0.7, laserInset: 0.014, lightInset: 0.004 } }, opticScale: 1.6, opticEyeRelief: 0.27 }, // owner: Micro Dot 60% bigger, sunk into the frame
