@@ -669,6 +669,11 @@ Owner, 2026-12-16 (the break and the surface):
     stay working. Turned round at the gun (looking back at the spawn trench door behind it), E is for the door. On the
     north side, guns nobody's on get an "MG" / "MG BROKEN" marker within 35 m. **The flamethrower is parked**: the
     finale's boss fight, or a different weapon (not decided).
+81. Owner, 2026-12-16: **the Twins in Zombies**, the late-game secondary upgrade: a wall-buy on the bunker's north wall
+    beside the iron door (everyone passes it in the Crossing; out of reach until the generator opens the bunker),
+    **2,500**. **Endless ammo** like every pistol ("let's see"). Against the dead they do 0.56 of their damage (about
+    17 a body shot up close): one body shot more than before on every small zombie, still a one-shot headshot on all
+    of them up close (about 67; with range falloff that stops past ~17 m on a Shambler).
 71. **No way up during the break.** An exit gate can't be opened or cut between waves ("The way up stays shut between
     waves"); closing one still works. The surface is only ever reached during a wave, under the guns.
 72. **The generator is the objective.** Once wave 5 is over the break doesn't count down (no ready-up either): the

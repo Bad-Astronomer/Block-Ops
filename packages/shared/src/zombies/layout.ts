@@ -377,6 +377,9 @@ export const MUDLINE_ZOMBIES: ZombiesLayout = {
     { weapon: 'kv47', cost: 1200, p: [0.98, -0.9, 31.5], yaw: Math.PI / 2 },
     // An automatic shotgun in the east trench (owner: the Sparrow sniper was useless against a horde).
     { weapon: 'auto12', cost: 1500, p: [13.98, -0.9, 31.5], yaw: Math.PI / 2 },
+    // The Twins (owner, 2026-12-16): on the bunker's north wall beside the iron door, so the whole squad passes them
+    // in the Crossing (and they're out of reach until the generator opens the bunker). Endless ammo, like every pistol.
+    { weapon: 'twins', cost: 2500, p: [-3.2, -2.9, -5.98], yaw: Math.PI },
   ],
 };
 
@@ -604,6 +607,11 @@ export const ZOMBIES_SOLO = { extraMags: 2, points: 1.5 } as const;
  * on through up to `pierce` zombies, each one after the first taking `pierceFalloff` less.
  */
 export const ZOMBIE_GUN_MUL: Record<string, number> = { smg: 0.7, shotgun: 1.6, rifle: 1, sniper: 1, pistol: 1 };
+/**
+ * Per gun, over its class (owner, 2026-12-16): the Twins (endless ammo in Zombies) one body shot more on every small
+ * zombie than at 30 a round, still a one-shot headshot on all of them: 30 × 0.56 ≈ 17 (×4 on the head ≈ 67).
+ */
+export const ZOMBIE_GUN_MUL_BY_ID: Record<string, number> = { twins: 0.56 };
 export const SHOTGUN_PIERCE = { pierce: 4, falloff: 0.75 } as const;
 
 /** Going down (ZOMBIES.md → the loop): crawl at this share of normal speed, pistol only, 30 s to be picked up. */

@@ -62,6 +62,7 @@ import {
   ZOMBIES_SOLO,
   ZOMBIES_NADES,
   ZOMBIE_GUN_MUL,
+  ZOMBIE_GUN_MUL_BY_ID,
   SHOTGUN_PIERCE,
   applyDowned,
   applyMounted,
@@ -1475,7 +1476,7 @@ export class MatchRoom extends Room {
     if (zh && this.zombies) {
       // Headshots ×4 on zombies (owner, after Z1: small ones die to one pistol headshot, body shots take a few);
       // by gun class (owner, round 5: SMGs softer, shotguns harder and through the crowd).
-      const mul = ZOMBIE_GUN_MUL[gunClass] ?? 1;
+      const mul = ZOMBIE_GUN_MUL_BY_ID[weapon] ?? ZOMBIE_GUN_MUL[gunClass] ?? 1;
       const hits = pierced?.length ? pierced : [zh];
       let fall = 1, anyKill = false;
       for (const h of hits) {
