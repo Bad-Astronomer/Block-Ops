@@ -234,7 +234,14 @@ export class Hud {
     // Hidden only with nothing to shoot (knife: no magazine at all). A gun on its last magazine has 0 spare: still shown.
     this.toggle(this.ammo, 'none', max === 0 && magSize === 0);
     // The Twins: each gun's rounds, left | right.
-    this.set(this.ammoMag, 'mag', nade && mag < 0 ? '∞' : split ? `${split[0]} | ${split[1]}` : String(mag));
+    if (split) {
+      // The Twins: each gun's rounds, a size smaller, with a thin divider (owner: "15 | 15" was too big).
+      const key = `${split[0]}/${split[1]}`;
+      if (this.last.get('mag') !== key) {
+        this.last.set('mag', key);
+        this.ammoMag.innerHTML = `<span class="twin">${split[0]}</span><i class="twin-sep"></i><span class="twin">${split[1]}</span>`;
+      }
+    } else this.set(this.ammoMag, 'mag', nade && mag < 0 ? '∞' : String(mag));
     this.set(this.ammoUnit, 'unit', nade ? 'LEFT' : max === Infinity ? '∞' : String(max));
     // Low = a quarter of a magazine or less (was measured against the spare rounds: red on a full gun in Zombies).
     const low = magSize > 0 && mag >= 0 && mag <= magSize * 0.25;

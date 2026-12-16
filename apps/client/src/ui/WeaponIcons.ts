@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { SUPPRESSOR, type AttSlot, type AttachmentSet } from '@blockops/shared';
+import { SUPPRESSOR, WEAPONS, type AttSlot, type AttachmentSet } from '@blockops/shared';
 import { ATT_VISUALS, attFile, visualFor } from '../game/WeaponCatalog.ts';
 import { WEAPON_MATERIAL, loadWeaponModel, preloadWeaponFiles } from '../render/WeaponModels.ts';
 import { idle } from '../assets/Preload.ts';
@@ -129,8 +129,17 @@ export function weaponIcon(id: string): Promise<string> {
     const wm = await loadWeaponModel(v.file, v.length);
     const mesh = new THREE.Mesh(wm.geometry, WEAPON_MATERIAL);
     mesh.rotation.x = -0.12;
-    scene.add(mesh);
-    r.render(scene, frame(mesh, W, H));
+    const obj = new THREE.Group();
+    obj.add(mesh);
+    if (WEAPONS[id]?.kind === 'gun' && (WEAPONS[id] as { dual?: unknown }).dual) {
+      // The Twins (owner, 2026-12-16): two pistols, the second behind, up and ahead of the first.
+      const back = new THREE.Mesh(wm.geometry, WEAPON_MATERIAL);
+      back.position.set(-0.06, v.length * 0.22, -v.length * 0.28);
+      back.rotation.x = -0.02;
+      obj.add(back);
+    }
+    scene.add(obj);
+    r.render(scene, frame(obj, W, H));
     const url = snap(r.domElement);
     releaseSoon();
     return url;

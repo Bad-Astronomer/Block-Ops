@@ -852,10 +852,11 @@ export class Viewmodel {
     // Sprint: lower the gun and angle it across the body.
     // Primaries swing across to the left; secondaries and the knife point down in front instead (owner).
     // Pistols: tipped down a moderate amount with a subtle turn to the left (owner); knife: lowered straight down.
-    const pistolSprint = kind === 'pistol';
+    const pistolSprint = kind === 'pistol' && !this.dual; // (the Twins: per gun, mirrored, in poseTwins)
+    const dualSprint = this.dual ? 0 : 1;
     const lowSprint = kind === 'knife' || kind === 'grenade';
-    base.x -= this.sprint * (lowSprint ? 0.0 : pistolSprint ? 0.02 : 0.04);
-    base.y -= this.sprint * (lowSprint ? 0.07 : pistolSprint ? 0.06 : 0.05);
+    base.x -= dualSprint * this.sprint * (lowSprint ? 0.0 : pistolSprint ? 0.02 : 0.04);
+    base.y -= this.sprint * (lowSprint ? 0.07 : pistolSprint || this.dual ? 0.06 : 0.05);
     // Draw: the new weapon swings up from below.
     const d = this.draw * this.draw;
     base.y -= d * 0.18;
@@ -873,9 +874,9 @@ export class Viewmodel {
     sw.ry += gn.ry;
     sw.rz += gn.rz;
     this.root.rotation.set(
-      this.kick * 0.06 + rl * rp.rx - this.sprint * (lowSprint ? 0.9 : pistolSprint ? 0.5 : 0.25) - d * 0.6 + sw.rx + (this.cycleKind === 'bolt' ? cy * 0.08 : 0),
-      this.sway.x * 2 + this.sprint * (lowSprint ? 0.1 : pistolSprint ? 0.3 : 0.7) + sw.ry + rl * rp.ry,
-      rl * rp.rz + this.tilt + this.sprint * (lowSprint ? 0.05 : pistolSprint ? 0.1 : 0.15) + sw.rz + (this.cycleKind === 'bolt' ? cy * 0.22 : 0),
+      this.kick * 0.06 + rl * rp.rx - dualSprint * this.sprint * (lowSprint ? 0.9 : pistolSprint ? 0.5 : 0.25) - d * 0.6 + sw.rx + (this.cycleKind === 'bolt' ? cy * 0.08 : 0),
+      this.sway.x * 2 + dualSprint * this.sprint * (lowSprint ? 0.1 : pistolSprint ? 0.3 : 0.7) + sw.ry + rl * rp.ry,
+      rl * rp.rz + this.tilt + dualSprint * this.sprint * (lowSprint ? 0.05 : pistolSprint ? 0.1 : 0.15) + sw.rz + (this.cycleKind === 'bolt' ? cy * 0.22 : 0),
     );
     if (kind === 'knife') {
       // Pulling the karambit out: a full spin around the handle (CS-style flip) as it comes up.
@@ -891,8 +892,19 @@ export class Viewmodel {
   private poseTwins(reload: number, dt: number) {
     const u = reload > 0 ? Math.min(1, reload) : -1;
     const R = DUAL_RELOAD;
-    // Drawn: both guns twirl once round their trigger guards as they come up (like the karambit's flip).
+    // Drawn: each pistol twirls once round its grip in the fist as they come up (the pistols only: the arms hold the
+    // gun groups, which stay put; owner: it used to spin the whole arm).
     const twirl = this.draw > 0 ? (1 - ease(1 - this.draw)) * Math.PI * 2 : 0;
+    const pivot = this.arms.gripPoint(this.tmpA);
+    for (const m of [this.model, this.modelL]) {
+      if (!m) continue;
+      m.rotation.set(-twirl, 0, 0);
+      // Turn about the grip: position = pivot − R·pivot.
+      m.position.copy(pivot).sub(this.tmpB.copy(pivot).applyEuler(m.rotation));
+    }
+    // Sprinting: each gun tips down and turns out to its own side (mirrored: owner, both twisting the same way looked
+    // wrong); the root's own sprint turn is off for the Twins.
+    const sp = this.sprint;
     const one = (g: THREE.Group, x: number, toe: number, cant: number, kick: number, up: number) => {
       let y = 0, rx = 0, z = 0;
       if (u >= 0) {
@@ -905,9 +917,10 @@ export class Viewmodel {
         rx = 0.3 * tilt - 0.6 * dip - 0.12 * snap;
         z = 0.03 * snap;
       }
-      g.position.set(x, y, z + kick * 0.05);
+      const out = Math.sign(x);
+      g.position.set(x + out * 0.03 * sp, y, z + kick * 0.05);
       // Kick: the muzzle flips up and the cant snaps a little further over.
-      g.rotation.set(rx + kick * 0.2 - twirl, toe, cant * (1 + kick * 0.18));
+      g.rotation.set(rx + kick * 0.2 - 0.45 * sp, toe - out * 0.35 * sp, cant * (1 + kick * 0.18 - 0.5 * sp));
     };
     one(this.gun, DUAL.x, DUAL.toe, DUAL.cant, this.kickR, R.up[1]);
     one(this.gunL, -DUAL.x, -DUAL.toe, -DUAL.cant, this.kickL, R.up[0]);
