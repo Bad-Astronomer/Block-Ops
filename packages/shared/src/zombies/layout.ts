@@ -423,7 +423,7 @@ export const ZOMBIES_SPARE_MAGS = { other: 5 } as const;
  * or a molotov). One a wave from `fromWave`, launched [min, max] s into it: the plane takes `plane` s to cross (it drops
  * the crate overhead, halfway), the crate falls for `fall` s under a flare-lit parachute and lands in no-man's-land
  * `beyond` m out from the front line, within `nearExit` m (sideways) of an exit (open ones first), never in deep mud.
- * Owner, 2026-12-15: it stays the whole wave, and when the wave ends a shell blows it up. A tap of E (within `reach`)
+ * Owner, 2026-12-15: it stays the whole wave, and the end-of-wave barrage blows it up. A tap of E (within `reach`)
  * grabs it, and it's a Max Ammo for the whole squad: full spare ammo on both guns, grenades up to 2 frags + 2 molotovs.
  */
 export const AIRDROP = { fromWave: 2, at: [20, 60], plane: 35, fall: 9, reach: 1.8, alt: 90, drop: 60, beyond: [12, 25], nearExit: 7 } as const;

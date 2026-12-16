@@ -141,7 +141,8 @@ play area, loot (the fallen) only in trenches, surges + loners, cap 75–100, 30
   - [ ] **Part 2: the Crossing**
     - [x] The generator (side room by the bunker door, owner 2026-12-15): dead until wave 5 ends, then ready (marker + notice); hold E 3 s to start it (built 2026-12-16)
     - [x] Bunker lights + iron doors at both ends; the generator opens the south one (built 2026-12-16; the north one waits for the north half)
-    - [ ] Starting the generator ends the break (with the gas push, when there's a reason to move)
+    - [x] The generator is the objective: after wave 5 the break waits for it; starting it brings the next wave in 10 s (2026-12-16)
+    - [x] The barrage at the end of every wave: 8 s warning, then anyone up top dies (scripted), the surface is cleared, every exit shuts; no opening exits between waves (2026-12-16)
     - [x] One door on each way to the bunker (cross tunnel barricades gone); no way in for the dead but the barricades (sap wire, the collapse covered; `zombie-entries`); chalk arrows to the bunker; prompts styled by how much they matter (2026-12-16)
     - [ ] Area gas: the south fills over ~60 s (hurts anyone there), a thin chasing horde, "Get to the bunker. Head north." on screen
     - [ ] Seal the south once everyone is north (or the gas is full); the director spawns for the north from wave 6; downed / dead come back north

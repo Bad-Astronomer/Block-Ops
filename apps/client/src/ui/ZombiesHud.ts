@@ -71,6 +71,11 @@ const CSS = `
 @keyframes zm-alert-in { from { opacity: 0; transform: translate(-50%, 6px); } to { opacity: 1; transform: translate(-50%, 0); } }
 #zm-mud { bottom: 17%; --acc: #c9a36a; }
 #zm-exp { top: 19%; --acc: #e0533f; }
+#zm-bar { top: 11%; --acc: #e0533f; }
+#zm-bar .ic { animation: zm-pulse .7s ease-in-out infinite; }
+#zm-bar .n { font-variant-numeric: tabular-nums; color: #fff; font-weight: 800; }
+#zm-break .obj { display: block; color: #f0d48a; letter-spacing: .14em; }
+#zm-break .obj small { display: block; margin-top: 3px; font-size: 11px; font-weight: 600; letter-spacing: .04em; color: #9a988f; }
 #zm-exp .ic { animation: zm-pulse 1.4s ease-in-out infinite; }
 @keyframes zm-pulse { 50% { box-shadow: inset 0 0 0 1px #e0533f, 0 0 14px rgba(224,83,63,.55); } }
 .zm-mark.ico { align-items: center; gap: 5px; padding: 3px 8px 3px 5px; font-size: 10px; font-weight: 800; letter-spacing: .16em;
@@ -118,12 +123,16 @@ export class ZombiesHud {
   onState(m: number[]) {
     if (!Array.isArray(m)) return;
     this.activate();
-    const [wave = 0, phase = 0, left = 0, ready = 0, standing = 0] = m;
+    const [wave = 0, phase = 0, left = 0, ready = 0, standing = 0, objective = 0] = m;
     if (phase === 0 && this.phase === 1 && wave > 0 && wave === this.lastWave) this.onWave(false); // wave cleared
     this.phase = phase;
     if (wave === 0) this.clearOver();
     this.wave.textContent = roman(wave);
-    if (phase === 0) {
+    if (phase === 0 && objective === 1) {
+      // The next wave waits for the generator (owner, 2026-12-16).
+      this.brk.innerHTML = '<span class="obj">START THE GENERATOR<small>The next wave waits for it</small></span>';
+      this.brk.hidden = false;
+    } else if (phase === 0) {
       const title = wave === 0 ? 'FIRST WAVE IN' : 'NEXT WAVE IN';
       this.brk.innerHTML = `${title} <b>${left}</b><br><kbd>F</kbd><span class="${this.iReady ? 'on' : ''}">${this.iReady ? 'READY' : 'READY UP'}</span> · ${ready} / ${standing}`;
       this.brk.hidden = false;
@@ -179,7 +188,7 @@ export class ZombiesHud {
     const root = document.createElement('div');
     root.id = 'zm-hud';
     root.innerHTML = '<div id="zm-wave"></div><div id="zm-break" hidden></div><div id="zm-pts"></div><div id="zm-banner"></div>' +
-      '<div id="zm-gas" hidden></div><div id="zm-marks"></div><div id="zm-exp" class="zm-alert" hidden></div><div id="zm-mud" class="zm-alert" hidden></div><div id="zm-prompt" hidden></div><div id="zm-revive" hidden></div><div id="zm-down" hidden></div><div id="zm-over" hidden></div>';
+      '<div id="zm-gas" hidden></div><div id="zm-marks"></div><div id="zm-exp" class="zm-alert" hidden></div><div id="zm-bar" class="zm-alert" hidden></div><div id="zm-mud" class="zm-alert" hidden></div><div id="zm-prompt" hidden></div><div id="zm-revive" hidden></div><div id="zm-down" hidden></div><div id="zm-over" hidden></div>';
     hud.append(root);
     this.root = root;
     this.wave = root.querySelector('#zm-wave')!;
@@ -243,6 +252,28 @@ export class ZombiesHud {
     if (!el) return;
     if (on && !el.innerHTML) el.innerHTML = `<div class="ic">${SHELL_ICON}</div><div class="tx"><b>IN THE OPEN</b><span>Stay up here and the artillery will find you</span></div>`;
     el.hidden = !on || this.overShown;
+  }
+
+  private barTimer = 0;
+  /**
+   * The barrage at the end of a wave (owner, 2026-12-16): `secs` until it lands (0 = none). Counts down here; anyone
+   * still up top when it hits is killed.
+   */
+  setBarrage(secs: number) {
+    this.activate();
+    const el = this.el('zm-bar');
+    if (!el) return;
+    clearInterval(this.barTimer);
+    if (secs <= 0) { el.hidden = true; return; }
+    const until = performance.now() + secs * 1000;
+    const draw = () => {
+      const left = Math.ceil((until - performance.now()) / 1000);
+      if (left <= 0) { el.hidden = true; clearInterval(this.barTimer); return; }
+      el.innerHTML = `<div class="ic">${SHELL_ICON}</div><div class="tx"><b>BARRAGE INCOMING</b><span>Get back in the trenches. Anyone up top in <span class="n">${left}</span> is dead</span></div>`;
+      el.hidden = this.overShown;
+    };
+    draw();
+    this.barTimer = window.setInterval(draw, 200);
   }
 
   /** Deep mud underfoot (Zombies): a warning while you're in it. */
@@ -313,7 +344,7 @@ export class ZombiesHud {
     el.hidden = false;
     this.overShown = true;
     // The end screen stands alone: no "you're down", prompts or warnings under it.
-    for (const id of ['zm-down', 'zm-prompt', 'zm-revive', 'zm-mud', 'zm-exp']) { const o = this.el(id); if (o) o.hidden = true; }
+    for (const id of ['zm-down', 'zm-prompt', 'zm-revive', 'zm-mud', 'zm-exp', 'zm-bar']) { const o = this.el(id); if (o) o.hidden = true; }
     this.promptKey = '';
   }
   private overShown = false;

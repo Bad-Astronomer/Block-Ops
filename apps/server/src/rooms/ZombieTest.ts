@@ -1,6 +1,6 @@
 import { Shelling } from './Shelling.ts';
 import { GunDrops, PICKUP_R, type GunItem } from './GunDrops.ts';
-import { atGenerator, GENERATOR, POWER_DEAD, POWER_READY, POWER_ON,
+import { SHELL_WHISTLE, atGenerator, GENERATOR, POWER_DEAD, POWER_READY, POWER_ON,
   Horde,
   PLAYER_MOVE_FILTER,
   RAPIER,
@@ -40,6 +40,7 @@ export interface ZPlayer {
   /** Use key held this tick, and last tick (press = buy / open; hold = revive). */
   zUse: boolean;
   zUsePrev: boolean;
+  zUseTap: boolean;
   /** Down (ZOMBIES.md → the loop): bleeding out, revive progress and by whom, the solo self-revive used. */
   zDowned: boolean;
   zBleed: number;
@@ -110,6 +111,15 @@ const DANGER_R = 12;
 /** How close you need to be to pick someone up (m). */
 const DOWNED_RANGE = 1.8;
 const FIRST_BREAK = 10;
+/**
+ * The barrage that ends every wave (owner, 2026-12-16): the moment a wave is cleared everyone is warned, `warn` s later
+ * it lands. Anyone still up top dies on the spot (scripted: no running from it), every zombie on the surface with them,
+ * the airdrop goes, and every exit gate slams shut: there's no way up during the break. `shells` land for show over
+ * `spread` s from that moment, all over no-man's-land.
+ */
+const BARRAGE = { warn: 8, shells: 26, spread: 1.6 } as const;
+/** After the generator starts, this long until the next wave (owner: starting it is what starts the wave). */
+const AFTER_GENERATOR = 10;
 /** Recycle a zombie that hasn't gained 2 m on its route in this long (stuck, wandering a tunnel…) (s). */
 const STUCK_AFTER = 25;
 /** …or is this far from every player (m). */
@@ -180,6 +190,11 @@ export class ZombieTest {
   private holds = new Map<number, { key: string; t: number; latch: boolean }>();
   /** The generator (owner, 2026-12-16): dead, ready (after wave GENERATOR.fromWave), or running (the bunker's open). */
   private power = POWER_DEAD;
+  /** The end-of-wave barrage: seconds until it lands (−1: none coming), and its shells still to launch. */
+  private barrageT = -1;
+  private barrageShells = 0;
+  /** Exit gates the barrage shut that someone was standing in: shut as soon as they step out. */
+  private toShut = new Set<number>();
   /** Players told they're out in the open (artillery warning). */
   private exposedNow = new Set<number>();
   private seeds: Int32Array;
@@ -283,6 +298,10 @@ export class ZombieTest {
     this.exitBought.fill(0);
     this.exitOpen.fill(0);
     this.power = POWER_DEAD;
+    this.barrageT = -1;
+    this.barrageShells = 0;
+    this.toShut.clear();
+    this.host.broadcast('zbar', [0]);
     for (let e = 0; e < this.exitIdx.length; e++) this.applyExit(e);
     this.holds.clear();
     for (const id of this.exposedNow) this.host.sendTo(id, 'zexp', [0]);
@@ -374,22 +393,6 @@ export class ZombieTest {
     return null;
   }
 
-  /** The wave's over: a shell takes out a crate still lying there; one still on its way is called off. */
-  private endAirdrop() {
-    const a = this.air;
-    if (!a) return;
-    if (a.stage !== 'ground') {
-      this.air = null;
-      this.host.broadcast('zair', [2]);
-      return;
-    }
-    this.shells.strike(a.x, a.y, a.z, () => {
-      if (this.air !== a) return; // somebody grabbed it under the whistle
-      this.air = null;
-      this.host.broadcast('zair', [2]);
-    });
-  }
-
   /** Someone pressing E at the crate: theirs. */
   private takeAirdrop(p: ZPlayer): boolean {
     const a = this.air, f = p.body.feet;
@@ -402,21 +405,26 @@ export class ZombieTest {
     return true;
   }
 
-  /** 'zhud' [wave, phase (0 break, 1 wave), break seconds left, ready, standing]. */
+  /** 'zhud' [wave, phase (0 break, 1 wave), break seconds left, ready, standing, objective (1: start the generator)]. */
   private hudMsg(): number[] {
     const standing = this.tgt.length;
     const ready = this.tgt.filter((t) => this.ready.has(t.id)).length;
-    return [this.wave, this.phase === 'wave' ? 1 : 0, this.phase === 'break' ? Math.max(0, Math.ceil(this.breakT)) : 0, ready, standing];
+    return [this.wave, this.phase === 'wave' ? 1 : 0, this.phase === 'break' ? Math.max(0, Math.ceil(this.breakT)) : 0, ready, standing, this.waitingOnGenerator() ? 1 : 0];
+  }
+
+  /** The break waits for the generator (owner, 2026-12-16): once it's ready, starting it is what starts the next wave. */
+  private waitingOnGenerator(): boolean {
+    return this.phase === 'break' && this.power === POWER_READY;
   }
 
   /** A player pressed F during the break: toggle ready. Everyone standing ready → the next wave in 3 s. */
   setReady(id: number) {
-    if (this.phase !== 'break') return;
+    if (this.phase !== 'break' || this.waitingOnGenerator()) return;
     if (this.ready.has(id)) this.ready.delete(id);
     else this.ready.add(id);
     const ids = this.tgt.map((t) => t.id);
     const n = ids.filter((i) => this.ready.has(i)).length;
-    if (ids.length && n === ids.length) this.breakT = Math.min(this.breakT, 3);
+    if (ids.length && n === ids.length) this.breakT = Math.min(this.breakT, Math.max(3, this.barrageT + 2));
   }
 
   /** Alive cap (owner, after Z1: doubled from 75–100): 150 solo, +25 per extra player, at most 200. */
@@ -473,6 +481,7 @@ export class ZombieTest {
     }
     this.tickGas(dt);
     this.tickAirdrop(dt);
+    this.tickBarrage(dt);
     this.majorCallT -= dt;
     this.recycle(dt);
     // Free dead slots once the death animation has played on clients.
@@ -629,7 +638,9 @@ export class ZombieTest {
     // Use (E): a tap picks things up; anything that costs points (or opens / closes an exit gate) needs a BUY_HOLD
     // hold on the same thing (owner, 2026-12-15: tapping bought things by accident). One action per press.
     for (const p of ps) {
-      const held = p.alive && !p.zDowned && p.zUse;
+      // (zUseTap: a tap shorter than a tick still counts.)
+      const held = p.alive && !p.zDowned && (p.zUse || p.zUseTap);
+      p.zUseTap = false;
       const pressed = held && !p.zUsePrev;
       p.zUsePrev = p.zUse;
       let h = this.holds.get(p.id);
@@ -772,6 +783,8 @@ export class ZombieTest {
     if (gate < 0) return null;
     const g = this.layout.gates[gate]!;
     const e = this.exitIdx.indexOf(gate);
+    // Between waves the way up stays shut (owner, 2026-12-16): no opening an exit gate, no cutting a new one.
+    if (e >= 0 && this.phase === 'break' && !this.exitOpen[e]) return null;
     if (e >= 0 && this.exitBought[e]) {
       // A tap opens or closes it (owner, 2026-12-15: holding was hard under pressure).
       if (this.exitOpen[e]) {
@@ -813,6 +826,15 @@ export class ZombieTest {
     if (i >= 0) this.openGate(i);
     else this.host.broadcast('zstate', this.stateMsg());
     this.host.notice(`${p.name} started the generator. The bunker door is open`);
+    if (this.phase === 'break') this.breakT = AFTER_GENERATOR; // and that starts the next wave
+  }
+
+  /** Dev: the wave cleared now (testing the barrage): nothing more to spawn, every zombie dead. */
+  devClear() {
+    if (this.phase !== 'wave') return;
+    this.plan = [];
+    const h = this.horde;
+    for (let i = 0; i < h.cap; i++) if (h.state[i] !== ZState.Free && h.state[i] !== ZState.Dead) this.damage(i, 99999, false, 0, { x: h.x[i]!, y: h.y[i]! + 1, z: h.z[i]! });
   }
 
   /** Dev: the generator ready now (testing). */
@@ -864,8 +886,72 @@ export class ZombieTest {
 
   private tickBreak(dt: number) {
     if (!this.tgt.length) return; // nobody standing: the clock waits
+    if (this.waitingOnGenerator()) return; // the next wave waits until someone starts it
     this.breakT -= dt;
-    if (this.breakT <= 0) this.startWave();
+    if (this.breakT <= 0 && this.barrageT < 0) this.startWave();
+  }
+
+  // ---- the barrage at the end of every wave (owner, 2026-12-16) --------------------------------------------------------
+
+  private startBarrage() {
+    this.barrageT = BARRAGE.warn;
+    this.barrageShells = BARRAGE.shells;
+    this.host.broadcast('zbar', [BARRAGE.warn]);
+  }
+
+  private tickBarrage(dt: number) {
+    // Exit gates still waiting to shut on someone standing in them.
+    for (const e of this.toShut) {
+      const g = this.layout.gates[this.exitIdx[e]!]!;
+      if (this.phase !== 'break' || !this.exitOpen[e]) { this.toShut.delete(e); continue; }
+      if (this.someoneIn(g.box)) continue;
+      this.toShut.delete(e);
+      this.exitOpen[e] = 0;
+      this.applyExit(e);
+      this.host.broadcast('zstate', this.stateMsg());
+    }
+    if (this.barrageT < 0) return;
+    const before = this.barrageT;
+    this.barrageT -= dt;
+    // The shells for show, launched so they land over BARRAGE.spread s from the moment it hits.
+    const launchAt = SHELL_WHISTLE;
+    while (this.barrageShells > 0 && this.barrageT <= launchAt - BARRAGE.spread * (1 - this.barrageShells / BARRAGE.shells)) {
+      this.barrageShells--;
+      const pt = this.shells.randomSpot(this.barrageShells % 3 === 0 ? 0 : 1);
+      if (pt) this.shells.strike(pt.x, pt.y, pt.z, undefined, true);
+    }
+    if (before > 0 && this.barrageT <= 0) this.barrageLands();
+    if (this.barrageT <= -BARRAGE.spread) this.barrageT = -1;
+  }
+
+  /** It lands: everyone and everything up top dies, the crate goes, the exits shut. */
+  private barrageLands() {
+    for (const p of this.host.humans()) {
+      if (!p.alive || p.body.feet.y <= EXPOSED_Y) continue;
+      this.host.broadcast('boom', [-1, 0, 0, round(p.body.feet.x), round(p.body.feet.y), round(p.body.feet.z), 0]);
+      this.host.bleedOut(p.id);
+      this.host.notice(`${p.name} was caught in the barrage`);
+    }
+    const h = this.horde;
+    for (let i = 0; i < h.cap; i++) {
+      if (h.state[i] === ZState.Free || h.state[i] === ZState.Dead || h.y[i]! <= EXPOSED_Y) continue;
+      this.damage(i, 99999, false, 0, { x: h.x[i]!, y: h.y[i]! + 1, z: h.z[i]! });
+    }
+    if (this.air) {
+      const a = this.air;
+      if (a.stage === 'ground') this.host.broadcast('boom', [-1, 0, 0, round(a.x), round(a.y), round(a.z), 0]);
+      this.air = null;
+      this.host.broadcast('zair', [2]);
+    }
+    let changed = false;
+    for (let e = 0; e < this.exitIdx.length; e++) {
+      if (!this.exitOpen[e]) continue;
+      if (this.someoneIn(this.layout.gates[this.exitIdx[e]!]!.box)) { this.toShut.add(e); continue; }
+      this.exitOpen[e] = 0;
+      this.applyExit(e);
+      changed = true;
+    }
+    if (changed) this.host.broadcast('zstate', this.stateMsg());
   }
 
   // ---- the wave: the horde director --------------------------------------------------------------------------------
@@ -887,6 +973,11 @@ export class ZombieTest {
     if (this.over >= 0) return false;
     for (let i = 0; i < this.horde.cap; i++) this.horde.remove(i);
     this.plan = [];
+    if (this.barrageT >= 0) {
+      this.barrageT = -1;
+      this.barrageShells = 0;
+      this.host.broadcast('zbar', [0]);
+    }
     this.wave = Math.max(0, Math.round(n) - 1);
     this.startWave();
     this.host.broadcast('zhud', this.hudMsg());
@@ -992,12 +1083,12 @@ export class ZombieTest {
     if (small <= this.leftover) {
       this.phase = 'break';
       this.breakT = BREAK;
-      this.endAirdrop();
+      this.startBarrage(); // (it takes the airdrop with it)
       for (const t of this.tgt) this.award(t.id, PTS.wave);
       if (this.wave >= GENERATOR.fromWave && this.power === POWER_DEAD) {
         this.power = POWER_READY;
         this.host.broadcast('zstate', this.stateMsg());
-        this.host.notice('The generator by the bunker door can be started');
+        this.host.notice('Start the generator by the bunker door. The next wave waits for it');
       }
     }
   }

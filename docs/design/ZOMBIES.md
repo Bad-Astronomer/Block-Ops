@@ -605,3 +605,18 @@ Owner, 2026-12-16 (after playing part 1 again):
     with a radiator, a strapped fuel tank, gauges and a spoked flywheel (it turns when running), an exhaust, a shaded
     work lamp; the airdrop a battened, strapped crate on a pallet under a two-tone parachute with its rigging lines, a
     red flare on top, the canopy left crumpled beside it once it's down.
+
+Owner, 2026-12-16 (the break and the surface):
+
+70. **The barrage ends every wave.** The moment a wave is cleared, everyone gets a red alert card: "BARRAGE INCOMING.
+    Get back in the trenches. Anyone up top in 8 is dead", counting down. The exit gates stay open for those 8 s. Then
+    it lands: shells all over no-man's-land (for show), and, scripted, **anyone still above ground dies on the spot**
+    (no running from it: it isn't the shells that kill, it's being up there when it lands). Every zombie on the
+    surface dies with them, the airdrop goes (this replaces the single shell that took it), and **every exit gate
+    slams shut** (one with someone standing in it shuts as soon as they step out).
+71. **No way up during the break.** An exit gate can't be opened or cut between waves ("The way up stays shut between
+    waves"); closing one still works. The surface is only ever reached during a wave, under the guns.
+72. **The generator is the objective.** Once wave 5 is over the break doesn't count down (no ready-up either): the
+    HUD says START THE GENERATOR, "The next wave waits for it". Starting it opens the bunker door and the next wave
+    comes 10 s later. With the barrage and the shut exits, everyone is in the trenches when it starts, ready to be
+    drawn north.

@@ -43,6 +43,8 @@ export class ZombiesWorld {
   private power = POWER_DEAD;
   private gen: GeneratorParts | null = null;
   private ironDoors = new Map<number, IronDoor>();
+  /** Between waves (set by Game): the exits stay shut (owner, 2026-12-16). */
+  between = true;
   /** Nailing a plank back: which breach, and how far into it (s). */
   private repairB = -1;
   private repairT = 0;
@@ -349,6 +351,7 @@ export class ZombiesWorld {
     if (gate < 0) return null;
     const g = this.layout.gates[gate]!;
     const e = this.exitIdx.indexOf(gate);
+    if (e >= 0 && this.between && !this.exitOpen[e]) return { key: '', text: 'The way up stays shut between waves', ok: false, kind: 'use', sub: 'Exit gate' };
     if (e >= 0 && this.exitBought[e]) return { key: 'E', text: this.exitOpen[e] ? 'Close the gate' : 'Open the gate', ok: true, kind: 'use', sub: 'Exit gate' };
     return { key: 'Hold E', text: g.prompt, cost: g.cost, ok: points >= g.cost, hold: true, kind: 'area', tag: e >= 0 ? 'WAY OUT' : 'NEW AREA' };
   }

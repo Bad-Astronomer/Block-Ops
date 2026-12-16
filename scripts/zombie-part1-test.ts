@@ -17,7 +17,9 @@ const client = new Client(`http://localhost:${port}`);
 const room = await client.create('match', { roomName: 'part 1 test', maxPlayers: 4, map: 'mudline', playerName: 'A', timeLimit: 15, killLimit: 75, maxHp: 0, mode: 'zombies' });
 let pos = { x: 0, y: 0, z: 0 };
 let goal: { x: number; z: number } | null = null;
-let yaw = 0, pitch = 0, use = 0, seq = 0, slot = 1;
+let yaw = 0, pitch = 0, seq = 0, slot = 1;
+/** E is held until this time (ms): clock time, not frames (Windows timers run the loop slower than 60 Hz). */
+let useUntil = 0;
 let lastState = '';
 room.onMessage('welcome', (w: WelcomeMsg) => { pos = { x: w.spawn.x, y: w.spawn.y, z: w.spawn.z }; log(`spawned with ${w.spawn.loadout.join(' + ')}`); });
 room.onMessage('ack', (a: AckMsg) => { pos = { x: a[1].x, y: a[1].y, z: a[1].z }; });
@@ -41,8 +43,7 @@ setInterval(() => {
     if (Math.hypot(dx, dz) > 0.35) forward = 1;
     else goal = null;
   }
-  const u = use > 0;
-  if (use > 0) use--;
+  const u = Date.now() < useUntil;
   seq++;
   room.send('in', encodeInput(seq, { forward, right: 0, jump: false, crouch: false, sprint: false, ads: false, yaw }, false, pitch, { fire: false, reload: false, toggleMode: false, slot, renderTick: 0, use: u }));
 }, 1000 / 60);
@@ -54,8 +55,8 @@ async function walk(x: number, z: number, max = 15) {
   if (goal) log(`didn't reach ${x}, ${z} (at ${pos.x.toFixed(1)}, ${pos.y.toFixed(1)}, ${pos.z.toFixed(1)})`);
   goal = null;
 }
-async function tapE(label: string) { log(`tap E: ${label}`); use = 3; await wait(0.6); }
-async function holdE(label: string, s = 0.8) { log(`hold E ${s}s: ${label}`); use = Math.round(s * 60); await wait(s + 0.4); }
+async function tapE(label: string) { log(`tap E: ${label}`); useUntil = Date.now() + 60; await wait(0.6); }
+async function holdE(label: string, s = 0.8) { log(`hold E ${s}s: ${label}`); useUntil = Date.now() + s * 1000; await wait(s + 0.4); }
 
 await wait(1.5);
 room.send('zgive', 8000);
@@ -74,14 +75,14 @@ await holdE('middle front gate');
 await walk(0, 27);
 await walk(-8, 26.2);
 await walk(-8, 23.7);
+// Exits can only be cut or opened during a wave (owner, 2026-12-16).
+for (let i = 0; i < 40 && lastWave < 1; i++) await wait(0.5);
 await holdE('exit 2: cut the wire, set a gate');
 await walk(-8, 25.6); // a step back on the floor: the open gate swings back into the trench
 await tapE('exit 2: close it (a tap, from the floor)');
 await tapE('exit 2: open it again');
 await walk(-8, 23.7);
-// Wait for the first wave, then go up through the gate and back down.
-for (let i = 0; i < 40 && lastWave < 1; i++) await wait(0.5);
-await wait(1);
+// Up through the gate and back down.
 await walk(-8, 21.5);
 await walk(-8, 17);
 log(`up top at y ${pos.y.toFixed(1)}`);

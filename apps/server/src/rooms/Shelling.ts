@@ -34,12 +34,12 @@ export interface ShellHost {
   surfaceZombie(): { x: number; y: number; z: number } | null;
 }
 
-interface Pending { x: number; y: number; z: number; t: number; live: boolean; then: (() => void) | null }
+interface Pending { x: number; y: number; z: number; t: number; live: boolean; then: (() => void) | null; harmless?: boolean }
 
 export class Shelling {
   /** Nav nodes a shell may land on. */
   private ok: Uint8Array;
-  private pending: Pending[] = Array.from({ length: 16 }, () => ({ x: 0, y: 0, z: 0, t: 0, live: false, then: null as (() => void) | null }));
+  private pending: Pending[] = Array.from({ length: 48 }, () => ({ x: 0, y: 0, z: 0, t: 0, live: false, then: null as (() => void) | null }));
   private ambientT = 8;
   /** Per player id: seconds above ground, shells walked in so far, time to the next. */
   private found = new Map<number, { up: number; n: number; next: number }>();
@@ -64,10 +64,10 @@ export class Shelling {
    * A shell aimed at an exact spot (the end of a wave's airdrop: owner, 2026-12-15), whistling in like any other.
    * \`then\` runs when it lands. Fired whether or not a wave is on.
    */
-  strike(x: number, y: number, z: number, then?: () => void) {
+  strike(x: number, y: number, z: number, then?: () => void, harmless = false) {
     const slot = this.pending.find((p) => !p.live);
     if (!slot) { then?.(); return; }
-    Object.assign(slot, { x, y, z, t: WHISTLE, live: true, then: then ?? null });
+    Object.assign(slot, { x, y, z, t: WHISTLE, live: true, then: then ?? null, harmless });
     this.host.broadcast('zshell', [0, round(x), round(y), round(z)]);
   }
 
@@ -85,7 +85,7 @@ export class Shelling {
       p.t -= dt;
       if (p.t <= 0) {
         p.live = false;
-        this.impact(p.x, p.y, p.z, targets);
+        this.impact(p.x, p.y, p.z, p.harmless ? [] : targets);
         const then = p.then;
         p.then = null;
         then?.();
@@ -124,6 +124,16 @@ export class Shelling {
     }
   }
 
+  /** A random spot a shell may land on (in no-man's-land, clear of the wire), with z on the side `side` (+1 south, −1 north, 0 either). */
+  randomSpot(side = 0): { x: number; y: number; z: number } | null {
+    for (let tries = 0; tries < 30; tries++) {
+      const k = Math.floor(Math.random() * this.nav.count);
+      if (!this.ok[k] || (side && Math.sign(this.nav.pz[k]!) !== side)) continue;
+      return { x: this.nav.px[k]!, y: this.nav.py[k]!, z: this.nav.pz[k]! };
+    }
+    return null;
+  }
+
   /** Aim a shell at a surface spot [rMin, rMax] m from (x, z); gives up quietly if there's nowhere safe to put it. */
   private fireNear(x: number, z: number, rMin: number, rMax: number) {
     for (let tries = 0; tries < 10; tries++) {
@@ -132,7 +142,7 @@ export class Shelling {
       if (k < 0 || !this.ok[k]) continue;
       const slot = this.pending.find((p) => !p.live);
       if (!slot) return;
-      Object.assign(slot, { x: this.nav.px[k]!, y: this.nav.py[k]!, z: this.nav.pz[k]!, t: WHISTLE, live: true, then: null });
+      Object.assign(slot, { x: this.nav.px[k]!, y: this.nav.py[k]!, z: this.nav.pz[k]!, t: WHISTLE, live: true, then: null, harmless: false });
       this.host.broadcast('zshell', [0, round(slot.x), round(slot.y), round(slot.z)]);
       return;
     }

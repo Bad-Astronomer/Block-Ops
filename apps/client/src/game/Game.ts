@@ -809,6 +809,7 @@ export class Game {
     net.onZDownedList = (m) => (this.zDownedIds = Array.isArray(m) ? m : []);
     net.onZOver = (m) => this.zhud.onOver(m);
     net.onZExposed = (m) => this.zhud.setExposed(m[0] === 1);
+    net.onZBarrage = (m) => this.zhud.setBarrage(m[0] ?? 0);
     net.onZGas = ([secs = 0]) => (this.zGas = Math.max(this.zGas, secs));
     net.onZAir = (m) => this.zworld?.onAir(m);
     net.onZGun = (m) => this.zworld?.onGun(m);
@@ -1387,6 +1388,7 @@ export class Game {
       this.zworld.tickRepair(s.player.feet, !this.zDowned && this.input.down('KeyE'), frameDt);
       this.breachMarks();
       this.zworld.aimAt(this.camera);
+      this.zworld.between = !this.zhud.inWave;
       const pr = this.zworld.prompt(s.player.feet, me?.loadout ?? [], s.weapon.loadout[s.weapon.st.slot]?.id ?? null, this.zhud.pointsNow, downed);
       // Hold to buy (owner, 2026-12-15): the bar fills while E is held on the same thing; the server does the buying.
       const holdKey = pr?.hold ? pr.text : '';

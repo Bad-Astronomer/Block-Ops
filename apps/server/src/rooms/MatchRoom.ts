@@ -248,6 +248,8 @@ interface ServerPlayer {
   /** Zombies (ZombieTest.ZPlayer): use key, going down and getting picked up. */
   zUse: boolean;
   zUsePrev: boolean;
+  /** E was down in any input since the last tick (a short tap can sit between two inputs the tick reads). */
+  zUseTap: boolean;
   zDowned: boolean;
   zBleed: number;
   zDownT: number;
@@ -543,6 +545,8 @@ export class MatchRoom extends Room {
       });
       // Dev only: the generator ready without playing to wave 5 ('zpower').
       this.onMessage('zpower', () => this.zombies?.devPower());
+      // Dev only: clear the wave now (testing the barrage) ('zclear').
+      this.onMessage('zclear', () => this.zombies?.devClear());
       this.onMessage('tune', (_client, msg: unknown) => {
         const m = (msg ?? {}) as { path?: unknown; value?: unknown; reset?: unknown };
         if (m.reset === true) tuneOverrides = {};
@@ -691,6 +695,7 @@ export class MatchRoom extends Room {
       lastShotTick: -9999,
       zUse: false,
       zUsePrev: false,
+      zUseTap: false,
       zDowned: false,
       zBleed: 0,
       zDownT: 0,
@@ -1220,6 +1225,7 @@ export class MatchRoom extends Room {
     p.pitch = cmd.pitch;
     p.railOn = cmd.light;
     p.zUse = cmd.use;
+    if (cmd.use) p.zUseTap = true;
     if (!p.alive) return; // dead: inputs are acknowledged but ignored
     if (this.phase === 'results') {
       // Frozen: the same neutral input the client sends, so prediction stays exact.
