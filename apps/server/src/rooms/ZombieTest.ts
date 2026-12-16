@@ -1520,7 +1520,11 @@ export class ZombieTest {
     // The head only comes off now and then (owner): most fall with it on, so you can't be sure they're done.
     const pop = head && Math.random() < HEAD_POP;
     this.host.broadcast('zev', [9, i, pop ? 1 : 0, dir]);
-    if (ZOMBIE_STATS[h.kind[i]!]!.id === 'gasser') this.gas.push({ x: h.x[i]!, y: h.y[i]!, z: h.z[i]!, t: GAS_CLOUD.time, tick: 0 });
+    if (ZOMBIE_STATS[h.kind[i]!]!.id === 'gasser') {
+      this.gas.push({ x: h.x[i]!, y: h.y[i]!, z: h.z[i]!, t: GAS_CLOUD.time, tick: 0 });
+      // Every cloud, to everyone (owner, 2026-12-16: drawn off the death animation, some never showed).
+      this.host.broadcast('zgc', [round(h.x[i]!), round(h.y[i]!), round(h.z[i]!)]);
+    }
     return true;
   }
 

@@ -6,7 +6,6 @@ import type { Effects } from '../render/Effects.ts';
 import { enableFlashlights, pointLights } from '../render/Flashlights.ts';
 import { VOICE_TYPES, rollRate, type DarkStyle, type ZPool } from '../audio/ZombieVoice.ts';
 import type { MovingVoice } from '../audio/Sfx.ts';
-import { gasFx } from '../render/GasFx.ts';
 
 /** What the horde sounds like (audio/Sfx.ts zombie section); set by Game. Positions are world, `dist` from you. */
 export interface ZombieSounds {
@@ -66,8 +65,6 @@ interface View {
 
 const BLOOD = [0x4a0c0c, 0x6e1010, 0x2a0606];
 const MUD = [0x3a3128, 0x2c251e, 0x4a3d30, 0x3a3128, 0x241e18, 0x4a3d30];
-/** A Gasser's cloud (server: GAS_CLOUD): how long it hangs and how wide it is (m). */
-const GAS_TIME = 6, GAS_R = 3.2;
 /** Share of ordinary (head-on) deaths that still burst into blocks (owner: far rarer than before; head pops always do). */
 const BODY_BURST = 0.08;
 const UP = new THREE.Vector3(0, 1, 0);
@@ -166,8 +163,6 @@ export class ZombiesClient {
         this.effects.cubeBurst(at.setY(v.y + 1.25 * v.root.scale.x), [0x6e1010, 0x4a0c0c, 0x6e1010, 0x2a0606, 0x6e1010, 0x4a0c0c], 0.5);
       } else if (Math.random() < BODY_BURST) this.effects.cubeBurst(at, pal, 0.4);
       // Otherwise they just tumble and lie there (owner): you can't be sure it's dead.
-      // A Gasser bursts into its cloud: the smoke grenade's cubes, poison green and see-through (owner, 2026-12-16).
-      if (v.kind === 'gasser') gasFx.cloud(v.x, v.y, v.zz, GAS_R, GAS_TIME);
       this.deathSound(v);
     } else if (v.boss) {
       v.boss.die();

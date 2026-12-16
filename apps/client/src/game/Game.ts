@@ -93,6 +93,7 @@ import { Targets } from './Targets.ts';
 import { ClientGrenades } from './Grenades.ts';
 import { ZombiesClient } from './ZombiesClient.ts';
 import { ZombiesHud } from '../ui/ZombiesHud.ts';
+import { GASSER_CLOUD, gasFx } from '../render/GasFx.ts';
 import { ZombiesWorld } from './ZombiesWorld.ts';
 import { ShellArcs } from './ShellArcs.ts';
 import { skinStore } from '../net/Skins.ts';
@@ -838,6 +839,7 @@ export class Game {
       this.zworld.crateFree = m[0] === 1;
       if (m[1] !== undefined) this.zworld.setCrateSpot(m[1]);
     };
+    net.onZGasCloud = ([x = 0, y = 0, z = 0]) => gasFx.cloud(x, y, z, GASSER_CLOUD.r, GASSER_CLOUD.time);
     net.onZShell = ([phase = 0, x = 0, y = 0, z = 0]) => {
       const at = this.boomPos.set(x, y, z);
       const d = this.camera.position.distanceTo(at);

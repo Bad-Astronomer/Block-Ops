@@ -98,7 +98,7 @@ export class GasFx {
       cubes.push({ ox: Math.cos(a) * d, oy: 0.35 + h, oz: Math.sin(a) * d, size: 0.7 + rnd() * 0.7, phase: rnd() * 6.28, rim: true, thin: true, color });
     }
     this.clouds.push({ x, y, z, r, life, age: 0, slot: 0, cubes });
-    if (this.clouds.length > 6) this.clouds.shift();
+    if (this.clouds.length > 8) this.clouds.shift(); // (8 x 34 cubes + the front fit in MAX)
     this.recolour();
   }
 
@@ -179,6 +179,9 @@ export class GasFx {
     this.thin.instanceMatrix.needsUpdate = true;
   }
 }
+
+/** A Gasser's cloud: as wide and as long-lived as the server's (ZombieTest GAS_CLOUD). */
+export const GASSER_CLOUD = { r: 3.2, time: 6 } as const;
 
 /** One for the game: the Crossing's front (ZombiesWorld) and the Gassers' clouds (ZombiesClient) share it. */
 export const gasFx = new GasFx();
