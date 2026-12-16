@@ -1,0 +1,63 @@
+# Chat commands (cheats)
+
+Owner decisions, 2026-12-16.
+
+- **HOST A GAME → Cheats: Off / Allowed.** Off by default. Matchmade rooms never have it. The room list and the Tab
+  scoreboard show a **CHEATS** tag on such rooms.
+- **A chat line starting with `/` is a command.** The chat box lists the matching commands as you type: Tab fills
+  one in, Up / Down picks one (with no list, they bring back earlier lines).
+- **The server runs them** (`apps/server/src/rooms/Cheats.ts`; the table is `packages/shared/src/commands.ts`).
+- **Everyone sees when someone uses one** ("Name /fly on" in the event log).
+- **Who can use them.** Commands on yourself: anyone in the room. Match, bot and Zombies commands: host only.
+- **No awards** at the end of a match in a cheats room.
+- **The old dev-only "Infinite" health option is gone.** `/god` replaces it.
+- **Practice (offline)** runs `/help /fly /ammo /nades /speed /give /kill` locally. It has no switch.
+
+## Phase 1 commands
+
+| Command | Who | Mode | What it does |
+|---|---|---|---|
+| `/help` | anyone | all | Lists the commands |
+| `/god` | anyone | online | Take no damage |
+| `/fly` | anyone | all | Flight on / off (below) |
+| `/ammo` | anyone | all | The magazine never empties |
+| `/nades` | anyone | all | Grenades are never used up |
+| `/speed <0.5-3>` | anyone | all | Movement speed multiplier (no number: back to 1) |
+| `/give <gun>` | anyone | all | Any gun by id or name; it goes straight into your hands |
+| `/heal` | anyone | online | Full health |
+| `/kill` | anyone | all | Kill yourself (practice: back to the spawn) |
+| `/tp <player>` | anyone | online | Teleport to a player |
+| `/time <min>` | host | TDM | Sets the time left |
+| `/end` | host | TDM | Ends the match now |
+| `/restart` | host | online | Restarts the match |
+| `/team <player>` | host | TDM | Moves a player to the other team |
+| `/kick <player>` | host | online | Removes a player or bot from the game |
+| `/bots <off/easy/normal/hard>` | host | TDM | Bot fill at that skill |
+| `/addbot` | host | TDM | Adds one bot (if there's room) |
+| `/kickbots` | host | TDM | Removes every bot and stops filling |
+| `/freeze` | host | TDM | Bots stand still and hold fire |
+| `/points <n>` | host | Zombies | Gives you points |
+| `/wave <n>` | host | Zombies | Clears the field and starts wave n |
+| `/killall` | host | Zombies | Kills every zombie that's up |
+
+## /fly: Minecraft creative flight
+
+The owner asked for the same behaviour as Minecraft creative mode. The numbers are in `FLY` in
+`packages/shared/src/movement.ts` and run in the shared movement code, so prediction is exact.
+
+- **Taking off and landing.** Double-tap Space within 0.35 s (7 Minecraft ticks) to toggle flight. Touching the
+  ground ends it.
+- **Up and down.** Hold Space to rise and the crouch key (C / Ctrl) to sink, at 7.5 m/s at most. Shift is sprint
+  in this game, so descending uses crouch.
+- **Horizontal speed.** Moving tops out at 10.9 m/s, or 21.8 m/s sprinting.
+- **Drag.** Velocity keeps x0.91 per 1/20 s horizontally and x0.6 vertically, so you glide to a stop. There's no
+  gravity while flying.
+- **Combat.** Flying counts as standing for gun accuracy.
+
+## Test
+
+`npx tsx scripts/cheats-test.ts` runs against the dev server, in private rooms only.
+
+## Later (phase 2 ideas)
+
+`/noclip`, `/gravity`, `/timescale`, changing time of day or weather mid-match, `/spawn zombie`, saved spawn points.

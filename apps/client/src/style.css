@@ -1591,3 +1591,23 @@ body:has(#zm-hud:not([hidden])) #hud #killfeed { top: 74px; }
 img.icon-wait { opacity: 0; }
 img.icon-in { animation: icon-in 0.18s ease-out; }
 @keyframes icon-in { from { opacity: 0; } to { opacity: 1; } }
+
+/* Chat commands (ALLOW CHEATS): the hint list above the chat box, system lines, your cheats, the CHEATS tags */
+#chat-sug { display: grid; width: 420px; margin-bottom: 4px; padding: 4px 0; border-radius: 4px; background: rgba(14, 14, 16, 0.86); }
+#chat-sug[hidden] { display: none; }
+#chat-sug .cs { display: flex; align-items: baseline; gap: 8px; padding: 3px 10px; font-size: 12px; color: rgba(255, 255, 255, 0.6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#chat-sug .cs b { color: #ecebe8; font-weight: 700; }
+#chat-sug .cs u { text-decoration: none; color: rgba(255, 255, 255, 0.45); font-family: ui-monospace, Menlo, monospace; font-size: 11px; }
+#chat-sug .cs small { overflow: hidden; text-overflow: ellipsis; font-size: 11px; }
+#chat-sug .cs em { margin-left: auto; font-style: normal; font-size: 9px; font-weight: 800; letter-spacing: 0.16em; color: rgba(255, 255, 255, 0.35); }
+#chat-sug .cs.on { background: rgba(216, 66, 58, 0.28); color: rgba(255, 255, 255, 0.85); }
+#chat-sug .cs-help { display: flex; align-items: center; gap: 6px; padding: 4px 10px 1px; font-size: 10px; color: rgba(255, 255, 255, 0.4); }
+#chat-sug .cs-help .key-glyph.cap { color: rgba(255, 255, 255, 0.7); }
+#chat-sug .cs-help .key-glyph.cap + .key-glyph.cap { margin-left: 8px; }
+#events .ev-sys { font-weight: 600; color: rgba(255, 255, 255, 0.75); }
+#events .ev-sys.bad { color: #ec7a70; }
+#events .ev-cmd { font-family: ui-monospace, Menlo, monospace; font-weight: 600; color: var(--red-300, #ec7a70); }
+#cheat-tags { margin-bottom: 6px; font-size: 10px; font-weight: 800; letter-spacing: 0.2em; color: var(--red-300, #ec7a70); text-shadow: var(--hud-shadow, 0 1px 2px rgba(0, 0, 0, 0.7)); }
+#cheat-tags[hidden] { display: none; }
+.pt-cheats, .sb-cheats { font-style: normal; font-size: 9px; font-weight: 800; letter-spacing: 0.16em; color: var(--red-300, #ec7a70); }
+.sb-cheats { margin-left: 8px; }

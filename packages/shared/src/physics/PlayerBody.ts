@@ -31,13 +31,15 @@ export interface BodyState {
   vx: number;
   vy: number;
   vz: number;
-  /** Bit flags: 1 grounded, 2 crouched, 4 sprinting, 8 crouchHeld, 16 wasGrounded */
+  /** Bit flags: 1 grounded, 2 crouched, 4 sprinting, 8 crouchHeld, 16 wasGrounded, 32 flying */
   f: number;
   slide: number;
   slideCd: number;
   jumpBuf: number;
   coyote: number;
   airCap: number;
+  /** Double-tap window for flight (s); omitted = 0. */
+  flyTap?: number;
 }
 
 export interface TickEvents {
@@ -65,6 +67,9 @@ export class PlayerBody {
   private col: RAPIER.Collider;
   private controller: RAPIER.KinematicCharacterController;
   private readonly world: RAPIER.World;
+  /** Cheats (ALLOW CHEATS rooms): /fly allowed, /speed multiplier. Set by the server and mirrored by the owner. */
+  canFly = false;
+  speedScale = 1;
 
   constructor(world: RAPIER.World) {
     this.world = world;
@@ -109,6 +114,8 @@ export class PlayerBody {
     m.slideTime = 0;
     m.jumpBuffer = 0;
     m.coyote = 0;
+    m.flying = false;
+    m.flyTap = 0;
     if (m.crouched) {
       m.crouched = false;
       this.setHeight(PLAYER.standHeight);
@@ -154,11 +161,15 @@ export class PlayerBody {
   /** Advance one fixed tick. `input.yaw` must be set by the caller. */
   tick(input: MoveInput, jumpPressed: boolean, dt: number): TickEvents {
     const ev: TickEvents = { landed: 0, stepped: 0 };
+    input.canFly = this.canFly;
+    input.speedScale = this.speedScale;
 
-    if (input.crouch && !this.move.crouched) {
+    // Flying: the crouch key sinks instead of crouching (Minecraft), so stand up if there's room.
+    const crouch = input.crouch && !this.move.flying;
+    if (crouch && !this.move.crouched) {
       this.move.crouched = true;
       this.setHeight(PLAYER.crouchHeight);
-    } else if (!input.crouch && this.move.crouched && this.canStand()) {
+    } else if (!crouch && this.move.crouched && this.canStand()) {
       this.move.crouched = false;
       this.setHeight(PLAYER.standHeight);
     }
@@ -238,6 +249,7 @@ export class PlayerBody {
     if (desired.y > 0 && moved.y < desired.y * 0.5) v.y = 0; // bonked head
 
     if (grounded && !this.wasGrounded && v.y < -4) ev.landed = -v.y;
+    if (grounded && this.move.flying) this.move.flying = false; // touching the ground ends flight (Minecraft)
     this.move.grounded = grounded && !this.move.jumped;
     if (this.move.grounded && v.y < 0) v.y = 0;
     this.wasGrounded = this.move.grounded;
@@ -331,12 +343,13 @@ export class PlayerBody {
       vx: m.vel.x,
       vy: m.vel.y,
       vz: m.vel.z,
-      f: (m.grounded ? 1 : 0) | (m.crouched ? 2 : 0) | (m.sprinting ? 4 : 0) | (m.crouchHeld ? 8 : 0) | (this.wasGrounded ? 16 : 0),
+      f: (m.grounded ? 1 : 0) | (m.crouched ? 2 : 0) | (m.sprinting ? 4 : 0) | (m.crouchHeld ? 8 : 0) | (this.wasGrounded ? 16 : 0) | (m.flying ? 32 : 0),
       slide: m.slideTime,
       slideCd: m.slideCooldown,
       jumpBuf: m.jumpBuffer,
       coyote: m.coyote,
       airCap: m.airSpeedCap,
+      ...(m.flyTap > 0 ? { flyTap: m.flyTap } : {}),
     };
   }
 
@@ -356,6 +369,8 @@ export class PlayerBody {
     m.jumpBuffer = s.jumpBuf;
     m.coyote = s.coyote;
     m.airSpeedCap = s.airCap;
+    m.flying = (s.f & 32) !== 0;
+    m.flyTap = s.flyTap ?? 0;
     if (crouched !== m.crouched) {
       m.crouched = crouched;
       this.setHeight(crouched ? PLAYER.crouchHeight : PLAYER.standHeight);

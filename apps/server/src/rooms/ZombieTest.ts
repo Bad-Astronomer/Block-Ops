@@ -870,6 +870,29 @@ export class ZombieTest {
 
   // ---- the wave: the horde director --------------------------------------------------------------------------------
 
+  /** /killall (cheats): every zombie up right now dies; the wave goes on. How many died. */
+  cheatKillAll(): number {
+    const h = this.horde;
+    let n = 0;
+    for (let i = 0; i < h.cap; i++) {
+      if (h.state[i] === ZState.Free || h.state[i] === ZState.Dead) continue;
+      this.damage(i, 99999, false, 0, { x: h.x[i]!, y: h.y[i]! + 1, z: h.z[i]! });
+      n++;
+    }
+    return n;
+  }
+
+  /** /wave n (cheats): clear the field and start wave n now (the generator wait and the break are skipped). */
+  cheatWave(n: number): boolean {
+    if (this.over >= 0) return false;
+    for (let i = 0; i < this.horde.cap; i++) this.horde.remove(i);
+    this.plan = [];
+    this.wave = Math.max(0, Math.round(n) - 1);
+    this.startWave();
+    this.host.broadcast('zhud', this.hudMsg());
+    return true;
+  }
+
   /**
    * Plan a wave (owner, ZOMBIES.md → The horde director): ~70 % in surges of 15–30 that climb out together at one spot,
    * 15–25 s apart and each from a new direction; ~30 % loners from anywhere in between. Every 10th wave the Major comes

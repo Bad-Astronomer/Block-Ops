@@ -51,6 +51,9 @@ export interface WeaponContext {
   exclude: RAPIER.Collider;
   playerId: number;
   seq: number;
+  /** Cheats: /ammo, /nades (the server applies the same). */
+  infAmmo?: boolean;
+  infNades?: boolean;
 }
 
 /** Ray test against remote players (rendered positions) → nearest hit. */
@@ -158,7 +161,7 @@ export class Weapon {
     onTargetHit: (targetId: number, head: boolean, damage: number) => boolean,
     remoteHit: RemoteHitTest | null,
   ) {
-    const res = tickWeapon(this.loadout, this.st, inp, { speed: ctx.speed, grounded: ctx.grounded, crouched: ctx.crouched, sprinting: ctx.sprinting }, dt, (k) => shotRng(ctx.playerId, ctx.seq, k));
+    const res = tickWeapon(this.loadout, this.st, inp, { speed: ctx.speed, grounded: ctx.grounded, crouched: ctx.crouched, sprinting: ctx.sprinting, infAmmo: ctx.infAmmo, infNades: ctx.infNades }, dt, (k) => shotRng(ctx.playerId, ctx.seq, k));
     const out = { ...res, results: [] as ShotResult[] };
 
     for (const s of res.shots) {

@@ -47,8 +47,6 @@ export const MATCH = {
   /** Health per player, chosen by the host at room creation. Ground rules (AWP/Scout/Sixer one-shots) ignore it. */
   hpOptions: [50, 75, 100, 150, 200] as const,
   defaultHp: 100,
-  /** Dev server only (owner 2026-12-15): Health → Infinite. Sent as maxHp 0; people take no damage (bots still do). */
-  infiniteHp: 0,
 };
 
 export const TEAMS = [

@@ -33,6 +33,8 @@ export interface BoardData {
   /** "FIRST TO 25", "WAVE 4"… */
   goal: string;
   rows: BoardRow[];
+  /** Hosted with cheats on: a CHEATS tag by the mode. */
+  cheats?: boolean;
 }
 
 const ESC: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -46,7 +48,7 @@ export function boardHead(d: BoardData): string {
     mid = `<span class="sb-score"><b class="me">${mine}</b><span class="sb-clock">${esc(d.clock)}</span><b class="foe">${theirs}</b></span>`;
   }
   return (
-    `<div class="sb-head"><span class="sb-mode"><b>${esc(d.mode)}</b><small>${esc(d.map)}</small></span>${mid}` +
+    `<div class="sb-head"><span class="sb-mode"><b>${esc(d.mode)}${d.cheats ? '<i class="sb-cheats">CHEATS</i>' : ''}</b><small>${esc(d.map)}</small></span>${mid}` +
     `<span class="sb-goal">${esc(d.goal)}</span></div>`
   );
 }

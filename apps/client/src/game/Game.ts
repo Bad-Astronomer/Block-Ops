@@ -53,7 +53,8 @@ import {
   type SnapshotMsg,
   type SpawnMsg,
   type WeaponInput,
-  applyDowned, NOT_WIRE, DEEP_MUD, applyMud, inDeepMud, SHELL_WHISTLE, BUY_HOLD, ZOMBIES_NADES, AIRDROP } from '@blockops/shared';
+  applyDowned, NOT_WIRE, DEEP_MUD, applyMud, inDeepMud, SHELL_WHISTLE, BUY_HOLD, ZOMBIES_NADES, AIRDROP,
+  BOT_WORDS, CHEAT_GUNS, KICKED_CODE, SPEED_RANGE, commandsFor, findCommand, findGun, noCheats, parseCommand, type CheatFlags, type LoadoutIds as Ids } from '@blockops/shared';
 
 const NO_HIDDEN_NADES: readonly string[] = [];
 import { Input } from '../input/Input.ts';
@@ -76,7 +77,7 @@ import { MAX_LIGHTS, clearFlashlights, enableFlashlights, pointLights, setFlashl
 import { smokeLighting } from '../render/AreaFx.ts';
 import { WEAPON_MATERIAL } from '../render/WeaponModels.ts';
 import { Sfx, stepKindOf } from '../audio/Sfx.ts';
-import { ATT_BIT, Hud } from '../ui/Hud.ts';
+import { ATT_BIT, Hud, type ChatSuggest } from '../ui/Hud.ts';
 import { headUrl } from '../ui/HudIcons.ts';
 import type { ResultsData } from '../ui/ResultsTablet.ts';
 import type { BoardData, BoardRow } from '../ui/Scoreboard.ts';
@@ -160,6 +161,9 @@ const FIRE_COLOR = 0xff7a26;
  * Smoke's brightness on a map with no light near it: from the map's sky light (ambient + sun/moon), relative to a
  * bright day map (Saffron by day = 1, so day smoke keeps its bright grey). Night maps come out dark.
  */
+const HTML_ESC: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+const escHtml = (t: string) => t.replace(/[&<>"']/g, (c) => HTML_ESC[c]!);
+
 function smokeBaseOf(map: MapDef): number {
   const lum = (hex: number) => {
     const c = new THREE.Color(hex);
@@ -403,6 +407,7 @@ export class Game {
       clock: zombies ? (wave ? `WAVE ${wave}` : 'GET READY') : m?.phase === 'results' ? 'END' : `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`,
       goal: zombies ? `${rows.length} IN THE SQUAD` : m ? `FIRST TO ${m.killLimit}` : '',
       rows,
+      cheats: !!m?.cheats,
     };
   }
 
@@ -859,6 +864,15 @@ export class Game {
       this.onMigrate(m);
     };
     this.hud.results.onVote = (id) => net.sendVote(id);
+    net.onCheat = (f) => {
+      this.cheat = { ...noCheats(), ...f };
+      this.applyCheats(s);
+    };
+    net.onCmdRes = ([ok, text]) => this.sysLine(ok === 1, text);
+    net.onCmdLog = ([id, text]) => {
+      const name = net.roster.get(id)?.name ?? 'Someone';
+      this.hud.event(`<b>${escHtml(name)}</b><span class="ev-cmd">${escHtml(text)}</span>`, 8000);
+    };
     net.onChat = ([id, text]) => {
       this.announcer.chat(id, text, net.roster, net.myId);
       this.sfx.chat();
@@ -940,6 +954,11 @@ export class Game {
           slot = got;
           if (performance.now() - s.spawnedAt > 1500) this.sfx.weaponGet();
         } else if (slot < 2 && WEAPONS[ids[slot]!]?.kind !== 'gun') slot = 1;
+      } else if (performance.now() - this.giveAt < 3000) {
+        // /give: the new gun straight into your hands.
+        this.giveAt = 0;
+        for (let i = 0; i < 2; i++) if (ids[i] !== before[i]) slot = i;
+        this.applyCheats(s);
       } else this.hud.flashToast('LOADOUT UPDATED');
       this.selectSlot(slot, true);
       this.onLoadoutChanged();
@@ -960,7 +979,7 @@ export class Game {
     net.onClosed = (code: number) => {
       if (this.s === s) {
         void this.leave();
-        if (!net.migrating) this.onDisconnected(code === 1000 ? '' : `Disconnected from server (code ${code}).`);
+        if (!net.migrating) this.onDisconnected(code === 1000 ? '' : code === KICKED_CODE ? 'The host removed you from the game.' : `Disconnected from server (code ${code}).`);
       }
     };
     this.hud.setMode('online');
@@ -1172,6 +1191,8 @@ export class Game {
     const s = this.s;
     if (!s) return;
     this.s = null;
+    this.cheat = noCheats();
+    this.hud.setCheats([]);
     this.matchPhase = null;
     this.finale = null;
     this.timeScale = 1;
@@ -1691,17 +1712,128 @@ export class Game {
     if (s.alive) this.viewmodel.setHidden(false);
   }
 
-  /** `/` → chat box; online it goes to everyone in the room, in practice it just shows. */
+  /**
+   * `/` → chat box; online it goes to everyone in the room, in practice it just shows. A line starting with "/" is a
+   * command (shared/commands.ts): online the server runs it (games hosted with cheats on), in practice we do.
+   */
   private openChat(s: Session) {
     this.announcer ??= new Announcer(this.hud, this.sfx);
     this.input.setTyping(true);
+    const cheats = !s.net || !!s.net.match?.cheats;
     this.hud.openChat(
       (text) => {
+        if (text.startsWith('/')) {
+          if (!s.net) return this.practiceCmd(s, text);
+          if (/^\/give\b/i.test(text)) this.giveAt = performance.now();
+          return s.net.sendCmd(text);
+        }
         if (s.net) s.net.sendChat(text);
         else this.announcer.chat(0, text, new Map(), 0, this.hudHeadTex ? headUrl(this.hudHeadTex) : '');
       },
       () => this.input.setTyping(false),
+      cheats ? { placeholder: 'Say something · start with / for commands', suggest: (v) => this.cmdSuggest(s, v) } : {},
     );
+  }
+
+  /** Chat-command cheats on you (the server's 'cheat' online; practice keeps its own). */
+  private cheat: CheatFlags = noCheats();
+  /** When you last sent /give (the gun it puts in your hands is taken out). */
+  private giveAt = 0;
+
+  /** Your cheats into the body (flight, speed) and the weapon (grenade counts), and the tags over your health. */
+  private applyCheats(s: Session) {
+    const c = this.cheat;
+    s.player.body.canFly = c.fly;
+    s.player.body.speedScale = c.speed;
+    const w = s.weapon;
+    if (c.nades) for (let k = 3; k < w.loadout.length; k++) if (w.loadout[k]?.kind === 'grenade' && (w.st.mags[k] ?? 0) <= 0) w.st.mags[k] = 1;
+    const tags: string[] = [];
+    if (c.god) tags.push('GOD');
+    if (c.fly) tags.push('FLY');
+    if (c.ammo) tags.push('AMMO');
+    if (c.nades) tags.push('NADES');
+    if (c.speed !== 1) tags.push(`${c.speed}x SPEED`);
+    this.hud.setCheats(tags);
+  }
+
+  /** A line in the event log from the game (a command's answer). */
+  private sysLine(ok: boolean, text: string) {
+    this.hud.event(`<span class="ev-sys${ok ? '' : ' bad'}">${escHtml(text)}</span>`, ok ? 9000 : 6000);
+    if (!ok) this.sfx.denied();
+  }
+
+  /** The list under the chat box: commands matching what's typed, then their argument (players, guns, bot skills). */
+  private cmdSuggest(s: Session, value: string): ChatSuggest[] {
+    const net = s.net;
+    const where = net ? (net.lastZHud !== null ? 'zombies' : 'tdm') : 'practice';
+    const isHost = !net || net.match?.hostId === net.myId;
+    const list = commandsFor(where).filter((c) => c.scope === 'self' || isHost);
+    const v = value.slice(1);
+    const sp = v.indexOf(' ');
+    const line = (c: (typeof list)[number]) =>
+      `<b>/${c.name}</b>${c.usage ? ` <u>${escHtml(c.usage)}</u>` : ''}<small>${escHtml(c.desc)}</small>${c.scope === 'host' ? '<em>HOST</em>' : ''}`;
+    if (sp < 0) {
+      const k = v.toLowerCase();
+      return list.filter((c) => c.name.startsWith(k)).slice(0, 9).map((c) => ({ html: line(c), insert: `/${c.name}${c.usage ? ' ' : ''}` }));
+    }
+    const c = list.find((x) => x.name === v.slice(0, sp).toLowerCase());
+    if (!c?.arg) return [];
+    const arg = v.slice(sp + 1).toLowerCase();
+    let opts: { label: string; sub?: string }[];
+    if (c.arg === 'gun') opts = CHEAT_GUNS.map((g) => ({ label: g.id, sub: g.name }));
+    else if (c.arg === 'bots') opts = BOT_WORDS.map((w) => ({ label: w }));
+    else if (c.arg === 'player' && net) opts = [...net.roster.values()].filter((r) => c.name !== 'tp' || r.id !== net.myId).map((r) => ({ label: r.name, sub: r.bot ? 'bot' : undefined }));
+    else return [{ html: line(c), insert: value }];
+    return opts
+      .filter((o) => o.label.toLowerCase().startsWith(arg) || !!o.sub?.toLowerCase().replace(/[^a-z0-9]/g, '').startsWith(arg.replace(/[^a-z0-9]/g, '')))
+      .slice(0, 9)
+      .map((o) => ({ html: `<b>${escHtml(o.label)}</b>${o.sub ? `<small>${escHtml(o.sub)}</small>` : ''}`, insert: `/${c.name} ${o.label}` }));
+  }
+
+  /** Practice: the commands that make sense offline, run right here. */
+  private practiceCmd(s: Session, text: string) {
+    const cmd = parseCommand(text);
+    const def = cmd && findCommand(cmd.name);
+    if (!cmd || !def?.practice) return this.sysLine(false, `There's no /${cmd?.name ?? ''} in practice. Try /help`);
+    const c = this.cheat;
+    const say = (t: string) => this.hud.event(`<span class="ev-cmd">${escHtml(t)}</span>`, 6000);
+    switch (def.name) {
+      case 'help':
+        return this.sysLine(true, `Practice: ${commandsFor('practice').map((x) => `/${x.name}`).join('  ')}`);
+      case 'fly':
+      case 'ammo':
+      case 'nades': {
+        const k = def.name;
+        c[k] = !c[k];
+        this.applyCheats(s);
+        return say(`/${k} ${c[k] ? 'on' : 'off'}`);
+      }
+      case 'speed': {
+        const n = cmd.args[0] ? Number(cmd.args[0]) : 1;
+        if (!Number.isFinite(n)) return this.sysLine(false, `Needs a number: /speed ${def.usage}`);
+        c.speed = Math.round(Math.max(SPEED_RANGE[0], Math.min(SPEED_RANGE[1], n)) * 100) / 100;
+        this.applyCheats(s);
+        return say(c.speed === 1 ? '/speed back to normal' : `/speed ${c.speed}x`);
+      }
+      case 'give': {
+        const gun = findGun(cmd.rest);
+        if (!gun) return this.sysLine(false, cmd.rest ? `No gun called "${cmd.rest}"` : 'Which gun? /give <gun>');
+        const slot = gun.class === 'pistol' ? 1 : 0;
+        const ids: Ids = [s.weapon.loadoutIds[0]!, s.weapon.loadoutIds[1]!];
+        ids[slot] = gun.id;
+        s.weapon.setLoadout(ids);
+        this.applyCheats(s);
+        this.wantSlot = slot;
+        this.selectSlot(slot, true);
+        this.onLoadoutChanged();
+        return say(`/give ${gun.name}`);
+      }
+      case 'kill': {
+        const sp = this.map.spawns[0]!;
+        s.player.spawn(...sp.p, THREE.MathUtils.degToRad(sp.yaw));
+        return say('/kill');
+      }
+    }
   }
 
   /**
@@ -1988,12 +2120,14 @@ export class Game {
         yaw: p.yaw,
         pitch: p.pitch,
         speed: p.horizontalSpeed,
-        grounded: p.move.grounded,
+        grounded: p.move.grounded || p.move.flying, // flying counts as standing (the server does the same)
         crouched: p.move.crouched,
         sprinting: p.move.sprinting,
         exclude: p.colliderHandle,
         playerId: s.net?.myId ?? 1,
         seq,
+        infAmmo: this.cheat.ammo,
+        infNades: this.cheat.nades,
       },
       (id, _head, dmg) => s.targets?.damage(id, dmg) ?? false,
       s.remotes ? (o, d, maxT, pad) => s.remotes!.hitTest(o, d, maxT, pad) : null,

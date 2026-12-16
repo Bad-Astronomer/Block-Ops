@@ -51,7 +51,7 @@ export class Announcer {
   onDeath(m: DeathMsg, roster: ReadonlyMap<number, RosterEntry>, myId: number) {
     const self = m.killer === m.victim;
     let how: string;
-    if (!m.killer) how = glyph('fall', 'glyph kf-g');
+    if (!m.killer) how = glyph(m.weapon === 'suicide' ? 'skull' : 'fall', 'glyph kf-g');
     else if (self) how = glyph('skull', 'glyph kf-g');
     else if (m.weapon === 'molotov') how = glyph('fire', 'glyph kf-g fire');
     else how = `<img class="kf-w" data-w="${esc(m.weapon)}" alt="">`;
@@ -100,7 +100,7 @@ export class Announcer {
    */
   deathCard(m: DeathMsg, roster: ReadonlyMap<number, RosterEntry>, myId: number) {
     if (!m.killer || m.killer === m.victim) {
-      const [g, text] = m.weapon === 'zombie' ? (['skull', 'YOU BLED OUT'] as const) : !m.killer ? (['fall', 'YOU FELL'] as const) : m.weapon === 'molotov' ? (['fire', 'YOU BURNED'] as const) : (['skull', 'YOU BLEW YOURSELF UP'] as const);
+      const [g, text] = m.weapon === 'zombie' ? (['skull', 'YOU BLED OUT'] as const) : m.weapon === 'suicide' ? (['skull', 'YOU USED /KILL'] as const) : !m.killer ? (['fall', 'YOU FELL'] as const) : m.weapon === 'molotov' ? (['fire', 'YOU BURNED'] as const) : (['skull', 'YOU BLEW YOURSELF UP'] as const);
       this.hud.showDeathCard(`<div class="dc-solo">${glyph(g, 'glyph dc-big')}<b>${text}</b></div>`, m.weapon === 'zombie');
       return;
     }

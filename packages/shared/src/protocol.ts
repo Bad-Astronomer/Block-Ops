@@ -22,6 +22,7 @@ import type { AttachmentSet, WeaponMods } from './weapons/attachments.ts';
  *   'nades'   GrenadeIds                     choose the three grenades (keys 4 / 5 / 6); same timing rule as 'loadout'
  *   'attach'  [AttachmentSet, AttachmentSet] attachments for [primary, secondary] (cosmetic + own zoom → applied at once)
  *   'tune'    { path, value } | { reset }   DEV ONLY (F4 panel): change a tunable; ignored on production servers
+ *   'cmd'     string                        a chat command ("/fly"; commands.ts), only in rooms hosted with cheats on
  * Server → client
  *   'welcome' WelcomeMsg                    once after joining
  *   'roster'  RosterEntry[]                 on join/leave/rename
@@ -44,6 +45,9 @@ import type { AttachmentSet, WeaponMods } from './weapons/attachments.ts';
  *   'loadout' LoadoutIds                    to the player: this loadout is now in your hands (applied immediately)
  *   'nades'   GrenadeIds                    to the player: these grenades are now in your hands (applied immediately)
  *   'tune'    Record<path, number>          DEV ONLY: full set of tuning overrides (on join + every change), see tuning.ts
+ *   'cheat'   CheatFlags                    to the player: their cheat switches now (the client mirrors them)
+ *   'cmdres'  CmdResMsg                     to the player: a command's answer (refused, or /help)
+ *   'cmdlog'  CmdLogMsg                     broadcast: someone used a command (everyone sees cheats being used)
  *   'pong'    number (echo)
  */
 
@@ -242,6 +246,12 @@ export const mapVariantId = (map: string, time: TimeOfDay, weather: Weather) => 
 export type VotesMsg = Record<string, number[]>;
 /** 'pings' (every 2 s): player id → round trip in ms, as each client measured it (bots left out). Scoreboard. */
 export type PingsMsg = Record<number, number>;
+/** 'cmdres': [ok (1) or refused (0), text]. */
+export type CmdResMsg = [number, string];
+/** 'cmdlog': [player id, what they did, e.g. "/fly on"]. */
+export type CmdLogMsg = [number, string];
+/** Close code when the host removes you (/kick). */
+export const KICKED_CODE = 4003;
 export interface MigrateMsg {
   code: string;
   map: string;
@@ -364,6 +374,8 @@ export interface CreateRoomOptions extends JoinRoomOptions {
   matchSeconds?: number;
   /** Made with HOST A GAME (custom rules, shared by code): matchmaking leaves it alone. */
   hosted?: boolean;
+  /** Hosted only: chat commands allowed (commands.ts). No awards in such a room. */
+  cheats?: boolean;
 }
 
 export interface JoinRoomOptions {
@@ -394,6 +406,8 @@ export interface RoomMetadata {
   hosted?: boolean;
   /** Map id (see MAPS); `map` is its display name. */
   mapId?: string;
+  /** Chat commands allowed (the room list shows CHEATS). */
+  cheats?: boolean;
 }
 
 export type MatchPhase = 'playing' | 'results';
@@ -419,6 +433,8 @@ export interface MatchMsg {
   /** Health per player in this room. */
   maxHp: number;
   hostId: number;
+  /** Chat commands allowed in this room. */
+  cheats?: boolean;
   /** Results only: winning team id, or -1 for a draw. */
   winner?: number;
   awards?: MatchAwards;

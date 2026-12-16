@@ -561,7 +561,7 @@ const playTablet = new PlayTablet({
       lobby.create({
         roomName: sanitizeName(o.roomName, `${playerName()}'s game`), maxPlayers: Math.min(MAX_PLAYERS, o.maxPlayers), map: o.pick.map, time: o.pick.time, weather: o.pick.weather,
         timeLimit: o.timeLimit, killLimit: o.killLimit, maxHp: o.maxHp, bots: o.mode === 'zombies' ? undefined : o.bots, mode: o.mode === 'zombies' ? 'zombies' : undefined,
-        hosted: true, matchSeconds, ...joinOpts(),
+        hosted: true, cheats: o.cheats || undefined, matchSeconds, ...joinOpts(),
       }),
       o.mode,
       o.pick,

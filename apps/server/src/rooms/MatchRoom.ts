@@ -112,7 +112,11 @@ import {
   type Vec3,
   type WeaponState,
   type WelcomeMsg,
+  type CheatFlags,
+  noCheats,
+  KICKED_CODE,
 } from '@blockops/shared';
+import { Cheats } from './Cheats.ts';
 import { SkinRelay } from './skins.ts';
 import { BotBrain, type BotHost } from '../bots/BotBrain.ts';
 import { navFor } from '@blockops/shared';
@@ -254,6 +258,8 @@ interface ServerPlayer {
   zSafeUntil: number;
   /** Set for bots (docs/design/BOTS.md): their AI. `client` is then a stand-in that drops messages. */
   bot: BotBrain | null;
+  /** Chat-command cheats on this player (ALLOW CHEATS rooms; Cheats.ts). */
+  cheat: CheatFlags;
 }
 
 /** Neutral weapon input used while the results screen is up (players frozen, gravity still applies). */
@@ -293,8 +299,11 @@ export class MatchRoom extends Room {
   private firstBlood = false;
   /** Health per player (host setting). AWP / Scout / Sixer one-shot rules ignore it. */
   private maxHp = MATCH.defaultHp;
-  /** Dev server only: Health → Infinite (people take no damage; bots still do). */
-  private infiniteHp = false;
+  /** Hosted with ALLOW CHEATS: chat commands work (Cheats.ts), and no awards. */
+  private cheatsOn = false;
+  private cheats!: Cheats;
+  /** /freeze: bots stand still and hold fire. */
+  private botsFrozen = false;
   private matchSeconds = MATCH.defaultTimeLimit * 60;
   private hostId = 0;
   /** Player skins (relayed, in memory only). */
@@ -434,7 +443,8 @@ export class MatchRoom extends Room {
     this.timeLimit = pick(MATCH.timeLimits, options?.timeLimit, MATCH.defaultTimeLimit);
     this.killLimit = pick(MATCH.killLimits, options?.killLimit, MATCH.defaultKillLimit);
     this.maxHp = pick(MATCH.hpOptions, options?.maxHp, MATCH.defaultHp);
-    this.infiniteHp = options?.maxHp === MATCH.infiniteHp && process.argv.includes('--dev');
+    this.cheatsOn = options?.hosted === true && options?.cheats === true;
+    this.cheats = this.makeCheats(zmode);
     this.botSkill = !zmode && BOT_SKILL_IDS.includes(options?.bots as BotSkillId) ? (options!.bots as BotSkillId) : null;
     if (this.botSkill) this.setupBots();
     const meta: RoomMetadata = {
@@ -449,6 +459,7 @@ export class MatchRoom extends Room {
     };
     if (this.botSkill) meta.bots = this.botSkill;
     if (options?.hosted) meta.hosted = true; // a hosted (custom) game: matchmaking never drops people into it
+    if (this.cheatsOn) meta.cheats = true;
     meta.mapId = this.mapId;
     await this.setMetadata(meta);
     const secs = Number(options?.matchSeconds);
@@ -480,6 +491,11 @@ export class MatchRoom extends Room {
       p.chatTimes.push(now);
       const msg: ChatMsg = [p.id, text];
       this.broadcast('chat', msg);
+    });
+
+    this.onMessage('cmd', (client, raw: unknown) => {
+      const p = this.players.get(client.sessionId);
+      if (p) this.cheats.run(p, raw);
     });
 
     this.onMessage('vote', (client, id: unknown) => {
@@ -683,6 +699,7 @@ export class MatchRoom extends Room {
       zSelfRevived: false,
       zSafeUntil: 0,
       bot: null,
+      cheat: noCheats(),
     };
     if (bot) p.bot = new BotBrain(p, BOT_PROFILES[bot], id);
     this.players.set(client.sessionId, p);
@@ -762,7 +779,7 @@ export class MatchRoom extends Room {
     this.rebalanceBots();
   }
 
-  private addBot(team: number): ServerPlayer {
+  private addBot(team: number, skill: BotSkillId = this.botSkill ?? 'normal'): ServerPlayer {
     const taken = new Set([...this.players.values()].map((p) => p.name));
     const free = BOT_NAMES.filter((n) => !taken.has(`BOT ${n}`));
     const name = `BOT ${free.length ? free[Math.floor(Math.random() * free.length)] : this.freeId()}`;
@@ -770,9 +787,9 @@ export class MatchRoom extends Room {
     const key = `bot-${this.freeId()}-${this.serverTick}`;
     // Stand-in client: bots get no messages.
     const stub = { sessionId: key, id: key, send() {}, leave() {}, error() {} } as unknown as Client;
-    const p = this.addPlayer(stub, name, { loadout: kit.loadout, nades: kit.nades }, this.botSkill, team);
+    const p = this.addPlayer(stub, name, { loadout: kit.loadout, nades: kit.nades }, skill, team);
     this.respawn(p, false);
-    console.log(`[room ${this.roomId}] ${p.name} (${this.botSkill}) joined ${TEAMS[p.team]!.name}`);
+    console.log(`[room ${this.roomId}] ${p.name} (${skill}) joined ${TEAMS[p.team]!.name}`);
     return p;
   }
 
@@ -806,10 +823,101 @@ export class MatchRoom extends Room {
     t.sum = t.max = t.n = 0;
   }
 
+  // ------------------------------------------------------------------ chat commands (ALLOW CHEATS, Cheats.ts)
+
+  private makeCheats(zmode: boolean): Cheats {
+    const sp = (p: unknown) => p as ServerPlayer;
+    const setBotsMeta = () => void this.setMetadata({ ...this.metadata, bots: this.botSkill ?? undefined });
+    return new Cheats({
+      mode: zmode ? 'zombies' : 'tdm',
+      enabled: () => this.cheatsOn,
+      isHost: (p) => p.id === this.hostId,
+      players: () => [...this.players.values()],
+      playing: () => this.phase === 'playing',
+      applyFlags: (q) => {
+        const p = sp(q);
+        p.body.canFly = p.cheat.fly;
+        p.body.speedScale = p.cheat.speed;
+        if (p.cheat.nades) {
+          // Infinite grenades: an empty grenade slot gets one back (it's never used up after that).
+          for (let k = 3; k < p.loadout.length; k++) if (p.loadout[k]?.kind === 'grenade' && (p.weapon.mags[k] ?? 0) <= 0) p.weapon.mags[k] = 1;
+          if (this.zombies) this.zSendAmmo(p, false);
+        }
+        p.client.send('cheat', p.cheat);
+      },
+      heal: (q) => {
+        const p = sp(q);
+        if (!p.zDowned) p.hp = this.maxHp;
+      },
+      kill: (q) => this.kill(sp(q), null, 'suicide', false),
+      give: (q, gun) => {
+        const p = sp(q);
+        if (this.zombies) return this.zGiveWeapon(p, gun.id);
+        const ids: LoadoutIds = [p.loadoutIds[0], p.loadoutIds[1]];
+        ids[gun.class === 'pistol' ? 1 : 0] = gun.id;
+        this.applyLoadout(p, ids);
+        p.client.send('loadout', ids);
+        p.client.send('mods', this.modsOf(p));
+        this.broadcastRoster();
+      },
+      teleport: (q, to) => {
+        const p = sp(q), t = sp(to);
+        p.body.teleport(t.body.feet.x, t.body.feet.y, t.body.feet.z);
+      },
+      setTimeLeft: (secs) => {
+        this.phaseEndsTick = this.serverTick + secs * TICK_RATE;
+        this.sendMatch();
+      },
+      end: () => this.endMatch(),
+      restart: () => this.startMatch(),
+      switchTeam: (q) => this.switchTeam(sp(q)),
+      kick: (q) => {
+        const p = sp(q);
+        if (p.bot) {
+          this.removeBot(p);
+          this.broadcastRoster();
+        } else p.client.leave(KICKED_CODE);
+      },
+      setBots: (skill) => {
+        if (!skill) {
+          this.botSkill = null;
+          for (const p of [...this.players.values()]) if (p.bot) this.removeBot(p);
+        } else {
+          if (!this.botHost) this.setupBots();
+          this.botSkill = skill;
+          for (const p of this.players.values()) if (p.bot) p.bot = new BotBrain(p, BOT_PROFILES[skill], p.id);
+          this.syncBots();
+        }
+        setBotsMeta();
+        this.broadcastRoster();
+      },
+      addBot: () => {
+        if (this.players.size >= this.maxClients) return false;
+        if (!this.botHost) this.setupBots();
+        const c = this.teamCounts();
+        this.addBot(c[0] <= c[1] ? 0 : 1);
+        this.broadcastRoster();
+        return true;
+      },
+      kickBots: () => {
+        const bots = [...this.players.values()].filter((p) => p.bot);
+        for (const b of bots) this.removeBot(b);
+        this.botSkill = null;
+        setBotsMeta();
+        this.broadcastRoster();
+        return bots.length;
+      },
+      freezeBots: () => (this.botsFrozen = !this.botsFrozen),
+      points: (q, n) => this.zombies?.award(q.id, n),
+      wave: (n) => this.zombies?.cheatWave(n) ?? false,
+      killAll: () => this.zombies?.cheatKillAll() ?? 0,
+    });
+  }
+
   /** A zombie's swipe landed (test mode): like damage(), with no attacking player. */
   private zombieHurt(v: ServerPlayer, amount: number, zx: number, zz: number) {
     if (v.zDowned) return; // already down: a second swipe in the same moment does nothing
-    if (this.infiniteHp) return; // dev: Health → Infinite
+    if (v.cheat.god) return; // /god
     if (!v.alive || this.serverTick < v.protectedUntil || this.serverTick < v.zSafeUntil || this.phase !== 'playing') return;
     const dealt = Math.min(v.hp, amount);
     v.hp -= amount;
@@ -1050,7 +1158,17 @@ export class MatchRoom extends Room {
 
     this.pathBudget = PATHS_PER_TICK;
     for (const p of this.players.values()) {
-      if (p.bot) this.processInput(p, p.bot.update(this.botHost!));
+      if (p.bot) {
+        const cmd = p.bot.update(this.botHost!);
+        if (this.botsFrozen) {
+          // /freeze: standing still, holding fire (the brain keeps thinking, so it carries on when unfrozen).
+          cmd.move.forward = cmd.move.right = 0;
+          cmd.move.jump = cmd.move.sprint = false;
+          cmd.jumpPressed = false;
+          cmd.weapon.fire = cmd.weapon.alt = false;
+        }
+        this.processInput(p, cmd);
+      }
       const n = Math.min(MAX_INPUTS_PER_TICK, p.queue.length);
       for (let i = 0; i < n; i++) this.processInput(p, decodeInput(p.queue.shift()!));
 
@@ -1125,7 +1243,8 @@ export class MatchRoom extends Room {
       p.loadout,
       p.weapon,
       cmd.weapon,
-      { speed: Math.hypot(m.vel.x, m.vel.z), grounded: m.grounded, crouched: m.crouched, sprinting: m.sprinting },
+      // Flying counts as standing for accuracy; /ammo and /nades (the client passes the same).
+      { speed: Math.hypot(m.vel.x, m.vel.z), grounded: m.grounded || m.flying, crouched: m.crouched, sprinting: m.sprinting, infAmmo: p.cheat.ammo, infNades: p.cheat.nades },
       TICK_DT,
       (k) => shotRng(p.id, cmd.seq, k),
     );
@@ -1336,7 +1455,7 @@ export class MatchRoom extends Room {
 
   private damage(v: ServerPlayer, attacker: ServerPlayer, amount: number, head: boolean, weapon: string, mods = 0) {
     if (!v.alive || this.serverTick < v.protectedUntil || this.phase !== 'playing') return;
-    if (this.infiniteHp && !v.bot) return; // dev: Health → Infinite (people only)
+    if (v.cheat.god) return; // /god
     const dealt = Math.min(v.hp, amount);
     v.hp -= amount;
     v.lastDamageTick = this.serverTick;
@@ -1464,7 +1583,7 @@ export class MatchRoom extends Room {
     const frag = best((p) => p.kills);
     const kdp = best(kd);
     const hs = best((p) => p.headshots);
-    this.awards = {
+    this.awards = this.cheatsOn ? null : {
       topFragger: frag?.id ?? 0,
       topKills: frag?.kills ?? 0,
       bestKd: kdp?.id ?? 0,
@@ -1556,6 +1675,7 @@ export class MatchRoom extends Room {
       maxHp: this.maxHp,
       hostId: this.hostId,
     };
+    if (this.cheatsOn) msg.cheats = true;
     if (this.phase === 'results') {
       msg.winner = this.winner;
       if (this.awards) msg.awards = this.awards;

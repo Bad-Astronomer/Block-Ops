@@ -37,6 +37,27 @@ export const MOVE = {
   maxHorizontalSpeed: 14,
 }; // mutable: dev F4 tuning edits it in place (tuning.ts)
 
+/**
+ * Cheat flight (/fly, owner 2026-12-16: "Minecraft creative mode flying, same exact behaviour"). Minecraft's numbers
+ * at 20 ticks/s, 1 block = 1 m: double-tap jump within 7 ticks toggles flight; jump rises and crouch sinks
+ * (+-0.15 blocks/tick, then x0.6 every tick: 7.5 m/s at most); moving adds 0.05 blocks/tick (sprinting 0.1) and
+ * x0.91 every tick (about 10.9 m/s, sprinting about 21.8); no gravity; touching the ground ends flight. Here the same
+ * per-second drag and top speeds at our tick rate.
+ */
+export const FLY = {
+  /** Seconds between two jump presses that toggle flight (7 Minecraft ticks). */
+  doubleTap: 0.35,
+  /** Top speeds (m/s): push per tick / (1 - drag) x 20 ticks; Minecraft scales the move keys by 0.98. */
+  speed: ((0.05 * 0.98) / 0.09) * 20,
+  sprintSpeed: ((0.1 * 0.98) / 0.09) * 20,
+  vertical: (0.15 / 0.4) * 20,
+  /** Velocity kept per Minecraft tick (horizontal, vertical). */
+  dragH: 0.91,
+  dragV: 0.6,
+  /** Minecraft ticks per second. */
+  mcTicks: 20,
+};
+
 export interface Vec3 {
   x: number;
   y: number;
@@ -60,6 +81,9 @@ export interface MoveInput {
    * derive it from the weapon slot before the movement step, so prediction matches.
    */
   speedMul?: number;
+  /** Cheats (set by PlayerBody, not sent): /fly allowed, and the /speed multiplier. */
+  canFly?: boolean;
+  speedScale?: number;
 }
 
 export interface MoveState {
@@ -78,6 +102,10 @@ export interface MoveState {
   /** Horizontal speed limit while airborne (= speed at take-off, at least walk speed). */
   airSpeedCap: number;
   crouchHeld: boolean;
+  /** Flying (/fly, double-tap jump). */
+  flying: boolean;
+  /** Seconds left to press jump again for a double tap (0 = no first tap). */
+  flyTap: number;
 }
 
 export function createMoveState(): MoveState {
@@ -94,6 +122,8 @@ export function createMoveState(): MoveState {
     coyote: 0,
     airSpeedCap: 0,
     crouchHeld: false,
+    flying: false,
+    flyTap: 0,
   };
 }
 
@@ -138,6 +168,20 @@ export function stepMovement(s: MoveState, input: MoveInput, dt: number, jumpPre
   s.coyote = s.grounded ? MOVE.coyoteTime : Math.max(0, s.coyote - dt);
   const crouchPressed = input.crouch && !s.crouchHeld;
   s.crouchHeld = input.crouch;
+  const scale = input.speedScale ?? 1;
+
+  // Flight: a second jump press within FLY.doubleTap toggles it (Minecraft creative).
+  if (!input.canFly) {
+    s.flying = false;
+    s.flyTap = 0;
+  } else if (jumpPressed) {
+    if (s.flyTap > 0) {
+      s.flying = !s.flying;
+      s.flyTap = 0;
+      s.jumpBuffer = 0; // the second tap isn't a jump
+      s.slideTime = 0;
+    } else s.flyTap = FLY.doubleTap;
+  } else s.flyTap = Math.max(0, s.flyTap - dt);
 
   // Wish direction from yaw.
   const sin = Math.sin(input.yaw);
@@ -151,12 +195,18 @@ export function stepMovement(s: MoveState, input: MoveInput, dt: number, jumpPre
     wz /= len;
   }
 
+  if (s.flying) {
+    stepFlying(s, input, dt, hasWish ? wx : 0, hasWish ? wz : 0, scale);
+    return;
+  }
+
   // Sprint: Shift + moving forward, not crouched/aiming. Keeps its state through a jump.
   if (s.grounded) s.sprinting = input.sprint && input.forward > 0 && !s.crouched && !input.ads;
 
   let wishSpeed: number = s.crouched ? MOVE.crouchSpeed : s.sprinting ? MOVE.sprintSpeed : MOVE.walkSpeed;
   if (input.ads) wishSpeed *= MOVE.adsSpeedMul;
   wishSpeed *= input.speedMul ?? 1; // CS: held weapon sets the speed (AK 221/250, knife 250/250)
+  wishSpeed *= scale; // /speed
   if (!hasWish) wishSpeed = 0;
 
   const horizSpeed = Math.hypot(s.vel.x, s.vel.z);
@@ -165,7 +215,7 @@ export function stepMovement(s: MoveState, input: MoveInput, dt: number, jumpPre
   if (s.grounded) {
     // Slide: press crouch while sprinting fast on the ground.
     if (crouchPressed && s.crouched && s.slideCooldown <= 0 && horizSpeed >= MOVE.slide.minSpeed && input.forward > 0) {
-      const target = Math.min(horizSpeed * MOVE.slide.boost, MOVE.slide.maxSpeed);
+      const target = Math.min(horizSpeed * MOVE.slide.boost, MOVE.slide.maxSpeed * Math.max(1, scale));
       const k = target / horizSpeed;
       s.vel.x *= k;
       s.vel.z *= k;
@@ -204,15 +254,36 @@ export function stepMovement(s: MoveState, input: MoveInput, dt: number, jumpPre
   }
 
   // Remember how fast we were going when we left the ground.
-  if (s.grounded || s.jumped) s.airSpeedCap = Math.max(Math.hypot(s.vel.x, s.vel.z), MOVE.walkSpeed);
+  if (s.grounded || s.jumped) s.airSpeedCap = Math.max(Math.hypot(s.vel.x, s.vel.z), MOVE.walkSpeed * scale);
 
   if (!s.grounded) s.vel.y -= MOVE.gravity * dt;
   else s.vel.y = -2; // keep pressed onto ground / slopes
 
   const h = Math.hypot(s.vel.x, s.vel.z);
-  if (h > MOVE.maxHorizontalSpeed) {
-    const k = MOVE.maxHorizontalSpeed / h;
+  const maxH = MOVE.maxHorizontalSpeed * Math.max(1, scale);
+  if (h > maxH) {
+    const k = maxH / h;
     s.vel.x *= k;
     s.vel.z *= k;
   }
+}
+
+/**
+ * One tick of flight (see FLY): velocity eases towards the wished direction at fly speed with Minecraft's drag per
+ * second, jump / crouch move straight up / down, no gravity. Sprint (forward only) doubles the speed.
+ */
+function stepFlying(s: MoveState, input: MoveInput, dt: number, wx: number, wz: number, scale: number) {
+  s.slideTime = 0;
+  s.jumpBuffer = 0;
+  s.coyote = 0;
+  s.sprinting = input.sprint && input.forward > 0;
+  const ticks = FLY.mcTicks * dt;
+  const kh = Math.pow(FLY.dragH, ticks);
+  const kv = Math.pow(FLY.dragV, ticks);
+  const top = (s.sprinting ? FLY.sprintSpeed : FLY.speed) * scale;
+  s.vel.x = s.vel.x * kh + wx * top * (1 - kh);
+  s.vel.z = s.vel.z * kh + wz * top * (1 - kh);
+  const up = (input.jump ? 1 : 0) - (input.crouch ? 1 : 0);
+  s.vel.y = s.vel.y * kv + up * FLY.vertical * (1 - kv);
+  s.airSpeedCap = Math.max(Math.hypot(s.vel.x, s.vel.z), MOVE.walkSpeed * scale);
 }

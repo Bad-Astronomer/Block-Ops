@@ -35,6 +35,9 @@ export interface MoveCtx {
   crouched: boolean;
   /** Sprinting this tick (drives the sprint accuracy penalty). */
   sprinting?: boolean;
+  /** Cheats (host's ALLOW CHEATS): shots don't use up the magazine / throws don't use up grenades. */
+  infAmmo?: boolean;
+  infNades?: boolean;
 }
 
 export interface WeaponState {
@@ -255,7 +258,7 @@ export function tickWeapon(
   st.cooldown = Math.max(0, st.cooldown - dt);
 
   if (def.kind === 'melee') return tickMelee(def, st, inp, altPressed, out);
-  if (def.kind === 'grenade') return tickGrenade(def, st, inp, firePressed, dt, out);
+  if (def.kind === 'grenade') return tickGrenade(def, st, inp, firePressed, dt, out, !!ctx.infNades);
 
   // ---- gun ----
   const s = st.slot;
@@ -364,7 +367,7 @@ function fire(g: GunDef, st: WeaponState, ctx: MoveCtx, out: WeaponTickResult, r
   const s = st.slot;
   // Spread uses the accuracy from before this shot (CS computes it in PrimaryAttack, then Fire updates it).
   const spread = fixedSpread ?? currentSpread(g, st, ctx);
-  st.mags[s]!--;
+  if (!ctx.infAmmo) st.mags[s]!--;
   st.cooldown += 60 / g.rpm;
   st.shots++;
   st.delayFire = true;
@@ -446,7 +449,7 @@ export function gunInHand(loadout: WeaponDef[], st: WeaponState): GunDef | null 
  * release = throw (a release during the wind-up throws when it ends). Holding a cookable past its fuse = it goes off in
  * your hand. One per slot per life.
  */
-function tickGrenade(def: GrenadeDef, st: WeaponState, inp: WeaponInput, firePressed: boolean, dt: number, out: WeaponTickResult): WeaponTickResult {
+function tickGrenade(def: GrenadeDef, st: WeaponState, inp: WeaponInput, firePressed: boolean, dt: number, out: WeaponTickResult, infinite: boolean): WeaponTickResult {
   const s = st.slot;
   if (st.mags[s]! <= 0) return out;
   if (st.cook < 0) {
@@ -462,7 +465,7 @@ function tickGrenade(def: GrenadeDef, st: WeaponState, inp: WeaponInput, firePre
   const overcooked = def.cook && st.cook >= def.fuse;
   if (overcooked || (st.throwQueued && st.cook >= def.windup)) {
     out.thrown = { def, cooked: def.cook ? Math.min(st.cook, def.fuse) : 0, inHand: overcooked };
-    st.mags[s]!--;
+    if (!infinite) st.mags[s]!--;
     st.cook = -1;
     st.throwQueued = false;
     st.cooldown = 0.4;

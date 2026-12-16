@@ -26,6 +26,12 @@ const CHIP_DRAIN = 0.6;
 /** Health dims after this long at full HP without being hit (s). */
 const HP_DIM_AFTER = 5;
 
+/** A line in the chat box's command list: what it shows, and what Tab puts in the box. */
+export interface ChatSuggest {
+  html: string;
+  insert: string;
+}
+
 export class Hud {
   private root = $('hud');
   private crosshair = $('crosshair');
@@ -503,44 +509,107 @@ export class Hud {
   }
 
   private chatBox: HTMLInputElement | null = null;
+  private chatSug: HTMLDivElement | null = null;
+  /** Lines you sent (newest last): Up / Down bring them back, like Minecraft. */
+  private chatHistory: string[] = [];
   /**
    * Chat box (opened with /): sits under the event log, above health. Enter sends (empty = cancel), Esc cancels.
-   * `onClose` runs however it closes.
+   * `onClose` runs however it closes. With `suggest`, a line starting with "/" lists matching commands above the box:
+   * Tab fills in the highlighted one, Up / Down pick (with no list they bring back what you sent before).
    */
-  openChat(onSend: (text: string) => void, onClose: () => void) {
+  openChat(onSend: (text: string) => void, onClose: () => void, opts: { placeholder?: string; suggest?: (value: string) => ChatSuggest[] } = {}) {
     if (!this.chatBox) {
       const el = document.createElement('input');
       el.id = 'chat';
       el.maxLength = CHAT_MAX;
       el.autocomplete = 'off';
       el.spellcheck = false;
-      el.placeholder = 'Say something · Enter to send';
+      const sug = document.createElement('div');
+      sug.id = 'chat-sug';
+      sug.hidden = true;
+      $('bottom-left').insertBefore(sug, $('hp'));
       $('bottom-left').insertBefore(el, $('hp'));
       this.chatBox = el;
+      this.chatSug = sug;
     }
     const el = this.chatBox;
+    const sugEl = this.chatSug!;
+    el.placeholder = opts.placeholder ?? 'Say something · Enter to send';
     el.value = '';
     el.hidden = false;
     let done = false;
+    let items: ChatSuggest[] = [];
+    let pick = 0;
+    let hist = this.chatHistory.length;
+    const draw = () => {
+      items = opts.suggest && el.value.startsWith('/') ? opts.suggest(el.value) : [];
+      pick = Math.min(pick, Math.max(0, items.length - 1));
+      sugEl.hidden = !items.length;
+      sugEl.innerHTML = items.map((it, i) => `<div class="cs${i === pick ? ' on' : ''}">${it.html}</div>`).join('') +
+        (items.length ? '<div class="cs-help"><i class="key-glyph cap">TAB</i> fill in<i class="key-glyph cap">&uarr;&darr;</i> pick</div>' : '');
+    };
     const close = () => {
       if (done) return;
       done = true;
       el.hidden = true;
+      sugEl.hidden = true;
       el.onkeydown = null;
+      el.oninput = null;
       el.onblur = null;
       el.blur();
       onClose();
+    };
+    el.oninput = () => {
+      pick = 0;
+      draw();
     };
     el.onkeydown = (e) => {
       e.stopPropagation();
       if (e.key === 'Enter') {
         const text = el.value.trim();
-        if (text) onSend(text);
+        if (text) {
+          if (this.chatHistory[this.chatHistory.length - 1] !== text) this.chatHistory.push(text);
+          if (this.chatHistory.length > 30) this.chatHistory.shift();
+          onSend(text);
+        }
         close();
       } else if (e.key === 'Escape') close();
+      else if (e.key === 'Tab') {
+        e.preventDefault();
+        const it = items[pick];
+        if (it) {
+          el.value = it.insert;
+          pick = 0;
+          draw();
+        }
+      } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+        e.preventDefault();
+        const d = e.key === 'ArrowUp' ? -1 : 1;
+        if (items.length > 1) {
+          pick = (pick + d + items.length) % items.length;
+          draw();
+        } else if (!items.length || hist < this.chatHistory.length) {
+          hist = Math.max(0, Math.min(this.chatHistory.length, hist + d));
+          el.value = this.chatHistory[hist] ?? '';
+          draw();
+        }
+      }
     };
     el.onblur = close;
     el.focus();
+    draw();
+  }
+
+  /** Your cheats that are on (ALLOW CHEATS games), quietly above your health: "FLY · GOD · 2x SPEED". */
+  setCheats(tags: string[]) {
+    let el = document.getElementById('cheat-tags');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'cheat-tags';
+      $('bottom-left').insertBefore(el, $('hp'));
+    }
+    el.hidden = !tags.length;
+    el.textContent = tags.join(' · ');
   }
 
   private bannerTimer = 0;

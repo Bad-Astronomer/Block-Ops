@@ -26,6 +26,9 @@ import {
   type AttachmentSet,
   type MatchMsg,
   type RoomMetadata,
+  type CheatFlags,
+  type CmdResMsg,
+  type CmdLogMsg,
   type RosterEntry,
   type ShotMsg,
   type SkinChoice,
@@ -167,6 +170,10 @@ export class NetSession {
   onKillcam: (m: KillcamMsg) => void = () => {};
   /** Someone said something. */
   onChat: (m: ChatMsg) => void = () => {};
+  /** Chat commands (ALLOW CHEATS rooms): your switches now, a command's answer, someone used one. */
+  onCheat: (m: CheatFlags) => void = () => {};
+  onCmdRes: (m: CmdResMsg) => void = () => {};
+  onCmdLog: (m: CmdLogMsg) => void = () => {};
   /** Map vote tally (results phase). */
   onVotes: (m: VotesMsg) => void = () => {};
   /** Everyone's ping (ms) by player id, from the server every 2 s (scoreboard). Bots aren't in it. */
@@ -218,6 +225,9 @@ export class NetSession {
     this.on('strike', (m: StrikeMsg) => this.onStrike(m));
     this.on('killcam', (m: KillcamMsg) => this.onKillcam(m));
     this.on('chat', (m: ChatMsg) => this.onChat(m));
+    this.on('cheat', (m: CheatFlags) => this.onCheat(m));
+    this.on('cmdres', (m: CmdResMsg) => this.onCmdRes(m));
+    this.on('cmdlog', (m: CmdLogMsg) => this.onCmdLog(m));
     this.on('votes', (m: VotesMsg) => this.onVotes(m));
     this.on('pings', (m: PingsMsg) => {
       this.pings.clear();
@@ -334,6 +344,11 @@ export class NetSession {
 
   sendChat(text: string) {
     if (!this.closed) this.send('chat', text);
+  }
+
+  /** A chat command ("/fly"). */
+  sendCmd(text: string) {
+    if (!this.closed) this.send('cmd', text);
   }
 
   /** Results phase: vote for the next map (a mapVariantId). */
