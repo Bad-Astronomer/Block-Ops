@@ -589,16 +589,6 @@ export class Horde {
       }
     }
 
-    // A closed exit gate next on the route: tear at its wire (like a boarded breach) instead of pushing into it.
-    if (this.boxOf && this.node[i]! >= 0) {
-      const nx = this.flow.next(this.node[i]!);
-      const gb = nx >= 0 ? this.boxOf[nx]! : -1;
-      if (gb >= 0 && this.boxClosed[gb - (this.planks.length - this.boxClosed.length)] && this.planks[gb]! > 0) {
-        this.tear(i, gb, nx, st, dt, t);
-        return;
-      }
-    }
-
     // Where to go: straight at them if in sight on our level, else along the flow field.
     let gx = tg.x, gz = tg.z;
     const cur = this.node[i]!;
@@ -683,58 +673,6 @@ export class Horde {
   /** Planks left on each breach (0 = open). */
   planks = new Int8Array(0);
 
-  // ---- gate barricades (owner, 2026-12-15: exit gates): boxes the dead tear through like a breach --------------------
-
-  /** Per nav node: the barricade index (into `planks`, after the breaches) of the gate box it's in, or −1. */
-  private boxOf: Int16Array | null = null;
-  /** Per gate barricade: closed (tear through it) or not. */
-  private boxClosed = new Uint8Array(0);
-  private boxes: (readonly number[])[] = [];
-
-  /**
-   * Gate barricades: boxes [x0, y0, z0, x1, y1, z1] (exit gates) that, when closed, the dead route through at a cost and
-   * tear down strand by strand (ZEvent.Tear with the barricade's index: breaches first, then these). Call after
-   * defineBreaches. Starts open; set them with setGate.
-   */
-  defineGates(boxes: readonly (readonly number[])[], strands: number) {
-    const nav = this.nav;
-    const nb = this.planks.length;
-    const planks = new Int8Array(nb + boxes.length);
-    planks.set(this.planks);
-    for (let g = 0; g < boxes.length; g++) planks[nb + g] = strands;
-    this.planks = planks;
-    this.boxes = boxes.slice();
-    this.boxClosed = new Uint8Array(boxes.length);
-    const boxOf = (this.boxOf = new Int16Array(nav.count).fill(-1));
-    boxes.forEach((box, g) => {
-      const [x0, y0, z0, x1, y1, z1] = box as [number, number, number, number, number, number];
-      for (let k = 0; k < nav.count; k++) {
-        const x = nav.px[k]!, y = nav.py[k]!, z = nav.pz[k]!;
-        if (x < x0 - 0.3 || x > x1 + 0.3 || z < z0 - 0.3 || z > z1 + 0.3 || y < y0 - 0.5 || y > y1 + 0.5) continue;
-        boxOf[k] = nb + g;
-      }
-    });
-  }
-
-  /**
-   * A gate barricade's state: closed with `strands` left (> 0: the dead can't step in, they tear at it; the field routes
-   * through it at a cost), or open / torn down (free). Use setBlocked for a gate that isn't there yet (wired shut).
-   */
-  setGate(g: number, closed: boolean, strands: number) {
-    if (!this.boxOf || g < 0 || g >= this.boxes.length) return;
-    const idx = this.planks.length - this.boxes.length + g;
-    this.planks[idx] = strands;
-    const shut = closed && strands > 0;
-    this.boxClosed[g] = shut ? 1 : 0;
-    this.blockedNodes ??= new Uint8Array(this.nav.count);
-    for (let k = 0; k < this.nav.count; k++) {
-      if (this.boxOf[k] !== idx) continue;
-      this.blockedNodes[k] = shut ? 1 : 0;
-      this.flow.penalty[k] = shut ? BOARDED_COST : 0;
-    }
-    this.flowT = 0;
-  }
-
   /**
    * Breaches: points on trench lips (within `r` m). Every drop from ground level into a trench closes except those
    * at a breach, so the horde has to come in at the breaches; boarded ones cost more to route through, and a zombie
@@ -760,6 +698,12 @@ export class Horde {
     }
     this.flowT = 0;
   }
+
+  /**
+   * Nodes a burrowing Sapper may come up at (open to the sky; the server sets it). Null = anywhere. Owner, 2026-12-15:
+   * the dead never come up underground (in a tunnel, the bunker, a dugout).
+   */
+  emergeOk: Uint8Array | null = null;
 
   /** A breach's planks changed (torn off, repaired). */
   setPlanks(b: number, n: number) {
@@ -927,12 +871,22 @@ export class Horde {
     const nav = this.nav;
     let k = -1;
     const a0 = this.rnd() * Math.PI * 2;
+    const ok = this.emergeOk;
     for (let n = 0; n < 8 && k < 0; n++) {
       const a = a0 + (n * Math.PI) / 4;
       const c = nav.nodeAt(x + Math.sin(a) * SAPPER_BURROW.near, z + Math.cos(a) * SAPPER_BURROW.near, y, 0.6, 0.6);
-      if (c >= 0 && !this.blockedNodes?.[c]) k = c;
+      if (c >= 0 && !this.blockedNodes?.[c] && (!ok || ok[c])) k = c;
     }
-    if (k < 0) k = nav.nearest(x, y, z);
+    if (k < 0 && ok) {
+      // Under a roof there (they're in a tunnel or a dugout): come up at the nearest open spot instead.
+      let best = 12 * 12;
+      for (let c = 0; c < nav.count; c++) {
+        if (!ok[c] || this.blockedNodes?.[c]) continue;
+        const d = (nav.px[c]! - x) ** 2 + (nav.pz[c]! - z) ** 2 + ((nav.py[c]! - y) * 2) ** 2;
+        if (d < best) { best = d; k = c; }
+      }
+    }
+    if (k < 0 && !ok) k = nav.nearest(x, y, z);
     if (k < 0) k = this.node[i]!;
     this.x[i] = nav.px[k]!; this.y[i] = nav.py[k]!; this.z[i] = nav.pz[k]!;
     this.node[i] = k;

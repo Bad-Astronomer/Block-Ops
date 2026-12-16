@@ -47,20 +47,28 @@ const CSS = `
 #zm-over b { font-size: 56px; font-weight: 900; letter-spacing: .12em; color: #b8231b; text-shadow: 0 3px 8px rgba(0,0,0,.9); }
 #zm-over span { font-size: 16px; font-weight: 700; color: #ecebe8; letter-spacing: .05em; }
 #zm-over small { font-size: 12px; color: #8b8d93; letter-spacing: .12em; margin-top: 14px; }
-#zm-mud { position: absolute; left: 50%; bottom: 17%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px;
-  padding: 5px 12px 5px 8px; border-radius: 4px; background: rgba(20,16,12,.62); color: #d9c9a8; font-size: 13px; font-weight: 700;
-  letter-spacing: .04em; text-shadow: 0 1px 2px rgba(0,0,0,.8); transition: opacity .25s; }
-#zm-mud[hidden] { display: none; }
-#zm-exp { position: absolute; left: 50%; top: 21%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center;
-  gap: 3px; padding: 8px 16px; border-radius: 4px; background: rgba(60,12,10,.62); text-shadow: 0 1px 2px rgba(0,0,0,.8);
-  animation: zm-exp-in .25s ease-out; }
-#zm-exp[hidden] { display: none; }
-#zm-exp b { font-size: 15px; font-weight: 900; letter-spacing: .14em; color: #ff7a6a; }
-#zm-exp span { font-size: 13px; font-weight: 700; color: #ecebe8; letter-spacing: .03em; }
-@keyframes zm-exp-in { from { opacity: 0; transform: translate(-50%, -6px); } to { opacity: 1; transform: translate(-50%, 0); } }
-.zm-mark.lbl { font-size: 11px; font-weight: 800; letter-spacing: .1em; color: #ecebe8; }
-.zm-mark.lbl.gate { background: rgba(120,20,16,.75); }
-#zm-mud svg { width: 22px; height: 22px; flex: none; }
+/* Alerts (owner, 2026-12-15: nicer than plain text): a dark card with a coloured edge, an icon in a ring, a small
+   caps title and one line. Red only for danger (the open: artillery), the mud in muted amber. */
+.zm-alert { position: absolute; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 11px;
+  padding: 9px 16px 9px 10px; border-radius: 4px; border-left: 3px solid var(--acc);
+  background: linear-gradient(90deg, rgba(14,12,10,.86), rgba(14,12,10,.62)); box-shadow: 0 6px 18px rgba(0,0,0,.45);
+  text-shadow: 0 1px 2px rgba(0,0,0,.8); animation: zm-alert-in .22s ease-out; pointer-events: none; }
+.zm-alert[hidden] { display: none; }
+.zm-alert .ic { width: 32px; height: 32px; flex: none; border-radius: 50%; display: grid; place-items: center;
+  background: color-mix(in srgb, var(--acc) 16%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--acc) 55%, transparent); }
+.zm-alert .ic svg { width: 20px; height: 20px; }
+.zm-alert .tx { display: flex; flex-direction: column; gap: 2px; }
+.zm-alert b { font-size: 11px; font-weight: 900; letter-spacing: .2em; color: var(--acc); }
+.zm-alert span { font-size: 13px; font-weight: 600; color: #ecebe8; letter-spacing: .02em; }
+@keyframes zm-alert-in { from { opacity: 0; transform: translate(-50%, 6px); } to { opacity: 1; transform: translate(-50%, 0); } }
+#zm-mud { bottom: 17%; --acc: #c9a36a; }
+#zm-exp { top: 19%; --acc: #e0533f; }
+#zm-exp .ic { animation: zm-pulse 1.4s ease-in-out infinite; }
+@keyframes zm-pulse { 50% { box-shadow: inset 0 0 0 1px #e0533f, 0 0 14px rgba(224,83,63,.55); } }
+.zm-mark.ico { align-items: center; gap: 5px; padding: 3px 8px 3px 5px; font-size: 10px; font-weight: 800; letter-spacing: .16em;
+  color: #c9c7c2; border: 1px solid rgba(236,235,232,.14); }
+.zm-mark.ico svg { width: 16px; height: 16px; flex: none; }
+.zm-mark.ico.open { background: rgba(120,20,16,.78); border-color: rgba(255,150,130,.45); color: #fff; }
 #zm-marks { position: absolute; inset: 0; pointer-events: none; }
 .zm-mark { position: absolute; left: 0; top: 0; display: flex; gap: 3px; padding: 4px 6px; border-radius: 3px;
   background: rgba(12,10,8,.55); transform: translate(-50%, -100%); }
@@ -161,7 +169,7 @@ export class ZombiesHud {
     const root = document.createElement('div');
     root.id = 'zm-hud';
     root.innerHTML = '<div id="zm-wave"></div><div id="zm-break" hidden></div><div id="zm-pts"></div><div id="zm-banner"></div>' +
-      '<div id="zm-gas" hidden></div><div id="zm-marks"></div><div id="zm-exp" hidden></div><div id="zm-mud" hidden></div><div id="zm-prompt" hidden></div><div id="zm-revive" hidden></div><div id="zm-down" hidden></div><div id="zm-over" hidden></div>';
+      '<div id="zm-gas" hidden></div><div id="zm-marks"></div><div id="zm-exp" class="zm-alert" hidden></div><div id="zm-mud" class="zm-alert" hidden></div><div id="zm-prompt" hidden></div><div id="zm-revive" hidden></div><div id="zm-down" hidden></div><div id="zm-over" hidden></div>';
     hud.append(root);
     this.root = root;
     this.wave = root.querySelector('#zm-wave')!;
@@ -180,34 +188,37 @@ export class ZombiesHud {
   }
 
   private mud = false;
-  private marks: { el: HTMLElement; n: number }[] = [];
+  private marks: { el: HTMLDivElement; n: number; key: string }[] = [];
   /**
    * Barricades that need attention, on screen: one pip per plank left; red once it's open. `list` = screen positions
    * (px) and planks; the rest of the pool hides.
    */
-  setBreachMarks(list: readonly { x: number; y: number; n: number; label?: string }[], count: number) {
+  setBreachMarks(list: readonly { x: number; y: number; n: number; kind?: string; label?: string }[], count: number) {
     const box = this.el('zm-marks');
     if (!box) return;
     while (this.marks.length < count) {
       const el = document.createElement('div');
       el.className = 'zm-mark';
       box.appendChild(el);
-      this.marks.push({ el, n: -1 });
+      this.marks.push({ el, n: -1, key: '' });
     }
     this.marks.forEach((m, k) => {
       const item = k < count ? list[k] : undefined;
       if (!item) { if (m.el.style.display !== 'none') m.el.style.display = 'none'; return; }
       m.el.style.display = '';
       m.el.style.transform = `translate(${Math.round(item.x)}px, ${Math.round(item.y)}px) translate(-50%, -100%)`;
-      const label = item.label ?? '';
-      const key = label ? -100 - label.length * 31 - label.charCodeAt(label.length - 1) : item.n;
-      if (key !== m.n || (label && m.el.textContent !== label)) {
-        m.n = key;
-        m.el.classList.toggle('lbl', !!label);
-        m.el.classList.toggle('gate', label === 'GATE OPEN');
-        m.el.classList.toggle('open', !label && item.n === 0);
-        if (label) m.el.textContent = label;
-        else m.el.innerHTML = Array.from({ length: 5 }, (_, i) => (i < item.n ? '<i></i>' : '<i class="gone"></i>')).join('');
+      // Barricades: five plank pips. Exit gates: a gate icon, shut (grey) or open (red). The airdrop: a crate under a
+      // canopy and how far it is.
+      const kind = item.kind ?? 'breach';
+      const key = kind === 'breach' ? `b${item.n}` : `${kind}|${item.label ?? ''}`;
+      if (key !== m.key) {
+        m.key = key;
+        m.el.classList.toggle('ico', kind !== 'breach');
+        m.el.classList.toggle('open', kind === 'gate-open' || (kind === 'breach' && item.n === 0));
+        if (kind === 'breach') m.el.innerHTML = Array.from({ length: 5 }, (_, i) => (i < item.n ? '<i></i>' : '<i class="gone"></i>')).join('');
+        else if (kind === 'gate-open') m.el.innerHTML = GATE_OPEN_ICON + '<span>OPEN</span>';
+        else if (kind === 'gate-shut') m.el.innerHTML = GATE_SHUT_ICON + '<span>SHUT</span>';
+        else m.el.innerHTML = SUPPLY_ICON + `<span>${esc(item.label ?? '')}</span>`;
       }
     });
   }
@@ -218,7 +229,7 @@ export class ZombiesHud {
     this.exposed = on;
     const el = this.el('zm-exp');
     if (!el) return;
-    if (on && !el.innerHTML) el.innerHTML = '<b>YOU\'RE IN THE OPEN</b><span>Stay up here and the artillery will find you</span>';
+    if (on && !el.innerHTML) el.innerHTML = `<div class="ic">${SHELL_ICON}</div><div class="tx"><b>IN THE OPEN</b><span>Stay up here and the artillery will find you</span></div>`;
     el.hidden = !on || this.overShown;
   }
 
@@ -228,7 +239,7 @@ export class ZombiesHud {
     this.mud = on;
     const el = this.el('zm-mud');
     if (!el) return;
-    if (on && !el.innerHTML) el.innerHTML = MUD_ICON + '<span>Deep mud. You can’t run in this</span>';
+    if (on && !el.innerHTML) el.innerHTML = `<div class="ic">${MUD_ICON}</div><div class="tx"><b>DEEP MUD</b><span>You can't run in this</span></div>`;
     el.hidden = !on;
   }
 
@@ -320,6 +331,19 @@ export class ZombiesHud {
 
 const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
+/** A shell falling with its whistle lines (the artillery warning). */
+const SHELL_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="#e0533f" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' +
+  '<path d="M14.5 4.5c2.5-1 4.5-.5 5 0s1 2.5 0 5l-7 7-5-5z" fill="rgba(224,83,63,.2)"/><path d="M7.5 11.5l5 5-2 2-5-5z"/>' +
+  '<path d="M4 15l-1.5 1.5M6 17.5L4.5 19M8.5 20l-1.5 1.5"/></svg>';
+/** An exit gate, shut: two posts with the wire frame across. */
+const GATE_SHUT_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="#c9c7c2" stroke-width="1.8" stroke-linecap="round">' +
+  '<path d="M4 3v18M20 3v18M4 7h16M7 7l10 10M17 7L7 17M4 17h16"/></svg>';
+/** An exit gate, open: the posts, the frame swung back, an arrow up through the gap. */
+const GATE_OPEN_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' +
+  '<path d="M4 3v18M20 3v18M4 7l5-3v13l-5 3"/><path d="M14 17V8M11 11l3-3 3 3"/></svg>';
+/** The airdrop: a crate under its canopy. */
+const SUPPLY_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="#ecebe8" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">' +
+  '<path d="M4 9a8 6 0 0 1 16 0z" fill="rgba(236,235,232,.12)"/><path d="M5 9l5 7M19 9l-5 7M12 9v7"/><rect x="8.5" y="16" width="7" height="5" rx=".5"/></svg>';
 /** A boot sunk to the ankle in mud. */
 const MUD_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="#d9c9a8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' +
   '<path d="M9 3v8l-3 3v2h9l2-2v-2l-3-1V3z" fill="rgba(217,201,168,.15)"/>' +

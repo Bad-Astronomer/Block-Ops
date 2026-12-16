@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { EXIT_GATE, FRONT_BELT, exitGates, exitToRepair, AIRDROP, BREACH, CRATE, FIRE_STEPS, crateCost, aimedWallBuy, wallGunCentre, MUDLINE, MUDLINE_LIP_WIRE, MUDLINE_LIP_WIRE_BRIDGE, MUDLINE_LIP_WIRE_LOW, MUDLINE_ZOMBIES, RAPIER, USE_RANGE, WEAPONS, addLipWire, addZombieMapPieces, breachToRepair, gateGroups, gateReach, type BreachDef, type GateDef, type WallBuyDef, type ZombiesLayout } from '@blockops/shared';
+import { GENERATOR, FRONT_BELT, exitGates, groundHeight, AIRDROP, BREACH, CRATE, FIRE_STEPS, crateCost, aimedWallBuy, wallGunCentre, MUDLINE, MUDLINE_LIP_WIRE, MUDLINE_LIP_WIRE_BRIDGE, MUDLINE_LIP_WIRE_LOW, MUDLINE_ZOMBIES, RAPIER, USE_RANGE, WEAPONS, addLipWire, addZombieMapPieces, breachToRepair, gateGroups, gateReach, type BreachDef, type GateDef, type WallBuyDef, type ZombiesLayout } from '@blockops/shared';
 import { WEAPON_MATERIAL, loadWeaponModel } from '../render/WeaponModels.ts';
 import { visualFor } from './WeaponCatalog.ts';
 import { enableFlashlights, pointLights } from '../render/Flashlights.ts';
@@ -38,9 +38,8 @@ export class ZombiesWorld {
   private exitIdx: number[] = exitGates(MUDLINE_ZOMBIES);
   private exitBought = new Uint8Array(this.exitIdx.length);
   private exitOpen = new Uint8Array(this.exitIdx.length);
-  private exitStrands = new Uint8Array(this.exitIdx.length).fill(EXIT_GATE.strands);
   private knifeRests: KnifeRest[] = [];
-  /** Nailing a plank back (or a strand on an exit gate: index after the breaches), and how far into it (s). */
+  /** Nailing a plank back: which breach, and how far into it (s). */
   private repairB = -1;
   private repairT = 0;
   /** Guns thrown or lying on the ground ('zgun'), by id. */
@@ -123,13 +122,18 @@ export class ZombiesWorld {
       this.gateBodies.push(null);
       this.group.add(gate);
     }
-    // Exit gates: a wire-wrapped timber frame (a knife rest), shown once the wire's cut and the gate's set.
+    // Exit gates: a wire-wrapped timber frame (a knife rest), shown once the wire's cut and the gate's set. Each exit
+    // also gets a frame of its own that stands out from the wire around it (owner: they looked like more fencing):
+    // tall pale posts, a board with an arrow pointing up and out, and a small lamp.
     for (const gi of this.exitIdx) {
       const k = buildKnifeRest(this.layout.gates[gi]!, mats);
       k.g.visible = false;
       this.knifeRests.push(k);
       this.group.add(k.g);
+      this.group.add(buildExitFrame(this.layout.gates[gi]!, mats));
     }
+    // The generator in the side room by the bunker's door, with its work lamp (owner, 2026-12-15).
+    this.group.add(buildGenerator(mats));
     // The fortress front line: a second wire belt out in front of the parapet (solid for players, like the lip wire).
     for (const m of buildWire(FRONT_BELT, new Set(), new Set(), wood, [])) this.group.add(m);
     // The ammo crate: a lidded box against the wall, a pale band so it reads in the dark, and the same soft glow behind.
@@ -188,7 +192,7 @@ export class ZombiesWorld {
   private solid(i: number): boolean {
     const e = this.exitIdx.indexOf(i);
     if (e < 0) return !this.open[i];
-    return !this.exitBought[e] || (!this.exitOpen[e] && this.exitStrands[e]! > 0);
+    return !this.exitBought[e] || !this.exitOpen[e];
   }
 
   private removeBody(i: number) {
@@ -215,30 +219,21 @@ export class ZombiesWorld {
   onState(m: number[]) {
     if (!Array.isArray(m)) return;
     const mask = m[0] ?? 0;
-    const nb = this.layout.breaches.length, ne = this.exitIdx.length;
-    const openMask = m[1 + nb + ne] ?? 0;
+    const nb = this.layout.breaches.length;
+    const openMask = m[1 + nb] ?? 0;
     this.exitIdx.forEach((gi, e) => {
       const g = this.layout.gates[gi]!;
       const bought = (mask & (1 << gi)) !== 0 ? 1 : 0, open = (openMask & (1 << e)) !== 0 ? 1 : 0;
-      const n = m[1 + nb + e] ?? EXIT_GATE.strands;
       const cx = (g.box[0] + g.box[3]) / 2, cy = (g.box[1] + g.box[4]) / 2, cz = (g.box[2] + g.box[5]) / 2;
       if (bought && !this.exitBought[e]) {
         this.onGateOpen('wire', cx, cy, cz);
         this.effects.cubeBurst(new THREE.Vector3(cx, g.box[1] + 0.4, cz), [0x3b3d42, WOOD, 0x2a2c30, WOOD_DARK, 0x3b3d42, WOOD], 0.5);
-      }
-      if (bought && this.exitBought[e]) {
-        if (n < this.exitStrands[e]!) this.onTear(cx, cy, cz);
-        else if (n > this.exitStrands[e]!) {
-          this.onPlank(cx, cy, cz);
-          if (this.repairB === nb + e) this.repairT = 0;
-        }
-      }
+      } else if (bought && open !== this.exitOpen[e]) this.onPlank(cx, cy, cz); // the frame dragged round: a knock
       this.exitBought[e] = bought;
       this.exitOpen[e] = open;
-      this.exitStrands[e] = n;
       this.open[gi] = !!bought;
       this.gateMeshes[gi]!.visible = !bought;
-      poseKnifeRest(this.knifeRests[e]!, !!bought, !!open, n);
+      poseKnifeRest(this.knifeRests[e]!, !!bought, !!open);
       if (this.solid(gi)) this.addBody(gi);
       else this.removeBody(gi);
     });
@@ -284,7 +279,6 @@ export class ZombiesWorld {
     }
     const repairing = this.repairB >= 0 ? Math.min(1, this.repairT / BREACH.repair) : -1;
     if (breachToRepair(this.layout.breaches, this.planks, feet) >= 0) return { key: 'Hold E', text: 'Repair the barricade', ok: true, progress: repairing };
-    if (exitToRepair(this.layout, this.exitIdx, this.exitBought, this.exitOpen, this.exitStrands, feet) >= 0) return { key: 'Hold E', text: 'Repair the gate', ok: true, progress: repairing };
     // Same order as the server's useTarget: the airdrop, the wall gun you look at, guns lying close, the crate, gates.
     const ac0 = this.airCrate;
     if (ac0?.landed && Math.hypot(ac0.x - feet.x, ac0.z - feet.z) <= AIRDROP.reach && Math.abs(ac0.y - feet.y) <= 1.5) return { key: 'E', text: 'Grab the supplies', ok: true };
@@ -315,14 +309,14 @@ export class ZombiesWorld {
     if (lying) return take(lying);
     let gate = -1, bestD = USE_RANGE;
     this.layout.gates.forEach((g, i) => {
-      if (g.kind !== 'exit' && this.open[i]) return;
+      if (g.fixed || (g.kind !== 'exit' && this.open[i])) return;
       const d = gateReach(g, feet);
       if (d < bestD) { bestD = d; gate = i; }
     });
     if (gate < 0) return null;
     const g = this.layout.gates[gate]!;
     const e = this.exitIdx.indexOf(gate);
-    if (e >= 0 && this.exitBought[e]) return { key: 'Hold E', text: this.exitOpen[e] ? 'Close the gate' : 'Open the gate', ok: true, hold: true };
+    if (e >= 0 && this.exitBought[e]) return { key: 'E', text: this.exitOpen[e] ? 'Close the gate' : 'Open the gate', ok: true };
     return { key: 'Hold E', text: g.prompt, cost: g.cost, ok: points >= g.cost, hold: true };
   }
 
@@ -331,11 +325,7 @@ export class ZombiesWorld {
    * own clock; this only shows the wait). Resets when you let go, move off, or a plank goes on.
    */
   tickRepair(feet: { x: number; y: number; z: number }, holding: boolean, dt: number) {
-    let b = holding ? breachToRepair(this.layout.breaches, this.planks, feet) : -1;
-    if (b < 0 && holding) {
-      const e = exitToRepair(this.layout, this.exitIdx, this.exitBought, this.exitOpen, this.exitStrands, feet);
-      if (e >= 0) b = this.layout.breaches.length + e;
-    }
+    const b = holding ? breachToRepair(this.layout.breaches, this.planks, feet) : -1;
     if (b !== this.repairB) { this.repairB = b; this.repairT = 0; }
     if (b >= 0) this.repairT += dt;
   }
@@ -435,6 +425,9 @@ export class ZombiesWorld {
 
   updateDrops(dt: number) {
     this.updateAir(dt);
+    // The generator's work lamp: always on, so you find the side room by the bunker door.
+    const [lx, ly, lz] = GENERATOR.lamp;
+    pointLights.steady('generator', lx, ly, lz, 0xffc27a, 1.6, 7);
     for (const d of this.drops.values()) {
       d.t += dt;
       if (d.flying) {
@@ -449,18 +442,14 @@ export class ZombiesWorld {
     }
   }
 
-  /**
-   * Exit gates worth a marker: open ones (n = −1) and closed ones losing wire (n = strands left), at the gate's top.
-   */
-  gateMarks(out: { x: number; y: number; z: number; n: number }[]): number {
+  /** The exit gates that have been set, open or shut, for their markers (above the gate). */
+  gateMarks(out: { x: number; y: number; z: number; open: boolean }[]): number {
     let k = 0;
     this.exitIdx.forEach((gi, e) => {
       if (!this.exitBought[e] || k >= out.length) return;
-      const n = this.exitOpen[e] ? -1 : this.exitStrands[e]!;
-      if (n >= EXIT_GATE.strands) return;
       const b = this.layout.gates[gi]!.box;
       const o = out[k++]!;
-      o.x = (b[0] + b[3]) / 2; o.y = b[4] + 0.6; o.z = (b[2] + b[5]) / 2; o.n = n;
+      o.x = (b[0] + b[3]) / 2; o.y = b[4] + 0.7; o.z = (b[2] + b[5]) / 2; o.open = !!this.exitOpen[e];
     });
     return k;
   }
@@ -629,10 +618,17 @@ function buildWire(boxes: readonly number[], low: ReadonlySet<number>, bridge: R
       continue;
     }
     const isLow = low.has(run);
+    // Trim the ends back to solid ground (a run's last half metre often hangs past a trench's corner: owner, nothing
+    // floating). Drawn only; the collider keeps the full run.
+    const onGround = (t: number) => { const p = at(Math.min(1, Math.max(0, t / len))); return groundHeight(p.x, p.z) > y0 - 0.3; };
+    let t0 = 0, t1 = len;
+    while (t0 < len && !onGround(t0 + 0.1)) t0 += 0.125;
+    while (t1 > t0 && !onGround(t1 - 0.1)) t1 -= 0.125;
+    if (t1 - t0 < 0.3) continue;
     // Leave the breaches clear: split the run around each barricade. Lips run along x there; the short runs along z
     // (the lip's corners at a traverse, an exit or the tunnel) that cross a barricade get cut too, or their coils and
     // stakes go right through the planks (owner, round 7).
-    let spans: [number, number][] = [[0, len]];
+    let spans: [number, number][] = [[t0, t1]];
     const cut = (c0: number, c1: number) => {
       spans = spans.flatMap(([a, b]): [number, number][] => (c1 <= a || c0 >= b ? [[a, b]] : [[a, Math.max(a, c0)], [Math.min(b, c1), b]].filter(([p, q]) => q - p > 0.3) as [number, number][]));
     };
@@ -790,34 +786,143 @@ function buildKnifeRest(gate: GateDef, m: Mats): KnifeRest {
     return b;
   };
   for (const x of [0.15, len - 0.15]) {
-    beam(0.09, 1.5, 0.09, x, 0.62, 0, 0, 0.55);
-    beam(0.09, 1.5, 0.09, x, 0.62, 0, 0, -0.55);
+    beam(0.1, 1.5, 0.1, x, 0.62, 0, 0, 0.55, paleWood());
+    beam(0.1, 1.5, 0.1, x, 0.62, 0, 0, -0.55, paleWood());
   }
-  beam(len, 0.1, 0.1, len / 2, 1.15, 0, 0, 0, m.wood);
-  beam(len, 0.08, 0.08, len / 2, 0.3, 0.32, 0, 0, m.wood);
-  beam(len, 0.08, 0.08, len / 2, 0.3, -0.32, 0, 0, m.wood);
+  beam(len, 0.11, 0.11, len / 2, 1.15, 0, 0, 0, paleWood());
+  beam(len, 0.09, 0.09, len / 2, 0.3, 0.32, 0, 0, paleWood());
+  beam(len, 0.09, 0.09, len / 2, 0.3, -0.32, 0, 0, paleWood());
   const strands: THREE.Mesh[] = [];
   const wireMat = m.metal;
-  for (let k = 0; k < EXIT_GATE.strands; k++) {
+  for (let k = 0; k < 5; k++) {
     const y = 0.35 + k * 0.2, zz = (k % 2 ? 1 : -1) * (0.16 + 0.05 * (k % 3));
     strands.push(beam(len - 0.1, 0.025, 0.025, len / 2, y, zz, (k % 2 ? 1 : -1) * 0.05, 0, wireMat));
   }
   return { g, frame, strands, len, alongX, side };
 }
 
-function poseKnifeRest(k: KnifeRest, bought: boolean, open: boolean, strands: number) {
+function poseKnifeRest(k: KnifeRest, bought: boolean, open: boolean) {
   k.g.visible = bought;
   if (!bought) return;
-  k.strands.forEach((s, i) => (s.visible = i < strands));
-  // Closed: across the gateway. Open: swung 80° on its hinge into the trench. Torn down (closed, no wire): knocked flat.
-  k.frame.rotation.set(0, 0, 0);
-  k.frame.position.set(0, 0, 0);
-  const into = k.alongX ? k.side : -k.side;
-  if (open) k.frame.rotation.y = -into * 1.4;
-  else if (strands <= 0) {
-    k.frame.rotation.x = into * 1.35;
-    k.frame.position.y = -0.1;
+  // Closed: across the gateway. Open: swung 80° on its hinge into the trench.
+  k.frame.rotation.set(0, open ? -(k.alongX ? k.side : -k.side) * 1.4 : 0, 0);
+}
+
+let PALE: THREE.MeshLambertMaterial | null = null;
+/** Pale, weathered timber: the exit frames and the generator's housing stand out against the dark trench wood. */
+function paleWood(): THREE.MeshLambertMaterial {
+  return (PALE ??= new THREE.MeshLambertMaterial({ color: 0x9c8466 }));
+}
+
+/**
+ * An exit's frame (always there, gate or not): two tall pale posts either side of the gateway up past the lip, a top
+ * beam, a board on it with an arrow pointing up and out, and a small lamp glow on one post. Visual only.
+ */
+function buildExitFrame(gate: GateDef, m: Mats): THREE.Group {
+  const [x0, y0, z0, x1, , z1] = gate.box;
+  const alongX = x1 - x0 >= z1 - z0;
+  const len = alongX ? x1 - x0 : z1 - z0;
+  const side = alongX ? Math.sign(z0 + z1) || 1 : Math.sign(x0 + x1) || 1; // the trench side, across the gateway
+  const g = new THREE.Group();
+  g.position.set((x0 + x1) / 2, y0, (z0 + z1) / 2);
+  if (!alongX) g.rotation.y = Math.PI / 2;
+  const pale = paleWood();
+  const top = 3.1; // from the box bottom (−1.4) up to ~1.7 above the ground
+  for (const s of [-1, 1]) {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.16, top, 0.16), pale);
+    post.position.set(s * (len / 2 + 0.12), top / 2, 0);
+    g.add(post);
   }
+  const beam = new THREE.Mesh(new THREE.BoxGeometry(len + 0.5, 0.16, 0.18), pale);
+  beam.position.set(0, top - 0.08, 0);
+  g.add(beam);
+  // The board faces the trench (local −z is the trench side when side > 0 for an x-run gate... flip to face it).
+  const board = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.55), exitBoardMaterial());
+  board.position.set(0, top - 0.48, (alongX ? side : -side) * 0.1);
+  board.rotation.y = (alongX ? side : -side) > 0 ? 0 : Math.PI;
+  g.add(board);
+  const backing = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.6, 0.05), m.dark);
+  backing.position.set(0, top - 0.48, 0);
+  g.add(backing);
+  const glow = new THREE.Sprite(lampGlowMaterial());
+  glow.scale.setScalar(1.1);
+  glow.position.set(-(len / 2 + 0.12), top + 0.15, 0);
+  g.add(glow);
+  const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.16, 0.12), new THREE.MeshBasicMaterial({ color: 0xffc27a }));
+  lamp.position.copy(glow.position);
+  g.add(lamp);
+  return g;
+}
+
+let EXIT_BOARD: THREE.MeshBasicMaterial | null = null;
+/** A pale board with a dark arrow pointing up (drawn once). Unlit so it reads at night under a flashlight or not. */
+function exitBoardMaterial(): THREE.MeshBasicMaterial {
+  if (EXIT_BOARD) return EXIT_BOARD;
+  const c = document.createElement('canvas');
+  c.width = 128; c.height = 80;
+  const x = c.getContext('2d')!;
+  x.fillStyle = '#b8ad97';
+  x.fillRect(0, 0, 128, 80);
+  x.fillStyle = 'rgba(60,45,30,.25)';
+  for (let i = 0; i < 6; i++) x.fillRect(0, 6 + i * 13, 128, 2); // planks
+  x.fillStyle = '#2a211a';
+  x.beginPath();
+  x.moveTo(64, 10); x.lineTo(92, 40); x.lineTo(74, 40); x.lineTo(74, 70); x.lineTo(54, 70); x.lineTo(54, 40); x.lineTo(36, 40);
+  x.closePath();
+  x.fill();
+  EXIT_BOARD = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), color: 0x8a8478 }); // dimmed: a board, not a screen
+  return EXIT_BOARD;
+}
+
+let LAMP_GLOW: THREE.SpriteMaterial | null = null;
+function lampGlowMaterial(): THREE.SpriteMaterial {
+  if (LAMP_GLOW) return LAMP_GLOW;
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const x = c.getContext('2d')!;
+  const gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, 'rgba(255,214,160,0.9)');
+  gr.addColorStop(0.3, 'rgba(255,190,120,0.35)');
+  gr.addColorStop(1, 'rgba(255,170,100,0)');
+  x.fillStyle = gr;
+  x.fillRect(0, 0, 64, 64);
+  LAMP_GLOW = new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false });
+  return LAMP_GLOW;
+}
+
+/** The generator: a squat engine on skids with a fuel tank, a flywheel and an exhaust, and a caged work lamp above. */
+function buildGenerator(m: Mats): THREE.Group {
+  const [x0, y0, z0, x1, y1, z1] = GENERATOR.box;
+  const g = new THREE.Group();
+  g.position.set((x0 + x1) / 2, y0, (z0 + z1) / 2);
+  const w = x1 - x0, h = y1 - y0, d = z1 - z0;
+  const steel = new THREE.MeshLambertMaterial({ color: 0x4a4f48 });
+  const dark = new THREE.MeshLambertMaterial({ color: 0x23262a });
+  const add = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number) => {
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(x, y, z);
+    g.add(mesh);
+    return mesh;
+  };
+  for (const s of [-1, 1]) add(new THREE.BoxGeometry(w, 0.1, 0.12), paleWood(), 0, 0.05, s * (d / 2 - 0.1)); // skids
+  add(new THREE.BoxGeometry(w * 0.8, h * 0.55, d * 0.75), steel, 0, 0.1 + h * 0.275, 0); // engine block
+  add(new THREE.CylinderGeometry(0.2, 0.2, d * 0.7, 12).rotateX(Math.PI / 2), m.metal, 0, 0.1 + h * 0.7, 0); // fuel tank
+  const fly = add(new THREE.CylinderGeometry(0.28, 0.28, 0.08, 14).rotateZ(Math.PI / 2), dark, -w / 2 + 0.02, 0.1 + h * 0.32, d * 0.18); // flywheel, facing the tunnel
+  fly.rotation.x = 0.3;
+  add(new THREE.CylinderGeometry(0.045, 0.045, 0.7, 8), dark, w * 0.25, 0.1 + h * 0.55 + 0.35, -d * 0.3); // exhaust
+  // The work lamp: a caged bulb on a bracket over it (the light itself is GENERATOR.lamp, lit every frame).
+  const [lx, ly, lz] = GENERATOR.lamp;
+  const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffd9a0 }));
+  bulb.position.set(lx - g.position.x, ly - g.position.y, lz - g.position.z);
+  g.add(bulb);
+  const cage = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.2, 0.18), new THREE.MeshLambertMaterial({ color: 0x2a2c30, wireframe: true }));
+  cage.position.copy(bulb.position);
+  g.add(cage);
+  const glow = new THREE.Sprite(lampGlowMaterial());
+  glow.scale.setScalar(0.9);
+  glow.position.copy(bulb.position);
+  g.add(glow);
+  return g;
 }
 
 interface WallGun { holder: THREE.Group; outline: THREE.Mesh | null; box: THREE.Box3 | null }

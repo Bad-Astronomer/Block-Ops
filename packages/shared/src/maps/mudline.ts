@@ -478,7 +478,8 @@ mirrored(() => {
     const x0 = -30 + 6 * k;
     const fr = fireRow(x0);
     // Gaps: the exits, the tunnel landing, and the traverse ends (where the next bay's trench is)
-    const gaps = [[-28, -26], [26, 28], ...EXITS.map((e) => [e, e + 2]), ...FRONT_BRIDGES.map((b) => [b - BRIDGE_W / 2 - 0.1, b + BRIDGE_W / 2 + 0.1]), [-2, 2]].sort((p, q) => p[0]! - q[0]!);
+    // (also a gap at each far corner, where Zombies has its barricades: x −25.5 and 25)
+    const gaps = [[-28, -24.2], [23.8, 28], ...EXITS.map((e) => [e, e + 2]), ...FRONT_BRIDGES.map((b) => [b - BRIDGE_W / 2 - 0.1, b + BRIDGE_W / 2 + 0.1]), [-2, 2]].sort((p, q) => p[0]! - q[0]!);
     let a = x0;
     for (const [g0, g1] of gaps as [number, number][]) {
       if (g1 <= a || g0 >= x0 + 6) continue;
@@ -563,9 +564,8 @@ mirrored(() => {
     ext(x - 0.1, x + 0.1, TUNNEL, ROOF, CROSS_Z + 1.86, CROSS_Z + 2, 'wood', C.plank);
     ext(x - 0.1, x + 0.1, ROOF - 0.18, ROOF, CROSS_Z, CROSS_Z + 2, 'wood', C.plank, { noCollide: true });
   }
-  ammo(3.3, -10.3, TUNNEL);
-  ammo(3.3, -8.7, TUNNEL, 90);
-  prop('survival/box-open', 1.9, TUNNEL, -10.4, 30, 2.4);
+  // The side room by the bunker door: one ammo box in its far corner (Zombies puts the generator in the rest of it).
+  ammo(3.3, -10.45, TUNNEL);
   // Sandbags round the cross tunnel's stairwells
   for (const x0 of [-26, 22]) {
     sandbags(x0, x0 + 4, CROSS_Z - 0.6, CROSS_Z, 0.5);

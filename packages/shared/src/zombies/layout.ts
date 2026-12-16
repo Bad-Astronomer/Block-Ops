@@ -6,6 +6,7 @@ import { MAP_GROUPS, RAPIER, WIRE_GROUPS, createMapWorld } from '../physics/worl
 import { NAV_DROP, NAV_JUMP, NavGrid } from '../nav/NavGrid.ts';
 import type { Block, MapDef } from '../map.ts';
 import { MUDLINE_LIP_WIRE, MUDLINE_LIP_WIRE_BRIDGE } from './mudlineWire.ts';
+import { MUDLINE } from '../maps/mudline.ts';
 
 /**
  * Zombies on Mudline: the interactive layout (ZOMBIES.md → The map; TRD-006 §4.2) shared by the server (rules,
@@ -20,9 +21,9 @@ import { MUDLINE_LIP_WIRE, MUDLINE_LIP_WIRE_BRIDGE } from './mudlineWire.ts';
  */
 
 /**
- * `exit` (owner, 2026-12-15): a way over the top. Wired shut at first; buy it once to cut the lane and set a gate
- * (a wire-wrapped timber frame), which you then open and close for free. Closed, the dead tear at its wire like a
- * barricade (EXIT_GATE.strands) and you repair it; open, it's a way in for them too.
+ * `exit` (owner, 2026-12-15): a way over the top. Wired shut at first; buy it once (hold E) to cut the lane and set a
+ * gate (a wire-wrapped timber frame), which you then open and close with a tap of E, for free. Owner, after playing it:
+ * the gate can't be broken. Closed, it's a wall for everyone; open, it's a way up for you and a way in for the dead.
  */
 export type GateKind = 'gate' | 'wire' | 'sandbags' | 'barricade' | 'exit';
 
@@ -36,6 +37,8 @@ export interface GateDef {
   cost: number;
   /** The blocker's box: [x0, y0, z0, x1, y1, z1] (fills the passage: floor to ground, wall to wall). */
   box: [number, number, number, number, number, number];
+  /** Stays shut for good in this game (no prompt): the ways over the top that aren't used (owner, 2026-12-15). */
+  fixed?: boolean;
 }
 
 export interface WallBuyDef {
@@ -129,7 +132,7 @@ export const FIRE_STEPS: readonly (readonly [number, number, number, number, num
 /** Zombies-only solid map pieces (the fire steps) added to a physics world: the server's, the client's, the nav's. */
 export function addZombieMapPieces(world: RAPIER.World): RAPIER.RigidBody {
   const body = world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
-  for (const [x0, y0, z0, x1, y1, z1] of FIRE_STEPS) {
+  for (const [x0, y0, z0, x1, y1, z1] of [...FIRE_STEPS, GENERATOR.box]) {
     world.createCollider(
       RAPIER.ColliderDesc.cuboid((x1 - x0) / 2, (y1 - y0) / 2, (z1 - z0) / 2).setTranslation((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2).setFriction(0).setCollisionGroups(MAP_GROUPS),
       body,
@@ -252,11 +255,12 @@ const commGates: GateDef[] = SIDES.flatMap(([name, x0]) => [
   { id: name, kind: 'gate', prompt: `Open the ${name} trench`, done: `opened the ${name} trench`, cost: 750, box: [x0, -2, 35.35, x0 + 2, 0, 35.65] },
   { id: name + '-front', kind: 'gate', prompt: 'Open the gate to the front line', done: `opened the ${name} trench to the front line`, cost: 1000, box: [x0, -2, 28.35, x0 + 2, 0, 28.65] }, // under the roof, before the (3 m) front line
 ] satisfies GateDef[]);
-// Ways over the top from the front line: 2 m stairs at x, climbing north from the bay's fire-step row.
-const exitWire = (x: number, row: number, n: number): GateDef => ({
-  id: 'exit-' + n, kind: 'exit', prompt: 'Cut the wire and set a gate', done: 'set a gate in the wire', cost: 1000,
-  box: [x, -1.4, row - 2.6, x + 2, 0.6, row - 1.4],
-});
+// Ways over the top from the front line: 2 m stairs at x, climbing north from the bay's fire-step row. Only the two
+// nearest the middle get gates (owner, 2026-12-15: the outer ones put you in the deep mud, and sat by the corner
+// barricades); the outer two, and the MG nests' ways out, stay wired shut for good.
+const exitWire = (x: number, row: number, n: number, used = true): GateDef => used
+  ? { id: 'exit-' + n, kind: 'exit', prompt: 'Cut the wire and set a gate', done: 'set a gate in the wire', cost: 1000, box: [x, -1.4, row - 2.6, x + 2, 0.6, row - 1.4] }
+  : { id: 'exit-' + n, kind: 'wire', prompt: '', done: '', cost: 0, fixed: true, box: [x, -1.4, row - 2.6, x + 2, 0.6, row - 1.4] };
 
 /** The same blocker on the north side (the map is mirrored in z). */
 const mirrorNorth = (g: GateDef): GateDef => ({ ...g, id: g.id + '-north', done: g.done + ' on the north side', box: [g.box[0], g.box[1], -g.box[5], g.box[3], g.box[4], -g.box[2]] });
@@ -264,12 +268,12 @@ const mirrorNorth = (g: GateDef): GateDef => ({ ...g, id: g.id + '-north', done:
 export const MUDLINE_ZOMBIES: ZombiesLayout = {
   gates: [
     ...commGates,
-    exitWire(-22, 24, 1), exitWire(-9, 24, 2), exitWire(8, 25, 3), exitWire(21, 25, 4),
+    exitWire(-22, 24, 1, false), exitWire(-9, 24, 2), exitWire(8, 25, 3), exitWire(21, 25, 4, false),
     // Saps from the ends of the front line out to the MG nests, and the nests' own ways out.
     { id: 'sap-west', kind: 'sandbags', prompt: 'Clear the sandbags', done: 'opened the west sap', cost: 1000, box: [-28, -2, 22.35, -26, 0, 22.65] },
     { id: 'sap-east', kind: 'sandbags', prompt: 'Clear the sandbags', done: 'opened the east sap', cost: 1000, box: [26, -2, 20.35, 28, 0, 20.65] },
-    { id: 'nest-west', kind: 'exit', prompt: 'Cut the wire and set a gate', done: 'set a gate in the west MG nest', cost: 1000, box: [-22.6, -1.4, 11, -21.4, 0.6, 13] },
-    { id: 'nest-east', kind: 'exit', prompt: 'Cut the wire and set a gate', done: 'set a gate in the east MG nest', cost: 1000, box: [21.4, -1.4, 11, 22.6, 0.6, 13] },
+    { id: 'nest-west', kind: 'wire', prompt: '', done: '', cost: 0, fixed: true, box: [-22.6, -1.4, 11, -21.4, 0.6, 13] },
+    { id: 'nest-east', kind: 'wire', prompt: '', done: '', cost: 0, fixed: true, box: [21.4, -1.4, 11, 22.6, 0.6, 13] },
     // The tunnel down from behind the middle of the front line, and the cross tunnel's ends beside the saps.
     { id: 'tunnel', kind: 'barricade', prompt: 'Break the barricade', done: 'opened the tunnel', cost: 1000, box: [-1, -2.8, 21.35, 1, 0, 21.65] },
     { id: 'cross-west', kind: 'barricade', prompt: 'Break the barricade', done: 'opened the cross tunnel', cost: 1000, box: [-21.7, -4, 14, -21.4, -1.6, 16] },
@@ -280,9 +284,10 @@ export const MUDLINE_ZOMBIES: ZombiesLayout = {
     { id: 'bunker-north', kind: 'gate', prompt: 'Open the north tunnel', done: 'opened the north tunnel', cost: 1500, box: [-1, -4, -6.65, 1, -1.6, -6.35] },
     // The north side (Z3) is the mirror of the south: its ways over the top are wired shut too, so nobody walks in
     // from no-man's-land early.
-    ...[exitWire(-22, 24, 1), exitWire(-9, 24, 2), exitWire(8, 25, 3), exitWire(21, 25, 4)].map(mirrorNorth),
-    mirrorNorth({ id: 'nest-west', kind: 'exit', prompt: 'Cut the wire and set a gate', done: 'set a gate in the west MG nest', cost: 1000, box: [-22.6, -1.4, 11, -21.4, 0.6, 13] }),
-    mirrorNorth({ id: 'nest-east', kind: 'exit', prompt: 'Cut the wire and set a gate', done: 'set a gate in the east MG nest', cost: 1000, box: [21.4, -1.4, 11, 22.6, 0.6, 13] }),
+    // (all shut for good until the north side is played: the campaign's part 3)
+    ...[1, 2, 3, 4].map((n) => mirrorNorth(exitWire([-22, -9, 8, 21][n - 1]!, [24, 24, 25, 25][n - 1]!, n, false))),
+    mirrorNorth({ id: 'nest-west', kind: 'wire', prompt: '', done: '', cost: 0, fixed: true, box: [-22.6, -1.4, 11, -21.4, 0.6, 13] }),
+    mirrorNorth({ id: 'nest-east', kind: 'wire', prompt: '', done: '', cost: 0, fixed: true, box: [21.4, -1.4, 11, 22.6, 0.6, 13] }),
   ],
   breaches: [
     // Home Trench: two over the fire steps on the front wall, two on the back wall between the dugouts.
@@ -443,8 +448,6 @@ export const USE_RANGE = 1.8;
  * tap bought things by accident). Picking things up stays a tap.
  */
 export const BUY_HOLD = 0.5;
-/** Exit gates: wire strands on a closed gate (torn like planks, repaired like them). */
-export const EXIT_GATE = { strands: 5 } as const;
 
 /**
  * The fortress front line (owner, 2026-12-15): a second belt of wire out in front of each front line's parapet, the
@@ -452,13 +455,66 @@ export const EXIT_GATE = { strands: 5 } as const;
  * barricades. Players only, like the lip wire (addLipWire); the dead walk through it.
  */
 const BELT_OUT = 1.8;
+
+/**
+ * The ground's height on Mudline at (x, z): the top of the dug grid there (trench floors, craters, roofs over tunnels
+ * and dugouts, the surface), sampled every 0.25 m. For keeping wire and other dressing off holes (owner: nothing
+ * floating). Built on first use.
+ */
+let GROUND: { h: Float32Array; x0: number; z0: number; nx: number; nz: number } | null = null;
+const GROUND_STEP = 0.25;
+export function groundHeight(x: number, z: number): number {
+  if (!GROUND) {
+    const [sx, sz] = MUDLINE.size;
+    const x0 = -sx / 2, z0 = -sz / 2, nx = Math.ceil(sx / GROUND_STEP), nz = Math.ceil(sz / GROUND_STEP);
+    const h = new Float32Array(nx * nz).fill(-99);
+    for (const b of MUDLINE.blocks) {
+      if (b.hidden || b.r || (b.surface !== 'mud' && b.surface !== 'concrete')) continue;
+      const top = b.p[1] + b.s[1] / 2;
+      if (top > 0.65) continue;
+      const i0 = Math.max(0, Math.ceil((b.p[0] - b.s[0] / 2 - x0) / GROUND_STEP - 0.5)), i1 = Math.min(nx - 1, Math.floor((b.p[0] + b.s[0] / 2 - x0) / GROUND_STEP - 0.5));
+      const j0 = Math.max(0, Math.ceil((b.p[2] - b.s[2] / 2 - z0) / GROUND_STEP - 0.5)), j1 = Math.min(nz - 1, Math.floor((b.p[2] + b.s[2] / 2 - z0) / GROUND_STEP - 0.5));
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) h[i + j * nx] = Math.max(h[i + j * nx]!, top);
+    }
+    GROUND = { h, x0, z0, nx, nz };
+  }
+  const g = GROUND;
+  const i = Math.round((x - g.x0) / GROUND_STEP - 0.5), j = Math.round((z - g.z0) / GROUND_STEP - 0.5);
+  if (i < 0 || j < 0 || i >= g.nx || j >= g.nz) return 0;
+  return g.h[i + j * g.nx]!;
+}
+
+/**
+ * A run of wire [x0, y0, z0, x1, y1, z1] cut into the stretches that have ground under them (not over a crater, a
+ * trench or a stairwell): its pieces, as boxes in `out`. Pieces shorter than `min` are dropped.
+ */
+export function wireOnGround(box: readonly number[], out: number[], min = 0.4) {
+  const [x0, y0, z0, x1, y1, z1] = box as [number, number, number, number, number, number];
+  const alongX = x1 - x0 >= z1 - z0;
+  const a = alongX ? x0 : z0, b = alongX ? x1 : z1;
+  const ok = (t: number) => groundHeight(alongX ? t : (x0 + x1) / 2, alongX ? (z0 + z1) / 2 : t) > y0 - 0.3;
+  const step = 0.125;
+  let start: number | null = null;
+  for (let t = a; t <= b + 1e-6; t += step) {
+    const good = ok(Math.min(t, b - 0.01));
+    if (good && start === null) start = t;
+    if ((!good || t + step > b + 1e-6) && start !== null) {
+      const end = good ? b : t;
+      if (end - start >= min) {
+        if (alongX) out.push(start, y0, z0, end, y1, z1);
+        else out.push(x0, y0, start, x1, y1, end);
+      }
+      start = null;
+    }
+  }
+}
 export const FRONT_BELT: readonly number[] = (() => {
   const W = MUDLINE_LIP_WIRE;
   const bridge = new Set(MUDLINE_LIP_WIRE_BRIDGE);
   const inBand = (zc: number) => Math.abs(zc) > 22.4 && Math.abs(zc) < 24.6;
   const gaps: { side: number; a: number; b: number }[] = [];
   for (const g of MUDLINE_ZOMBIES.gates) {
-    if (!/^exit-\d/.test(g.id)) continue;
+    if (g.kind !== 'exit') continue; // the gates (the wired-shut exits get the belt across them too)
     gaps.push({ side: Math.sign(g.box[2] + g.box[5]), a: g.box[0] - 0.7, b: g.box[3] + 0.7 });
   }
   for (const br of MUDLINE_ZOMBIES.breaches) if (inBand(br.z)) gaps.push({ side: Math.sign(br.z), a: br.x - BREACH.width / 2 - 1, b: br.x + BREACH.width / 2 + 1 });
@@ -481,26 +537,25 @@ export const FRONT_BELT: readonly number[] = (() => {
     }
     if (x1 - a > 0.4) out.push(a, y0, z0 + dz, x1, y1, z1 + dz);
   }
-  return out;
+  // Not over the craters in front of the line (owner: nothing floating).
+  const grounded: number[] = [];
+  for (let i = 0; i + 6 <= out.length; i += 6) wireOnGround(out.slice(i, i + 6), grounded);
+  return grounded;
 })();
 
-/** The exit gates' indices in a layout's gate list, in order (their barricade numbers follow the breaches'). */
+/** The exit gates' indices in a layout's gate list, in order. */
 export function exitGates(layout: ZombiesLayout): number[] {
   const out: number[] = [];
   layout.gates.forEach((g, i) => { if (g.kind === 'exit') out.push(i); });
   return out;
 }
 
-/** The exit gate (index into exitGates) someone at `feet` can repair: bought, closed, missing strands, in reach. Or −1. */
-export function exitToRepair(layout: ZombiesLayout, exits: readonly number[], bought: ArrayLike<number>, open: ArrayLike<number>, strands: ArrayLike<number>, feet: { x: number; y: number; z: number }): number {
-  let best = -1, bestD = USE_RANGE;
-  exits.forEach((gi, e) => {
-    if (!bought[e] || open[e] || (strands[e] ?? 0) >= EXIT_GATE.strands) return;
-    const d = gateReach(layout.gates[gi]!, feet);
-    if (d < bestD) { bestD = d; best = e; }
-  });
-  return best;
-}
+/**
+ * The generator (owner, 2026-12-15): in the side room by the bunker's door, outside it (the old ammo store), with a
+ * work lamp that guides you there. Part 2 of the campaign wires it up (the Crossing); its marker shows once it's ready.
+ * A solid box [x0, y0, z0, x1, y1, z1] (added by addZombieMapPieces), the lamp's spot, and which way its front faces.
+ */
+export const GENERATOR = { box: [2.9, -4, 8.3, 3.9, -2.9, 9.7] as const, lamp: [2.15, -2.1, 9.0] as const, yaw: Math.PI / 2 } as const;
 
 /**
  * Deep mud (owner, round 4): the surface out on the flanks (|x| past 17 m) bogs you down: no sprint and a bit over

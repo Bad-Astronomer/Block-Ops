@@ -3,7 +3,7 @@
  * One scripted player in a private Zombies room (infinite health, dev points):
  *   - taps E at the Buzz-5 rack (nothing), then holds E (bought);
  *   - opens the middle comm trench and its front gate (holds);
- *   - buys exit 2 (hold: wire cut, gate set, open), closes it, opens it again;
+ *   - buys exit 2 (hold: wire cut, gate set, open), closes and opens it again with taps;
  *   - walks up through it during a wave (warning on), and back down (off).
  *   npx tsx scripts/zombie-part1-test.ts [port=2568]
  */
@@ -75,8 +75,8 @@ await walk(0, 27);
 await walk(-8, 26.2);
 await walk(-8, 23.7);
 await holdE('exit 2: cut the wire, set a gate');
-await holdE('exit 2: close it');
-await holdE('exit 2: open it again');
+await tapE('exit 2: close it (a tap now)');
+await tapE('exit 2: open it again');
 // Wait for the first wave, then go up through the gate and back down.
 for (let i = 0; i < 40 && lastWave < 1; i++) await wait(0.5);
 await wait(1);

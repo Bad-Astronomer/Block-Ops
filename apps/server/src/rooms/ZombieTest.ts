@@ -13,7 +13,7 @@ import {
   type ZombiesLayout,
   zombieKindIndex,
   type MapDef,
-  type Vec3, WEAPONS, crateCost, gateReach, wallGunCentre, aimedWallBuy, PLAYER, ZSNAP_FULL_EVERY, ZSNAP_REC, writeZRec, zsnapWants, MUDLINE_LIP_WIRE, addLipWire, gateGroups, BREACH, ZOMBIES_SOLO, addZombieMapPieces, breachToRepair, zombieNavFor, inFire, type GrenadeArea, AIRDROP, BUY_HOLD, EXIT_GATE, exitGates, exitToRepair, DEEP_MUD, FRONT_BELT } from '@blockops/shared';
+  type Vec3, WEAPONS, crateCost, gateReach, wallGunCentre, aimedWallBuy, PLAYER, ZSNAP_FULL_EVERY, ZSNAP_REC, writeZRec, zsnapWants, MUDLINE_LIP_WIRE, addLipWire, gateGroups, BREACH, ZOMBIES_SOLO, addZombieMapPieces, breachToRepair, zombieNavFor, inFire, type GrenadeArea, AIRDROP, BUY_HOLD, exitGates, DEEP_MUD, FRONT_BELT } from '@blockops/shared';
 
 /**
  * Zombies **test mode** (dev server only, TRD-006): the shared horde engine running for real in a room — waves on
@@ -172,8 +172,7 @@ export class ZombieTest {
   /** This wave's airdrop: when it launches (s into the wave), and the one in progress (plane, falling, on the ground). */
   private airAt = -1;
   private air: { stage: 'plane' | 'fall' | 'ground'; t: number; x: number; y: number; z: number } | null = null;
-  /** Exit gates (owner, 2026-12-15): their gate indices, bought (wire cut, gate set) and open, per exit. Their strands
-   *  are the horde's barricade numbers after the breaches. */
+  /** Exit gates (owner, 2026-12-15): their gate indices, bought (wire cut, gate set) and open, per exit. */
   private exitIdx: number[] = [];
   private exitBought = new Uint8Array(0);
   private exitOpen = new Uint8Array(0);
@@ -220,7 +219,6 @@ export class ZombieTest {
     this.exitIdx = exitGates(this.layout);
     this.exitBought = new Uint8Array(this.exitIdx.length);
     this.exitOpen = new Uint8Array(this.exitIdx.length);
-    this.horde.defineGates(this.exitIdx.map((gi) => this.layout.gates[gi]!.box), EXIT_GATE.strands);
     this.shells = new Shelling(nav, world, MUDLINE_LIP_WIRE, {
       broadcast: (type, msg) => this.host.broadcast(type, msg),
       hurt: (id, amount, x, z) => this.host.hurt(id, amount, x, z),
@@ -235,6 +233,9 @@ export class ZombieTest {
     this.surface = surfaceNodes(world, nav);
     this.isSurface = new Uint8Array(nav.count);
     for (let i = 0; i < this.surface.length; i++) this.isSurface[this.surface[i]!] = 1;
+    // Where the dead may ever appear: under the open sky only (owner, 2026-12-15: never underground).
+    this.openSky = openSkyNodes(world, nav);
+    this.horde.emergeOk = this.openSky;
     this.initGates();
     this.buyCentres = this.layout.wallBuys.map((w) => wallGunCentre(w, map.blocks));
   }
@@ -242,6 +243,7 @@ export class ZombieTest {
   /** Walkable nodes zombies may climb out of (owner: the surface only — never in trenches, dugouts or tunnels). */
   private surface: Int32Array;
   private isSurface: Uint8Array;
+  private openSky: Uint8Array;
   private randomSurfaceNode(): number {
     return this.surface.length ? this.surface[Math.floor(Math.random() * this.surface.length)]! : -1;
   }
@@ -278,10 +280,7 @@ export class ZombieTest {
     for (let b = 0; b < this.layout.breaches.length; b++) this.horde.setPlanks(b, BREACH.planks);
     this.exitBought.fill(0);
     this.exitOpen.fill(0);
-    for (let e = 0; e < this.exitIdx.length; e++) {
-      this.horde.setGate(e, false, EXIT_GATE.strands);
-      this.applyExit(e);
-    }
+    for (let e = 0; e < this.exitIdx.length; e++) this.applyExit(e);
     this.holds.clear();
     for (const id of this.exposedNow) this.host.sendTo(id, 'zexp', [0]);
     this.exposedNow.clear();
@@ -524,25 +523,18 @@ export class ZombieTest {
     this.gateBodies[i] = null;
   }
 
-  /** Strands left on exit gate e. */
-  private strands(e: number): number {
-    return this.horde.planks[this.layout.breaches.length + e] ?? 0;
-  }
-
   /**
-   * Make exit gate e match its state. Not bought: wired shut (solid for players, a wall for the dead). Bought and open:
-   * nothing there. Bought and closed: solid for players while it has strands; the dead tear at it.
+   * Make exit gate e match its state. Not bought (wired shut) or closed: a wall for everyone. Open: nothing there.
+   * (Owner, 2026-12-15: the gate can't be broken.)
    */
   private applyExit(e: number) {
     const gi = this.exitIdx[e]!;
     const g = this.layout.gates[gi]!;
-    const bought = !!this.exitBought[e], open = !!this.exitOpen[e];
-    const solid = !bought || (!open && this.strands(e) > 0);
+    const solid = !this.exitBought[e] || !this.exitOpen[e];
     if (solid) this.makeBody(gi);
     else this.dropBody(gi);
-    this.gateOpen[gi] = bought;
-    this.horde.setBlocked(g.box, !bought);
-    if (bought) this.horde.setGate(e, !open, this.strands(e));
+    this.gateOpen[gi] = !!this.exitBought[e];
+    this.horde.setBlocked(g.box, solid);
   }
 
   /** Is anyone standing in a gate's box (so it can't shut on them)? */
@@ -563,9 +555,7 @@ export class ZombieTest {
     this.host.broadcast('zstate', this.stateMsg());
   }
 
-  /**
-   * 'zstate' [open-gates bit mask (exit gates: bought), planks per breach..., strands per exit gate..., open-exits mask].
-   */
+  /** 'zstate' [open-gates bit mask (exit gates: bought), planks per breach..., open-exits mask]. */
   stateMsg(): number[] {
     let mask = 0;
     for (let i = 0; i < this.gateOpen.length; i++) if (this.gateOpen[i]) mask |= 1 << i;
@@ -588,28 +578,16 @@ export class ZombieTest {
     if (left <= 0 || this.tearCd[b]! > 0) return;
     this.tearCd[b] = BREACH.tearGap;
     // A Brute (or the Major) smashes the whole barricade at once (ZOMBIES.md).
-    const n = kind === 'brute' || kind === 'major' ? 0 : left - 1;
-    const e = b - this.layout.breaches.length;
-    if (e >= 0) {
-      this.horde.setGate(e, true, n);
-      this.applyExit(e);
-    } else this.horde.setPlanks(b, n);
+    this.horde.setPlanks(b, kind === 'brute' || kind === 'major' ? 0 : left - 1);
     this.host.broadcast('zstate', this.stateMsg());
   }
 
   /** Holding E at a breach: a plank every BREACH.repair s, points for the first BREACH.paidPlanks a wave. */
   private tickRepairs(ps: ZPlayer[], dt: number) {
-    const nb = this.layout.breaches.length;
-    for (let b = 0; b < nb + this.exitIdx.length; b++) this.tearCd[b] = Math.max(0, this.tearCd[b]! - dt);
-    const exitStrands = this.horde.planks.subarray(nb);
+    for (let b = 0; b < this.layout.breaches.length; b++) this.tearCd[b] = Math.max(0, this.tearCd[b]! - dt);
     for (const p of ps) {
       const r = this.repairs.get(p.id);
-      let b = p.alive && !p.zDowned && p.zUse ? breachToRepair(this.layout.breaches, this.horde.planks, p.body.feet) : -1;
-      if (b < 0 && p.alive && !p.zDowned && p.zUse) {
-        const e = exitToRepair(this.layout, this.exitIdx, this.exitBought, this.exitOpen, exitStrands, p.body.feet);
-        // (not while someone stands in the gateway: the wire would close on them)
-        if (e >= 0 && !(this.strands(e) === 0 && this.someoneIn(this.layout.gates[this.exitIdx[e]!]!.box))) b = nb + e;
-      }
+      const b = p.alive && !p.zDowned && p.zUse ? breachToRepair(this.layout.breaches, this.horde.planks, p.body.feet) : -1;
       if (b < 0) {
         if (r) r.t = 0;
         continue;
@@ -619,10 +597,7 @@ export class ZombieTest {
       st.t += dt;
       if (st.t < BREACH.repair) continue;
       st.t = 0;
-      if (b >= nb) {
-        this.horde.setGate(b - nb, true, this.strands(b - nb) + 1);
-        this.applyExit(b - nb);
-      } else this.horde.setPlanks(b, (this.horde.planks[b] ?? 0) + 1);
+      this.horde.setPlanks(b, (this.horde.planks[b] ?? 0) + 1);
       this.host.broadcast('zstate', this.stateMsg());
       if (st.paid < BREACH.paidPlanks) {
         st.paid++;
@@ -767,10 +742,8 @@ export class ZombieTest {
     for (const d of this.host.humans()) {
       if (d !== p && d.zDowned && Math.hypot(d.body.feet.x - f.x, d.body.feet.y - f.y, d.body.feet.z - f.z) < DOWNED_RANGE) return null;
     }
-    // Repairing a barricade or an exit gate (tickRepairs).
-    const nb = this.layout.breaches.length;
+    // Repairing a barricade (tickRepairs).
     if (breachToRepair(this.layout.breaches, this.horde.planks, f) >= 0) return null;
-    if (exitToRepair(this.layout, this.exitIdx, this.exitBought, this.exitOpen, this.horde.planks.subarray(nb), f) >= 0) return null;
     const a = this.air;
     if (a && a.stage === 'ground' && Math.hypot(a.x - f.x, a.z - f.z) <= AIRDROP.reach && Math.abs(a.y - f.y) <= 1.5) {
       return { key: 'air', hold: 0, run: () => this.takeAirdrop(p) };
@@ -786,7 +759,7 @@ export class ZombieTest {
     // The nearest gate in reach: a closed one to buy open, or an exit gate (buy / open / close).
     let gate = -1, gateD = USE_RANGE;
     this.layout.gates.forEach((g, i) => {
-      if (g.kind !== 'exit' && this.gateOpen[i]) return;
+      if (g.fixed || (g.kind !== 'exit' && this.gateOpen[i])) return;
       const d = gateReach(g, f);
       if (d < gateD) { gateD = d; gate = i; }
     });
@@ -794,15 +767,16 @@ export class ZombieTest {
     const g = this.layout.gates[gate]!;
     const e = this.exitIdx.indexOf(gate);
     if (e >= 0 && this.exitBought[e]) {
+      // A tap opens or closes it (owner, 2026-12-15: holding was hard under pressure).
       if (this.exitOpen[e]) {
-        return { key: 'xc' + e, hold: BUY_HOLD, run: () => {
+        return { key: 'xc' + e, hold: 0, run: () => {
           if (this.someoneIn(g.box)) return this.host.sendTo(p.id, 'notice', 'Someone is in the way');
           this.exitOpen[e] = 0;
           this.applyExit(e);
           this.host.broadcast('zstate', this.stateMsg());
         } };
       }
-      return { key: 'xo' + e, hold: BUY_HOLD, run: () => {
+      return { key: 'xo' + e, hold: 0, run: () => {
         this.exitOpen[e] = 1;
         this.applyExit(e);
         this.host.broadcast('zstate', this.stateMsg());
@@ -815,7 +789,6 @@ export class ZombieTest {
         // Cut the lane and set the gate, open: you bought it to go through.
         this.exitBought[e] = 1;
         this.exitOpen[e] = 1;
-        this.horde.setGate(e, false, EXIT_GATE.strands);
         this.applyExit(e);
         this.host.broadcast('zstate', this.stateMsg());
       } else this.openGate(gate);
@@ -1062,6 +1035,8 @@ export class ZombieTest {
   }
 
   private spawnAt(kind: string, x: number, y: number, z: number): boolean {
+    const k = this.horde.nav.nearest(x, y, z);
+    if (k < 0 || !this.openSky[k]) return false; // never under a roof (a tunnel, the bunker, a dugout)
     const i = this.horde.spawn(zombieKindIndex(kind), x, y, z, kind !== 'major');
     if (i < 0) return false;
     this.seeds[i] = this.seedSeq++;
@@ -1279,6 +1254,17 @@ const round = (v: number) => Math.round(v * 100) / 100;
  * tunnel or comm-trench roof), and aren't within 1 m of a drop into a trench (exit stairs, the lip). Computed once per
  * room (a few thousand rays at creation).
  */
+/** Nav nodes with open sky overhead (no roof, tunnel, dugout or bunker above them). */
+function openSkyNodes(world: RAPIER.World, nav: Horde['nav']): Uint8Array {
+  const ray = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 1, z: 0 });
+  const out = new Uint8Array(nav.count);
+  for (let k = 0; k < nav.count; k++) {
+    ray.origin.x = nav.px[k]!; ray.origin.y = nav.py[k]! + 0.3; ray.origin.z = nav.pz[k]!;
+    if (!world.castRay(ray, 40, true, undefined, PLAYER_MOVE_FILTER)) out[k] = 1;
+  }
+  return out;
+}
+
 function surfaceNodes(world: RAPIER.World, nav: Horde['nav']): Int32Array {
   const ray = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 1, z: 0 });
   const main = nav.roam.length ? nav.comp[nav.roam[0]!]! : -1;

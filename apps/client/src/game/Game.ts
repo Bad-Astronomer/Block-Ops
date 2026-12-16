@@ -229,8 +229,8 @@ export class Game {
    * Zombies: ground fog (owner, round 4). Thicker than the map's, and thickest once your eyes are above ground, so
    * long shots from the surface are hard and you can't see to the end of a trench. Blends as you climb out.
    */
-  private zMarks = Array.from({ length: 16 }, () => ({ x: 0, y: 0, n: 0, label: '' }));
-  private zGateMarks = Array.from({ length: 12 }, () => ({ x: 0, y: 0, z: 0, n: 0 }));
+  private zMarks = Array.from({ length: 16 }, () => ({ x: 0, y: 0, n: 0, kind: 'breach', label: '' }));
+  private zGateMarks = Array.from({ length: 12 }, () => ({ x: 0, y: 0, z: 0, open: false }));
   /** Holding E for a buy: on what (the prompt's text) and for how long (s). */
   private zHoldKey = '';
   private zHoldT = 0;
@@ -254,9 +254,10 @@ export class Game {
       m.x = (p.x * 0.5 + 0.5) * innerWidth;
       m.y = (-p.y * 0.5 + 0.5) * innerHeight;
       m.n = n;
+      m.kind = 'breach';
       m.label = '';
     });
-    // Exit gates: open ones (the horde can walk in) and ones losing their wire.
+    // Exit gates you've set: shut, or open (the horde can walk in).
     const ng = w.gateMarks(this.zGateMarks);
     for (let k = 0; k < ng && count < this.zMarks.length; k++) {
       const gm = this.zGateMarks[k]!;
@@ -267,8 +268,9 @@ export class Game {
       const m = this.zMarks[count++]!;
       m.x = (p.x * 0.5 + 0.5) * innerWidth;
       m.y = (-p.y * 0.5 + 0.5) * innerHeight;
-      m.n = gm.n < 0 ? 0 : gm.n;
-      m.label = gm.n < 0 ? 'GATE OPEN' : '';
+      m.n = 0;
+      m.kind = gm.open ? 'gate-open' : 'gate-shut';
+      m.label = '';
     }
     // The airdrop crate once it's down: where it is and how far.
     const a = w.airdropAt;
@@ -281,7 +283,8 @@ export class Game {
         m.x = (p.x * 0.5 + 0.5) * innerWidth;
         m.y = (-p.y * 0.5 + 0.5) * innerHeight;
         m.n = 5;
-        m.label = `SUPPLIES ${Math.round(d)} m`;
+        m.kind = 'supplies';
+        m.label = `${Math.round(d)} m`;
       }
     }
     this.zhud.setBreachMarks(this.zMarks, count);

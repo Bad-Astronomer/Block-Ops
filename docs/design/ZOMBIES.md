@@ -51,8 +51,9 @@ through the north trenches, call for extraction, and kill the boss up top while 
 
 ### The Crossing (after wave 5)
 
-- **The south generator** stands in the south front line (by the tunnel landing). It's broken until wave 5 is over;
-  then **hold E (about 5 s)** to start it. It's free.
+- **The south generator** stands in the side room just outside the bunker's door (down the tunnel from the front line),
+  with a work lamp that guides you there; a marker shows it once it's ready. It's broken until wave 5 is over; then
+  **hold E (about 5 s)** to start it. It's free.
 - Starting it **ends whatever is left of the break on purpose** (owner asked: it can be started in a break; it ends it).
   That's the Crossing: the squad chooses when to go, so waiting out the break first is allowed.
 - **The bunker lights come on** and its **iron doors** (both ends, replacing the wooden bunker door) **can be opened and
@@ -114,13 +115,15 @@ through the north trenches, call for extraction, and kill the boss up top while 
 
 **Exits: the doors to the surface.**
 
-- Each front line has **4 exits** (and the MG nests have one each). Closed, an exit is a **wire-wrapped timber frame**
-  (a knife rest).
+- Each front line has **2 exits**, the two nearest the middle (owner, after playing part 1: the outer ones put you in
+  the deep mud and sat by the corner barricades; they and the MG nests' ways out stay wired shut for good). Each has a
+  tall pale frame with an arrow board and a lamp so it stands out from the wire. Its gate is a **wire-wrapped timber
+  frame** (a knife rest).
 - **The first time:** pay to cut the lane and set the gate (hold to buy: 1,000 south, 1,500 north).
-- **After that it's free to open or close: hold E (about half a second).**
+- **After that it's free to open or close: a tap of E** (owner: holding was hard under pressure).
   - **Open:** a way up for you, and a way in for the horde (their pathfinding treats it as open).
-  - **Closed:** players can't pass; zombies tear at it like a barricade (strands instead of planks) and you repair it
-    the same way (hold E, small points).
+  - **Closed:** a wall for everyone. **It can't be broken** (owner: the hold-to-repair next to hold-to-open didn't
+    work).
 - It **never closes on its own**: leave it open and the horde pours in, and that's on you. The HUD marks open exits
   (like the damaged-barricade markers) so the squad knows.
 - Up top the surface stays deadly: the horde hunts exposed players, the guns walk shells in after 5 s, deep mud on the
@@ -134,7 +137,7 @@ up mid-fight, and F is ready-up). **Tap** for quick harmless things, **hold** fo
 | Action | Input |
 |---|---|
 | Buying anything that costs points (wall guns, ammo, gates, crate refills, MG repair, cutting an exit) | **hold E ≈ 0.5 s**, with the fill bar; let go early and nothing is bought |
-| Opening / closing an exit gate | hold E ≈ 0.5 s (free) |
+| Opening / closing an exit gate | tap E (free) |
 | Picking up a gun, grabbing the airdrop | tap E |
 | Repairing barricades and gates, reviving | hold E (as now) |
 | Starting a generator, cranking the telephone | hold E, long (≈ 5 s) |
@@ -560,3 +563,18 @@ reached consistently; "a ton of fun"; the problem was ammo and points):
 54. **"YOU'RE IN THE OPEN"** warning while you're above ground during a wave: stay up there and the artillery finds you.
 55. Found while testing: the dead could never step down from a fire step to the trench floor (the nav had no link), so
     the old front-line barricades only ever led onto the step. Fixed with step links in the Zombies nav.
+
+**Round 11 (2026-12-16), after playing part 1:**
+56. **Exit gates can't be broken**, and a **tap of E** opens / closes them (buying one is still a hold). Hold E to open,
+    close and repair on the same gate didn't work under pressure.
+57. **Two exits per front line**, the middle ones (x −9 and 8). The outer ones (into the deep mud, next to the corner
+    barricades) and the MG nests' ways out stay wired shut. Airdrops land near the two.
+58. Exits stand out: tall pale posts, a board with an arrow, a small lamp. The open / shut markers are icons.
+59. The in-the-open and deep-mud warnings are alert cards (icon in a ring, small-caps title, one line; red for the
+    artillery, muted amber for the mud).
+60. Nothing floating: the parapet has a gap at each corner barricade (it ran through the planks), the wire belt skips
+    the craters, and wire coils stop at solid ground at the trench corners (`groundHeight`, `wireOnGround`).
+61. **The dead never appear underground:** spawns only where there's open sky; a Sapper chasing someone in a tunnel
+    comes up at the nearest open spot.
+62. **The generator** sits in the side room by the bunker's door (was planned for the front line), solid, with a caged
+    work lamp that's always on. Its marker and the hold-to-start come with part 2 (the Crossing).
