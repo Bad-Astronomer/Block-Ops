@@ -376,7 +376,8 @@ export const MUDLINE_ZOMBIES: ZombiesLayout = {
     { weapon: 'auto12', cost: 1500, p: [13.98, -0.9, 31.5], yaw: Math.PI / 2 },
     // The Twins (owner, 2026-12-16): on the bunker's north wall beside the iron door, so the whole squad passes them
     // in the Crossing (and they're out of reach until the generator opens the bunker). Endless ammo, like every pistol.
-    { weapon: 'twins', cost: 2500, p: [-3.2, -2.9, -5.98], yaw: Math.PI },
+    // Free from 2026-12-17 (owner): with the med pack under them, the reward for getting through wave V.
+    { weapon: 'twins', cost: 0, p: [-3.2, -2.9, -5.98], yaw: Math.PI },
   ],
 };
 
@@ -664,6 +665,18 @@ export const SHOTGUN_PIERCE = { pierce: 4, falloff: 0.75 } as const;
 
 /** Going down (ZOMBIES.md → the loop): crawl at this share of normal speed, pistol only, 30 s to be picked up. */
 export const DOWNED = { speedMul: 0.35, slot: 1, bleedOut: 30, reviveTime: 3, selfRevive: 4 } as const;
+/**
+ * Stims (owner, 2026-12-17): you carry up to `max`. Down, hold E `hold` s to use one: you're back up with `hp` of
+ * your health and the few seconds' safety of being picked up. One each, free, from the medical supplies under the
+ * Twins in the bunker (once a game), and one for whoever grabs an airdrop. No refills. Only for yourself (a teammate
+ * is still picked up by hand). (Solo's one free self-revive is separate: the emergency stim.)
+ */
+export const STIMS = { max: 2, hold: 1, hp: 0.5, med: { p: [-3.2, -4, -5.7] as const, reach: 1.5 } } as const;
+/** Is someone at `feet` close enough to the medical supplies? */
+export function atMedPack(feet: { x: number; y: number; z: number }): boolean {
+  const [x, y, z] = STIMS.med.p;
+  return Math.hypot(feet.x - x, feet.z - z) <= STIMS.med.reach && Math.abs(feet.y - y) < 1;
+}
 /** How close (m) you need to be to use something or revive someone. */
 export const USE_RANGE = 1.8;
 /**

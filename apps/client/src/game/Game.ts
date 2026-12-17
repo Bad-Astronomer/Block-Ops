@@ -901,6 +901,7 @@ export class Game {
         };
         fin.onWash = (x, y, z) => this.effects.cubeBurst(this.boomPos.set(x, y, z), [0x3a3128, 0x2c251e, 0x4a3d30], 0.25);
         if (net.lastZFin) fin.onFin(net.lastZFin);
+        if (net.lastZStim) this.zworld.onStims(net.lastZStim);
         this.zworld.mgs.onSteam = (x, y, z) => this.effects.wisp(this.boomPos.set(x, y - 0.2, z));
         if (s.remotes) {
           // Someone on a machine gun: their torch shines from their eyes along the gun (not from the rifle on their back).
@@ -946,6 +947,13 @@ export class Game {
     net.onZFin = (m) => this.zfinale?.onFin(m);
     net.onZHeli = (m) => this.zfinale?.onHeliMsg(m);
     net.onZWin = (m) => this.zhud.onWin(m, (id) => net.roster.get(id)?.name ?? 'Someone');
+    net.onZStim = (m) => {
+      const before = this.zworld?.stims ?? 0;
+      this.zworld?.onStims(m);
+      this.zhud.setStims(m[0] ?? 0);
+      if ((m[0] ?? 0) > before && performance.now() - s.spawnedAt > 1500) this.sfx.weaponGet(); // (picked one up)
+    };
+    net.onZStimFx = ([, x = 0, y = 0, z = 0]) => this.sfx.stim(x, y + 0.5, z, this.camera.position.distanceTo(this.boomPos.set(x, y, z)));
     net.onZExposed = (m) => this.zhud.setExposed(m[0] === 1);
     net.onZBarrage = (m) => {
       this.zhud.setBarrage(m[0] ?? 0);

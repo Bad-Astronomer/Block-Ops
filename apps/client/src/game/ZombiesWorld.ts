@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { MG_WIRE_GAP, NORTH_FLANKS, NORTH_BRIDGE_BLOCKS, MG, MG_POSTS, mgAt, gateCost, CROSSING, atGenerator, POWER_DEAD, POWER_READY, POWER_ON, GENERATOR, FRONT_BELT, exitGates, groundHeight, useDistance, AIRDROP, BREACH, CRATE, FIRE_STEPS, crateCost, aimedWallBuy, wallGunCentre, MUDLINE, MUDLINE_LIP_WIRE, MUDLINE_LIP_WIRE_BRIDGE, MUDLINE_LIP_WIRE_LOW, MUDLINE_ZOMBIES, RAPIER, USE_RANGE, WEAPONS, addLipWire, addZombieMapPieces, breachToRepair, gateGroups, type BreachDef, type GateDef, type WallBuyDef, type ZombiesLayout } from '@blockops/shared';
+import { STIMS, atMedPack, MG_WIRE_GAP, NORTH_FLANKS, NORTH_BRIDGE_BLOCKS, MG, MG_POSTS, mgAt, gateCost, CROSSING, atGenerator, POWER_DEAD, POWER_READY, POWER_ON, GENERATOR, FRONT_BELT, exitGates, groundHeight, useDistance, AIRDROP, BREACH, CRATE, FIRE_STEPS, crateCost, aimedWallBuy, wallGunCentre, MUDLINE, MUDLINE_LIP_WIRE, MUDLINE_LIP_WIRE_BRIDGE, MUDLINE_LIP_WIRE_LOW, MUDLINE_ZOMBIES, RAPIER, USE_RANGE, WEAPONS, addLipWire, addZombieMapPieces, breachToRepair, gateGroups, type BreachDef, type GateDef, type WallBuyDef, type ZombiesLayout } from '@blockops/shared';
 import { WEAPON_MATERIAL, loadWeaponModel } from '../render/WeaponModels.ts';
 import { visualFor } from './WeaponCatalog.ts';
 import { enableFlashlights, pointLights } from '../render/Flashlights.ts';
 import { gasFx } from '../render/GasFx.ts';
 import type { Effects } from '../render/Effects.ts';
 import { MachineGuns } from './MachineGuns.ts';
+import { ModelBuilder } from '../render/ModelBuilder.ts';
 
 /**
  * Zombies map pieces on the client (TRD-006): gates, wire, sandbags and barricades (drawn, and solid in the client's
@@ -59,6 +60,10 @@ export class ZombiesWorld {
   barrageUntil = 0;
   /** The north's machine guns (owner, 2026-12-16). */
   readonly mgs = new MachineGuns();
+  /** Your stims and whether you've taken yours from the medical supplies ('zstim'); the supplies' model. */
+  stims = 0;
+  medTaken = false;
+  private med: { g: THREE.Group; mine: THREE.Object3D } | null = null;
   /** The finale's pieces (second generator, telephone, helicopter), for their prompts (set by Game). */
   finale: { prompt(feet: { x: number; y: number; z: number }): Prompt | null } | null = null;
   /** Your player id (set by Game): whether you're on a gun. */
@@ -392,6 +397,7 @@ export class ZombiesWorld {
       // Pistols never run dry (the Twins: owner, 2026-12-17): once it's yours there's nothing to buy (as the server).
       if (has && isPistol(aimed.weapon)) return { key: '', text: `You have the ${name}`, ok: false, kind: 'ammo', sub: 'Endless ammo' };
       const cost = has ? Math.round(aimed.cost / 2) : aimed.cost;
+      if (!has && cost === 0) return { key: 'E', text: `Take the ${name}`, ok: true, kind: 'weapon', tag: 'FREE' };
       return { key: 'Hold E', text: has ? `${name} ammo` : `Buy the ${name}`, cost, ok: points >= cost, hold: true, kind: has ? 'ammo' : 'weapon', sub: has ? 'Ammo refill' : undefined };
     }
     // A gun on the ground (same reach and order as the server).
@@ -403,6 +409,12 @@ export class ZombiesWorld {
     }
     const take = (d: Drop): Prompt => ({ key: 'E', text: `Take the ${WEAPONS[d.weapon]?.name ?? 'gun'}`, ok: true, kind: 'use', sub: 'Pick up' });
     if (lying && lyingD < PICKUP_R * 0.75) return take(lying);
+    // The medical supplies under the Twins: one stim each (owner, 2026-12-17).
+    if (atMedPack(feet)) {
+      if (this.medTaken) return { key: '', text: 'You took your stim', ok: false, kind: 'use', sub: 'One each' };
+      if (this.stims >= STIMS.max) return { key: '', text: `You can carry ${STIMS.max} stims`, ok: false, kind: 'use', sub: 'Medical supplies' };
+      return { key: 'E', text: 'Take a stim', ok: true, kind: 'supplies', tag: 'MEDICAL SUPPLIES', sub: 'Down? Hold E to use it' };
+    }
     // A machine gun you're stood behind (same order as the server: before the crate): repair it, or get on it.
     const mi = mgAt(feet, this.lookYaw);
     if (mi >= 0) {
@@ -614,6 +626,17 @@ export class ZombiesWorld {
   }
 
   /** 'zfog': the gas rolling in over the south, or the south sealed, or none (a new game). */
+  /** 'zstim' [carried, taken yours]: the supplies show one injector fewer once you've taken yours. */
+  onStims(m: number[]) {
+    this.stims = m[0] ?? 0;
+    this.medTaken = m[1] === 1;
+    if (!this.med) {
+      this.med = buildMedPack();
+      this.group.add(this.med.g);
+    }
+    this.med.mine.visible = !this.medTaken;
+  }
+
   onFog(m: number[]) {
     const [st = 0, z = CROSSING.from] = m;
     const was = this.fogState;
@@ -1664,4 +1687,70 @@ function planeModel(): THREE.Group {
 function isPistol(id: string): boolean {
   const d = WEAPONS[id];
   return d?.kind === 'gun' && d.class === 'pistol';
+}
+
+/**
+ * The medical supplies under the Twins (owner, 2026-12-17): a field medical chest on the bunker floor against its north
+ * wall, the lid open and leaning on the wall: a pale panel with a red cross on the lid and the front, rope handles,
+ * iron corners; inside, rolls of bandage, a tin and a rack of stim injectors (olive bodies, red caps). The one nearest
+ * you is yours: it's gone once you've taken it (`mine`).
+ */
+function buildMedPack(): { g: THREE.Group; mine: THREE.Object3D } {
+  const [px, py, pz] = STIMS.med.p;
+  const g = new THREE.Group();
+  g.position.set(px, py, pz);
+  const M = {
+    wood: new THREE.MeshLambertMaterial({ color: 0x6a5a40 }),
+    woodDk: new THREE.MeshLambertMaterial({ color: 0x4a3e2c }),
+    pale: new THREE.MeshLambertMaterial({ color: 0xc9c2ac, emissive: 0x0c0b08 }),
+    red: new THREE.MeshLambertMaterial({ color: 0xa8231b, emissive: 0x1a0402 }),
+    iron: new THREE.MeshLambertMaterial({ color: 0x2c2e32 }),
+    rope: new THREE.MeshLambertMaterial({ color: 0x8a7a58 }),
+    cloth: new THREE.MeshLambertMaterial({ color: 0xd8d2c0, emissive: 0x0c0b09 }),
+    olive: new THREE.MeshLambertMaterial({ color: 0x55603f }),
+    tin: new THREE.MeshLambertMaterial({ color: 0x7a7d78 }),
+  };
+  const W = 0.62, H = 0.34, D = 0.4;
+  const b = new ModelBuilder();
+  // The chest: planked sides, iron corners, rope handles; a red cross on a pale panel at the front.
+  b.box(M.wood, W, H, D, 0, H / 2, 0);
+  for (let k = 1; k < 3; k++) b.box(M.woodDk, W + 0.004, 0.012, D + 0.004, 0, (H / 3) * k, 0);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.box(M.iron, 0.035, H + 0.006, 0.035, sx * (W / 2 - 0.012), H / 2, sz * (D / 2 - 0.012));
+  for (const sx of [-1, 1]) b.torus(M.rope, 0.05, 0.008, sx * (W / 2 + 0.006), H * 0.62, 0, 0, Math.PI / 2, 0, 10, Math.PI);
+  const fz = D / 2 + 0.004;
+  b.box(M.pale, 0.2, 0.2, 0.006, 0, H / 2, fz);
+  b.box(M.red, 0.14, 0.04, 0.004, 0, H / 2, fz + 0.004);
+  b.box(M.red, 0.04, 0.14, 0.004, 0, H / 2, fz + 0.004);
+  // Inside: a dark floor, bandage rolls and a tin at the back, a wooden rack for the injectors.
+  b.box(M.woodDk, W - 0.04, 0.01, D - 0.04, 0, H - 0.1, 0);
+  for (let k = 0; k < 3; k++) b.cyl(M.cloth, 0.04, 0.04, 0.09, -0.2 + k * 0.085, H - 0.05, -0.1, 'x', 12);
+  b.cyl(M.tin, 0.05, 0.05, 0.08, 0.2, H - 0.055, -0.1, 'y', 12);
+  b.box(M.red, 0.06, 0.012, 0.004, 0.2, H - 0.05, -0.048);
+  b.box(M.wood, W - 0.08, 0.03, 0.1, 0, H - 0.08, 0.09);
+  // Injectors: an olive body, a red cap, a steel tip (the rack holds four; the nearest is yours).
+  const injector = (mb: ModelBuilder, x: number) => {
+    mb.cyl(M.olive, 0.016, 0.016, 0.13, x, H - 0.03, 0.09, 'y', 10);
+    mb.cyl(M.red, 0.018, 0.018, 0.03, x, H + 0.05, 0.09, 'y', 10);
+    mb.box(M.pale, 0.034, 0.05, 0.003, x, H - 0.03, 0.108);
+  };
+  for (const x of [-0.09, 0.03, 0.15]) injector(b, x);
+  b.into(g);
+  const mine = new THREE.Group();
+  g.add(mine);
+  const mb = new ModelBuilder();
+  injector(mb, -0.21);
+  mb.into(mine);
+  // The lid: hinged at the back, open and leaning on the wall, a red cross on its pale panel.
+  const lid = new THREE.Group();
+  lid.position.set(0, H, -D / 2);
+  lid.rotation.x = -1.72;
+  g.add(lid);
+  const lb = new ModelBuilder();
+  lb.box(M.wood, W, 0.025, D, 0, 0.012, D / 2);
+  for (const sx of [-1, 1]) lb.box(M.iron, 0.035, 0.03, 0.035, sx * (W / 2 - 0.012), 0.012, D - 0.012);
+  lb.box(M.pale, 0.24, 0.006, 0.24, 0, 0.028, D / 2);
+  lb.box(M.red, 0.17, 0.004, 0.05, 0, 0.032, D / 2);
+  lb.box(M.red, 0.05, 0.004, 0.17, 0, 0.032, D / 2);
+  lb.into(lid);
+  return { g, mine };
 }

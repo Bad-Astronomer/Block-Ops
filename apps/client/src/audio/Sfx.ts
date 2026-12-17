@@ -1384,6 +1384,15 @@ export class Sfx {
     }
   }
 
+  /** A stim going in (owner, 2026-12-17): the injector's click, a sharp hiss, and a heavy heartbeat or two after it. */
+  stim(x: number, y: number, z: number, dist: number) {
+    if (!this.ok) return;
+    const dest = this.boosted(this.spatial(x, y, z, Math.min(1, dist / 50), 6, 1), 1.4);
+    this.noise(0.03, 3200, 2, 0.5, 'bandpass', 0, dest);
+    this.noise(0.45, 5200, 0.8, 0.35, 'highpass', 0.03, dest);
+    for (const at of [0.55, 0.8, 1.35, 1.6]) this.tone(52, 0.16, 0.55, 'sine', 38, at, dest);
+  }
+
   /** The field telephone getting through: its twin bells rung hard and fast by the magneto (a trill), twice. */
   phoneRing(x: number, y: number, z: number, dist: number) {
     if (!this.ok) return;

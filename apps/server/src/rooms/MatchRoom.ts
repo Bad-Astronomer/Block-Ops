@@ -425,11 +425,11 @@ export class MatchRoom extends Room {
           p.weapon.reserve[slot] = r; // only a check: put it back
           return full;
         },
-        revive: (id) => {
+        revive: (id, hp) => {
           const p = this.playerById(id);
           if (!p) return;
           p.zDowned = false;
-          p.hp = this.maxHp;
+          p.hp = hp === undefined ? this.maxHp : Math.max(1, Math.round(this.maxHp * hp)); // (a stim: half)
           p.lastDamageTick = this.serverTick;
           // Back up (picked up or self-revived): a few seconds the dead can't hurt you, shooting or not (owner). The
           // shimmer (spawn protection) shows it to everyone, though firing ends that part early.
@@ -579,6 +579,11 @@ export class MatchRoom extends Room {
       this.onMessage('zpower', () => this.zombies?.devPower());
       // Dev only: straight to the finale (wave 10 over, the second generator ready) ('zfinale').
       this.onMessage('zfinale', (_c, to: unknown) => this.zombies?.devFinale(to));
+      // Dev only: a zombie's blow that puts you down ('zhurtme'), for testing stims.
+      this.onMessage('zhurtme', (client) => {
+        const p = this.players.get(client.sessionId);
+        if (p && this.zombies) this.zombieHurt(p, 999, p.body.feet.x + 1, p.body.feet.z);
+      });
       // Dev only: clear the wave now (testing the barrage) ('zclear').
       this.onMessage('zclear', (_c, n: unknown) => this.zombies?.devClear(typeof n === 'number' ? Math.max(0, Math.min(5, n)) : 0));
       this.onMessage('tune', (_client, msg: unknown) => {

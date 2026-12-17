@@ -1,6 +1,6 @@
 import { Shelling } from './Shelling.ts';
 import { GunDrops, PICKUP_R, type GunItem } from './GunDrops.ts';
-import { NORTH_SPAWN, MG, MG_POSTS, atMg, mgAt, mgStep, mgCool, mgClampAim, gateCost, type MgHeat, upTopAt, CROSSING, gasFront, SHELL_WHISTLE, atGenerator, GENERATOR, POWER_DEAD, POWER_READY, POWER_ON, FINALE, FIN_NONE, FIN_GEN, FIN_PHONE, FIN_QUIET, FIN_BOSS, FIN_EXTRACT, FIN_WON, atFinaleGen, atPhone, groundHeight,
+import { NORTH_SPAWN, MG, MG_POSTS, atMg, mgAt, mgStep, mgCool, mgClampAim, gateCost, type MgHeat, upTopAt, CROSSING, gasFront, SHELL_WHISTLE, atGenerator, GENERATOR, POWER_DEAD, POWER_READY, POWER_ON, FINALE, FIN_NONE, FIN_GEN, FIN_PHONE, FIN_QUIET, FIN_BOSS, FIN_EXTRACT, FIN_WON, atFinaleGen, atPhone, groundHeight, STIMS, atMedPack,
   Horde,
   PLAYER_MOVE_FILTER,
   RAPIER,
@@ -68,8 +68,8 @@ export interface ZombieHost {
   ammoFull(id: number, weapon: string): boolean;
   /** An airdrop: both guns' spare ammo filled, and a frag or a molotov (up to the carry limit). */
   resupply(id: number): void;
-  /** Picked up: back on their feet. */
-  revive(id: number): void;
+  /** Picked up: back on their feet (`hp`: that share of their health; full if left out). */
+  revive(id: number, hp?: number): void;
   /** Bled out: dead until the next wave. */
   bleedOut(id: number): void;
   /** The next wave starts: everyone who died comes back. */
@@ -275,6 +275,10 @@ export class ZombieTest {
   private finSurface: Int32Array;
   /** The helicopter (server truth; 'zheli' 10 times a second). */
   private heli: { stage: 'in' | 'circle' | 'land' | 'landed'; x: number; y: number; z: number; yaw: number; a: number; burst: number; shot: number; sendT: number; tx: number; ty: number; tz: number } | null = null;
+  /** Stims each player carries, who's taken theirs from the medical supplies, and how long they've held E to use one. */
+  private stims = new Map<number, number>();
+  private medTaken = new Set<number>();
+  private stimHold = new Map<number, number>();
   /** Seconds played this game (the EXTRACTED screen). */
   private gameT = 0;
   /** The slot the last spawnAt filled. */
@@ -398,6 +402,10 @@ export class ZombieTest {
     this.gasT = 0;
     this.crossWave = 0;
     this.lullUntil = 0;
+    this.stims.clear();
+    this.medTaken.clear();
+    this.stimHold.clear();
+    for (const p of this.host.humans()) this.sendStims(p.id);
     this.fin = FIN_NONE;
     this.finT = 0;
     this.finMajor = -1;
@@ -451,6 +459,7 @@ export class ZombieTest {
     if (this.air && this.air.stage !== 'plane') this.host.sendTo(id, 'zair', [4, round(this.air.x), round(this.air.y), round(this.air.z)]);
     this.host.sendTo(id, 'zfog', this.fogMsg());
     this.host.sendTo(id, 'zfin', this.finMsg());
+    this.sendStims(id);
     this.mgKey = '';
     this.mgSendT = 0;
   }
@@ -516,6 +525,8 @@ export class ZombieTest {
     // Max Ammo for the whole squad (owner, 2026-12-15).
     for (const o of this.host.humans()) if (o.alive) this.host.resupply(o.id);
     this.host.notice(`${p.name} grabbed the supplies. Full ammo for everyone`);
+    // …and a stim for whoever went up for it (owner, 2026-12-17: a second chance on the way back).
+    if (this.giveStim(p.id)) this.host.sendTo(p.id, 'notice', 'There was a stim in the crate. It\'s yours');
     return true;
   }
 
@@ -833,6 +844,23 @@ export class ZombieTest {
         d.zReviver = 0;
         d.zRevive = 0;
       }
+      // A stim (owner, 2026-12-17): hold E while you're down.
+      const have = this.stims.get(d.id) ?? 0;
+      if (have > 0 && d.zUse && !r) {
+        const t = (this.stimHold.get(d.id) ?? 0) + dt;
+        this.stimHold.set(d.id, t);
+        if (t >= STIMS.hold) {
+          this.stimHold.delete(d.id);
+          this.stims.set(d.id, have - 1);
+          this.sendStims(d.id);
+          d.zDowned = false;
+          if (d.zReviver) { this.host.sendTo(d.zReviver, 'zrev', [d.id, -1]); d.zReviver = 0; }
+          this.host.revive(d.id, STIMS.hp);
+          this.host.broadcast('zstimfx', [d.id, round(d.body.feet.x), round(d.body.feet.y), round(d.body.feet.z)]); // (the stim's hiss, where they are)
+          this.host.notice(`${d.name} used a stim`);
+          continue;
+        }
+      } else this.stimHold.delete(d.id);
       // Bleeding out (paused while someone's picking you up).
       d.zDownT += dt;
       if (!r) d.zBleed -= dt;
@@ -848,7 +876,7 @@ export class ZombieTest {
         this.host.bleedOut(d.id);
         continue;
       }
-      if (report) this.host.sendTo(d.id, 'zdown', [1, Math.ceil(d.zBleed), Math.min(1, d.zRevive / DOWNED.reviveTime)]);
+      if (report) this.host.sendTo(d.id, 'zdown', [1, Math.ceil(d.zBleed), Math.min(1, d.zRevive / DOWNED.reviveTime), Math.min(1, (this.stimHold.get(d.id) ?? 0) / STIMS.hold)]);
     }
     // Who's down (teammates see a "pick up" prompt).
     const dl = ps.filter((p) => p.alive && p.zDowned).map((p) => p.id);
@@ -859,7 +887,8 @@ export class ZombieTest {
     }
     // The line fell: everyone is down or dead.
     // (A solo player who still has their self-revive isn't out yet.)
-    if (ps.length && ps.every((p) => !p.alive || (p.zDowned && !(solo && !p.zSelfRevived))) && this.over < 0) {
+    // (Nor is anyone down with a stim left.)
+    if (ps.length && ps.every((p) => !p.alive || (p.zDowned && !(solo && !p.zSelfRevived) && !(this.stims.get(p.id) ?? 0))) && this.over < 0) {
       this.over = 12;
       this.phase = 'break';
       this.plan = [];
@@ -915,10 +944,18 @@ export class ZombieTest {
       // Pistols never run dry in Zombies (the Twins: owner, 2026-12-17): once it's yours there's nothing to buy here.
       if (owned && isPistol(w.weapon)) return null;
       if (this.pointsOf(p.id) < (owned ? Math.round(w.cost / 2) : w.cost)) return null;
-      return { key: 'w' + buy, hold: BUY_HOLD, run: () => this.buyWall(p, buy) };
+      return { key: 'w' + buy, hold: w.cost > 0 ? BUY_HOLD : 0, run: () => this.buyWall(p, buy) }; // (a free one, like the Twins: a tap)
     }
     const lying = this.guns.nearest(f.x, f.y, f.z);
     if (lying && Math.hypot(lying.x - f.x, lying.z - f.z) < PICKUP_R * 0.75) return { key: 'gun', hold: 0, run: () => this.guns.pickUp(lying, p.id) };
+    // The medical supplies under the Twins: your stim, once a game (a tap).
+    if (atMedPack(f)) {
+      if (this.medTaken.has(p.id) || (this.stims.get(p.id) ?? 0) >= STIMS.max) return null;
+      return { key: 'med', hold: 0, run: () => {
+        this.medTaken.add(p.id);
+        this.giveStim(p.id);
+      } };
+    }
     // A machine gun you're stood behind and facing the way it points: repair it (a hold, for points), or get on it (a tap).
     // Before the crate (owner, 2026-12-17: the middle north crate spot is right behind the middle gun; turned round to
     // it, E is the crate).
@@ -1802,6 +1839,22 @@ export class ZombieTest {
     return true;
   }
 
+  // ---- stims (owner, 2026-12-17) ---------------------------------------------------------------------------------------
+
+  /** One more stim for player `id` (up to STIMS.max); false if they're full. */
+  private giveStim(id: number): boolean {
+    const n = this.stims.get(id) ?? 0;
+    if (n >= STIMS.max) return false;
+    this.stims.set(id, n + 1);
+    this.sendStims(id);
+    return true;
+  }
+
+  /** 'zstim' [stims carried, taken yours from the medical supplies 0/1]. */
+  private sendStims(id: number) {
+    this.host.sendTo(id, 'zstim', [this.stims.get(id) ?? 0, this.medTaken.has(id) ? 1 : 0]);
+  }
+
   // ---- the finale (owner, 2026-12-15 → ZOMBIES.md "The finale"; built 2026-12-17) ------------------------------------
 
   /** 'zfin' [stage, ...]: the finale's stage (FIN_*), for the second generator, the telephone, the sirens and the gas. */
@@ -2002,6 +2055,10 @@ export class ZombieTest {
   devFinale(to?: unknown) {
     if (this.over >= 0) return;
     // ('zfinale' "heli": everyone to the landing spot, for testing the extraction.)
+    if (to === 'med') { // (and 'zfinale med': in front of the medical supplies, for testing stims)
+      for (const p of this.host.humans()) if (p.alive) this.host.placeAt(p.id, STIMS.med.p[0], STIMS.med.p[1], STIMS.med.p[2] + 0.8);
+      return;
+    }
     if (to === 'heli') {
       for (const p of this.host.humans()) if (p.alive) this.host.placeAt(p.id, FINALE.land[0] + 2, groundHeight(FINALE.land[0] + 2, FINALE.land[1]) + 0.1, FINALE.land[1]);
       return;

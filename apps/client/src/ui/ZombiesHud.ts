@@ -57,6 +57,9 @@ const CSS = `
   background: rgba(8,6,6,.78); pointer-events: none; }
 #zm-over b { font-size: 56px; font-weight: 900; letter-spacing: .12em; color: #b8231b; text-shadow: 0 3px 8px rgba(0,0,0,.9); }
 #zm-over b.win { color: #ecebe8; }
+#zm-stims { position: absolute; top: 56px; right: 24px; display: flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 800; letter-spacing: .14em; color: #b9b8b4; text-shadow: 0 1px 3px rgba(0,0,0,.9); }
+#zm-stims i { display: inline-block; width: 7px; height: 16px; border-radius: 2px; background: #55603f; border-top: 4px solid #c3302a; margin-left: 3px; }
+#zm-down .stim kbd { display: inline-block; padding: 0 6px; margin-right: 6px; border: 1px solid #ecebe8; border-radius: 3px; font-size: 12px; }
 #zm-over span { font-size: 16px; font-weight: 700; color: #ecebe8; letter-spacing: .05em; }
 #zm-over small { font-size: 12px; color: #8b8d93; letter-spacing: .12em; margin-top: 14px; }
 /* Alerts (owner, 2026-12-15: nicer than plain text): an icon in a ring, a small caps title and one line. No card or
@@ -243,7 +246,7 @@ export class ZombiesHud {
     const root = document.createElement('div');
     root.id = 'zm-hud';
     root.innerHTML = '<div id="zm-wave"></div><div id="zm-break" hidden></div><div id="zm-pts"></div><div id="zm-banner"></div>' +
-      '<div id="zm-gas" hidden></div><div id="zm-marks"></div><div id="zm-exp" class="zm-alert" hidden></div><div id="zm-bar" class="zm-alert" hidden></div><div id="zm-cross" class="zm-alert" hidden></div><div id="zm-mud" class="zm-alert" hidden></div><div id="zm-mg" hidden></div><div id="zm-prompt" hidden></div><div id="zm-revive" hidden></div><div id="zm-down" hidden></div><div id="zm-over" hidden></div>';
+      '<div id="zm-gas" hidden></div><div id="zm-marks"></div><div id="zm-exp" class="zm-alert" hidden></div><div id="zm-bar" class="zm-alert" hidden></div><div id="zm-cross" class="zm-alert" hidden></div><div id="zm-mud" class="zm-alert" hidden></div><div id="zm-mg" hidden></div><div id="zm-prompt" hidden></div><div id="zm-revive" hidden></div><div id="zm-down" hidden></div><div id="zm-over" hidden></div><div id="zm-stims" hidden></div>';
     hud.append(root);
     this.root = root;
     this.wave = root.querySelector('#zm-wave')!;
@@ -396,18 +399,33 @@ export class ZombiesHud {
     el.innerHTML = `${tag}${kbd}${esc(p.text)}${cost}${sub}${bar}`;
   }
 
-  /** 'zdown' [down 0/1, seconds left, being picked up 0..1]. */
+  /** Stims you carry (owner, 2026-12-17): shown under your points, and on the down card. */
+  private stimCount = 0;
+  setStims(n: number) {
+    this.activate();
+    this.stimCount = n;
+    const el = this.el('zm-stims');
+    if (!el) return;
+    el.hidden = n <= 0;
+    el.innerHTML = 'STIM ' + Array.from({ length: n }, () => '<i></i>').join('');
+  }
+
+  /** 'zdown' [down 0/1, seconds left, being picked up 0..1, using a stim 0..1]. */
   onDown(m: number[]) {
     this.activate();
     const el = this.el('zm-down');
     if (!el) return;
-    const [down = 0, secs = 0, prog = 0] = m;
+    const [down = 0, secs = 0, prog = 0, stim = 0] = m;
     this.downed = down === 1;
     el.hidden = !this.downed || this.overShown;
     if (!this.downed) return;
+    const stimLine = this.stimCount > 0
+      ? (stim > 0 ? `<span>Using a stim</span>${segBar(stim, 12, 'zm-seg')}` : `<span class="stim"><kbd>E</kbd> Hold to use a stim · ${this.stimCount} left</span>`)
+      : '';
     el.innerHTML = prog > 0
       ? `<b>YOU'RE DOWN</b><span>Someone's getting you up</span>${segBar(prog, 12, 'zm-seg')}`
-      : `<b>YOU'RE DOWN</b><span>Bleeding out in ${secs}</span><span style="opacity:.7">Hang on, a teammate can pick you up</span>`;
+      : stim > 0 ? `<b>YOU'RE DOWN</b>${stimLine}`
+      : `<b>YOU'RE DOWN</b><span>Bleeding out in ${secs}</span>${stimLine}<span style="opacity:.7">Hang on, a teammate can pick you up</span>`;
   }
   downed = false;
 

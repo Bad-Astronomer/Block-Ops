@@ -163,6 +163,10 @@ export class NetSession {
   lastZFin: number[] | null = null;
   onZHeli: (m: number[]) => void = () => {};
   onZWin: (m: number[]) => void = () => {};
+  /** Zombies: your stims ('zstim' [carried, taken yours from the medical supplies]); someone used one ('zstimfx' [id, x, y, z]). */
+  onZStim: (m: number[]) => void = () => {};
+  lastZStim: number[] | null = null;
+  onZStimFx: (m: number[]) => void = () => {};
   /** Zombies: thrown / dropped guns ('zgun'), and the crate ('zcrate' [free refill left 0/1, crate spot]). */
   onZGun: (m: unknown[]) => void = () => {};
   onZCrate: (m: number[]) => void = () => {};
@@ -287,6 +291,8 @@ export class NetSession {
     this.on('zfin', (m: number[]) => { this.lastZFin = m; this.onZFin(m); });
     this.on('zheli', (m: number[]) => this.onZHeli(m));
     this.on('zwin', (m: number[]) => this.onZWin(m));
+    this.on('zstim', (m: number[]) => { this.lastZStim = m; this.onZStim(m); });
+    this.on('zstimfx', (m: number[]) => this.onZStimFx(m));
     this.on('zgun', (m: unknown[]) => this.onZGun(m));
     this.on('zcrate', (m: number[]) => { this.lastZCrate = m; this.onZCrate(m); });
     this.on('spawn', (m: SpawnMsg) => this.onSpawn(m));
