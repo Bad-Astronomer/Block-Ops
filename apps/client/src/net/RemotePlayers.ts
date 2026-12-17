@@ -379,6 +379,12 @@ export class RemotePlayers {
     if (r) r.diedEarly = true;
   }
 
+  /** Dead as far as the screen goes: dead in the snapshots drawn, or killed and waiting for them to catch up. */
+  isGone(id: number): boolean {
+    const r = this.remotes.get(id);
+    return !r || r.dead || r.diedEarly;
+  }
+
   /** Is this player dead right now (as of the latest snapshot)? */
   isDead(id: number): boolean {
     return this.remotes.get(id)?.dead ?? false;

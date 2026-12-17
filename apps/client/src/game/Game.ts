@@ -1723,7 +1723,8 @@ export class Game {
     if (s) this.updateRails(s);
     gl.clear();
     gl.render(this.scene, this.camera);
-    if (s && (s.alive || this.specOwn) && this.onMg < 0) {
+    // (Watching in first person: their gun on screen, but not while they're dead: it goes with their cube burst.)
+    if (s && (s.alive || (this.specOwn && !s.remotes?.isGone(this.specId))) && this.onMg < 0) {
       gl.clearDepth();
       if (lensActive() && !this.scoped) {
         // Lens pipeline: world → optic housing → copy the frame → gun + lenses. Lenses sample the copy (zoomed for 2×),
