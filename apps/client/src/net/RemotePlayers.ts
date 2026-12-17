@@ -50,6 +50,8 @@ interface Remote {
   swinging: boolean;
   /** Drawn this far down (deep mud in Zombies). */
   sink: number;
+  /** Killed (death message) but the snapshots drawn still show them alive: hidden until they catch up. */
+  diedEarly: boolean;
 }
 
 /**
@@ -93,7 +95,7 @@ export class RemotePlayers {
       let r = this.remotes.get(id);
       if (!r) {
         const info = roster.get(id);
-        r = { id, avatar: new Character(skinStore.look(id, info?.team ?? 0).tex, skinStore.look(id, info?.team ?? 0).slim), buf: [], team: info?.team ?? 0, pos: new THREE.Vector3(x, y, z), crouched: false, dead: false, slot: 0, loadout: info?.loadout ?? [...DEFAULT_LOADOUT], nades: info?.nades ?? [...DEFAULT_GRENADES], suppressed: false, att: info?.att ?? [{}, {}], laser: false, light: false, yaw: 0, pitch: 0, anim: { moveX: 0, moveZ: -1, sprinting: false, ads: false, reloading: false, cooking: false }, lastPos: new THREE.Vector3(x, y, z), swinging: false, sink: 0 };
+        r = { id, avatar: new Character(skinStore.look(id, info?.team ?? 0).tex, skinStore.look(id, info?.team ?? 0).slim), buf: [], team: info?.team ?? 0, pos: new THREE.Vector3(x, y, z), crouched: false, dead: false, slot: 0, loadout: info?.loadout ?? [...DEFAULT_LOADOUT], nades: info?.nades ?? [...DEFAULT_GRENADES], suppressed: false, att: info?.att ?? [{}, {}], laser: false, light: false, yaw: 0, pitch: 0, anim: { moveX: 0, moveZ: -1, sprinting: false, ads: false, reloading: false, cooking: false }, lastPos: new THREE.Vector3(x, y, z), swinging: false, sink: 0, diedEarly: false };
         this.tags.setIdentity(id, info?.name ?? `Player ${id}`, r.team);
         // Show their real weapon + optic straight away (not only after their first slot switch).
         r.avatar.setWeapon(this.weaponIdOf(r));
@@ -209,9 +211,10 @@ export class RemotePlayers {
       }
       r.crouched = (s.flags & PF.CROUCHED) !== 0;
       r.dead = (s.flags & PF.DEAD) !== 0;
+      if (r.dead) r.diedEarly = false; // (the snapshots have caught up with the death message)
       // Dead players vanish (the cube burst plays instead); spawn-protected players shimmer.
       const protectedNow = (s.flags & PF.PROTECTED) !== 0;
-      r.avatar.root.visible = !r.dead && r.id !== this.hideBodyOf && !this.blown.has(r.id) && (!protectedNow || Math.sin(this.clock * 30) > -0.3);
+      r.avatar.root.visible = !r.dead && !r.diedEarly && r.id !== this.hideBodyOf && !this.blown.has(r.id) && (!protectedNow || Math.sin(this.clock * 30) > -0.3);
       if (this.mountGrips?.(r.id, this.gripL, this.gripR)) r.avatar.setMounted(this.gripL, this.gripR);
       else r.avatar.setMounted(null);
       r.avatar.update(dt, this.pos, yaw, pitch, a.speed + (c.speed - a.speed) * t, r.crouched, (s.flags & PF.GROUNDED) !== 0, (s.flags & PF.SLIDING) !== 0, an);
@@ -366,6 +369,15 @@ export class RemotePlayers {
 
   /** End-of-match finale: players already blown up (hidden until the next match). */
   readonly blown = new Set<number>();
+
+  /**
+   * A death message came in: hide them now, with their cube burst. Players are drawn ~100 ms back, so their body would
+   * otherwise stand there through the burst until the snapshots catch up.
+   */
+  markDead(id: number) {
+    const r = this.remotes.get(id);
+    if (r) r.diedEarly = true;
+  }
 
   /** Is this player dead right now (as of the latest snapshot)? */
   isDead(id: number): boolean {

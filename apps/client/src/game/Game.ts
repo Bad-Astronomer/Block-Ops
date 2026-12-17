@@ -1849,7 +1849,11 @@ export class Game {
         this.hud.setScoped(false);
       }
     }
-    if (!this.specValid(s, this.specId) && (this.specRetry -= dt) <= 0) {
+    // TDM (owner, 2026-12-17): when the one you watch dies, the camera stays where they fell and picks them up again
+    // when they respawn. Zombies' dead are out until the next wave, so there it moves on to someone else.
+    const e = this.specId ? net.roster.get(this.specId) : undefined;
+    const holding = !this.zworld && !!e && !e.spec && !this.specValid(s, this.specId);
+    if (!holding && !this.specValid(s, this.specId) && (this.specRetry -= dt) <= 0) {
       this.specRetry = 0.25;
       this.specPick(s);
       this.specSnap = true;
@@ -1865,8 +1869,8 @@ export class Game {
     }
     remotes.hideTagOf = this.specId;
     const name = this.specId ? (net.roster.get(this.specId)?.name ?? '') : '';
-    const fp = this.specFp && !!this.specId && this.specFirstPerson(s, dt);
-    this.hud.setSpectate(name, net.spectating ? 'ESC TO JOIN THE GAME' : 'BACK IN THE NEXT WAVE', net.spectating, fp);
+    const fp = this.specFp && !!this.specId && this.specFirstPerson(s, dt); // (while they're dead: the last view holds)
+    this.hud.setSpectate(name, holding ? 'RESPAWNING' : net.spectating ? 'ESC TO JOIN THE GAME' : 'BACK IN THE NEXT WAVE', net.spectating, fp);
     if (fp) return;
     this.specExitFp(s);
     this.setFov(this.fovCurrent + (this.settings.fov - this.fovCurrent) * Math.min(1, dt * 3));
@@ -2838,6 +2842,7 @@ export class Game {
     }
     this.announcer.onDeath(m, net.roster, me);
     this.effects.cubeBurst(new THREE.Vector3(m.x, m.y, m.z), skinStore.palette(m.victim, victimTeam));
+    if (m.victim !== me) s.remotes?.markDead(m.victim); // gone with the burst, not 100 ms later when the snapshots get there
 
     if (m.victim === me) {
       s.alive = false;
