@@ -89,6 +89,10 @@ export interface ZombieHost {
 
 /** Break between waves (owner: 30 s); everyone pressing F (ready) cuts it to a 3 s countdown. */
 const BREAK = 30;
+/** The breather after the south door seals before the north's first hordes, s (owner, 2026-12-17). */
+const SEAL_LULL = 30;
+/** The Crossing's wave, as a share of the wave before it (owner, 2026-12-17: chiller than wave 5). */
+const CROSS_WAVE_SIZE = 0.75;
 /** Points (ZOMBIES.md → Points and buying). */
 const START_POINTS = 500;
 /** Points (owner, after Z1: kill points cut about 3x with 3x the zombies, so income per wave stays about the same). */
@@ -240,6 +244,10 @@ export class ZombieTest {
   private exposedT = 0;
   /** The wave ends when this few small fry are left (and no big ones); they roll into the next wave. */
   private leftover = 0;
+  /** The wave the Crossing happens in (the one after the generator), or 0: a lighter one (owner, 2026-12-17). */
+  private crossWave = 0;
+  /** No new dead until waveT reaches this (the lull after the south door seals). */
+  private lullUntil = 0;
   private ready = new Set<number>();
   private bestDist: Float32Array;
   private sinceProgress: Float32Array;
@@ -357,6 +365,8 @@ export class ZombieTest {
     this.toShut.clear();
     this.cross = 0;
     this.gasT = 0;
+    this.crossWave = 0;
+    this.lullUntil = 0;
     this.host.broadcast('zfog', [0]);
     this.host.broadcast('zbar', [0]);
     for (let e = 0; e < this.exitIdx.length; e++) this.applyExit(e);
@@ -947,6 +957,7 @@ export class ZombieTest {
     // The Crossing: the gas rolls in over the south, and the next wave comes with it.
     this.cross = 1;
     this.gasT = 0;
+    this.crossWave = this.wave + 1;
     this.fogSendT = 0;
     this.host.broadcast('zfog', this.fogMsg());
     if (this.phase === 'break') this.breakT = CROSSING.waveIn;
@@ -993,14 +1004,17 @@ export class ZombieTest {
       this.host.bleedOut(p.id);
       this.host.notice(`${p.name} didn't make it out of the gas`);
     }
+    // Every one of the dead goes down with it (owner, 2026-12-17): until now they all came from the south, and the
+    // sprinters chasing you through the bunker used to arrive in the north with you while you found your feet.
     const h = this.horde;
     for (let k = 0; k < h.cap; k++) {
       if (h.state[k] === ZState.Free || h.state[k] === ZState.Dead) continue;
-      // (And any up on the ground behind the north front line: shut off there now, NORTH_FLANKS; owner, 2026-12-17.)
-      const behind = h.z[k]! < -27.5 && h.y[k]! > -0.6;
-      if (h.z[k]! < CROSSING.to - 0.4 && !behind) continue;
       this.damage(k, 99999, false, 0, { x: h.x[k]!, y: h.y[k]! + 1, z: h.z[k]! });
     }
+    // Then a breather before the north's first hordes (owner: SEAL_LULL s to get your bearings).
+    if (this.phase === 'break') this.breakT = Math.max(this.breakT, SEAL_LULL);
+    else if (this.wave === this.crossWave) this.planWave(this.waveSize(), this.waveT + SEAL_LULL);
+    else this.lullUntil = this.waveT + SEAL_LULL;
     // Exit gates left open in the south don't matter any more; shut them so nothing walks about there.
     for (let e = 0; e < this.exitIdx.length; e++) {
       const g = this.layout.gates[this.exitIdx[e]!]!;
@@ -1392,9 +1406,27 @@ export class ZombieTest {
     this.wave++;
     this.airAt = this.wave >= AIRDROP.fromWave ? AIRDROP.at[0] + Math.random() * (AIRDROP.at[1] - AIRDROP.at[0]) : -1;
     this.horde.wave = this.wave;
+    this.waveT = 0;
+    this.planWave(this.waveSize(), 0);
+    this.phase = 'wave';
+    this.host.respawnDead();
+    for (const r of this.repairs.values()) r.paid = 0; // a fresh 20 paid planks each wave
+    this.ready.clear();
+    if (this.wave % 10 === 0) this.host.notice('The Major');
+  }
+
+  /** How many dead this wave brings. */
+  private waveSize(): number {
     const players = Math.max(1, this.tgt.length);
     // 3x the zombies at about a third of the health (owner, after Z1).
-    const size = Math.round(3 * (10 + 8 * this.wave) * (0.6 + 0.2 * players));
+    const size = (w: number) => Math.round(3 * (10 + 8 * w) * (0.6 + 0.2 * players));
+    // The Crossing's wave is lighter than the one before it (owner, 2026-12-17: a new area to get used to, and the
+    // Gassers to meet).
+    return this.wave === this.crossWave ? Math.round(size(this.wave - 1) * CROSS_WAVE_SIZE) : size(this.wave);
+  }
+
+  /** The wave's spawns, from waveT `t0` on (nothing new before then). */
+  private planWave(size: number, t0: number) {
     this.leftover = Math.max(2, Math.min(5, Math.round(size * 0.15)));
     const loners = Math.round(size * 0.3);
     let inSurges = size - loners;
@@ -1402,7 +1434,7 @@ export class ZombieTest {
     this.surges = [];
     const surgeCount = Math.max(1, Math.round(inSurges / 22.5));
     const gap = Math.max(10, Math.min(25, 26 - surgeCount * 1.2));
-    let t = 2;
+    let t = t0 + 2;
     for (let g = 0; g < surgeCount; g++) {
       const n = g === surgeCount - 1 ? inSurges : Math.min(inSurges, 15 + Math.floor(Math.random() * 16));
       inSurges -= n;
@@ -1413,15 +1445,10 @@ export class ZombieTest {
       if (inSurges <= 0) break;
     }
     if (this.wave % 10 === 0 && surgeCount < 2) this.plan.push({ at: t, kind: 'major', group: -1 });
-    const span = t + 8;
-    for (let k = 0; k < loners; k++) this.plan.push({ at: 1 + Math.random() * span, kind: this.pickKind(false), group: -1 });
+    const span = t - t0 + 8;
+    for (let k = 0; k < loners; k++) this.plan.push({ at: t0 + 1 + Math.random() * span, kind: this.pickKind(false), group: -1 });
     this.plan.sort((a, b) => a.at - b.at);
-    this.waveT = 0;
-    this.phase = 'wave';
-    this.host.respawnDead();
-    for (const r of this.repairs.values()) r.paid = 0; // a fresh 20 paid planks each wave
-    this.ready.clear();
-    if (this.wave % 10 === 0) this.host.notice('The Major');
+    this.lullUntil = t0;
   }
 
   /** A random zombie up on the surface (for the shells), or null. */
@@ -1446,7 +1473,7 @@ export class ZombieTest {
     }
     const cap = this.cap();
     // Due spawns, while there's room under the cap (the rest wait their turn).
-    while (this.plan.length && this.plan[0]!.at <= this.waveT && h.alive < cap && this.tgt.length) {
+    while (this.plan.length && this.plan[0]!.at <= this.waveT && this.waveT >= this.lullUntil && h.alive < cap && this.tgt.length) {
       const p = this.plan[0]!;
       if (!this.spawnPlanned(p)) {
         p.at += 0.5; // nowhere to put it right now: try again shortly
@@ -1455,9 +1482,9 @@ export class ZombieTest {
       }
       this.plan.shift();
     }
-    // Exposed players: lone zombies keep climbing out of the craters near them.
+    // Exposed players: lone zombies keep climbing out of the craters near them (not in the lull after the seal).
     this.exposedT -= dt;
-    if (this.exposedT <= 0) {
+    if (this.exposedT <= 0 && this.waveT >= this.lullUntil) {
       this.exposedT = 4.5;
       const out = this.tgt.filter((t) => t.y > EXPOSED_Y);
       if (out.length && h.alive < cap) {

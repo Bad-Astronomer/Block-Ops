@@ -722,6 +722,14 @@ Owner, 2026-12-16 (the break and the surface):
       their hands are on the spade grips.
     - **First person on a gun** (owner asked the same day): your own arms come up from the bottom corners, both fists on
       the spade grips (a set of arms on the world camera, 0.55 of the character's size; at 0.75 they hid the gun's back).
+86. Owner, 2026-12-17: **the Crossing's wave is a breather** ("too hard": a horde of sprinters followed you through the
+    bunker and flanked you in an area you didn't know yet).
+    - When the south door seals, **every zombie dies**, wherever it is (until then they all came from the south, so
+      the ones chasing you through the bunker go too; decision 74 only took the ones south of the door).
+    - Then **30 s with no new dead** (no surges, no loners, none climbing out near someone in the open). If the door
+      seals before the wave has started, the break lasts at least those 30 s.
+    - The wave itself (normally wave 6) is **three quarters the size of the wave before it**, planned fresh in the
+      north once the lull is over, so the Gassers meet you in a quiet wave. (`scripts/zombie-seal-lull-test.ts`)
 71. **No way up during the break.** An exit gate can't be opened or cut between waves ("The way up stays shut between
     waves"); closing one still works. The surface is only ever reached during a wave, under the guns.
 72. **The generator is the objective.** Once wave 5 is over the break doesn't count down (no ready-up either): the
