@@ -5,7 +5,6 @@
  * shared HUD styles stay untouched.
  */
 import { segBar } from './Segments.ts';
-import { glyph } from './HudIcons.ts';
 import { STIMS } from '@blockops/shared';
 
 const CSS = `
@@ -59,10 +58,10 @@ const CSS = `
   background: rgba(8,6,6,.78); pointer-events: none; }
 #zm-over b { font-size: 56px; font-weight: 900; letter-spacing: .12em; color: #b8231b; text-shadow: 0 3px 8px rgba(0,0,0,.9); }
 #zm-over b.win { color: #ecebe8; }
-/* Stims (owner, 2026-12-17): in the health block, one injector glyph per slot (carried: off-white, empty: faint). */
-#hp-stims { display: flex; gap: 3px; align-self: flex-end; margin: 0 0 1px 6px; }
-#hp-stims svg { width: 22px; height: 22px; color: rgba(255,255,255,.2); filter: drop-shadow(0 1px 2px rgba(0,0,0,.7)); }
-#hp-stims svg.on { color: #ecebe8; }
+/* Stims (owner, 2026-12-17): in the health block, one flat white injector silhouette per stim carried (the grenade
+   tiles' look: white with a coloured band), upright and tilted a little. */
+#hp-stims { display: flex; align-items: center; gap: 2px; margin-left: 6px; }
+#hp-stims svg { width: 14px; height: 28px; transform: rotate(14deg); opacity: 0.95; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.8)); }
 #zm-down .stim kbd { display: inline-block; padding: 0 6px; margin-right: 8px; border: 1px solid #8b8d93; border-radius: 3px; font: 800 12px/18px inherit; }
 #zm-over span { font-size: 16px; font-weight: 700; color: #ecebe8; letter-spacing: .05em; }
 #zm-over small { font-size: 12px; color: #8b8d93; letter-spacing: .12em; margin-top: 14px; }
@@ -417,8 +416,9 @@ export class ZombiesHud {
       el.id = 'hp-stims';
       hp.append(el);
     }
+    // One injector per stim carried (owner, 2026-12-17: just the icons, upright and tilted a little; none, nothing).
     el.hidden = n <= 0;
-    el.innerHTML = Array.from({ length: STIMS.max }, (_, i) => glyph('stim', i < n ? 'on' : '')).join('');
+    el.innerHTML = STIM_SILHOUETTE.repeat(Math.max(0, Math.min(n, STIMS.max)));
   }
 
   /** 'zdown' [down 0/1, seconds left, being picked up 0..1, using a stim 0..1]. */
@@ -564,3 +564,9 @@ const MUD_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="#d9c9a8" stroke-w
   '<path d="M9 3v8l-3 3v2h9l2-2v-2l-3-1V3z" fill="rgba(217,201,168,.15)"/>' +
   '<path d="M2 17c2-1.4 3.5-1.4 5 0s3 1.4 5 0 3.5-1.4 5 0 3 1.4 5 0"/>' +
   '<path d="M2 21c2-1.4 3.5-1.4 5 0s3 1.4 5 0 3.5-1.4 5 0 3 1.4 5 0"/></svg>';
+
+/**
+ * A stim's HUD silhouette, like the grenade tiles' (flat white with a coloured band): an auto-injector standing up,
+ * the red safety cap on top, the body with its grip ridges, the needle's guard at the bottom.
+ */
+const STIM_SILHOUETTE = '<svg viewBox="0 0 14 28"><rect x="2" y="1" width="10" height="8.5" rx="2.5" fill="#d8423a"/><g fill="#fff"><rect x="2.8" y="8.5" width="8.4" height="14" rx="2.6"/><rect x="4.8" y="21.5" width="4.4" height="5" rx="1.4"/></g><g fill="rgba(0,0,0,.3)"><rect x="2.8" y="12.5" width="8.4" height="1.3"/><rect x="2.8" y="15.3" width="8.4" height="1.3"/></g></svg>';
