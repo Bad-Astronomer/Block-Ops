@@ -1,7 +1,7 @@
 import './style.css';
 import './render/DarkDesat.ts'; // darkness desaturation: patches the shared shader chunk before anything compiles
 import { MATCH, MAX_PLAYERS, WEAPONS, roomPlayers, sanitizeName } from '@blockops/shared';
-import { PlayTablet, type HostOptions, type ModeId } from './ui/PlayTablet.ts';
+import { PlayTablet, type HostOptions, type ModeId, type PlayHost } from './ui/PlayTablet.ts';
 import type { MapPick } from './ui/MapPicker.ts';
 import { enhanceSelects } from './ui/Dropdown.ts';
 import { MenuMusic } from './audio/MenuMusic.ts';
@@ -239,14 +239,17 @@ function showMenu() {
 }
 
 function showError(msg: string) {
+  // On whichever of PLAY / HOST you're on (joining by code and hosting are on HOST).
   playTablet.setError(msg);
-  if (msg && loadoutPanel.open && !game.inMatch) loadoutPanel.showTab('play');
+  hostTablet.setError(msg);
+  if (msg && loadoutPanel.open && !game.inMatch && loadoutPanel.tab !== 'host') loadoutPanel.showTab('play');
 }
 
 let busy = false;
 function setBusy(b: boolean) {
   busy = b;
   playTablet.root.classList.toggle('busy', b);
+  hostTablet.root.classList.toggle('busy', b);
 }
 
 const lock = () => {
@@ -309,9 +312,10 @@ const loadoutPanel = new LoadoutPanel({
   },
   menu: () => !game.inMatch,
   noLoadout: () => game.inZombies,
-  menuBack: () => {
-    if (playTablet.atHome) return false;
-    playTablet.back();
+  menuBack: (tab) => {
+    const t = tab === 'host' ? hostTablet : playTablet;
+    if (t.atHome) return false;
+    t.back();
     return true;
   },
   unlock: () => {
@@ -420,6 +424,8 @@ function renderRooms() {
   const players = rooms.reduce((n, r) => n + r.clients, 0);
   $('play-sub').textContent = !lobby.connected ? 'Game server offline' : players ? `${players} playing right now` : 'Pick a mode and a map';
   playTablet.refresh();
+  hostTablet.refresh();
+  loadoutPanel.setTabCount('host', hostTablet.hostedCount());
 }
 lobby.onChange = renderRooms;
 
@@ -531,7 +537,7 @@ function friendlyError(err: unknown): string {
 const joinOpts = () => ({ playerName: playerName(), loadout: game.settings.loadout, nades: game.settings.nades, att: game.loadoutAtt() });
 /** Matchmaking defaults per mode (owner: no room picking; matchmade TDM fills with bots so it's never empty). */
 const MATCHMADE: Record<ModeId, { maxPlayers: number; bots?: 'normal' }> = { tdm: { maxPlayers: 8, bots: 'normal' }, zombies: { maxPlayers: 4 } };
-const playTablet = new PlayTablet({
+const playHost: PlayHost = {
   rooms: () => [...lobby.rooms.values()],
   connected: () => lobby.connected,
   playerName: () => playerName(),
@@ -582,10 +588,14 @@ const playTablet = new PlayTablet({
     const r = roomWhere(code);
     void enterOnline(() => lobby.join(code, joinOpts()), r?.mode ?? null, r?.where ?? null);
   },
-}, invite);
+};
+// PLAY is matchmaking; HOST (owner, 2026-12-17, like Bodycam) is hosted games, join by code and your own game.
+const playTablet = new PlayTablet(playHost);
+const hostTablet = new PlayTablet(playHost, invite, 'host');
 
 // ── The tablet is the menu: PLAY, LOADOUT, CHARACTER, SETTINGS, HOW TO PLAY on one device (owner, 2026-12-14).
 loadoutPanel.attachView('play', playTablet.root, () => playTablet.refresh());
+loadoutPanel.attachView('host', hostTablet.root, () => hostTablet.refresh());
 {
   // CHARACTER: you on the pedestal (drag to turn), your name, your guns; the outfits beside you.
   const view = document.createElement('div');

@@ -71,7 +71,8 @@ export interface LoadoutHost {
    */
   menu(): boolean;
   /** Esc on the PLAY tab: one screen back inside it. Returns false when it's already at its first screen. */
-  menuBack(): boolean;
+  /** Esc on the menu tablet, on PLAY or HOST: one screen back inside it (false: already on its front page). */
+  menuBack(tab: TabletTab): boolean;
   /** In a Zombies game: no LOADOUT page (the game hands out its own guns, owner). */
   noLoadout(): boolean;
 }
@@ -100,7 +101,7 @@ export interface MatchTabInfo {
   /** The host allows watching. */
   canWatch?: boolean;
 }
-export type TabletTab = 'results' | 'vote' | 'play' | 'match' | 'loadout' | 'character' | 'settings' | 'help';
+export type TabletTab = 'results' | 'vote' | 'play' | 'host' | 'match' | 'loadout' | 'character' | 'settings' | 'help';
 
 /** One line per grenade type on its tablet tile. */
 const NADE_INFO: Partial<Record<GrenadeType, string>> = {
@@ -265,8 +266,9 @@ export class LoadoutPanel {
           } else if (e.code === 'Escape') {
             e.preventDefault();
             if (this.tab === 'loadout' && (this.customSlot !== null || this.home.hidden)) this.showHome();
+            else if (this.tab === 'host' && this.host.menuBack('host')) return;
             else if (this.tab !== 'play') this.showTab('play');
-            else this.host.menuBack();
+            else this.host.menuBack('play');
           }
           return;
         }
@@ -302,7 +304,21 @@ export class LoadoutPanel {
     this.host.unlock();
   }
 
-  /** Put another page on the tablet as tab `tab` (PLAY, CHARACTER, HOW TO PLAY). */
+  /** A count beside a tab's name (HOST: hosted games up), lit while it's above 0; 0 hides it. */
+  setTabCount(tab: TabletTab, n: number) {
+    const b = this.tabBtns.get(tab);
+    if (!b) return;
+    let el = b.querySelector<HTMLElement>('.tab-n');
+    if (!n) return void el?.remove();
+    if (!el) {
+      el = document.createElement('span');
+      el.className = 'tab-n';
+      b.append(el);
+    }
+    el.textContent = String(n);
+  }
+
+  /** Put another page on the tablet as tab `tab` (PLAY, HOST, CHARACTER, HOW TO PLAY). */
   attachView(tab: TabletTab, el: HTMLElement, onShow?: () => void, onHide?: () => void) {
     el.hidden = true;
     this.views.set(tab, { el, onShow, onHide });
@@ -317,7 +333,7 @@ export class LoadoutPanel {
       const menu = this.host.menu();
       let t = this.tab;
       if (t === 'match' && !this.host.match()) t = menu ? 'play' : 'loadout';
-      if ((t === 'play' || t === 'help') && !menu) t = this.host.match() ? 'match' : 'loadout';
+      if ((t === 'play' || t === 'host' || t === 'help') && !menu) t = this.host.match() ? 'match' : 'loadout';
       this.showTab(t);
       this.screen.classList.remove('boot');
       void this.screen.offsetWidth;
@@ -350,6 +366,7 @@ export class LoadoutPanel {
     const m = this.host.match();
     this.tablet.classList.toggle('menu-mode', menu);
     this.tabBtns.get('play')!.hidden = !menu;
+    this.tabBtns.get('host')!.hidden = !menu;
     this.tabBtns.get('help')!.hidden = !menu;
     this.tabBtns.get('match')!.hidden = !m;
     this.tabBtns.get('loadout')!.hidden = noLoadout;
@@ -523,11 +540,11 @@ export class LoadoutPanel {
       this.host.matchAction('leave');
     });
     const tabs = bar.querySelector('.tab-tabs')!;
-    for (const [t, label] of [['results', 'RESULTS'], ['vote', 'MAP VOTE'], ['play', 'PLAY'], ['match', 'MATCH'], ['loadout', 'LOADOUT'], ['character', 'CHARACTER'], ['settings', 'SETTINGS'], ['help', 'HOW TO PLAY']] as const) {
+    for (const [t, label] of [['results', 'RESULTS'], ['vote', 'MAP VOTE'], ['play', 'PLAY'], ['host', 'HOST'], ['match', 'MATCH'], ['loadout', 'LOADOUT'], ['character', 'CHARACTER'], ['settings', 'SETTINGS'], ['help', 'HOW TO PLAY']] as const) {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'tab-tab' + (t === 'results' || t === 'vote' ? ' prime' : '');
-      b.hidden = t === 'results' || t === 'vote' || t === 'play' || t === 'help';
+      b.hidden = t === 'results' || t === 'vote' || t === 'play' || t === 'host' || t === 'help';
       b.textContent = label;
       b.addEventListener('click', () => this.showTab(t));
       this.tabBtns.set(t, b);

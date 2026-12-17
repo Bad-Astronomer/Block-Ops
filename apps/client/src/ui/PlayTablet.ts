@@ -7,10 +7,13 @@ import { enhanceSelects } from './Dropdown.ts';
  * The PLAY tab of the menu tablet (owner, 2026-12-14: "like Bodycam's locked and loaded tablet"; everything lives on
  * the one tablet). Pick a mode first, then a map in it.
  *   home     two big mode cards (Team Deathmatch, Zombies [beta]) + practice
- *   mode     maps for that mode (or any map), FIND MATCH (matchmaking: no room picking), HOST A GAME, hosted games
- *   host     every rule for your own game, shared by code
+ *   mode     maps for that mode (or any map), FIND MATCH (matchmaking: no room picking)
  *   practice a map, straw dummies
- * It's a page inside the tablet (LoadoutPanel's PLAY tab): its own small back / title row, no shell of its own.
+ * The HOST tab (owner, 2026-12-17, like Bodycam's tablet: matchmaking and hosting on separate tabs) is a second one of
+ * these, `flavor` 'host':
+ *   home     every hosted game (all modes) with JOIN / WATCH, JOIN BY CODE; HOST A GAME: a mode tile each
+ *   host     every rule for your own game, shared by code
+ * It's a page inside the tablet (LoadoutPanel's PLAY / HOST tab): its own small back / title row, no shell of its own.
  */
 export type ModeId = 'tdm' | 'zombies';
 
@@ -90,7 +93,7 @@ export class PlayTablet {
 
 
   /** @param code an invite code to pre-fill the join box with (from ?room=CODE). */
-  constructor(private host: PlayHost, private code = '') {
+  constructor(private host: PlayHost, private code = '', readonly flavor: 'play' | 'host' = 'play') {
     try {
       this.chosen = JSON.parse(localStorage.getItem(STORE) ?? '{}') ?? {};
     } catch {
@@ -158,7 +161,12 @@ export class PlayTablet {
 
   /** Esc / the back arrow: one screen back. */
   back() {
-    if (this.view !== 'home') this.show(this.view === 'host' ? 'mode' : 'home');
+    if (this.view !== 'home') this.show(this.view === 'host' && this.flavor === 'play' ? 'mode' : 'home');
+  }
+
+  /** Hosted games up right now, every mode (the HOST tab's count). */
+  hostedCount(): number {
+    return this.host.rooms().filter((r) => r.metadata?.hosted).length;
   }
 
   private show(view: Screen, fresh = true) {
@@ -169,7 +177,8 @@ export class PlayTablet {
     this.status.className = 'pt-status' + (on ? ' on' : '');
     this.status.textContent = on ? 'ONLINE' : 'OFFLINE';
     const beta = this.mode.beta ? ' <span class="pt-beta">BETA</span>' : '';
-    if (view === 'home') { this.title.textContent = 'CHOOSE A MODE'; this.renderHome(); }
+    if (view === 'home' && this.flavor === 'host') { this.title.textContent = 'CUSTOM GAMES'; this.renderBrowse(); }
+    else if (view === 'home') { this.title.textContent = 'CHOOSE A MODE'; this.renderHome(); }
     else if (view === 'mode') { this.title.innerHTML = this.mode.name + beta; this.renderMode(); }
     else if (view === 'host') { this.title.innerHTML = `HOST A GAME <small>${this.mode.name}</small>${beta}`; this.renderHost(); }
     else { this.title.textContent = 'PRACTICE'; this.renderPractice(); }
@@ -310,6 +319,117 @@ export class PlayTablet {
     practice.className = 'pt-practice';
     practice.innerHTML = `${ICON.target}<span><b>PRACTICE</b><small>Try the guns on straw dummies, on your own</small></span>`;
     practice.addEventListener('click', () => this.show('practice'));
+    home.append(modes, practice);
+    this.body.replaceChildren(home);
+  }
+
+  private renderMode() {
+    const m = this.mode;
+    const maps = this.mapsFor(m);
+    const pick = this.choice(m, maps.length > 1);
+    const total = this.playing(m);
+    const hero = pick
+      ? this.hero(pick.art, pick.name, pick.blurb, `${m.name.toLowerCase()} · ${pick.size[0]} × ${pick.size[1]} m`, pickIcons(pick))
+      : this.hero(m.art, 'Any map', 'Drops you into whichever game is busiest, on any of these maps.', m.name.toLowerCase());
+    const find = this.primary(ICON.find, 'FIND MATCH', `${pick ? pick.name : 'Any map'} · ${total ? 'join a game' : 'start a game'}`, pick ? pickIcons(pick) : '', () => this.host.findMatch(m.id, pick), !this.host.connected());
+    this.page(hero, [this.mapList(m, true, () => this.show('mode', false))], null, find);
+  }
+
+  /**
+   * The HOST tab's front page: hosted games (every mode) down the left, full height, with JOIN BY CODE under them;
+   * HOST A GAME on the right, a tile per mode (then the rules: renderHost).
+   */
+  private renderBrowse() {
+    const page = document.createElement('div');
+    page.className = 'pt-page pt-browse';
+    const left = document.createElement('div');
+    left.className = 'pt-side';
+    const hosted = this.host.rooms().filter((r) => r.metadata?.hosted);
+    left.innerHTML = `<div class="pt-label">HOSTED GAMES${hosted.length ? ` <span class="pt-label-n">${hosted.length}</span>` : ''}</div>`;
+    left.append(this.hostedList(hosted), this.joinBox());
+    const right = document.createElement('div');
+    right.className = 'pt-side';
+    right.innerHTML = '<div class="pt-label">HOST A GAME</div>';
+    const tiles = document.createElement('div');
+    tiles.className = 'pt-host-modes';
+    for (const m of MODES) {
+      const t = document.createElement('button');
+      t.type = 'button';
+      t.className = 'pt-host-mode';
+      t.disabled = !this.host.connected();
+      t.innerHTML = `<img alt="" src="${m.art}"><span class="pt-mode-shade"></span>${m.beta ? '<span class="pt-beta">BETA</span>' : ''}<span class="pt-host-mode-info"><b>${m.name}</b><small>Pick the map and the rules</small></span>`;
+      t.addEventListener('click', () => {
+        this.mode = m;
+        this.show('host');
+      });
+      tiles.append(t);
+    }
+    const note = document.createElement('p');
+    note.className = 'pt-host-note';
+    note.textContent = 'Your own game with your rules. You get a code to send your friends, and matchmaking never puts strangers in it.';
+    right.append(tiles, note);
+    page.append(left, right);
+    this.body.replaceChildren(page);
+  }
+
+  /** Hosted games, full height: name and players, mode, map and code, the rules, JOIN and WATCH. */
+  private hostedList(hosted: RoomInfo[]): HTMLElement {
+    const list = document.createElement('div');
+    list.className = 'pt-hosted';
+    if (!hosted.length) {
+      list.innerHTML = `<div class="pt-hosted-empty">${ICON.host}<b>No hosted games right now</b><span>Host one and send your friends the code</span></div>`;
+      return list;
+    }
+    for (const r of hosted) {
+      const rp = roomPlayers(r);
+      const full = rp.n >= rp.max;
+      const v = this.variantOf(r);
+      const md = r.metadata;
+      const mode = MODES.find((x) => x.meta === md?.mode);
+      const card = document.createElement('div');
+      card.className = 'pt-hroom' + (full ? ' full' : '');
+      card.innerHTML = `<span class="pt-hroom-img">${v ? `<img alt="" src="${v.thumb}">` : ''}</span><span class="pt-hroom-info"><span class="pt-hroom-top"><b></b><i class="pt-hroom-mode"></i></span><small class="pt-hroom-map"></small><small class="pt-hroom-rules"></small></span><span class="pt-hroom-side"><span class="pt-room-n">${rp.n}/${rp.max}</span><span class="pt-hroom-acts"></span></span>`;
+      card.querySelector('b')!.textContent = md?.roomName ?? 'Game';
+      card.querySelector<HTMLElement>('.pt-hroom-mode')!.textContent = mode ? (mode.id === 'tdm' ? 'TDM' : mode.name) : md?.mode ?? '';
+      const mapLine = card.querySelector<HTMLElement>('.pt-hroom-map')!;
+      mapLine.innerHTML = (v ? pickIcons(v) : '') + ' ';
+      mapLine.append(`${v?.name ?? md?.map ?? ''} · ${r.roomId}${rp.watchers ? ` · ${rp.watchers} watching` : ''}`);
+      const rules: string[] = [];
+      if (md?.mode === 'TDM') {
+        if (md.timeLimit) rules.push(`${md.timeLimit} min`);
+        if (md.killLimit) rules.push(`first to ${md.killLimit}`);
+        if (md.bots) rules.push(`${md.bots} bots`);
+      }
+      if (md?.maxHp && md.maxHp !== MATCH.defaultHp) rules.push(`${md.maxHp} HP`);
+      const rulesEl = card.querySelector<HTMLElement>('.pt-hroom-rules')!;
+      rulesEl.textContent = rules.join(' · ');
+      if (md?.cheats) rulesEl.insertAdjacentHTML('beforeend', `${rules.length ? ' ' : ''}<i class="pt-cheats">CHEATS</i>`);
+      const acts = card.querySelector<HTMLElement>('.pt-hroom-acts')!;
+      const join = document.createElement('button');
+      join.type = 'button';
+      join.className = 'pt-hroom-join';
+      join.textContent = full ? 'FULL' : 'JOIN';
+      join.disabled = full;
+      join.addEventListener('click', () => this.host.join(r.roomId));
+      acts.append(join);
+      // Watch (docs/design/SPECTATOR.md), unless the host turned it off.
+      if (!md?.noWatch) {
+        const watch = document.createElement('button');
+        watch.type = 'button';
+        watch.className = 'pt-room-watch';
+        watch.textContent = 'WATCH';
+        watch.disabled = rp.watchers >= MAX_WATCHERS;
+        watch.title = watch.disabled ? `${MAX_WATCHERS} people are watching already` : 'Watch the game without playing';
+        watch.addEventListener('click', () => this.host.join(r.roomId, true));
+        acts.append(watch);
+      }
+      list.append(card);
+    }
+    return list;
+  }
+
+  /** GOT A CODE? A friend's game by its code (a hosted game, or one the matchmaker made). */
+  private joinBox(): HTMLElement {
     const join = document.createElement('div');
     join.className = 'pt-join';
     join.innerHTML = `<span><b>GOT A CODE?</b><small>Join a friend's game</small></span><input maxlength="5" placeholder="CODE" autocomplete="off" spellcheck="false"><button type="button">JOIN</button>`;
@@ -325,70 +445,7 @@ export class PlayTablet {
     codeIn.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') doJoin();
     });
-    const row = document.createElement('div');
-    row.className = 'pt-row';
-    row.append(practice, join);
-    home.append(modes, row);
-    this.body.replaceChildren(home);
-  }
-
-  private renderMode() {
-    const m = this.mode;
-    const maps = this.mapsFor(m);
-    const pick = this.choice(m, maps.length > 1);
-    const total = this.playing(m);
-    const hero = pick
-      ? this.hero(pick.art, pick.name, pick.blurb, `${m.name.toLowerCase()} · ${pick.size[0]} × ${pick.size[1]} m`, pickIcons(pick))
-      : this.hero(m.art, 'Any map', 'Drops you into whichever game is busiest, on any of these maps.', m.name.toLowerCase());
-    // Hosted games in this mode (under the maps).
-    const hosted = this.host.rooms().filter((r) => r.metadata?.hosted && r.metadata.mode === m.meta);
-    const extra: HTMLElement[] = [];
-    if (hosted.length) {
-      const lab = document.createElement('div');
-      lab.className = 'pt-label';
-      lab.textContent = 'HOSTED GAMES';
-      const list = document.createElement('div');
-      list.className = 'pt-hosted';
-      for (const r of hosted) {
-        const rp = roomPlayers(r);
-        const full = rp.n >= rp.max;
-        const v = this.variantOf(r);
-        const el = document.createElement('button');
-        el.type = 'button';
-        el.className = 'pt-room' + (full ? ' full' : '');
-        el.disabled = full;
-        el.innerHTML = `<span class="pt-room-info"><b></b><small></small></span><span class="pt-room-n">${rp.n}/${rp.max}</span>`;
-        el.querySelector('b')!.textContent = r.metadata?.roomName ?? 'Game';
-        el.querySelector('small')!.innerHTML = (v ? pickIcons(v) : '') + ' ';
-        el.querySelector('small')!.append(`${v?.name ?? r.metadata?.map ?? ''} · ${r.roomId}${rp.watchers ? ` · ${rp.watchers} watching` : ''}`);
-        if (r.metadata?.cheats) el.querySelector('small')!.insertAdjacentHTML('beforeend', ' <i class="pt-cheats">CHEATS</i>');
-        el.addEventListener('click', () => this.host.join(r.roomId));
-        // Watch (docs/design/SPECTATOR.md): beside the row, unless the host turned it off.
-        const row = document.createElement('div');
-        row.className = 'pt-room-row';
-        row.append(el);
-        if (!r.metadata?.noWatch) {
-          const watch = document.createElement('button');
-          watch.type = 'button';
-          watch.className = 'pt-room-watch';
-          watch.textContent = 'WATCH';
-          watch.disabled = rp.watchers >= MAX_WATCHERS;
-          watch.title = watch.disabled ? `${MAX_WATCHERS} people are watching already` : 'Watch the game without playing';
-          watch.addEventListener('click', () => this.host.join(r.roomId, true));
-          row.append(watch);
-        }
-        list.append(row);
-      }
-      extra.push(lab, list);
-    }
-    const hostBtn = document.createElement('button');
-    hostBtn.type = 'button';
-    hostBtn.className = 'pt-second';
-    hostBtn.disabled = !this.host.connected();
-    hostBtn.innerHTML = `${ICON.host}<span><b>HOST A GAME</b><small>Your rules. Friends join with the code</small></span>`;
-    hostBtn.addEventListener('click', () => this.show('host'));
-    const find = this.primary(ICON.find, 'FIND MATCH', `${pick ? pick.name : 'Any map'} · ${total ? 'join a game' : 'start a game'}`, pick ? pickIcons(pick) : '', () => this.host.findMatch(m.id, pick), !this.host.connected());
-    this.page(hero, [this.mapList(m, true, () => this.show('mode', false)), ...extra], hostBtn, find);
+    return join;
   }
 
   private renderHost() {
