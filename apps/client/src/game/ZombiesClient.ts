@@ -156,7 +156,7 @@ export class ZombiesClient {
     v.dead = true;
     const at = this.tmp.set(v.x, v.y, v.zz);
     if (v.z) {
-      v.z.die(head, dir);
+      v.z.die(head, dir === 2 ? 1 : dir, dir === 2); // (2: at a barricade: back, off it, and gone sooner)
       const pal = [...BLOOD, ...v.z.palette.slice(0, 3)];
       if (head) {
         this.effects.cubeBurst(at, pal, 0.7);

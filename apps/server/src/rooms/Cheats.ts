@@ -55,6 +55,8 @@ export interface CheatHost {
   killAll(): number;
   /** Zombies: one more stim (up to the most you can carry); how many they have, or −1 if they were full. */
   stim(p: CheatPlayer): number;
+  /** Zombies: straight to the finale ('boss': to the Major). */
+  finale(arg: string): boolean;
 }
 
 const RATE = { n: 10, ms: 3000 };
@@ -144,6 +146,12 @@ export class Cheats {
         f.speed = Math.round(Math.max(SPEED_RANGE[0], Math.min(SPEED_RANGE[1], n)) * 100) / 100;
         h.applyFlags(p);
         return this.log(p, f.speed === 1 ? '/speed back to normal' : `/speed ${f.speed}x`);
+      }
+      case 'finale': {
+        if (!mustPlay()) return;
+        const arg = cmd.rest.trim().toLowerCase();
+        if (!h.finale(arg)) return this.reply(p, false, "Can't do that now");
+        return this.log(p, arg === 'boss' ? '/finale boss: the Major in 5 s' : '/finale: wave 10 is over, start the generator');
       }
       case 'give': {
         // Zombies: /give stim (owner, 2026-12-17).

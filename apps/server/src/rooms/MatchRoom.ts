@@ -1074,6 +1074,7 @@ export class MatchRoom extends Room {
       wave: (n) => this.zombies?.cheatWave(n) ?? false,
       killAll: () => this.zombies?.cheatKillAll() ?? 0,
       stim: (q) => this.zombies?.cheatStim(q.id) ?? -1,
+      finale: (arg) => this.zombies?.cheatFinale(arg) ?? false,
     });
   }
 

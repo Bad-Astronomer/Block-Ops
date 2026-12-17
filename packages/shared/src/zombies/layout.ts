@@ -844,7 +844,10 @@ export const FINALE = {
   gen: { box: [-6.0, -2, -41, -5.0, -0.9, -39.6] as const, lamp: [-4.75, -0.95, -40.3] as const, hold: 5, reach: 1.5 },
   phone: { p: [0.05, -1.2, -42.4] as const, hold: 5, reach: 1.7 },
   quiet: 45,
-  horde: 200,
+  /** (Owner, after playing it 2026-12-18: 200 with plenty of runners was too much; mostly Shamblers and crawlers now.) */
+  horde: 90,
+  /** The finale's Major has this many times his usual health (owner: 4-5 shotgun blasts killed him). */
+  majorHp: 4,
   heliAfter: 30,
   land: [0, -12.5] as const,
   board: 5,

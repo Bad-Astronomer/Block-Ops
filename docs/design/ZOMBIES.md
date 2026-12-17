@@ -779,6 +779,21 @@ Owner, 2026-12-16 (the break and the surface):
     gate (1,000) leaves it closed; a tap of E opens it. Between waves you can still set one (it goes in shut), you just
     can't open it till the wave starts (decision 71); while the barrage is coming they work as before.
     (`scripts/zombie-part1-test.ts`, `scripts/zombie-barrage-gate-test.ts`)
+91. Owner, 2026-12-18, after playing the whole campaign through (about 22 minutes: "perfect for the office break"):
+    - **No Major in wave 10** (the finale's Major is the boss). He still comes every 10th wave after that, if a game
+      ever gets there.
+    - **The finale's Major has 4× his health** (10,400; 4-5 shotgun blasts killed him), `FINALE.majorHp`.
+    - **The finale's dead are far fewer and mostly the basic kinds:** 90 of them (was 200), 2.5 a second then 0.6, at
+      most 45 alive solo (+15 a player); Shamblers 10 : crawlers 5 : Lungers 0.6 : Sprinters 0.5 : Gassers 0.5 :
+      Brutes 0.25 (`FIN_MIX`).
+    - **Extraction doesn't keep you waiting:** it always ended the moment everyone standing was at the landed
+      helicopter; the wait was the helicopter flying in from 95 m out, because the Major died before it had come. Now
+      if he dies first it comes from 45 m and lands faster: down about 5 s after he dies.
+    - **Zombies shot at a barricade fall back, off it,** and sink into the mud after about 1 s (gone by 2.5 s), so they
+      don't lie across the planks in your view.
+    - **Cheat `/finale`** (host, cheats on): straight to the finale (everyone in the north spawn trench, wave 10 over,
+      start the second generator); **`/finale boss`**: past the telephone, everyone up by the crater, the Major in 5 s.
+      (`scripts/zombie-finale-boss-test.ts`)
 71. **No way up during the break.** An exit gate can't be opened between waves ("The way up stays shut between
     waves"); closing one still works. The surface is only ever reached during a wave, under the guns. (Setting a new
     gate in the break is allowed since decision 89.)

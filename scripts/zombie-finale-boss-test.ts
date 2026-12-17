@@ -1,0 +1,64 @@
+/**
+ * Zombies: the finale's boss fight on a dev server (owner, 2026-12-18), via the cheat '/finale boss':
+ *   the Major comes in 5 s with his finale health; the dead around him are few and mostly Shamblers and crawlers;
+ *   the Major killed early ('zclear', dev) before the helicopter's here: it comes from close by and lands quickly;
+ *   standing at it: EXTRACTED at once.
+ *   npx tsx scripts/zombie-finale-boss-test.ts [port=2568]
+ */
+import { Client } from '@colyseus/sdk';
+import { encodeInput, readZSnap, ZOMBIE_STATS } from '@blockops/shared';
+
+const [port = '2568'] = process.argv.slice(2);
+const t0 = Date.now();
+const log = (s: string) => console.log(`${((Date.now() - t0) / 1000).toFixed(1).padStart(5)}s  ${s}`);
+const client = new Client(`http://localhost:${port}`);
+const room = await client.create('match', { roomName: 'finale boss test', maxPlayers: 4, map: 'mudline', playerName: 'A', timeLimit: 30, killLimit: 75, maxHp: 0, mode: 'zombies', hosted: true, cheats: true });
+let fin = 0, won = false, heliStage = -1, landedAt = 0, live = 0, peak = 0;
+const kinds = new Map<string, number>();
+const seen = new Set<number>();
+room.onMessage('*', () => {});
+room.onMessage('notice', (t: string) => log(`notice "${t}"`));
+room.onMessage('cmdres', (m: unknown) => log(`cmdres ${JSON.stringify(m)}`));
+room.onMessage('zfin', (m: number[]) => { if (m[0] !== fin) log(`zfin stage ${m[0]}`); fin = m[0]!; });
+room.onMessage('zwin', () => { won = true; log('EXTRACTED'); });
+room.onMessage('zheli', (m: number[]) => {
+  if (m[0] === 0 && m[8] !== heliStage) { heliStage = m[8]!; log(`heli stage ${heliStage} at ${m[1]}, ${m[2]}, ${m[3]}`); if (heliStage === 2) landedAt = Date.now(); }
+});
+room.onMessage('zsnap', (b: Uint8Array) => {
+  let n = 0;
+  if (readZSnap(new Uint8Array(b), (r) => {
+    if (r.state === 0 || r.state === 7) return;
+    n++;
+    const key = r.slot * 100000 + r.seed;
+    if (!seen.has(key)) { seen.add(key); const k = ZOMBIE_STATS[r.kind]!.id; kinds.set(k, (kinds.get(k) ?? 0) + 1); }
+  })) { live = n; peak = Math.max(peak, n); }
+});
+let seq = 0;
+setInterval(() => { seq++; room.send('in', encodeInput(seq, { forward: 0, right: 0, jump: false, crouch: false, sprint: false, ads: false, yaw: 0 }, false, 0, { fire: false, reload: false, toggleMode: false, slot: 1, renderTick: 0, use: false })); }, 1000 / 60);
+const wait = (s: number) => new Promise((r) => setTimeout(r, s * 1000));
+let fails = 0;
+const check = (ok: boolean, what: string) => { log(`${ok ? 'PASS' : 'FAIL'}: ${what}`); if (!ok) fails++; };
+
+await wait(1.5);
+room.send('cmd', '/god');
+room.send('cmd', '/finale boss');
+for (let i = 0; i < 20 && fin !== 4; i++) await wait(0.5);
+check(fin === 4, 'the Major is up within seconds');
+await wait(20);
+log(`20 s in: ${live} alive (peak ${peak}); seen so far: ${JSON.stringify(Object.fromEntries(kinds))}`);
+const total = [...kinds.values()].reduce((a, b) => a + b, 0);
+const basic = (kinds.get('shambler') ?? 0) + (kinds.get('crawler') ?? 0) + (kinds.get('major') ?? 0);
+check(peak <= 50, `few at once (peak ${peak})`);
+check(basic / Math.max(1, total) > 0.8, `mostly Shamblers and crawlers (${basic} of ${total})`);
+const killedAt = Date.now();
+room.send('zclear');
+for (let i = 0; i < 60 && fin !== 5; i++) await wait(0.25);
+check(fin === 5, 'the Major dead: extraction');
+for (let i = 0; i < 80 && !landedAt; i++) await wait(0.25);
+check(landedAt > 0, `the helicopter landed ${((landedAt - killedAt) / 1000).toFixed(1)} s after the Major died`);
+room.send('zfinale', 'heli');
+for (let i = 0; i < 20 && !won; i++) await wait(0.25);
+check(won, 'aboard: EXTRACTED at once');
+log(fails ? `${fails} FAILED` : 'ALL PASS');
+await room.leave();
+process.exit(0);

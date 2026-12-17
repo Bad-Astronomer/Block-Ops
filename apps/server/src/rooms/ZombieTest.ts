@@ -104,7 +104,14 @@ const LATE_STEP = 2;
  */
 const HELI = { speed: 16, r: 17, h: 15, turn: 0.22, burst: 3.5, pause: 5, rate: 9, dmg: 70, near: 10, far: 30, reach: 55, descend: 7 } as const;
 /** The finale's horde: spawned this many a second until FINALE.horde have come, then this many a second for good. */
-const FIN_RATE = 5, FIN_TRICKLE = 1.2;
+const FIN_RATE = 2.5, FIN_TRICKLE = 0.6;
+/** The finale's dead alive at once: this many solo, more per extra player (owner, 2026-12-18: far fewer than a wave). */
+const FIN_CAP = 45, FIN_CAP_PER = 15;
+/**
+ * What the finale's dead are (owner, 2026-12-18): mostly Shamblers and crawlers, the other kinds rare.
+ * [kind, weight].
+ */
+const FIN_MIX: [string, number][] = [['shambler', 10], ['crawler', 5], ['lunger', 0.6], ['sprinter', 0.5], ['gasser', 0.5], ['brute', 0.25]];
 /** Points (ZOMBIES.md → Points and buying). */
 const START_POINTS = 500;
 /** Points (owner, after Z1: kill points cut about 3x with 3x the zombies, so income per wave stays about the same). */
@@ -1504,7 +1511,12 @@ export class ZombieTest {
     this.host.respawnDead();
     for (const r of this.repairs.values()) r.paid = 0; // a fresh 20 paid planks each wave
     this.ready.clear();
-    if (this.wave % 10 === 0) this.host.notice('The Major');
+    if (this.majorWave()) this.host.notice('The Major');
+  }
+
+  /** Every 10th wave has the Major, except the finale's wave (owner, 2026-12-18: he's the finale's boss). */
+  private majorWave(): boolean {
+    return this.wave % 10 === 0 && this.wave !== FINALE.wave;
   }
 
   /** How many dead this wave brings. */
@@ -1533,11 +1545,11 @@ export class ZombieTest {
       inSurges -= n;
       this.surges.push({ x: 0, y: 0, z: 0, placed: false });
       for (let k = 0; k < n; k++) this.plan.push({ at: t + k * 0.1, kind: this.pickKind(false), group: g });
-      if (g === 1 && this.wave % 10 === 0) this.plan.push({ at: t + 0.5, kind: 'major', group: g });
+      if (g === 1 && this.majorWave()) this.plan.push({ at: t + 0.5, kind: 'major', group: g });
       t += gap * (0.75 + Math.random() * 0.5);
       if (inSurges <= 0) break;
     }
-    if (this.wave % 10 === 0 && surgeCount < 2) this.plan.push({ at: t, kind: 'major', group: -1 });
+    if (this.majorWave() && surgeCount < 2) this.plan.push({ at: t, kind: 'major', group: -1 });
     const span = t - t0 + 8;
     for (let k = 0; k < loners; k++) this.plan.push({ at: t0 + 1 + Math.random() * span, kind: this.pickKind(false), group: -1 });
     this.plan.sort((a, b) => a.at - b.at);
@@ -1827,7 +1839,10 @@ export class ZombieTest {
     h.kill(i);
     this.deadT[i] = 0;
     this.kills++;
-    const dir = Math.cos(h.yaw[i]! - fromYaw) > 0 ? 1 : -1;
+    // At a barricade they fall back, off it, and the body goes sooner (owner, 2026-12-18: they fell on their faces over
+    // the planks and blocked the view): dir 2.
+    const atBreach = this.layout.breaches.some((b) => Math.hypot(b.x - h.x[i]!, b.z - h.z[i]!) < 2.4 && Math.abs(h.y[i]! - b.y) < 2.5);
+    const dir = atBreach ? 2 : Math.cos(h.yaw[i]! - fromYaw) > 0 ? 1 : -1;
     // The head only comes off now and then (owner): most fall with it on, so you can't be sure they're done.
     const pop = head && Math.random() < HEAD_POP;
     this.host.broadcast('zev', [9, i, pop ? 1 : 0, dir]);
@@ -1844,6 +1859,13 @@ export class ZombieTest {
   /** /give stim (cheats): one more stim; how many they have now, or −1 if they were full. */
   cheatStim(id: number): number {
     return this.giveStim(id) ? (this.stims.get(id) ?? 0) : -1;
+  }
+
+  /** /finale (cheats): straight to the finale; 'boss' straight to the Major. */
+  cheatFinale(arg: string): boolean {
+    if (this.over >= 0) return false;
+    this.devFinale(arg === 'boss' ? 'boss' : undefined);
+    return true;
   }
 
   /** One more stim for player `id` (up to STIMS.max); false if they're full. */
@@ -1879,10 +1901,10 @@ export class ZombieTest {
    * Someone got through on the field telephone: the sirens go, the gas over the south clears, the shelling stops, and
    * the collapse in the bunker's roof opens onto the crater. FINALE.quiet s of quiet, then the Major.
    */
-  private crankPhone(p: ZPlayer) {
+  private crankPhone(p: ZPlayer | null, quiet: number = FINALE.quiet) {
     if (this.fin !== FIN_PHONE) return;
     this.fin = FIN_QUIET;
-    this.finT = FINALE.quiet;
+    this.finT = quiet;
     // The quiet is quiet: whatever was left of the dead goes.
     const h = this.horde;
     for (let i = 0; i < h.cap; i++) if (h.state[i] !== ZState.Free) h.remove(i);
@@ -1893,7 +1915,7 @@ export class ZombieTest {
     if (c >= 0) this.openGate(c);
     this.host.broadcast('zfin', this.finMsg());
     this.host.broadcast('zfog', [3]); // the gas clears
-    this.host.notice(`${p.name} got through on the telephone. Extraction is coming. Get up top by the crater`);
+    this.host.notice(`${p ? p.name + ' got through' : 'Got through'} on the telephone. Extraction is coming. Get up top by the crater`);
   }
 
   private tickFinale(dt: number) {
@@ -1927,7 +1949,7 @@ export class ZombieTest {
       }
       if (!this.heli && this.finT >= FINALE.heliAfter) this.heliArrives();
     } else if (this.fin === FIN_EXTRACT) {
-      if (!this.heli) this.heliArrives();
+      if (!this.heli) this.heliArrives(true);
       const hl = this.heli!;
       if (hl.stage !== 'land' && hl.stage !== 'landed') hl.stage = 'land';
       // Everyone standing at the helicopter (the downed are carried): extracted.
@@ -1938,12 +1960,12 @@ export class ZombieTest {
     }
     // The horde: FINALE.horde of them climb out fast, then a steady trickle until it's over.
     this.finSpawnT -= dt;
-    const cap = this.cap();
+    const cap = Math.min(this.cap(), FIN_CAP + FIN_CAP_PER * Math.max(0, this.tgt.length - 1));
     let n = 0;
     while (this.finSpawnT <= 0 && h.alive < cap && this.tgt.length && n++ < 4) {
       this.finSpawnT += this.finSpawned < FINALE.horde ? 1 / FIN_RATE : 1 / FIN_TRICKLE;
       const t = this.tgt[Math.floor(Math.random() * this.tgt.length)]!;
-      if (this.spawnAround(t, this.pickKind(t.y > EXPOSED_Y), 14, 34)) this.finSpawned++;
+      if (this.spawnAround(t, finKind(), 14, 34)) this.finSpawned++;
     }
     if (this.finSpawnT < 0) this.finSpawnT = 0;
     this.tickHeli(dt);
@@ -1951,12 +1973,15 @@ export class ZombieTest {
 
   /** The Major climbs out of the central crater (spawnAt picks his slot). */
   private spawnFinMajor() {
-    if (this.spawnAt('major', MAJOR.from[0], MAJOR.from[1], MAJOR.from[2])) this.finMajor = this.lastSpawn;
+    if (!this.spawnAt('major', MAJOR.from[0], MAJOR.from[1], MAJOR.from[2])) return;
+    this.finMajor = this.lastSpawn;
+    this.horde.hp[this.finMajor] = this.horde.hp[this.finMajor]! * FINALE.majorHp;
   }
 
   /** The helicopter comes in from the north, high. */
-  private heliArrives() {
-    this.heli = { stage: 'in', x: 0, y: 34, z: -95, yaw: 0, a: -Math.PI / 2, burst: HELI.pause, shot: 0, sendT: 0, tx: 0, ty: 0, tz: 0 };
+  private heliArrives(near = false) {
+    // (near: the Major went down before it got here: it was close, so it doesn't keep you waiting.)
+    this.heli = { stage: 'in', x: 0, y: near ? 20 : 34, z: near ? -45 : -95, yaw: 0, a: -Math.PI / 2, burst: HELI.pause, shot: 0, sendT: 0, tx: 0, ty: 0, tz: 0 };
     this.host.notice('Air support is here');
   }
 
@@ -1992,7 +2017,7 @@ export class ZombieTest {
     }
     // Fly there (capped speed; slower going down to land).
     const dx = gx - hl.x, dy = gy - hl.y, dz = gz - hl.z, d = Math.hypot(dx, dz);
-    const step = HELI.speed * dt * (hl.stage === 'land' ? Math.min(1, 0.25 + d / 12) : 1);
+    const step = HELI.speed * dt * (hl.stage === 'land' ? Math.min(1.4, 0.35 + d / 10) : 1);
     if (d > 0.001) { const m = Math.min(1, step / d); hl.x += dx * m; hl.z += dz * m; }
     hl.y += Math.sign(dy) * Math.min(Math.abs(dy), (hl.stage === 'land' && d < 1.5 ? HELI.descend * Math.max(0.15, Math.min(1, Math.abs(dy) / 6)) : HELI.speed * 0.6) * dt);
     // Nose: along its way while flying in or landing; round the circle, the door towards the middle.
@@ -2059,6 +2084,14 @@ export class ZombieTest {
    */
   devFinale(to?: unknown) {
     if (this.over >= 0) return;
+    // ('boss': past the generator and the telephone, everyone at the crater, the Major in a few seconds.)
+    if (to === 'boss') {
+      this.devFinale();
+      this.fin = FIN_PHONE;
+      this.crankPhone(null, 5);
+      for (const p of this.host.humans()) if (p.alive) this.host.placeAt(p.id, 6 + Math.random() * 3, groundHeight(7, -12) + 0.1, -12 + Math.random() * 2);
+      return;
+    }
     // ('zfinale' "heli": everyone to the landing spot, for testing the extraction.)
     if (to === 'med') { // (and 'zfinale med': in front of the medical supplies, for testing stims)
       for (const p of this.host.humans()) if (p.alive) this.host.placeAt(p.id, STIMS.med.p[0], STIMS.med.p[1], STIMS.med.p[2] + 0.8);
@@ -2244,4 +2277,13 @@ function surfaceNodes(world: RAPIER.World, nav: Horde['nav']): Int32Array {
 function isPistol(id: string): boolean {
   const d = WEAPONS[id];
   return d?.kind === 'gun' && d.class === 'pistol';
+}
+
+/** One of the finale's dead (FIN_MIX). */
+function finKind(): string {
+  let total = 0;
+  for (const [, w] of FIN_MIX) total += w;
+  let r = Math.random() * total;
+  for (const [k, w] of FIN_MIX) if ((r -= w) <= 0) return k;
+  return 'shambler';
 }

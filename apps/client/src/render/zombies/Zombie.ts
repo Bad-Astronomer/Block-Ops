@@ -108,6 +108,8 @@ export class Zombie {
   private riseT = 99;
   private deathT = -1;
   private deathDir = -1;
+  /** Died at a barricade: sinks into the mud sooner (it was lying across the way in). */
+  private quickSink = false;
   private headOff = false;
   private twitches: Twitch[] = [];
   private nextTwitch = 0;
@@ -235,10 +237,11 @@ export class Zombie {
   }
 
   /** Kill it: falls forward (dir −1) or back (+1); a headshot takes the head off. */
-  die(headshot: boolean, dir = this.rand() < 0.5 ? -1 : 1) {
+  die(headshot: boolean, dir = this.rand() < 0.5 ? -1 : 1, quick = false) {
     if (this.dead) return;
     this.deathT = 0;
     this.deathDir = dir;
+    this.quickSink = quick;
     this.headOff = headshot;
     if (headshot) this.bones[BONE.head]!.scale.setScalar(1e-4);
   }
@@ -515,8 +518,9 @@ export class Zombie {
     // Last-gasp twitch on the ground.
     if (t > 0.9 && t < 2.2) this.add(BONE.armRL, Math.max(0, Math.sin(t * 23)) * 0.6 * (2.2 - t));
     this.tilt.rotation.x = (PI / 2) * fall * this.deathDir * 0.96;
-    this.tilt.position.y = t > 3.5 ? -smooth((t - 3.5) / 2.5) * 0.6 : 0;
-    if (t > 6) this.mesh.visible = false;
+    const sink = this.quickSink ? 1.2 : 3.5, sinkFor = this.quickSink ? 1.3 : 2.5;
+    this.tilt.position.y = t > sink ? -smooth((t - sink) / sinkFor) * 0.6 : 0;
+    if (t > sink + sinkFor) this.mesh.visible = false;
     this.apply();
   }
 
