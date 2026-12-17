@@ -148,6 +148,28 @@ const HISTORY = 64;
 const DEV_TUNING = process.env.NODE_ENV !== 'production';
 /** Seconds the dead can't hurt you after you get back up (picked up or self-revived; owner). */
 const ZOMBIES_REVIVE_SAFE = 3;
+/**
+ * Zombies' melee hits come in chunks (owner, 2026-12-17: a crowd catching you off guard was an instant death, every
+ * swipe landing at once). Like Minecraft's hurt window: once a swipe lands, for this long (s) further swipes, rams and
+ * slams only deal what they have over the biggest hit so far in the window. Five Shamblers at once = one Shambler; a
+ * Brute arriving mid-window adds only its difference. Gas, the Crossing and shells aren't melee and always count.
+ */
+const ZOMBIE_HIT_WINDOW = 0.75;
+/**
+ * How much of a zombie's melee hit counts (ZOMBIE_HIT_WINDOW): the first opens the window and counts in full; inside it
+ * only what's over the biggest hit so far (0 = nothing). Updates the player's window.
+ */
+export function meleeHitShare(v: { zHitUntil: number; zHitBig: number }, tick: number, amount: number): number {
+  if (tick < v.zHitUntil) {
+    if (amount <= v.zHitBig) return 0;
+    const extra = amount - v.zHitBig;
+    v.zHitBig = amount;
+    return extra;
+  }
+  v.zHitUntil = tick + Math.round(ZOMBIE_HIT_WINDOW * TICK_RATE);
+  v.zHitBig = amount;
+  return amount;
+}
 let tuneOverrides: Record<string, number> = {};
 const liveRooms = new Set<MatchRoom>();
 /** Every map × time × weather a vote can pick (same ids as the client's map cards). */
@@ -261,6 +283,9 @@ interface ServerPlayer {
   zSelfRevived: boolean;
   /** Zombies: just got back up; the dead can't hurt you until this tick. */
   zSafeUntil: number;
+  /** Zombies' melee hurt window (ZOMBIE_HIT_WINDOW): open until this tick, and the biggest hit in it so far. */
+  zHitUntil: number;
+  zHitBig: number;
   /** Set for bots (docs/design/BOTS.md): their AI. `client` is then a stand-in that drops messages. */
   bot: BotBrain | null;
   /** Chat-command cheats on this player (ALLOW CHEATS rooms; Cheats.ts). */
@@ -361,9 +386,9 @@ export class MatchRoom extends Room {
           for (const p of this.players.values()) if (p.alive && !p.bot && !p.zDowned) out.push({ id: p.id, x: p.body.feet.x, y: p.body.feet.y, z: p.body.feet.z });
           return out;
         },
-        hurt: (id, amount, x, z) => {
+        hurt: (id, amount, x, z, melee) => {
           const p = this.playerById(id);
-          if (p) this.zombieHurt(p, amount, x, z);
+          if (p) this.zombieHurt(p, amount, x, z, melee);
         },
         broadcast: (type, msg) => this.broadcast(type, msg),
         sendTo: (id, type, msg) => this.playerById(id)?.client.send(type, msg),
@@ -712,6 +737,8 @@ export class MatchRoom extends Room {
       zReviver: 0,
       zSelfRevived: false,
       zSafeUntil: 0,
+      zHitUntil: 0,
+      zHitBig: 0,
       bot: null,
       cheat: noCheats(),
     };
@@ -929,10 +956,14 @@ export class MatchRoom extends Room {
   }
 
   /** A zombie's swipe landed (test mode): like damage(), with no attacking player. */
-  private zombieHurt(v: ServerPlayer, amount: number, zx: number, zz: number) {
+  private zombieHurt(v: ServerPlayer, amount: number, zx: number, zz: number, melee = false) {
     if (v.zDowned) return; // already down: a second swipe in the same moment does nothing
     if (v.cheat.god) return; // /god
     if (!v.alive || this.serverTick < v.protectedUntil || this.serverTick < v.zSafeUntil || this.phase !== 'playing') return;
+    if (melee) {
+      amount = meleeHitShare(v, this.serverTick, amount);
+      if (amount <= 0) return;
+    }
     const dealt = Math.min(v.hp, amount);
     v.hp -= amount;
     v.lastDamageTick = this.serverTick;

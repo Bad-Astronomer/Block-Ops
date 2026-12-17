@@ -442,7 +442,7 @@ export class ZombiesWorld {
     if (gate < 0) return null;
     const g = this.layout.gates[gate]!;
     const e = this.exitIdx.indexOf(gate);
-    if (e >= 0 && this.between && !this.exitOpen[e] && performance.now() >= this.barrageUntil) return { key: '', text: 'The way up stays shut between waves', ok: false, kind: 'use', sub: 'Exit gate' };
+    if (e >= 0 && this.exitBought[e] && this.between && !this.exitOpen[e] && performance.now() >= this.barrageUntil) return { key: '', text: 'The way up stays shut between waves', ok: false, kind: 'use', sub: 'Exit gate' };
     if (e >= 0 && this.exitBought[e]) return { key: 'E', text: this.exitOpen[e] ? 'Close the gate' : 'Open the gate', ok: true, kind: 'use', sub: 'Exit gate' };
     const cost = gateCost(this.layout, gate, (j) => !!this.open[j]); // (the north's doors get dearer each time)
     return { key: 'Hold E', text: g.prompt, cost, ok: points >= cost, hold: true, kind: 'area', tag: e >= 0 ? 'WAY OUT' : 'NEW AREA' };

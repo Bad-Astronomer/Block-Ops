@@ -763,8 +763,13 @@ Owner, 2026-12-16 (the break and the surface):
       time and everyone's points. A new game after 20 s.
     - Dev: `zfinale` skips to the finale (everyone to the north spawn trench, wave 10 over); `zfinale heli` puts
       everyone at the landing spot. `scripts/zombie-finale-test.ts` plays it through.
-71. **No way up during the break.** An exit gate can't be opened or cut between waves ("The way up stays shut between
-    waves"); closing one still works. The surface is only ever reached during a wave, under the guns.
+89. Owner, 2026-12-17: **exit gates go in shut**, and **can be set during the break**. Cutting the wire and setting a
+    gate (1,000) leaves it closed; a tap of E opens it. Between waves you can still set one (it goes in shut), you just
+    can't open it till the wave starts (decision 71); while the barrage is coming they work as before.
+    (`scripts/zombie-part1-test.ts`, `scripts/zombie-barrage-gate-test.ts`)
+71. **No way up during the break.** An exit gate can't be opened between waves ("The way up stays shut between
+    waves"); closing one still works. The surface is only ever reached during a wave, under the guns. (Setting a new
+    gate in the break is allowed since decision 89.)
 72. **The generator is the objective.** Once wave 5 is over the break doesn't count down (no ready-up either): the
     HUD says START THE GENERATOR, "The next wave waits for it". Starting it opens the bunker door and the next wave
     comes 10 s later. With the barrage and the shut exits, everyone is in the trenches when it starts, ready to be

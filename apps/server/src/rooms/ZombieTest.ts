@@ -53,8 +53,8 @@ export interface ZPlayer {
 export interface ZombieHost {
   /** Standing players the horde hunts (alive), in a stable order for this tick. */
   targets(): { id: number; x: number; y: number; z: number }[];
-  /** A zombie's swipe landed on player `id`. */
-  hurt(id: number, amount: number, fromX: number, fromZ: number): void;
+  /** Player `id` is hurt by the dead (`melee`: a swipe, ram or slam, which share a hurt window: MatchRoom.zombieHurt). */
+  hurt(id: number, amount: number, fromX: number, fromZ: number, melee?: boolean): void;
   broadcast(type: string, msg: unknown): void;
   /** One player only (points, the HUD on join). */
   sendTo(id: number, type: string, msg: unknown): void;
@@ -596,13 +596,13 @@ export class ZombieTest {
       else if (type === ZEvent.Hit) {
         const t = this.tgt[h.evArg[e]!];
         const kind = ZOMBIE_STATS[h.kind[i]!]!.id;
-        if (t) this.host.hurt(t.id, SWIPE_DAMAGE[kind] ?? 35, h.x[i]!, h.z[i]!);
+        if (t) this.host.hurt(t.id, SWIPE_DAMAGE[kind] ?? 35, h.x[i]!, h.z[i]!, true);
         if (kind === 'major') this.majorSlam(i, t?.id ?? -1);
       } else if (type === ZEvent.Tear) this.tear(h.evArg[e]!, ZOMBIE_STATS[h.kind[i]!]!.id);
       else if (type === ZEvent.Charge) this.host.broadcast('zev', [11, i]);
       else if (type === ZEvent.Ram) {
         const t = this.tgt[h.evArg[e]!];
-        if (t) this.host.hurt(t.id, RAM_DAMAGE, h.x[i]!, h.z[i]!);
+        if (t) this.host.hurt(t.id, RAM_DAMAGE, h.x[i]!, h.z[i]!, true);
         this.host.broadcast('zev', [12, i]);
       } else if (type === ZEvent.Burrow) this.host.broadcast('zev', [13, i]);
       else if (type === ZEvent.Emerge) this.host.broadcast('zev', [14, i]);
@@ -955,9 +955,9 @@ export class ZombieTest {
     if (gate < 0) return null;
     const g = this.layout.gates[gate]!;
     const e = this.exitIdx.indexOf(gate);
-    // Between waves the way up stays shut (owner, 2026-12-16): no opening an exit gate, no cutting a new one.
-    // (While the barrage comes they still work: startBarrage.)
-    if (e >= 0 && this.phase === 'break' && !this.exitOpen[e] && this.barrageT < 0 && this.fin < FIN_QUIET) return null;
+    // Between waves the way up stays shut (owner, 2026-12-16): no opening an exit gate. Setting a new one is fine (owner,
+    // 2026-12-17): it goes in shut. (While the barrage comes they still work: startBarrage.)
+    if (e >= 0 && this.exitBought[e] && this.phase === 'break' && !this.exitOpen[e] && this.barrageT < 0 && this.fin < FIN_QUIET) return null;
     if (e >= 0 && this.exitBought[e]) {
       // A tap opens or closes it (owner, 2026-12-15: holding was hard under pressure).
       if (this.exitOpen[e]) {
@@ -982,9 +982,9 @@ export class ZombieTest {
       if (this.pointsOf(p.id) < cost) return this.host.sendTo(p.id, 'notice', `You need ${cost} points`);
       this.award(p.id, -cost);
       if (e >= 0) {
-        // Cut the lane and set the gate, open: you bought it to go through.
+        // Cut the lane and set the gate, shut (owner, 2026-12-17): a tap of E opens it when you want to go through.
         this.exitBought[e] = 1;
-        this.exitOpen[e] = 1;
+        this.exitOpen[e] = 0;
         this.applyExit(e);
         this.host.broadcast('zstate', this.stateMsg());
       } else this.openGate(gate);
@@ -2052,7 +2052,7 @@ export class ZombieTest {
   private majorSlam(i: number, targetId: number) {
     const h = this.horde;
     for (const p of this.tgt) {
-      if (p.id !== targetId && Math.hypot(p.x - h.x[i]!, p.z - h.z[i]!) < MAJOR.splash) this.host.hurt(p.id, MAJOR.splashDmg, h.x[i]!, h.z[i]!);
+      if (p.id !== targetId && Math.hypot(p.x - h.x[i]!, p.z - h.z[i]!) < MAJOR.splash) this.host.hurt(p.id, MAJOR.splashDmg, h.x[i]!, h.z[i]!, true);
     }
     if (this.majorCallT > 0 || (this.phase !== 'wave' && this.fin !== FIN_BOSS)) return;
     this.majorCallT = MAJOR.every;

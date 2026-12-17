@@ -3,7 +3,8 @@
  * One scripted player in a private Zombies room (infinite health, dev points):
  *   - taps E at the Buzz-5 rack (nothing), then holds E (bought);
  *   - opens the middle comm trench and its front gate (holds);
- *   - buys exit 2 (hold: wire cut, gate set, open), closes and opens it again with taps;
+ *   - buys exit 2 during the break (hold: wire cut, gate set, shut), can't open it till the wave, then opens, closes and
+ *     opens it again with taps;
  *   - walks up through it during a wave (warning on), and back down (off).
  *   npx tsx scripts/zombie-part1-test.ts [port=2568]
  */
@@ -21,19 +22,25 @@ let yaw = 0, pitch = 0, seq = 0, slot = 1;
 /** E is held until this time (ms): clock time, not frames (Windows timers run the loop slower than 60 Hz). */
 let useUntil = 0;
 let lastState = '';
+let exitsOpen = 0;
 room.onMessage('welcome', (w: WelcomeMsg) => { pos = { x: w.spawn.x, y: w.spawn.y, z: w.spawn.z }; log(`spawned with ${w.spawn.loadout.join(' + ')}`); });
 room.onMessage('ack', (a: AckMsg) => { pos = { x: a[1].x, y: a[1].y, z: a[1].z }; });
 room.onMessage('notice', (t: string) => log(`notice "${t}"`));
-room.onMessage('zpts', (m: number[]) => { if (m[1]) log(`points ${m[0]} (${m[1]! > 0 ? '+' : ''}${m[1]})`); });
+let lastSpend = 0;
+room.onMessage('zpts', (m: number[]) => { if (m[1]! < 0) lastSpend = -m[1]!; if (m[1]) log(`points ${m[0]} (${m[1]! > 0 ? '+' : ''}${m[1]})`); });
 room.onMessage('loadout', (m: string[]) => log(`loadout ${m.join(' + ')}`));
 room.onMessage('zexp', (m: number[]) => log(`IN THE OPEN warning: ${m[0] ? 'ON' : 'off'}`));
 room.onMessage('zstate', (m: number[]) => {
+  exitsOpen = m[m.length - 2] ?? 0;
   const k = `mask ${m[0]}, exits open mask ${m[m.length - 2]}, power ${m[m.length - 1]}`;
   if (k !== lastState) { lastState = k; log(`zstate: ${k}`); }
 });
-let lastWave = -1;
-room.onMessage('zhud', (m: number[]) => { if (m[0] !== lastWave) { lastWave = m[0]!; log(`wave ${m[0]} (${m[1] ? 'fighting' : 'break'})`); } });
-for (const t of ['snap', 'shot', 'hit', 'dmg', 'killcam', 'boom', 'flash', 'match', 'nades', 'mods', 'tune', 'pong', 'chat', 'skin', 'skins', 'strike', 'roster', 'votes', 'migrate', 'zsnap', 'zev', 'zrev', 'zdl', 'zshell', 'spawn', 'death', 'zover', 'zdown', 'zammo', 'zcrate', 'zgun', 'zair', 'znades', 'zgas']) room.onMessage(t, () => {});
+let lastWave = -1, fighting = false, barrageUntil = 0;
+room.onMessage('zbar', (m: number[]) => { if ((m[0] ?? 0) > 0) { barrageUntil = Date.now() + m[0]! * 1000; log(`barrage in ${m[0]} s`); } });
+room.onMessage('zhud', (m: number[]) => {
+  if (m[0] !== lastWave || !!m[1] !== fighting) { lastWave = m[0]!; fighting = !!m[1]; log(`wave ${m[0]} (${m[1] ? 'fighting' : 'break'})`); }
+});
+for (const t of ['snap', 'shot', 'hit', 'dmg', 'killcam', 'boom', 'flash', 'match', 'nades', 'mods', 'tune', 'pong', 'chat', 'skin', 'skins', 'strike', 'roster', 'votes', 'migrate', 'zsnap', 'zev', 'zrev', 'zdl', 'zshell', 'spawn', 'death', 'zover', 'zdown', 'zammo', 'zcrate', 'zgun', 'zair', 'znades', 'zgas', 'zboard', 'zfin', 'zfog', 'zmg']) room.onMessage(t, () => {});
 
 setInterval(() => {
   let forward = 0;
@@ -75,11 +82,27 @@ await holdE('middle front gate');
 await walk(0, 27);
 await walk(-8, 26.2);
 await walk(-8, 23.7);
-// Exits can only be cut or opened during a wave (owner, 2026-12-16).
-for (let i = 0; i < 40 && lastWave < 1; i++) await wait(0.5);
-await holdE('exit 2: cut the wire, set a gate');
+// A gate can be set between waves, and goes in shut; it only opens during a wave (owner, 2026-12-16 / 2026-12-17).
+const check = (what: string, ok: boolean) => log(`${ok ? 'PASS' : 'FAIL'}  ${what}`);
+// The break after wave 1 (the first one is too short to get here): clear the wave.
+for (let i = 0; i < 80 && !fighting; i++) await wait(0.5);
+room.send('zclear', 0);
+for (let i = 0; i < 80 && fighting; i++) await wait(0.5);
+await wait(0.5);
+while (Date.now() < barrageUntil + 1500) await wait(0.25); // (the exits work till the barrage lands, then shut)
+lastSpend = 0;
+await holdE('exit 2: cut the wire, set a gate (in the break)');
+check('the gate was set in the break (1,000 spent)', !fighting && lastSpend === 1000);
+check('it went in shut', exitsOpen === 0);
+await tapE('exit 2: try to open it in the break');
+check('still shut in the break', exitsOpen === 0);
+room.send('zready');
+for (let i = 0; i < 80 && !fighting; i++) await wait(0.5);
+await tapE('exit 2: open it (wave on)');
+check('open in the wave', exitsOpen !== 0);
 await walk(-8, 25.6); // a step back on the floor: the open gate swings back into the trench
 await tapE('exit 2: close it (a tap, from the floor)');
+check('shut again', exitsOpen === 0);
 await tapE('exit 2: open it again');
 await walk(-8, 23.7);
 // Up through the gate and back down.

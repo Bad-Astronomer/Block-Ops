@@ -84,7 +84,10 @@ await walk(-8, 23.2); // (up the stairs to the wire)
 yaw = 0; pitch = 0;
 await wait(0.2);
 await holdE('cut exit-2 and set its gate');
-check('the exit costs 1,000 and stands open', spends[spends.length - 1] === 1000 && open());
+check('the exit costs 1,000 and goes in shut', spends[spends.length - 1] === 1000 && !open());
+await holdE('open it', 0.15);
+await wait(0.3);
+check('a tap opens it', open());
 // Up the stairs and out.
 await walk(-8, 23.6);
 await walk(-8, 20.2);
