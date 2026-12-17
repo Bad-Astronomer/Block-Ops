@@ -1,0 +1,164 @@
+# Changelog
+
+Every major release of BlockOps, newest first. Each version is a git tag on the commit that shipped it.
+From v0.6 on, a release is a build that went out to friends on the playtest server.
+
+Versioning: the minor number goes up with each release. **v1.0** was the first full game (Team Deathmatch
+plus the unified tablet UI). **v1.5** is reserved for Zombies leaving beta.
+
+| Version | Date | Commit | Headline |
+|---|---|---|---|
+| [Unreleased](#unreleased) | | `main` | Zombies finale, stims, spectating, HOST tab |
+| [v1.3](#v13--the-north-and-the-twins) | 2026-12-17 | `564ea69` | Zombies: the north, machine guns, the Twins |
+| [v1.2](#v12--the-crossing) | 2026-12-16 | `beb3435` | Zombies campaign: fortress line, the Crossing |
+| [v1.1](#v11--after-the-first-squad-playtest) | 2026-12-15 | `176ada4` | Zombies after the 5-player playtest, faster loading |
+| [**v1.0**](#v10--team-deathmatch-and-the-tablet) | 2026-12-14 | `e3c6a54` | **Team Deathmatch + the unified tablet UI** |
+| [v0.7](#v07--zombies-preview) | 2026-12-14 | `2212b5b` | Zombies playable outside the dev server |
+| [v0.6](#v06--first-playtest-build) | 2026-12-14 | `fbacf6d` | First playtest build: grenades, HUD, Mudline, bots |
+| [v0.5](#v05--characters) | 2026-12-13 | `5882689` | Blocky skinned characters and animation |
+| [v0.4](#v04--arsenal-i) | 2026-12-12 | `d0935c3` | CS 1.6 arsenal, loadouts, attachments |
+| [v0.3](#v03--combat-core) | 2026-12-12 | `d8237b4` | Server-authoritative combat and TDM match flow |
+| [v0.2](#v02--online-rooms) | 2026-12-11 | `adc027f` | Online rooms with predicted movement |
+| [v0.1](#v01--single-player-sandbox) | 2026-12-11 | `7a72e58` | Single-player sandbox |
+
+## Planned
+
+- **v1.5: Zombies out of beta.** The BETA tag comes off once the campaign (south line, the Crossing,
+  the north, the finale and extraction) has been played through and signed off.
+
+## Unreleased
+
+On `main`, not yet on the playtest server.
+
+- **Zombies finale.** Second generator, field telephone, sirens, the quiet, then the Major and his horde up top.
+  A helicopter brings a searchlight and door gun, then extracts the squad.
+- **Stims.** Carry two (one free from the medical supplies, one from the airdrop); hold E when down to get back up.
+- **Spectating.** Watch any game (up to 4 watchers, host can turn it off), over the shoulder or in first person
+  with their gun, ammo and health. Zombies' dead watch the squad.
+- **Menu.** A HOST tab for hosted games (PLAY is matchmaking only); HOW TO PLAY moves to a "?" button;
+  the PRACTICE button shows its map.
+- Zombies: the dead hurt in chunks, exit gates start shut and can be set in the break, Gasser clouds fixed.
+- Cheats: `/give stim`.
+
+## v1.3: The north and the Twins
+
+2026-12-17 · `564ea69`
+
+- **Zombies, the north (campaign part 3).** Mounted machine guns on the north front line (repair, mount,
+  endless ammo) with first-person arms on the gun. The Crossing's wave is a breather, and after wave 5 the horde
+  grows by 2 a wave instead of 8.
+- **Twins.** New secondary: a pistol in each hand. They alternate while you hold fire, right-click fires both.
+  Own first-person pose, low-ready run and draw twirl. On the bunker wall in Zombies.
+- **`/creative`.** God mode, flight, ammo and grenades in one command (behind ALLOW CHEATS).
+- Zombies: markers survive rejoining. Gunshots are pre-rendered with a bigger audio buffer off Windows.
+
+## v1.2: The Crossing
+
+2026-12-16 · `beb3435`
+
+- **Zombies campaign, part 1.** Hold E to buy, a fortress front line with two corner barricades, exit gates you
+  open and close, airdrops for the wave, a warning when you're in the open.
+- **The Crossing.** After wave 5 the generator opens the iron bunker doors, poison gas rolls over the south and
+  wave 6 chases the squad north. A barrage ends every wave and kills anything left up top.
+- Chalk arrows to the tunnels and the generator. Look at the generator to see its state.
+- **Match loading tablet** with in-game map art.
+- **Chat commands** behind a host ALLOW CHEATS switch; `/fly` is Minecraft-style creative flight.
+
+## v1.1: After the first squad playtest
+
+2026-12-15 · `176ada4`
+
+- **Zombies, tuned after the 5-player playtest.** Points per hit, endless pistol ammo, gun throwing, ammo crates,
+  louder shelling.
+- **Special zombies, airdrops, zombie audio**, and look-to-buy wall guns on racks.
+- **Faster loading.** Tiered preloading behind the tablet loader, WebP lightmaps.
+- **Teams.** Switch sides any time; uneven teams are allowed.
+- Mudline: a wider 3 m front line with less zig-zag.
+
+## v1.0: Team Deathmatch and the tablet
+
+2026-12-14 · `e3c6a54`
+
+The first full release. Team Deathmatch is complete, and every screen in the game now lives on one
+Bodycam-style handheld tablet.
+
+- **The tablet is the main menu.** PLAY, LOADOUT, CHARACTER and SETTINGS on one device, plus HOW TO PLAY.
+  The loading screen is the tablet with a loading bar.
+- **PLAY tablet.** Modes first, then maps. FIND MATCH matchmakes with no room picking; HOST A GAME sets custom
+  rules shared by code. Zombies becomes an official mode, tagged BETA.
+- **Scoreboard tablet** with ping and segmented bars. New Settings and How to Play pages.
+- **LOADOUT customize overhaul.** Attachment options in one sideways row; grenade cards like the weapon cards,
+  with each grenade's colour band.
+- **Keyboard-first tablet.** Navigation everywhere, Q / E for tabs, a sound for every action, custom slim scrollbars.
+  The in-match tablet is as big as the menu one, and its corner button leaves to the main menu.
+- **HUD in the tablet's style.** Minimal and immersive: bare numbers and silhouettes, thin segmented health and
+  reload lines, slots 1 to 6 in one column, ammo bottom centre, kill feed in the corner. Minimap off.
+- Zombies: its own gun set-up, the Auto-12 in place of the Sparrow, and a solo buff.
+
+## v0.7: Zombies preview
+
+2026-12-14 · `2212b5b`
+
+- **Zombies on Mudline.** Horde engine (shared nav grid, flow field, struct-of-arrays sim), WW1 zombie models,
+  a horde director with surges and loners, points, gates, wall buys, limited ammo, down and revive.
+- Barbed wire along the trench lips, ground fog, deep mud on the flanks, artillery on the surface,
+  fire steps and breaches you repair.
+- First build where Zombies runs outside the dev server.
+
+## v0.6: First playtest build
+
+2026-12-14 · `fbacf6d`
+
+- **Grenades.** Frag, smoke, molotov and flashbang on three slots, with cooking, an aim arc and a server-owned
+  flight. Bullets and frags carve holes in smoke.
+- **HUD.** Health with your head, icon kill feed, streaks, killcam card, team heads beside the score, chat.
+- **Mudline**, a dark WW1 trench map, with a day / night map picker. Thunderstorms, baked acoustics,
+  recorded footsteps.
+- **Server bots** that fill the room.
+- **Original 8-bit soundtrack** for the menu, victory and defeat.
+- **New palette** (monotone greys, red only on what matters) and a main menu in the tablet's style.
+- **End of match.** Results tablet with awards and everyone's stats, map vote, slow-motion finale where the
+  losing team bursts into cubes.
+- Separate dev and playtest ports, plus a tunnel script for friends.
+
+## v0.5: Characters
+
+2026-12-13 · `5882689`
+
+- Skinned blocky characters in Minecraft-format skins (classic and slim), with default SWAT / SAS / insurgent
+  skins and hitboxes that match the model.
+- New main menu with your character in the centre, a skin locker and skin uploads relayed to the room.
+- First-person arms in your own skin, third-person animation, first-person reloads, shells, bolts and pumps.
+- Karambit, sprint accuracy penalty, Saffron night lighting.
+- Checked: 60 fps on the M4 Air with 16 characters on screen.
+
+## v0.4: Arsenal I
+
+2026-12-12 · `d0935c3`
+
+- Gun feel from real CS 1.6 / Condition Zero numbers and recoil model.
+- 14 guns plus the Sixer revolver, loadout tablet (Bodycam-style), room health setting.
+- Weapon customization: optics with a lens shader, suppressors, grips, lasers and flashlights,
+  reticle styles, trade-offs shown as stat changes.
+
+## v0.3: Combat core
+
+2026-12-12 · `d8237b4`
+
+- Server-authoritative hitscan with lag compensation, health with regen, death cube burst, respawns.
+- **Team Deathmatch** match flow, team name tags, kill feed, scoreboard, LAN play on fixed ports.
+- Dev-only F4 live tuning panel. Latency test passed at 150 ms.
+
+## v0.2: Online rooms
+
+2026-12-11 · `adc027f`
+
+- Colyseus rooms: room list, create, join by code or invite link.
+- Authoritative 60 Hz server with client prediction and reconciliation; blocky avatars with name tags.
+
+## v0.1: Single-player sandbox
+
+2026-12-11 · `7a72e58`
+
+- Three.js + Rapier sandbox: FPS controller (walk, sprint, jump, crouch, slide), hitscan rifle with recoil and ADS,
+  training dummies, HUD, settings, perf overlay. 60 fps on the M4 Air.
