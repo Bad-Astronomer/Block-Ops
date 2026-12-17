@@ -540,16 +540,28 @@ export class LoadoutPanel {
       this.host.matchAction('leave');
     });
     const tabs = bar.querySelector('.tab-tabs')!;
-    for (const [t, label] of [['results', 'RESULTS'], ['vote', 'MAP VOTE'], ['play', 'PLAY'], ['host', 'HOST'], ['match', 'MATCH'], ['loadout', 'LOADOUT'], ['character', 'CHARACTER'], ['settings', 'SETTINGS'], ['help', 'HOW TO PLAY']] as const) {
+    for (const [t, label] of [['results', 'RESULTS'], ['vote', 'MAP VOTE'], ['play', 'PLAY'], ['host', 'HOST'], ['match', 'MATCH'], ['loadout', 'LOADOUT'], ['character', 'CHARACTER'], ['settings', 'SETTINGS']] as const) {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'tab-tab' + (t === 'results' || t === 'vote' ? ' prime' : '');
-      b.hidden = t === 'results' || t === 'vote' || t === 'play' || t === 'host' || t === 'help';
+      b.hidden = t === 'results' || t === 'vote' || t === 'play' || t === 'host';
       b.textContent = label;
       b.addEventListener('click', () => this.showTab(t));
       this.tabBtns.set(t, b);
       tabs.append(b);
     }
+    // HOW TO PLAY is a "?" beside the tabs, not a tab (owner, 2026-12-17: the tab row was nearly overflowing). Not a
+    // .tab-tab, so Q / E skip it.
+    const help = document.createElement('button');
+    help.type = 'button';
+    help.className = 'tab-help';
+    help.hidden = true;
+    help.title = 'How to play';
+    help.setAttribute('aria-label', 'How to play');
+    help.textContent = '?';
+    help.addEventListener('click', () => this.showTab(this.tab === 'help' ? 'play' : 'help'));
+    this.tabBtns.set('help', help);
+    tabs.after(help);
     this.chip = document.createElement('div');
     this.chip.className = 'tab-chip';
     this.chip.hidden = true;

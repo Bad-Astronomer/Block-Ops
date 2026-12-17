@@ -158,7 +158,9 @@ export class TabletNav {
 
     if ((e.code === 'KeyQ' || e.code === 'KeyE') && !typing) {
       const all = this.tabs();
-      const cur = all.findIndex((b) => b.classList.contains('on'));
+      let cur = all.findIndex((b) => b.classList.contains('on'));
+      // On HOW TO PLAY (the "?" after the last tab, not a tab itself): Q steps back onto the last tab.
+      if (cur < 0 && this.root.querySelector('.tab-help.on')) cur = all.length;
       const next = all[cur + (e.code === 'KeyE' ? 1 : -1)];
       e.preventDefault();
       e.stopImmediatePropagation();
