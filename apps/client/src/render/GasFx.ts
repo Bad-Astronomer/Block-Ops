@@ -88,7 +88,10 @@ export class GasFx {
 
   /** A Gasser's cloud at (x, y, z), `r` m across, hanging `life` s. */
   cloud(x: number, y: number, z: number, r: number, life: number) {
-    let seed = (Math.floor(x * 31 + z * 17) >>> 0) | 1;
+    // A positive seed whatever the spot (2026-12-17: it was `(… >>> 0) | 1`, and `| 1` turns it back into a signed int,
+    // so wherever x * 31 + z * 17 < 0, most of the north half, every cube got a negative size or a NaN place and the
+    // cloud never showed).
+    let seed = (Math.abs(Math.floor(x * 31 + z * 17)) % 2147483646) + 1;
     const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
     const cubes: Cube[] = [];
     for (let i = 0; i < CLOUD_CUBES; i++) {
@@ -155,10 +158,11 @@ export class GasFx {
         put(c, c.x, ground + c.oy + Math.sin(t * 0.9 + c.phase) * 0.12, z + Math.sin(t * 0.5 + c.phase) * 0.15, c.size, roll);
       }
     }
-    for (let k = this.clouds.length - 1; k >= 0; k--) {
+    // Oldest first, the same order recolour() gives them their colours in.
+    for (let k = 0; k < this.clouds.length; k++) {
       const cl = this.clouds[k]!;
       cl.age += dt;
-      if (cl.age > cl.life + 1) { this.clouds.splice(k, 1); this.recolour(); continue; }
+      if (cl.age > cl.life + 1) { this.clouds.splice(k--, 1); this.recolour(); continue; }
       const grow = Math.min(1, cl.age / 0.6);
       const out = 1 - (1 - grow) * (1 - grow) * (1 - grow);
       cl.cubes.forEach((c, j) => {
