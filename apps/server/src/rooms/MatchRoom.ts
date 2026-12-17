@@ -17,6 +17,9 @@ import {
   MATCH,
   MAX_PLAYERS,
   MAX_WATCHERS,
+  FIRE_MODES,
+  SPEC_F,
+  type SpecStateMsg,
   PF,
   SWING_FLAG_TICKS,
   PLAYER_COLORS,
@@ -295,6 +298,8 @@ interface ServerPlayer {
   spec: boolean;
   /** Dead or watching: the player they're watching (their client says), so the zombies near them come to us. */
   watching: number;
+  /** ...and in first person: then that player's state comes to us every tick ('specst'). */
+  watchFp: boolean;
 }
 
 /** Neutral weapon input used while the results screen is up (players frozen, gravity still applies). */
@@ -581,9 +586,11 @@ export class MatchRoom extends Room {
       if (p && !p.bot) this.toggleSpec(p);
     });
 
-    this.onMessage('watch', (client, id: unknown) => {
+    this.onMessage('watch', (client, m: unknown) => {
       const p = this.players.get(client.sessionId);
-      if (p && typeof id === 'number' && Number.isInteger(id)) p.watching = id;
+      if (!p || !Array.isArray(m) || !Number.isInteger(m[0])) return;
+      p.watching = m[0] as number;
+      p.watchFp = m[1] === 1;
     });
 
     this.onMessage('restart', (client) => {
@@ -790,6 +797,7 @@ export class MatchRoom extends Room {
       cheat: noCheats(),
       spec: false,
       watching: 0,
+      watchFp: false,
     };
     if (bot) p.bot = new BotBrain(p, BOT_PROFILES[bot], id);
     this.players.set(client.sessionId, p);
@@ -1083,6 +1091,7 @@ export class MatchRoom extends Room {
     v.lastDamageTick = this.serverTick;
     const dmgMsg: DamageMsg = [0, Math.round(dealt), round(zx), round(zz), Math.max(0, Math.round(v.hp))];
     v.client.send('dmg', dmgMsg);
+    this.toWatchers(v, 'specdmg', dmgMsg);
     if (v.hp <= 0 && this.zombies) {
       v.hp = 1;
       this.zombies.down(v);
@@ -1375,6 +1384,7 @@ export class MatchRoom extends Room {
     }
 
     if (tick % SNAPSHOT_EVERY_TICKS === 0) this.sendSnapshots();
+    this.sendWatchers();
     if (t0) this.logTickCost(performance.now() - t0);
   }
 
@@ -1478,6 +1488,7 @@ export class MatchRoom extends Room {
       const killed = z.damage(h.i, dmg, h.head, p.yaw, at, { id: p.id, knife: false });
       const hitMsg: HitMsg = [0, Math.round(dmg), h.head ? 1 : 0, killed ? 1 : 0];
       p.client.send('hit', hitMsg);
+      this.toWatchers(p, 'spechit', hitMsg);
       if (killed) {
         p.kills++;
         if (h.head) p.headshots++;
@@ -1639,6 +1650,7 @@ export class MatchRoom extends Room {
         const killed = this.zombies.damage(h.i, dmg, h.head, shooter.yaw, at, { id: shooter.id, knife: !visual });
         const hitMsg: HitMsg = [0, Math.round(dmg), h.head ? 1 : 0, killed ? 1 : 0];
         shooter.client.send('hit', hitMsg);
+        this.toWatchers(shooter, 'spechit', hitMsg);
         if (killed) {
           shooter.kills++;
           if (h.head) shooter.headshots++;
@@ -1697,8 +1709,12 @@ export class MatchRoom extends Room {
     const af = attacker.body.feet;
     const dmgMsg: DamageMsg = [attacker.id, Math.round(dealt), round(af.x), round(af.z), Math.max(0, Math.round(v.hp))];
     v.client.send('dmg', dmgMsg);
+    this.toWatchers(v, 'specdmg', dmgMsg);
     const hitMsg: HitMsg = [v.id, Math.round(dealt), head ? 1 : 0, killed ? 1 : 0];
-    if (attacker !== v) attacker.client.send('hit', hitMsg); // own grenade: no hitmarker on yourself
+    if (attacker !== v) {
+      attacker.client.send('hit', hitMsg); // own grenade: no hitmarker on yourself
+      this.toWatchers(attacker, 'spechit', hitMsg);
+    }
     if (killed) this.kill(v, attacker, weapon, head, mods);
   }
 
@@ -1950,6 +1966,40 @@ export class MatchRoom extends Room {
       const ack: AckMsg = [p.lastSeq, p.body.getState(), Math.round(p.hp), p.weapon.mags[p.weapon.slot] ?? 0];
       p.client.send('ack', ack);
     }
+  }
+
+  /**
+   * First-person spectating (docs/design/SPECTATOR.md): every tick, the watched player's state to the ones watching
+   * them in first person, and to nobody else (players never pay for it).
+   */
+  private sendWatchers() {
+    for (const w of this.players.values()) {
+      if (w.bot || w.alive || !w.watchFp || !w.watching) continue;
+      const t = this.playerById(w.watching);
+      if (!t || !t.alive || t.spec) continue;
+      const m = t.body.move, st = t.weapon, f = t.body.feet, slot = st.slot;
+      const flags =
+        (st.shellReloading ? SPEC_F.SHELL : 0) |
+        (m.grounded || m.flying ? SPEC_F.GROUNDED : 0) |
+        (m.crouched ? SPEC_F.CROUCHED : 0) |
+        (m.sprinting ? SPEC_F.SPRINTING : 0) |
+        (m.slideTime > 0 ? SPEC_F.SLIDING : 0) |
+        (this.serverTick - t.swingTick < SWING_FLAG_TICKS ? SPEC_F.SWING | (t.swingStab ? SPEC_F.STAB : 0) : 0) |
+        (t.railOn ? SPEC_F.RAIL_ON : 0) |
+        (t.zDowned ? SPEC_F.DOWNED : 0);
+      const msg: SpecStateMsg = [
+        this.serverTick, t.id, round(f.x), round(f.y), round(f.z), round(t.yaw, 1e4), round(t.pitch, 1e4), Math.max(0, Math.round(t.hp)),
+        slot, st.mags[slot] ?? 0, st.reserve[slot] ?? -1, round(st.reloading), flags, round(st.ads, 100), round(st.punchPitch, 100),
+        round(st.punchYaw, 100), round(st.cook), st.mags[3] ?? 0, st.mags[4] ?? 0, st.mags[5] ?? 0, FIRE_MODES.indexOf(st.modes[slot] ?? 'semi'),
+        round(Math.hypot(m.vel.x, m.vel.z), 100),
+      ];
+      w.client.send('specst', msg);
+    }
+  }
+
+  /** The watched player's hitmarkers / damage, to whoever watches them in first person. */
+  private toWatchers(p: ServerPlayer, type: 'spechit' | 'specdmg', msg: unknown) {
+    for (const w of this.players.values()) if (!w.bot && !w.alive && w.watchFp && w.watching === p.id) w.client.send(type, msg);
   }
 
   /** Everyone's ping (scoreboard). */

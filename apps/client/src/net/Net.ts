@@ -29,6 +29,7 @@ import {
   type CheatFlags,
   type CmdResMsg,
   type CmdLogMsg,
+  type SpecStateMsg,
   type RosterEntry,
   type ShotMsg,
   type SkinChoice,
@@ -205,6 +206,10 @@ export class NetSession {
   /** Watching, not playing (docs/design/SPECTATOR.md). Kept here: it can arrive before the game's handlers exist. */
   spectating = false;
   onSpec: (on: boolean) => void = () => {};
+  /** First-person spectating: the watched player's state (60 Hz), hitmarkers and damage taken. */
+  onSpecState: (m: SpecStateMsg) => void = () => {};
+  onSpecHit: (m: HitMsg) => void = () => {};
+  onSpecDmg: (m: DamageMsg) => void = () => {};
   /** Set once a move is announced: the room closing next is expected, not an error. */
   migrating = false;
   onSpawn: (m: SpawnMsg) => void = () => {};
@@ -258,6 +263,9 @@ export class NetSession {
       this.pings.clear();
       for (const [id, ms] of Object.entries(m)) this.pings.set(Number(id), ms);
     });
+    this.on('specst', (m: SpecStateMsg) => this.onSpecState(m));
+    this.on('spechit', (m: HitMsg) => this.onSpecHit(m));
+    this.on('specdmg', (m: DamageMsg) => this.onSpecDmg(m));
     this.on('spec', (m: number) => {
       this.spectating = m === 1;
       this.onSpec(this.spectating);
@@ -390,9 +398,9 @@ export class NetSession {
     if (!this.closed) this.send('spec');
   }
 
-  /** Dead or watching: who we're following (the server sends us the zombies near them). */
-  sendWatch(id: number) {
-    if (!this.closed) this.send('watch', id);
+  /** Dead or watching: who we're following (0 = nobody); the zombies near them come to us, in first person their state too. */
+  sendWatch(id: number, firstPerson: boolean) {
+    if (!this.closed) this.send('watch', [id, firstPerson ? 1 : 0]);
   }
 
   sendChat(text: string) {

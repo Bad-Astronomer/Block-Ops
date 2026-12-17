@@ -495,6 +495,8 @@ output { font-variant-numeric: tabular-nums; opacity: 0.8; }
 #spec-bar .spec-keys { font-size: 11px; font-weight: 600; color: #cfcfd3; }
 #spec-bar .spec-keys kbd { margin: 0 2px 0 8px; }
 #spec-bar em { font-style: normal; font-size: 11px; font-weight: 800; letter-spacing: 0.18em; color: var(--red-300, #ec7a70); }
+#hud.spec-fp #spec-bar { bottom: auto; top: 58px; }
+#hud.spec-fp #zm-stims, #hud.spec-fp #zm-mg,
 #hud.spectating #zm-stims, #hud.spectating #zm-mg, #hud.watcher #zm-pts,
 #hud.spectating #crosshair, #hud.spectating #bottom-left, #hud.spectating #bottom-right, #hud.spectating #bottom-ammo, #hud.spectating #lowhp, #hud.spectating #reticle, #hud.spectating #dmg-glow { display: none; }
 

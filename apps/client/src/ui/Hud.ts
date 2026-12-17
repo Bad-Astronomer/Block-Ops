@@ -697,11 +697,13 @@ export class Hud {
    * Spectating (docs/design/SPECTATOR.md): the "WATCHING name" bar at the bottom, with the keys and a line under it
    * (`foot`). null hides it, and the HUD that's about you (health, ammo, crosshair) comes back.
    */
-  setSpectate(name: string | null, foot = '', watcher = false) {
-    const key = name === null ? '' : `${name}|${foot}|${watcher}`;
+  setSpectate(name: string | null, foot = '', watcher = false, firstPerson = false) {
+    const key = name === null ? '' : `${name}|${foot}|${watcher}|${firstPerson}`;
     if (key === this.specKey) return;
     this.specKey = key;
-    $('hud').classList.toggle('spectating', name !== null);
+    // First person: their health, ammo and crosshair are the HUD; the bodycam hides it (none of it is yours).
+    $('hud').classList.toggle('spectating', name !== null && !firstPerson);
+    $('hud').classList.toggle('spec-fp', name !== null && firstPerson);
     $('hud').classList.toggle('watcher', name !== null && watcher); // a spectator, not a dead player: no points of their own
     if (name === null) {
       if (this.specEl) this.specEl.hidden = true;
@@ -710,7 +712,7 @@ export class Hud {
     if (!this.specEl) {
       this.specEl = document.createElement('div');
       this.specEl.id = 'spec-bar';
-      this.specEl.innerHTML = '<small>WATCHING</small><b></b><span class="spec-keys"><kbd>LMB</kbd> next <kbd>RMB</kbd> previous</span><em></em>';
+      this.specEl.innerHTML = '<small>WATCHING</small><b></b><span class="spec-keys"><kbd>LMB</kbd> next <kbd>RMB</kbd> previous <kbd>SPACE</kbd> view</span><em></em>';
       $('hud').append(this.specEl);
     }
     this.specEl.querySelector('b')!.textContent = name || 'NOBODY TO WATCH';

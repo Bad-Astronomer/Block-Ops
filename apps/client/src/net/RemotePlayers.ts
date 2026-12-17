@@ -211,7 +211,7 @@ export class RemotePlayers {
       r.dead = (s.flags & PF.DEAD) !== 0;
       // Dead players vanish (the cube burst plays instead); spawn-protected players shimmer.
       const protectedNow = (s.flags & PF.PROTECTED) !== 0;
-      r.avatar.root.visible = !r.dead && !this.blown.has(r.id) && (!protectedNow || Math.sin(this.clock * 30) > -0.3);
+      r.avatar.root.visible = !r.dead && r.id !== this.hideBodyOf && !this.blown.has(r.id) && (!protectedNow || Math.sin(this.clock * 30) > -0.3);
       if (this.mountGrips?.(r.id, this.gripL, this.gripR)) r.avatar.setMounted(this.gripL, this.gripR);
       else r.avatar.setMounted(null);
       r.avatar.update(dt, this.pos, yaw, pitch, a.speed + (c.speed - a.speed) * t, r.crouched, (s.flags & PF.GROUNDED) !== 0, (s.flags & PF.SLIDING) !== 0, an);
@@ -239,6 +239,8 @@ export class RemotePlayers {
 
   /** Spectating: the player we're following has no name tag over their head (it would sit in the middle of the view). */
   hideTagOf = 0;
+  /** First-person spectating: we're behind their eyes, so their own body isn't drawn. */
+  hideBodyOf = 0;
 
   /**
    * Spectating (docs/design/SPECTATOR.md): where player `id` is drawn this frame (interpolated exactly as update()

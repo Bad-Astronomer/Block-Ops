@@ -44,6 +44,9 @@ import {
   type DamageMsg,
   type DeathMsg,
   type HitMsg,
+  type SpecStateMsg,
+  SPEC_F,
+  FIRE_MODES,
   type LoadoutIds,
   type AttachmentSet,
   type MatchMsg,
@@ -557,6 +560,26 @@ export class Game {
   private specPose = { pos: new THREE.Vector3(), yaw: 0, pitch: 0, crouched: false };
   private specRay = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 });
   private specIds: number[] = [];
+  /** First person (owner, 2026-12-17: through their eyes, with their gun, ammo and health) or the bodycam; Space. */
+  private specFp = true;
+  private specSentFp = false;
+  /** First person: the watched player's states (60 Hz, 'specst'), drawn on the same clock as everyone else. */
+  private specBuf: SpecStateMsg[] = [];
+  /** Their weapon, mirrored from those states: the HUD and the gun on screen read it exactly like your own. */
+  private specMirror: Weapon | null = null;
+  /** While watching in first person: your own weapon, slot and rail switch, put back afterwards. */
+  private specOwn: { weapon: Weapon; wantSlot: number; railOn: boolean } | null = null;
+  /** The watched player's attachments (their optic, not your saved loadout's). */
+  private specAtt: [AttachmentSet, AttachmentSet] | null = null;
+  private specKitKey = '';
+  private specSwing = false;
+  private specCook = false;
+  private specHp = -1;
+  private specCrouch = 0;
+  /** The watched player's slot last put on screen (-1: none yet). */
+  private specSlot = -1;
+  /** This frame's interpolated view of the watched player. */
+  private specView = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, ads: 0, punchPitch: 0, punchYaw: 0 };
   /** Saffron by day until a match picks a map: it is also the scene behind the main menu on boot. */
   private map: MapDef = SAFFRON; // replaced by MENU_MAP at the end of the constructor
   private storm: StormFx | null = null;
@@ -1110,6 +1133,7 @@ export class Game {
       this.onTuning(o);
     };
     net.onSpawn = (m: SpawnMsg) => {
+      this.specOff(s); // (first, so your own weapon is back in s.weapon before it's reset)
       player.spawn(m.x, m.y, m.z, m.yaw);
       s.alive = true;
       s.death = null;
@@ -1123,7 +1147,25 @@ export class Game {
       this.hud.hideDeathCard();
       remotes.setHighlight(0);
       this.viewmodel.setHidden(false);
-      this.specOff(s);
+    };
+    net.onSpecState = (m) => {
+      if (m[1] !== this.specId) return;
+      this.specBuf.push(m);
+      if (this.specBuf.length > 40) this.specBuf.shift();
+    };
+    net.onSpecHit = ([, , head]) => {
+      if (!this.specOwn) return;
+      this.hud.hit(head === 1);
+      this.sfx.hit(head === 1);
+    };
+    net.onSpecDmg = ([, , ax, az, hpAfter]) => {
+      if (!this.specOwn) return;
+      const v = this.specView;
+      this.specHp = hpAfter;
+      this.hud.setHealth(hpAfter, s.maxHp);
+      let rel = Math.atan2(-(ax - v.x), -(az - v.z)) - v.yaw;
+      rel = Math.atan2(Math.sin(rel), Math.cos(rel));
+      this.hud.damageFrom(-rel);
     };
     net.onSpec = (on) => {
       if (on) {
@@ -1428,6 +1470,10 @@ export class Game {
     this.specOn = false;
     this.specId = 0;
     this.specSent = -1;
+    this.specOwn = null;
+    this.specMirror = null; // (bound to that session's physics)
+    this.specAtt = null;
+    this.specBuf.length = 0;
     this.hud.setSpectate(null);
     this.inMud = false;
     this.mudSink = 0;
@@ -1516,6 +1562,7 @@ export class Game {
       // switches later.)
       const next = this.input.consumePressed('Mouse0'), prev = this.input.consumePressed('Mouse2');
       if ((next || prev) && this.specOn) this.specCycle(s, next ? 1 : -1);
+      if (this.specOn && this.input.consumePressed('Space')) this.specFp = !this.specFp; // first person / bodycam
       const wheel = this.input.consumeWheel();
       if (!this.frozen(s)) {
         // Loadout: 1 primary, 2 secondary, 3 melee, 4 / 5 grenades, Q = last weapon, wheel cycles (skips used grenades).
@@ -1655,26 +1702,28 @@ export class Game {
     this.sfx.setListener(cp.x, cp.y, cp.z, this.tmpFwd.x, this.tmpFwd.y, this.tmpFwd.z, this.tmpUp.x, this.tmpUp.y, this.tmpUp.z);
     this.effects.update(worldDt);
     if (s) {
-      const sliding = s.player.move.slideTime > 0;
-      const look = this.armsLook();
+      const look = this.vmLook();
       if (look) this.viewmodel.setArmsSkin(look.tex, look.slim);
+      // Watching in first person: their movement sways the gun (from their state), not yours.
+      const sf = this.specOwn ? (this.specBuf[this.specBuf.length - 1]?.[12] ?? 0) : 0;
+      const speed = this.specOwn ? (this.specBuf[this.specBuf.length - 1]?.[21] ?? 0) : s.player.horizontalSpeed;
       this.viewmodel.update(frameDt, {
         ads: s.weapon.ads,
-        speed: s.player.horizontalSpeed,
-        grounded: s.player.move.grounded,
-        mouseDX: dx / Math.max(frameDt * 60, 0.25),
-        mouseDY: dy / Math.max(frameDt * 60, 0.25),
+        speed,
+        grounded: this.specOwn ? (sf & SPEC_F.GROUNDED) !== 0 : s.player.move.grounded,
+        mouseDX: this.specOwn ? 0 : dx / Math.max(frameDt * 60, 0.25),
+        mouseDY: this.specOwn ? 0 : dy / Math.max(frameDt * 60, 0.25),
         reload: s.weapon.reloading > 0 && s.weapon.gun ? reloadPhase(s.weapon.gun, s.weapon.reloading) : 0,
         shellReload: s.weapon.st.shellReloading,
-        sliding,
-        sprinting: s.player.move.sprinting && s.player.horizontalSpeed > 6,
+        sliding: this.specOwn ? (sf & SPEC_F.SLIDING) !== 0 : s.player.move.slideTime > 0,
+        sprinting: this.specOwn ? (sf & SPEC_F.SPRINTING) !== 0 && speed > 6 : s.player.move.sprinting && s.player.horizontalSpeed > 6,
       });
     }
 
     if (s) this.updateRails(s);
     gl.clear();
     gl.render(this.scene, this.camera);
-    if (s && s.alive && this.onMg < 0) {
+    if (s && (s.alive || this.specOwn) && this.onMg < 0) {
       gl.clearDepth();
       if (lensActive() && !this.scoped) {
         // Lens pipeline: world → optic housing → copy the frame → gun + lenses. Lenses sample the copy (zoomed for 2×),
@@ -1776,7 +1825,10 @@ export class Game {
   }
 
   private specOff(s: Session) {
+    this.specExitFp(s);
     if (!this.specOn) return;
+    s.net?.sendWatch(0, false); // nothing more about them, please
+    this.specSent = -1;
     this.specOn = false;
     this.specSnap = true;
     this.hud.setSpectate(null);
@@ -1802,13 +1854,21 @@ export class Game {
       this.specPick(s);
       this.specSnap = true;
     }
-    if (this.specId !== this.specSent) {
+    if (this.specId !== this.specSent || this.specFp !== this.specSentFp) {
+      if (this.specId !== this.specSent) {
+        this.specBuf.length = 0;
+        this.specExitFp(s); // (someone else: their kit, from scratch)
+      }
       this.specSent = this.specId;
-      net.sendWatch(this.specId); // the server sends us the zombies around them
+      this.specSentFp = this.specFp;
+      net.sendWatch(this.specId, this.specFp); // the zombies around them; in first person their state too
     }
     remotes.hideTagOf = this.specId;
     const name = this.specId ? (net.roster.get(this.specId)?.name ?? '') : '';
-    this.hud.setSpectate(name, net.spectating ? 'ESC TO JOIN THE GAME' : 'BACK IN THE NEXT WAVE', net.spectating);
+    const fp = this.specFp && !!this.specId && this.specFirstPerson(s, dt);
+    this.hud.setSpectate(name, net.spectating ? 'ESC TO JOIN THE GAME' : 'BACK IN THE NEXT WAVE', net.spectating, fp);
+    if (fp) return;
+    this.specExitFp(s);
     this.setFov(this.fovCurrent + (this.settings.fov - this.fovCurrent) * Math.min(1, dt * 3));
     const v = this.specPose;
     if (!this.specId || !remotes.viewOf(this.specId, v)) return; // nobody to watch: the camera stays where it is
@@ -1840,6 +1900,162 @@ export class Game {
     const dist = hit ? Math.max(0.15, Math.min(len, hit.timeOfImpact - 0.25)) : len;
     this.camera.position.set(px + dx * dist, py + dy * dist, pz + dz * dist);
     this.camera.rotation.set(pitch, yaw, 0, 'YXZ');
+  }
+
+  /** The arms (and HUD head) on screen: yours, or the watched player's in first person. */
+  private vmLook(): { tex: THREE.Texture; slim: boolean } | null {
+    const s = this.s;
+    if (this.specOwn && s?.net) return skinStore.look(this.specId, s.net.roster.get(this.specId)?.team ?? 0);
+    return this.armsLook();
+  }
+
+  /**
+   * The watched player at render tick `rt` from their 60 Hz states, into specView (position, aim, ADS, punch
+   * interpolated); returns the state at or before `rt` for everything else. Null with nothing to show.
+   */
+  private specSampleAt(rt: number): SpecStateMsg | null {
+    const b = this.specBuf;
+    if (!b.length) return null;
+    let a = b[0]!, c = b[b.length - 1]!;
+    if (rt >= c[0]) a = c;
+    else
+      for (let i = 0; i < b.length - 1; i++) {
+        if (b[i]![0] <= rt && b[i + 1]![0] >= rt) {
+          a = b[i]!;
+          c = b[i + 1]!;
+          break;
+        }
+      }
+    let t = c[0] === a[0] ? 0 : (rt - a[0]) / (c[0] - a[0]);
+    t = Math.max(0, Math.min(1, t));
+    if (Math.hypot(c[2] - a[2], c[4] - a[4]) > 5) t = 0; // a respawn / teleport: no slide across the map
+    const v = this.specView;
+    v.x = a[2] + (c[2] - a[2]) * t;
+    v.y = a[3] + (c[3] - a[3]) * t;
+    v.z = a[4] + (c[4] - a[4]) * t;
+    const dyaw = Math.atan2(Math.sin(c[5] - a[5]), Math.cos(c[5] - a[5]));
+    v.yaw = a[5] + dyaw * t;
+    v.pitch = a[6] + (c[6] - a[6]) * t;
+    v.ads = a[13] + (c[13] - a[13]) * t;
+    v.punchPitch = a[14] + (c[14] - a[14]) * t;
+    v.punchYaw = a[15] + (c[15] - a[15]) * t;
+    return a;
+  }
+
+  /**
+   * First person (docs/design/SPECTATOR.md): their eyes, their gun on screen, their ammo and health on the HUD. Their
+   * weapon is mirrored into s.weapon (yours waits in specOwn), so the HUD and the viewmodel read it like your own.
+   * False when there's nothing from the server yet (the bodycam shows meanwhile).
+   */
+  private specFirstPerson(s: Session, dt: number): boolean {
+    const net = s.net!, remotes = s.remotes!;
+    const rt = remotes.renderTick; // (the same clock everyone else is drawn on; 0 before the first snapshot)
+    const a = rt === 0 ? null : this.specSampleAt(rt);
+    const e = net.roster.get(this.specId);
+    if (!a || !e) return false;
+    if (!this.specOwn) {
+      this.specOwn = { weapon: s.weapon, wantSlot: this.wantSlot, railOn: this.railOn };
+      this.specMirror ??= new Weapon(s.physics);
+      s.weapon = this.specMirror;
+      this.specKitKey = '';
+      this.specHp = -1;
+      this.viewmodel.setHidden(false);
+    }
+    remotes.hideBodyOf = this.specId;
+    const w = s.weapon, st = w.st, slot = a[8], flags = a[12];
+    // Their kit (guns, attachments, grenades): from the roster, rebuilt when it changes.
+    const key = `${e.loadout.join()}|${JSON.stringify(e.att)}|${e.nades.join()}`;
+    let reselect = false;
+    if (key !== this.specKitKey) {
+      this.specKitKey = key;
+      this.specAtt = e.att;
+      w.setLoadout(e.loadout, modsFrom(e.att), e.nades);
+      reselect = true;
+    }
+    st.mags[slot] = a[9];
+    st.reserve[slot] = a[10];
+    st.reloading = a[11];
+    st.shellReloading = (flags & SPEC_F.SHELL) !== 0;
+    st.cook = a[16];
+    st.mags[3] = a[17];
+    st.mags[4] = a[18];
+    st.mags[5] = a[19];
+    st.modes[slot] = FIRE_MODES[a[20]] ?? 'semi';
+    const v = this.specView;
+    st.ads = v.ads;
+    st.punchPitch = v.punchPitch;
+    st.punchYaw = v.punchYaw;
+    st.slot = slot;
+    if (slot !== this.specSlot || reselect) {
+      this.specSlot = slot;
+      this.selectSlot(slot, true); // their gun on screen (with its draw)
+    }
+    this.railOn = (flags & SPEC_F.RAIL_ON) !== 0;
+    // Knife swings and grenades: the same animations as yours.
+    const swing = (flags & SPEC_F.SWING) !== 0;
+    if (swing && !this.specSwing) this.viewmodel.onSwing((flags & SPEC_F.STAB) !== 0);
+    this.specSwing = swing;
+    const cooking = a[16] >= 0;
+    if (cooking && !this.specCook) this.viewmodel.onPinPull();
+    else if (!cooking && this.specCook && w.def.kind === 'grenade') this.viewmodel.onThrow();
+    this.specCook = cooking;
+    if (a[7] !== this.specHp) {
+      this.specHp = a[7];
+      this.hud.setHealth(a[7], s.maxHp);
+    }
+    // The camera: their eyes (crouching eases down like yours), their aim plus the gun's kick.
+    this.specCrouch += (((flags & SPEC_F.CROUCHED) !== 0 ? 1 : 0) - this.specCrouch) * Math.min(1, dt * 12);
+    const eye = PLAYER.standEye + (PLAYER.crouchEye - PLAYER.standEye) * this.specCrouch - ((flags & SPEC_F.DOWNED) !== 0 ? 0.9 : 0);
+    const kick = punchRad(st);
+    this.camera.position.set(v.x, v.y + eye, v.z);
+    this.camera.rotation.set(v.pitch + kick.pitch + this.punch, v.yaw + kick.yaw, 0, 'YXZ');
+    this.punch = Math.max(0, this.punch - dt * 0.25);
+    const sliding = (flags & SPEC_F.SLIDING) !== 0, sprinting = (flags & SPEC_F.SPRINTING) !== 0 && a[21] > 6;
+    const scoped = !!this.weaponDef.scope && st.ads > 0.85 && !this.paused;
+    if (scoped !== this.scoped) {
+      this.scoped = scoped;
+      this.viewmodel.setHidden(scoped);
+      this.hud.setScoped(scoped);
+    }
+    const fovTarget = this.settings.fov * this.fovMul(s) * (scoped ? 1 : sliding ? 1.06 : sprinting ? 1.04 : 1);
+    this.setFov(this.fovCurrent + (fovTarget - this.fovCurrent) * Math.min(1, dt * 16));
+    return true;
+  }
+
+  /** Back from first person: your own weapon, slot and rail; their body and your health as they were. */
+  private specExitFp(s: Session) {
+    const own = this.specOwn;
+    if (!own) return;
+    this.specOwn = null;
+    this.specAtt = null;
+    this.specSlot = -1;
+    s.weapon = own.weapon;
+    this.railOn = own.railOn;
+    this.selectSlot(own.wantSlot, true);
+    if (s.remotes) s.remotes.hideBodyOf = 0;
+    if (this.scoped) {
+      this.scoped = false;
+      this.hud.setScoped(false);
+    }
+    this.specSwing = this.specCook = false;
+    this.hud.setHealth(s.hp, s.maxHp);
+  }
+
+  /** A shot by the player we watch in first person: from the gun on screen, with its sound up close. */
+  private specShot(s: Session, m: ShotMsg) {
+    const end = new THREE.Vector3(m[3], m[4], m[5]);
+    const quiet = s.weapon.suppressed;
+    const muzzle = this.muzzleWorld();
+    this.effects.tracer(muzzle, end, quiet);
+    s.nades.carve(muzzle, end);
+    if (m[6] !== 0 || m[7] !== 0 || m[8] !== 0) this.effects.impact(end, new THREE.Vector3(m[6], m[7], m[8]));
+    const now = performance.now();
+    if (this.lastRemoteShot.get(this.specId) !== undefined && now - this.lastRemoteShot.get(this.specId)! < 30) return; // (pellets)
+    this.lastRemoteShot.set(this.specId, now);
+    this.viewmodel.onShot();
+    this.punch = Math.min(0.02, this.punch + 0.006);
+    pointLights.flash(muzzle.x, muzzle.y, muzzle.z, MUZZLE_COLOR, quiet ? 0.5 : 3.2, quiet ? 4 : 9, 0.07);
+    this.sfx.shot(s.weapon.def.id, quiet);
   }
 
   private updateCamera(s: Session, alpha: number, frameDt: number) {
@@ -2202,7 +2418,7 @@ export class Game {
    */
   private updateWeaponHud(s: Session) {
     const w = s.weapon, st = w.st, slot = st.slot;
-    const look = this.armsLook();
+    const look = this.vmLook();
     if (look && look.tex !== this.hudHeadTex) {
       this.hudHeadTex = look.tex;
       this.hud.setHead(headUrl(look.tex));
@@ -2300,6 +2516,7 @@ export class Game {
   private opticInSlot(slot: number): string | null {
     const s = this.s;
     if (!s || slot > 1) return null;
+    if (this.specAtt) return this.specAtt[slot as 0 | 1]?.optic || null; // watching in first person: their sight
     // Zombies: the sight the game put on it (server mods), not your saved loadout's.
     if (this.zworld) return s.weapon.mods.optic[slot] || null;
     return this.attachmentsFor(s.weapon.loadout[slot]!.id).optic ?? null;
@@ -2411,7 +2628,7 @@ export class Game {
       alt: live && aim,
       reload: live && inp.consumePressed('KeyR'),
       toggleMode: live && inp.consumePressed('KeyV'),
-      slot: this.wantSlot,
+      slot: this.specOwn ? this.specOwn.wantSlot : this.wantSlot, // (watching in first person: wantSlot is theirs)
     };
     const move: MoveInput = live
       ? {
@@ -2478,8 +2695,9 @@ export class Game {
     }
 
     // Weapon: shared deterministic sim (same seed as the server) + local feedback.
-    const lastMag = s.weapon.mag;
-    const res = s.weapon.tick(
+    const w = this.specOwn?.weapon ?? s.weapon; // (watching in first person: s.weapon is theirs, mirrored)
+    const lastMag = w.mag;
+    const res = w.tick(
       dt,
       wInput,
       {
@@ -2503,7 +2721,7 @@ export class Game {
     if (res.reloadStarted) this.sfx.reload();
     if (res.modeChanged) this.hud.flashToast(s.weapon.mode.toUpperCase());
     if (res.results.length) s.firedSinceSpawn = true;
-    if (res.reloaded || (s.weapon.st.shellReloading && s.weapon.mag !== lastMag)) this.sfx.shell();
+    if (res.reloaded || (w.st.shellReloading && w.mag !== lastMag)) this.sfx.shell();
     let shotSoundDone = false;
     const twins = !!s.weapon.gun?.dual; // (each round: its own gun's flash, kick and bang)
     if (res.swing) this.viewmodel.onSwing(res.swing === 'stab');
@@ -2660,6 +2878,7 @@ export class Game {
   private remoteShot(shooterId: number, m: ShotMsg) {
     const s = this.s;
     if (!s?.remotes) return;
+    if (this.specOwn && shooterId === this.specId) return this.specShot(s, m);
     const start = new THREE.Vector3(m[0], m[1], m[2]);
     const end = new THREE.Vector3(m[3], m[4], m[5]);
     const from = s.remotes.positionOf(shooterId);

@@ -24,7 +24,8 @@ import type { AttachmentSet, WeaponMods } from './weapons/attachments.ts';
  *   'tune'    { path, value } | { reset }   DEV ONLY (F4 panel): change a tunable; ignored on production servers
  *   'cmd'     string                        a chat command ("/fly"; commands.ts), only in rooms hosted with cheats on
  *   'spec'    (no payload)                   watch instead of playing, or (watching) join the game if there's a free slot
- *   'watch'   number                         the player id you're watching (dead or watching): the zombies near them come to you
+ *   'watch'   [id, firstPerson 0/1]          who you're watching (dead or watching; 0 = nobody): the zombies near them
+ *                                            come to you, and in first person their state ('specst') too
  * Server → client
  *   'welcome' WelcomeMsg                    once after joining
  *   'roster'  RosterEntry[]                 on join/leave/rename
@@ -51,6 +52,8 @@ import type { AttachmentSet, WeaponMods } from './weapons/attachments.ts';
  *   'cmdres'  CmdResMsg                     to the player: a command's answer (refused, or /help)
  *   'cmdlog'  CmdLogMsg                     broadcast: someone used a command (everyone sees cheats being used)
  *   'spec'    0 | 1                         to the player: you're watching now (1) or not (0; a 'spawn' follows)
+ *   'specst'  SpecStateMsg                  60 Hz, ONLY to whoever watches a player in first person: that player's state
+ *   'spechit' HitMsg / 'specdmg' DamageMsg  the watched player's hitmarkers / damage taken, to those watchers only
  *   'pong'    number (echo)
  */
 
@@ -66,6 +69,14 @@ export const SNAPSHOT_EVERY_TICKS = 2; // 60 Hz sim → 30 Hz snapshots
 export const MAX_PLAYERS = 16;
 /** Spectators (docs/design/SPECTATOR.md): at most this many watching one game, on top of its players. */
 export const MAX_WATCHERS = 4;
+
+/**
+ * First-person spectating: the watched player's state, every tick, to their first-person watchers only.
+ * [tick, id, x, y, z, yaw, pitch, hp, slot, mag, reserve, reloading, flags (SPEC_F), ads, punchPitch, punchYaw, cook,
+ *  grenades in slots 4 / 5 / 6, fire mode index (FIRE_MODES), horizontal speed]
+ */
+export type SpecStateMsg = [number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number];
+export const SPEC_F = { SHELL: 1, GROUNDED: 2, CROUCHED: 4, SPRINTING: 8, SLIDING: 16, SWING: 32, STAB: 64, RAIL_ON: 128, DOWNED: 256 } as const;
 
 /** Input button bits. */
 export const BTN = {

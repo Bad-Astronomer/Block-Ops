@@ -18,6 +18,8 @@ import { DEFAULT_GRENADES, FRAG, GRENADES, GRENADE_BY_ID, type GrenadeDef, type 
 import { DUAL_RAIL, GRIP_SLOT, LIGHT_SLOT, PISTOL_OPTICS, PISTOL_RAIL, RAIL_SLOT, RIFLE_OPTICS, SHOTGUN_OPTICS, SUPPRESSOR_SLOT, type AttSlot } from './attachments.ts';
 
 export type FireMode = 'auto' | 'semi' | 'burst';
+/** Fire modes by index (compact wire form: first-person spectating). */
+export const FIRE_MODES: readonly FireMode[] = ['auto', 'semi', 'burst'];
 export type GunClass = 'rifle' | 'sniper' | 'shotgun' | 'smg' | 'pistol';
 
 /** Spread term `a + b·f`; f = accuracy ('shots'), 1 − accuracy ('time' / 'recover'), or 1 ('fixed'). CS vecSpread (tangent per axis). */

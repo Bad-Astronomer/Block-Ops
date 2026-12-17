@@ -5,6 +5,7 @@
  *    watchers out of snapshots / team counts, SPECTATE and JOIN GAME (refused while full, then in and spawned).
  * 2. A host that turned watching off: WATCH refused, SPECTATE refused, a full game stays full.
  * 3. At most MAX_WATCHERS watchers. 3b. Alone and watching: the bots keep playing.
+ * 3c. First person: 60 states a second to first-person watchers only (players and bodycam watchers get none).
  * 4. Zombies: a watcher gets the zombies near whoever they watch; JOIN GAME waits for the next wave.
  */
 import { Client, type Room } from '@colyseus/sdk';
@@ -32,6 +33,8 @@ interface Who {
   roster: RosterEntry[];
   snap: SnapshotMsg | null;
   zsnaps: number;
+  specst: number;
+  spechits: number;
   stop(): void;
 }
 
@@ -41,7 +44,7 @@ async function join(name: string, roomId: string, spectate = false): Promise<Who
 }
 
 function wire(room: Room, name: string): Who {
-  const w: Who = { room, name, spec: [], notices: [], spawns: 0, roster: [], snap: null, zsnaps: 0, stop: () => {} };
+  const w: Who = { room, name, spec: [], notices: [], spawns: 0, roster: [], snap: null, zsnaps: 0, specst: 0, spechits: 0, stop: () => {} };
   for (const t of QUIET) room.onMessage(t, () => {});
   room.onMessage('spec', (m: number) => w.spec.push(m));
   room.onMessage('notice', (m: string) => {
@@ -52,6 +55,9 @@ function wire(room: Room, name: string): Who {
   room.onMessage('roster', (r: RosterEntry[]) => (w.roster = r));
   room.onMessage('snap', (s: SnapshotMsg) => (w.snap = s));
   room.onMessage('zsnap', () => w.zsnaps++);
+  room.onMessage('specst', () => w.specst++);
+  room.onMessage('spechit', () => w.spechits++);
+  room.onMessage('specdmg', () => {});
   let seq = 0;
   const timer = setInterval(() => {
     seq++;
@@ -174,6 +180,32 @@ lobby.onMessage('-', (id: string) => listed.delete(id));
   await leave(ann);
 }
 
+// ---- 3c. first person
+{
+  log('== 3c. first person: only its watchers get the 60 Hz state');
+  const hostRoom = await client.create('match', { ...base, maxPlayers: 4, playerName: 'Ann' });
+  const ann = wire(hostRoom, 'Ann');
+  const cal = await join('Cal', hostRoom.roomId);
+  const ben = await join('Ben', hostRoom.roomId, true);
+  const dee = await join('Dee', hostRoom.roomId, true);
+  await wait(600);
+  ben.room.send('watch', [idOf(ben, ann), 1]);
+  dee.room.send('watch', [idOf(dee, ann), 0]);
+  await wait(200);
+  const b0 = ben.specst;
+  await wait(2000);
+  const rate = (ben.specst - b0) / 2;
+  check(rate > 50 && rate < 70, `first-person watcher: ${rate.toFixed(0)} states / s`);
+  check(dee.specst === 0, `bodycam watcher: none (${dee.specst})`);
+  check(ann.specst === 0 && cal.specst === 0, `players: none (${ann.specst}, ${cal.specst})`);
+  ben.room.send('watch', [0, 0]);
+  await wait(300);
+  const b1 = ben.specst;
+  await wait(500);
+  check(ben.specst === b1, 'stopped when Ben stopped watching');
+  await leave(ann, cal, ben, dee);
+}
+
 // ---- 4. Zombies
 {
   log('== 4. Zombies');
@@ -181,7 +213,7 @@ lobby.onMessage('-', (id: string) => listed.delete(id));
   const ann = wire(hostRoom, 'Ann');
   const ben = await join('Ben', hostRoom.roomId, true);
   await wait(1000);
-  ben.room.send('watch', idOf(ben, ann));
+  ben.room.send('watch', [idOf(ben, ann), 0]);
   ann.room.send('zready');
   await wait(2500);
   check(ben.zsnaps > 10, `the watcher gets the zombies (${ben.zsnaps} zsnaps)`);
