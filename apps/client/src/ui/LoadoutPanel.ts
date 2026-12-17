@@ -564,7 +564,7 @@ export class LoadoutPanel {
     // .tab-tab, so Q / E skip it.
     const help = document.createElement('button');
     help.type = 'button';
-    help.className = 'tab-help';
+    help.className = 'tab-helpbtn';
     help.hidden = true;
     help.title = 'How to play';
     help.setAttribute('aria-label', 'How to play');
