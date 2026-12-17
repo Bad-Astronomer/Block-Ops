@@ -763,7 +763,7 @@ Owner, 2026-12-16 (the break and the surface):
       time and everyone's points. A new game after 20 s.
     - Dev: `zfinale` skips to the finale (everyone to the north spawn trench, wave 10 over); `zfinale heli` puts
       everyone at the landing spot. `scripts/zombie-finale-test.ts` plays it through.
-89. Owner, 2026-12-17: **stims** (a revive you carry;  in shared layout.ts).
+90. Owner, 2026-12-17: **stims** (a revive you carry; `STIMS` in shared layout.ts).
     - **Down, hold E 1 s** to use one: back up with **half your health** and the same few seconds' safety as being
       picked up. Only for yourself; a teammate is still picked up by hand. Someone down with a stim left isn't out yet
       (the line hasn't fallen).
@@ -774,7 +774,7 @@ Owner, 2026-12-16 (the break and the surface):
     - Solo's one free self-revive stays as it was (the **emergency stim**: decided when you go down alone, so nobody in a
       group game gets it).
     - **The Twins are free** now: with the stims under them, the reward for getting through wave V (a tap of E).
-    - The HUD: STIM pips under your points; down, "Hold to use a stim · n left" with a bar. ()
+    - The HUD: STIM pips under your points; down, "Hold to use a stim · n left" with a bar. (`scripts/zombie-stim-test.ts`)
 89. Owner, 2026-12-17: **exit gates go in shut**, and **can be set during the break**. Cutting the wire and setting a
     gate (1,000) leaves it closed; a tap of E opens it. Between waves you can still set one (it goes in shut), you just
     can't open it till the wave starts (decision 71); while the barrage is coming they work as before.
