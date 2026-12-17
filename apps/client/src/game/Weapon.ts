@@ -192,7 +192,7 @@ export class Weapon {
   ): ShotResult {
     const origin = ctx.eye.clone();
     const ray = new RAPIER.Ray(origin, dir);
-    const hit = this.physics.world.castRayAndGetNormal(ray, range, true, undefined, NOT_WIRE, ctx.exclude);
+    const hit = this.physics.world.castRayAndGetNormal(ray, range, true, undefined, NOT_WIRE, ctx.exclude, undefined, this.physics.shotPass);
     const r: ShotResult = { origin, dir, end: origin.clone().addScaledVector(dir, range), normal: null, targetId: null, playerId: null, head: false, killed: false, melee };
     let mapT = range;
     if (hit) {

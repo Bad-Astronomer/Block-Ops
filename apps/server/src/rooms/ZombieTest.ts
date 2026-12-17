@@ -1,6 +1,6 @@
 import { Shelling } from './Shelling.ts';
 import { GunDrops, PICKUP_R, type GunItem } from './GunDrops.ts';
-import { MG, MG_POSTS, atMg, mgAt, mgStep, mgCool, mgClampAim, gateCost, type MgHeat, upTopAt, CROSSING, gasFront, SHELL_WHISTLE, atGenerator, GENERATOR, POWER_DEAD, POWER_READY, POWER_ON,
+import { NORTH_SPAWN, MG, MG_POSTS, atMg, mgAt, mgStep, mgCool, mgClampAim, gateCost, type MgHeat, upTopAt, CROSSING, gasFront, SHELL_WHISTLE, atGenerator, GENERATOR, POWER_DEAD, POWER_READY, POWER_ON,
   Horde,
   PLAYER_MOVE_FILTER,
   RAPIER,
@@ -280,6 +280,11 @@ export class ZombieTest {
     this.surface = surfaceNodes(world, nav);
     this.isSurface = new Uint8Array(nav.count);
     for (let i = 0; i < this.surface.length; i++) this.isSurface[this.surface[i]!] = 1;
+    // After the Crossing (owner, 2026-12-17): the dead come only from the south, out of no-man's-land in front of the
+    // north wire or out of the gas; Gassers only out of the gas.
+    const southOf = (lo: number, hi: number) => Int32Array.from([...this.surface].filter((k) => nav.pz[k]! >= lo && nav.pz[k]! <= hi));
+    this.northSurface = southOf(NORTH_SPAWN.z[0], NORTH_SPAWN.z[1]);
+    this.gasSurface = southOf(NORTH_SPAWN.gas[0], NORTH_SPAWN.gas[1]);
     // Where the dead may ever appear: under the open sky only (owner, 2026-12-15: never underground).
     this.openSky = openSkyNodes(world, nav);
     this.horde.emergeOk = this.openSky;
@@ -291,8 +296,24 @@ export class ZombieTest {
   private surface: Int32Array;
   private isSurface: Uint8Array;
   private openSky: Uint8Array;
+  /** The surface the dead climb out of once the south is sealed (NORTH_SPAWN): no-man's-land and the gas's edge. */
+  private northSurface: Int32Array;
+  /** …and just inside the gas wall (Gassers). */
+  private gasSurface: Int32Array;
   private randomSurfaceNode(): number {
-    return this.surface.length ? this.surface[Math.floor(Math.random() * this.surface.length)]! : -1;
+    const s = this.cross === 2 ? this.northSurface : this.surface;
+    return s.length ? s[Math.floor(Math.random() * s.length)]! : -1;
+  }
+  /** A Gasser walking out of the gas wall (after the Crossing), near `x` along it. */
+  private spawnFromGas(x: number): boolean {
+    const nav = this.horde.nav, g = this.gasSurface;
+    let best = -1, bestD = Infinity;
+    for (let t = 0; t < 24 && g.length; t++) {
+      const k = g[Math.floor(Math.random() * g.length)]!;
+      const d = Math.abs(nav.px[k]! - x) + Math.random() * 6;
+      if (d < bestD) { bestD = d; best = k; }
+    }
+    return best >= 0 && this.spawnAt('gasser', nav.px[best]!, nav.py[best]!, nav.pz[best]!);
   }
 
   private los(ax: number, ay: number, az: number, bx: number, by: number, bz: number): boolean {
@@ -872,10 +893,12 @@ export class ZombieTest {
     const g = this.layout.gates[gate]!;
     const e = this.exitIdx.indexOf(gate);
     // Between waves the way up stays shut (owner, 2026-12-16): no opening an exit gate, no cutting a new one.
-    if (e >= 0 && this.phase === 'break' && !this.exitOpen[e]) return null;
+    // (While the barrage comes it's open anyway: startBarrage.)
+    if (e >= 0 && this.phase === 'break' && !this.exitOpen[e] && this.barrageT < 0) return null;
     if (e >= 0 && this.exitBought[e]) {
       // A tap opens or closes it (owner, 2026-12-15: holding was hard under pressure).
       if (this.exitOpen[e]) {
+        if (this.barrageT >= 0) return null; // (not while the barrage comes: someone may still be up top)
         return { key: 'xc' + e, hold: 0, run: () => {
           if (this.someoneIn(g.box)) return this.host.sendTo(p.id, 'notice', 'Someone is in the way');
           this.exitOpen[e] = 0;
@@ -970,7 +993,10 @@ export class ZombieTest {
     }
     const h = this.horde;
     for (let k = 0; k < h.cap; k++) {
-      if (h.state[k] === ZState.Free || h.state[k] === ZState.Dead || h.z[k]! < CROSSING.to - 0.4) continue;
+      if (h.state[k] === ZState.Free || h.state[k] === ZState.Dead) continue;
+      // (And any up on the ground behind the north front line: shut off there now, NORTH_FLANKS; owner, 2026-12-17.)
+      const behind = h.z[k]! < -27.5 && h.y[k]! > -0.6;
+      if (h.z[k]! < CROSSING.to - 0.4 && !behind) continue;
       this.damage(k, 99999, false, 0, { x: h.x[k]!, y: h.y[k]! + 1, z: h.z[k]! });
     }
     // Exit gates left open in the south don't matter any more; shut them so nothing walks about there.
@@ -1167,9 +1193,20 @@ export class ZombieTest {
   // ---- the barrage at the end of every wave (owner, 2026-12-16) --------------------------------------------------------
 
   private startBarrage() {
-    // While it comes, the dead left up top can't get in: the barricades shut to them, and the open exits too (you can
-    // still come back down through those).
+    // While it comes, every exit gate you've cut on this side swings open (owner, 2026-12-17: one shut at the whistle
+    // left whoever was up top no way back down) and stays open till it lands (no shutting it on them); it shuts once
+    // everyone still up top is dead (barrageLands). The dead left up top can't get in: the barricades shut to them, and
+    // the open exits too.
     this.horde.lockBreaches(true);
+    let changed = false;
+    for (let e = 0; e < this.exitIdx.length; e++) {
+      const g = this.layout.gates[this.exitIdx[e]!]!;
+      if (!this.exitBought[e] || this.exitOpen[e] || (g.box[2] < 0) !== (this.cross === 2)) continue;
+      this.exitOpen[e] = 1;
+      this.applyExit(e);
+      changed = true;
+    }
+    if (changed) this.host.broadcast('zstate', this.stateMsg());
     for (let e = 0; e < this.exitIdx.length; e++) if (this.exitOpen[e]) this.horde.setBlocked(this.layout.gates[this.exitIdx[e]!]!.box, true);
     this.barrageT = BARRAGE.warn;
     this.barrageShells = BARRAGE.shells;
@@ -1504,6 +1541,11 @@ export class ZombieTest {
   private spawnPlanned(p: Planned): boolean {
     // The Major climbs out of the central crater (ZOMBIES.md), wherever his surge comes from.
     if (p.kind === 'major') return this.spawnAt('major', MAJOR.from[0], MAJOR.from[1], MAJOR.from[2]);
+    if (this.cross === 2 && p.kind === 'gasser') {
+      const s = p.group >= 0 ? this.surges[p.group] : undefined;
+      const t = this.tgt[Math.floor(Math.random() * this.tgt.length)]!;
+      return this.spawnFromGas(s?.placed ? s.x : t.x);
+    }
     if (p.group < 0) {
       const t = this.tgt[Math.floor(Math.random() * this.tgt.length)]!;
       return this.spawnAround(t, p.kind, 15, 30);
@@ -1533,17 +1575,20 @@ export class ZombieTest {
   /** A walkable point `dMin`–`dMax` from `t`, ideally near `bearing`, and not closer than `dMin` to anyone. */
   private pickSpot(t: { x: number; z: number }, dMin: number, dMax: number, bearing?: number): { x: number; y: number; z: number } | null {
     const nav = this.horde.nav;
+    // After the Crossing everything comes from the south (randomSurfaceNode), so the distances are only a preference:
+    // from the north spawn trench, no-man's-land is all over 40 m away.
+    const north = this.cross === 2;
     let best: { x: number; y: number; z: number } | null = null, bestScore = Infinity;
     for (let tries = 0; tries < 40; tries++) {
       const n = this.randomSurfaceNode();
       if (n < 0) break;
       const x = nav.px[n]!, y = nav.py[n]!, z = nav.pz[n]!;
       const d = Math.hypot(x - t.x, z - t.z);
-      if (d < dMin || d > dMax) continue;
+      if (d < (north ? dMin * 0.6 : dMin) || (!north && d > dMax)) continue;
       let near = Infinity;
       for (const o of this.tgt) near = Math.min(near, Math.hypot(o.x - x, o.z - z));
-      if (near < dMin * 0.8) continue;
-      let score = Math.random();
+      if (near < dMin * (north ? 0.5 : 0.8)) continue;
+      let score = Math.random() + (d > dMax ? (d - dMax) / 5 : 0);
       if (bearing !== undefined) {
         const b = Math.atan2(x - t.x, z - t.z);
         score += Math.abs(Math.atan2(Math.sin(b - bearing), Math.cos(b - bearing)));
@@ -1554,6 +1599,7 @@ export class ZombieTest {
   }
 
   private spawnAround(t: { x: number; z: number }, kind: string, dMin: number, dMax: number): boolean {
+    if (this.cross === 2 && kind === 'gasser') return this.spawnFromGas(t.x);
     const pt = this.pickSpot(t, dMin, dMax);
     return !!pt && this.spawnAt(kind, pt.x, pt.y, pt.z);
   }

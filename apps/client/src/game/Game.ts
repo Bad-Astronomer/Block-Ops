@@ -53,7 +53,7 @@ import {
   type SnapshotMsg,
   type SpawnMsg,
   type WeaponInput,
-  applyDowned, applyMounted, mgClampAim, MG, NOT_WIRE, DEEP_MUD, applyMud, inDeepMud, SHELL_WHISTLE, BUY_HOLD, ZOMBIES_NADES, AIRDROP,
+  applyDowned, applyMounted, mgClampAim, MG, NOT_WIRE, throughMapWire, DEEP_MUD, applyMud, inDeepMud, SHELL_WHISTLE, BUY_HOLD, ZOMBIES_NADES, AIRDROP,
   BOT_WORDS, CHEAT_GUNS, KICKED_CODE, SPEED_RANGE, commandsFor, findCommand, findGun, noCheats, parseCommand, type CheatFlags, type LoadoutIds as Ids } from '@blockops/shared';
 
 const NO_HIDDEN_NADES: readonly string[] = [];
@@ -830,6 +830,7 @@ export class Game {
         this.shellArcs.onDistant = (x, y, z) => this.sfx.distantGun(x, y, z);
         this.scene.add(this.shellArcs.group);
         this.zworld.attachPhysics(physics.world);
+        physics.shotPass = throughMapWire(physics.world); // (rounds go through the map's wire in Zombies)
         // Zombies now we know it: off the empty slot 1, onto the pistol.
         if (this.s) this.selectSlot(this.wantSlot, true);
         // Airdrops: the plane's drone along its 1 km pass (over the drop spot halfway), and the crate thudding down.
@@ -877,7 +878,10 @@ export class Game {
     net.onZDownedList = (m) => (this.zDownedIds = Array.isArray(m) ? m : []);
     net.onZOver = (m) => this.zhud.onOver(m);
     net.onZExposed = (m) => this.zhud.setExposed(m[0] === 1);
-    net.onZBarrage = (m) => this.zhud.setBarrage(m[0] ?? 0);
+    net.onZBarrage = (m) => {
+      this.zhud.setBarrage(m[0] ?? 0);
+      if (this.zworld) this.zworld.barrageUntil = (m[0] ?? 0) > 0 ? performance.now() + (m[0] ?? 0) * 1000 : 0;
+    };
     net.onZFog = (m) => this.zworld?.onFog(m);
     net.onZMg = (m) => {
       this.lastZMg = m;
@@ -2439,7 +2443,7 @@ export class Game {
     const r = this.railRay;
     r.origin.x = from.x; r.origin.y = from.y; r.origin.z = from.z;
     r.dir.x = dir.x; r.dir.y = dir.y; r.dir.z = dir.z;
-    const hit = s.physics.world.castRayAndGetNormal(r, 120, true, undefined, NOT_WIRE, s.player.colliderHandle);
+    const hit = s.physics.world.castRayAndGetNormal(r, 120, true, undefined, NOT_WIRE, s.player.colliderHandle, undefined, s.physics.shotPass);
     out.copy(from).addScaledVector(dir, hit ? hit.timeOfImpact : 120);
     if (hit && normal) normal.set(hit.normal.x, hit.normal.y, hit.normal.z);
     return hit ? hit.timeOfImpact : -1;

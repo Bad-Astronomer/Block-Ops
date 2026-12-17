@@ -20,6 +20,8 @@ export interface Block {
   noCollide?: boolean;
   /** Collider only (not drawn): the shape under a model prop. */
   hidden?: boolean;
+  /** A barbed-wire collider (hidden; the map's `wires` draw it). Zombies lets bullets through it (throughMapWire). */
+  wire?: boolean;
   /**
    * Faces that can never be seen (bit `1 << f`, faces in LM_FACES order: +X −X +Y −Y +Z −Z). They are not drawn and
    * get one lightmap texel. When set, it replaces the default guess (undersides at or below the ground are hidden).

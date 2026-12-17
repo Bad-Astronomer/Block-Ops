@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { MG, MG_POSTS, mgStep, type MgHeat } from '@blockops/shared';
+import { MG, MG_POSTS, mgStep, type MgHeat, type MgPostDef } from '@blockops/shared';
 
 /**
  * The north's mounted machine guns on the client (owner, 2026-12-16; shared MG / MG_POSTS): a water-cooled gun on a
- * tripod behind a low sandbag wall, one at the back of each north comm trench. Broken (barrel down, no belt) until
+ * tripod on the north front line's parapet, the gunner on a platform of ammo boxes behind it (owner, 2026-12-17). Broken (slewed round and slumped on the bags, no belt) until
  * someone repairs it. The gun turns to where its gunner looks, kicks when it fires and its jacket glows as it heats.
  * Server truth comes in 'zmg'; the gunner's own client fires it at once (the same heat model, mgStep) and the server
  * does the hitting.
@@ -24,7 +24,7 @@ interface MgParts {
   pitch: number;
 }
 
-const BROKEN = { yaw: 0.35, pitch: -0.42 };
+const BROKEN = { yaw: 0.45, pitch: -0.06 }; // (slumped on the parapet's bags)
 const MUZZLE_Z = -0.86;
 
 export class MachineGuns {
@@ -41,10 +41,11 @@ export class MachineGuns {
 
   constructor() {
     this.parts = MG_POSTS.map((post) => {
-      const p = buildGun();
+      const p = buildGun(post);
       p.root.position.set(post.p[0], post.p[1], post.p[2]);
       p.root.rotation.y = post.yaw;
       this.group.add(p.root);
+      this.group.add(buildPlatform(post));
       return p;
     });
     this.parts.forEach((_, i) => this.pose(i));
@@ -154,10 +155,10 @@ function wrap(a: number): number {
 }
 
 /**
- * A water-cooled machine gun on a tripod (forward = −z, the pivot at the origin, the trench floor MG_POSTS' height
- * below), behind a low wall of sandbags.
+ * A water-cooled machine gun on a tripod (forward = −z, the pivot at the origin): the front legs on the parapet, the
+ * back one on the gunner's platform (MgPostDef front / back).
  */
-function buildGun(): MgParts {
+function buildGun(post: MgPostDef): MgParts {
   const root = new THREE.Group();
   const steel = new THREE.MeshLambertMaterial({ color: 0x2a2c30 });
   const steelLt = new THREE.MeshLambertMaterial({ color: 0x3c3f44 });
@@ -165,8 +166,6 @@ function buildGun(): MgParts {
   const wood = new THREE.MeshLambertMaterial({ color: 0x4a3a2a });
   const brass = new THREE.MeshLambertMaterial({ color: 0x8a7440 });
   const olive = new THREE.MeshLambertMaterial({ color: 0x4d5238 });
-  const bag = new THREE.MeshLambertMaterial({ color: 0x77694c });
-  const bagDk = new THREE.MeshLambertMaterial({ color: 0x5e5340 });
   const box = (parent: THREE.Object3D, w: number, h: number, d: number, mat: THREE.Material, x: number, y: number, z: number) => {
     const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
     m.position.set(x, y, z);
@@ -181,19 +180,10 @@ function buildGun(): MgParts {
     parent.add(m);
     return m;
   };
-  const floor = -(MG_POSTS[0]!.p[1] - MG_POSTS[0]!.seat[1]);
-  // Sandbags: a low wall in front of the tripod, two courses, staggered.
-  for (let row = 0; row < 2; row++) {
-    for (let k = 0; k < (row ? 3 : 4); k++) {
-      const x = -0.66 + (row ? 0.22 : 0) + k * 0.44;
-      const b = box(root, 0.42, 0.2, 0.3, (k + row) % 2 ? bag : bagDk, x, floor + 0.1 + row * 0.19, -0.72 + (row ? 0.03 : 0));
-      b.rotation.y = (k % 2 ? 1 : -1) * 0.05;
-    }
-  }
-  // Tripod: a head under the pivot and three legs to the floor (two forward, one back).
+  // Tripod: a head under the pivot and three legs (two forward, splayed on the parapet; one back, down to the platform).
   box(root, 0.14, 0.1, 0.14, steel, 0, -0.1, 0);
-  for (const [lx, lz] of [[-0.42, -0.4], [0.42, -0.4], [0, 0.55]] as const) {
-    const top = new THREE.Vector3(0, -0.12, 0), foot = new THREE.Vector3(lx, floor, lz);
+  for (const [lx, lz, fy] of [[-0.42, -0.4, post.front], [0.42, -0.4, post.front], [0, 0.55, post.back]] as const) {
+    const top = new THREE.Vector3(0, -0.12, 0), foot = new THREE.Vector3(lx, fy - post.p[1], lz);
     const len = top.distanceTo(foot);
     const leg = new THREE.Mesh(new THREE.BoxGeometry(0.045, len, 0.045), steelLt);
     leg.position.copy(top).add(foot).multiplyScalar(0.5);
@@ -234,6 +224,40 @@ function buildGun(): MgParts {
   flash.add(side);
   tilt.add(flash);
   return { root, turn, tilt, belt, jacket, flash, flashT: 0, kick: 0, yaw: BROKEN.yaw, pitch: BROKEN.pitch };
+}
+
+/** The gunner's platform: ammo boxes stacked up the fire step, planks on top (MgPostDef.platform, solid on the server). */
+function buildPlatform(post: MgPostDef): THREE.Group {
+  const g = new THREE.Group();
+  const [x0, y0, z0, x1, y1, z1] = post.platform;
+  const crate = new THREE.MeshLambertMaterial({ color: 0x5a4a34 });
+  const crateDk = new THREE.MeshLambertMaterial({ color: 0x46392a });
+  const plank = new THREE.MeshLambertMaterial({ color: 0x6a5238 });
+  const stencil = new THREE.MeshLambertMaterial({ color: 0x2c2a24 });
+  // Boxes in courses of 0.4 m, two across, alternating shades, each a touch off square.
+  const rows = Math.round((y1 - y0) / 0.4);
+  const h = (y1 - y0) / rows;
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < 2; c++) {
+      const w = (x1 - x0) / 2 - 0.02, d = z1 - z0 - 0.04;
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h - 0.02, d), (r + c) % 2 ? crate : crateDk);
+      m.position.set(x0 + (c + 0.5) * ((x1 - x0) / 2), y0 + (r + 0.5) * h, (z0 + z1) / 2);
+      m.rotation.y = ((r * 7 + c * 3) % 5 - 2) * 0.006;
+      g.add(m);
+      // A dark stencil band on the face towards the trench.
+      const s = new THREE.Mesh(new THREE.BoxGeometry(w * 0.6, 0.05, 0.01), stencil);
+      s.position.set(m.position.x, m.position.y + 0.04, z0 + 0.015);
+      g.add(s);
+    }
+  }
+  // Planks across the top.
+  const n = Math.max(1, Math.round((z1 - z0) / 0.24));
+  for (let k = 0; k < n; k++) {
+    const p = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0 + 0.06, 0.035, (z1 - z0) / n - 0.03), plank);
+    p.position.set((x0 + x1) / 2, y1 + 0.017, z0 + (k + 0.5) * ((z1 - z0) / n));
+    g.add(p);
+  }
+  return g;
 }
 
 /** Rounds per second, for the client's own sound pacing (MG.rpm). */

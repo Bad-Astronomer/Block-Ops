@@ -163,7 +163,7 @@ export const FIRE_STEPS: readonly (readonly [number, number, number, number, num
 /** Zombies-only solid map pieces (the fire steps) added to a physics world: the server's, the client's, the nav's. */
 export function addZombieMapPieces(world: RAPIER.World): RAPIER.RigidBody {
   const body = world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
-  for (const [x0, y0, z0, x1, y1, z1] of [...FIRE_STEPS, GENERATOR.box]) {
+  for (const [x0, y0, z0, x1, y1, z1] of [...FIRE_STEPS, GENERATOR.box, ...MG_POSTS.map((m) => m.platform), ...NORTH_FLANKS, ...NORTH_BRIDGE_BLOCKS]) {
     world.createCollider(
       RAPIER.ColliderDesc.cuboid((x1 - x0) / 2, (y1 - y0) / 2, (z1 - z0) / 2).setTranslation((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2).setFriction(0).setCollisionGroups(MAP_GROUPS),
       body,
@@ -348,12 +348,9 @@ export const MUDLINE_ZOMBIES: ZombiesLayout = {
     // by the saps). The dead break in there and come along the line; the exit gates are the other ways in.
     { x: -24.5, z: 24, y: 0, ground: -1 }, // (on the corner's solid ground: the map fills in a metre of fire step for it)
     { x: 25, z: 23, y: 0, ground: -1 },
-    // The north side, the same barricades mirrored (owner, 2026-12-16: after the Crossing the fight moves there, and the
-    // dead only ever come in at a barricade).
-    { x: -10, z: -36, y: 0, ground: 1 },
-    { x: 3.5, z: -36, y: 0, ground: 1 },
-    { x: -5, z: -41, y: 0, ground: -1 },
-    { x: 5, z: -41, y: 0, ground: -1 },
+    // The north side: the front line's two corners, mirrored (owner, 2026-12-16: after the Crossing the fight moves
+    // there, and the dead only ever come in at a barricade). The north spawn trench has none (owner, 2026-12-17: the
+    // dead come only from the south now, and NORTH_FLANKS keeps them off the ground behind the front line).
     { x: -24.5, z: -24, y: 0, ground: 1 },
     { x: 25, z: -23, y: 0, ground: 1 },
   ],
@@ -387,8 +384,9 @@ export const MUDLINE_ZOMBIES: ZombiesLayout = {
 if (MUDLINE_ZOMBIES.gates.length > 31) throw new Error(`${MUDLINE_ZOMBIES.gates.length} gates: the 'zstate' mask holds 31`);
 
 /**
- * Mounted machine guns (owner, 2026-12-16; ZOMBIES.md → Waves 6–9): one at the back of each north comm trench, aimed up
- * it at the front line. Broken until someone repairs one (hold E `repairHold` s, `repairCost` points; from wave
+ * Mounted machine guns (owner, 2026-12-16; ZOMBIES.md → Waves 6–9): three on the north front line's fire steps, out over
+ * the parapet across no-man's-land (owner, 2026-12-17; they were at the back of the comm trenches, aimed up them at
+ * the front line: one zombie missed and you were dead). Broken until someone repairs one (hold E `repairHold` s, `repairCost` points; from wave
  * `fromWave`, or once the south is sealed); then a tap of E gets you on (you're stood behind it, can't move, and look
  * round only within `arc` either side and `pitch` [down, up]) and another gets you off. Endless ammo but it heats up:
  * `heatPerShot` a round (1 = too hot), cooling by `cool` a second once you've let go for `coolDelay` s; too hot, it
@@ -398,7 +396,7 @@ if (MUDLINE_ZOMBIES.gates.length > 31) throw new Error(`${MUDLINE_ZOMBIES.gates.
 export const MG = {
   fromWave: 6, repairCost: 750, repairHold: 1.5, rpm: 600, damage: 50, headMul: 2, pierce: 2, falloff: 0.75, spread: 0.012, range: 90,
   heatPerShot: 1 / 45, cool: 0.35, coolDelay: 0.25, overCool: 0.45,
-  arc: (40 * Math.PI) / 180, pitch: [(-25 * Math.PI) / 180, (18 * Math.PI) / 180] as const,
+  arc: (62 * Math.PI) / 180, pitch: [(-25 * Math.PI) / 180, (18 * Math.PI) / 180] as const,
   /** How close to its seat (m) you have to be to use it, and how far you can be pushed off it before you're off. */
   reach: 1.4, leave: 0.8,
   /** How far round from the gun's line you can be looking and still get on it (rad): anything but looking back at the door behind it. */
@@ -412,18 +410,63 @@ export interface MgPostDef {
   yaw: number;
   /** Where the gunner stands (feet). */
   seat: [number, number, number];
+  /** Where the tripod stands: the front legs' feet (y, on the parapet) and the back leg's (y, on the platform). */
+  front: number;
+  back: number;
+  /** The gunner's platform: a solid box [x0, y0, z0, x1, y1, z1] (ammo boxes stacked on the fire step). */
+  platform: [number, number, number, number, number, number];
 }
-/** One a comm trench, near its north end (the spawn trench door is behind it), pointing up it (+z) at the front line. */
-export const MG_POSTS: readonly MgPostDef[] = [-14, -1, 12].map((x0) => ({
-  p: [x0 + 1, -2 + PLAYER_EYE - 0.42, -33.15] as [number, number, number],
-  yaw: Math.PI,
-  seat: [x0 + 1, -2, -34.25] as [number, number, number],
-}));
+/**
+ * The north front line's guns (owner, 2026-12-17): on the fire steps of the bays between the exits (west, middle
+ * beside the tunnel landing, east; clear of the bridges and of the dead trees out front), pointing out over the parapet (+z) at no-man's-land and the
+ * gas beyond. The gunner stands on a platform 0.4 m up the fire step (MG_PLATFORM_UP) so the barrel clears the
+ * parapet's sandbags (0.3 m): eyes 0.82 m over the ground. `fr`: the bay's fire-step row (mudline's fireRow).
+ */
+const MG_PLATFORM_UP = 0.4;
+const FIRE_STEP_TOP = -1.2;
+const PARAPET_TOP = 0.3;
+export const MG_POSTS: readonly MgPostDef[] = ([[-13, -25], [-2.9, -25], [13.2, -24]] as const).map(([x, fr]) => {
+  const top = FIRE_STEP_TOP + MG_PLATFORM_UP;
+  return {
+    p: [x, top + PLAYER_EYE - 0.34, fr + 1.05] as [number, number, number], // (the tripod's head just over the bags)
+    yaw: Math.PI,
+    seat: [x, top, fr + 0.3] as [number, number, number],
+    front: PARAPET_TOP,
+    back: top,
+    platform: [x - 0.55, -2, fr - 0.4, x + 0.55, top, fr + 1] as [number, number, number, number, number, number],
+  };
+});
 
-/** Can someone at `feet` use machine gun `i` (stand at its seat)? */
+/**
+ * The north front line's flanks (owner, 2026-12-17: after the Crossing the dead come only from the south): a wall of
+ * sandbags and wire from each end of the line out past the map's edge, so nothing walks round the line onto the ground
+ * behind it (the comm trenches, the north spawn trench). Solid for everyone. Boxes [x0, y0, z0, x1, y1, z1].
+ */
+export const NORTH_FLANKS: readonly (readonly [number, number, number, number, number, number])[] = [
+  [-36, -0.5, -27.4, -29.9, 1.5, -26.6],
+  [29.9, -0.5, -25.9, 36, 1.5, -25.1],
+];
+/**
+ * …and a knife rest (a timber X-frame strung with wire) across each bridge over the north front line, at its
+ * no-man's-land end over the fire step: the dead walked over the bridges (the lip wire only stops players). Mudline's
+ * FRONT_BRIDGES (x) and the bay's fire-step row there.
+ */
+export const NORTH_BRIDGE_BLOCKS: readonly (readonly [number, number, number, number, number, number])[] = [-15, -4.5, 4, 15].map((x) => {
+  const fr = Math.floor((x + 30) / 6) % 2 === 0 ? -25 : -24;
+  return [x - 0.75, 0, fr + 0.5, x + 0.75, 1.5, fr + 1] as const;
+});
+
+/**
+ * Where the dead come from once the south is sealed (owner, 2026-12-17): only the south, out of the craters in the
+ * north half of no-man's-land in front of the wire (`z`), or out of the gas wall (`gas`: just inside it, so they
+ * walk out of the green). Gassers always come out of the gas (the cloud made them).
+ */
+export const NORTH_SPAWN = { z: [-17, 11] as const, gas: [7.7, 11.4] as const }; // (the gas wall: CROSSING.to, 6.9)
+
+/** Can someone at `feet` use machine gun `i` (at its seat, or below it on the trench floor behind its platform)? */
 export function atMg(i: number, feet: { x: number; y: number; z: number }, r: number = MG.reach): boolean {
   const s = MG_POSTS[i]!.seat;
-  return Math.hypot(feet.x - s[0], feet.z - s[2]) <= r && Math.abs(feet.y - s[1]) < 0.8;
+  return Math.hypot(feet.x - s[0], feet.z - s[2]) <= r && Math.abs(feet.y - s[1]) < 1.3; // (1.2 m: from the trench floor behind the platform)
 }
 /**
  * The machine gun someone at `feet` looking along `yaw` can use, or −1: at its seat and facing the way it points

@@ -53,10 +53,24 @@ export function blockQuat(b: Block) {
 }
 
 /** Create a Rapier world containing the map's static colliders. Call `initPhysics()` first. */
+/** The map's barbed-wire colliders per map world (blocks marked `wire`). */
+const MAP_WIRE = new WeakMap<RAPIER.World, Set<number>>();
+/**
+ * Zombies (owner, 2026-12-17): bullets go through the map's barbed wire, as they do through the Zombies wire (it stops
+ * walking, not rounds; from the north front line's guns every round stopped in the belt 5 m out). A ray predicate for
+ * shots in a map world (undefined if it has no wire). Players and the horde's paths still go round it.
+ */
+export function throughMapWire(world: RAPIER.World): ((c: RAPIER.Collider) => boolean) | undefined {
+  const s = MAP_WIRE.get(world);
+  return s?.size ? (c) => !s.has(c.handle) : undefined;
+}
+
 export function createMapWorld(map: MapDef): RAPIER.World {
   // Gravity is applied by our own movement code, not by Rapier.
   const world = new RAPIER.World({ x: 0, y: 0, z: 0 });
   const body = world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
+  const wire = new Set<number>();
+  MAP_WIRE.set(world, wire);
   for (const b of map.blocks) {
     if (b.noCollide) continue;
     const desc = RAPIER.ColliderDesc.cuboid(b.s[0] / 2, b.s[1] / 2, b.s[2] / 2)
@@ -64,7 +78,8 @@ export function createMapWorld(map: MapDef): RAPIER.World {
       .setRotation(blockQuat(b))
       .setFriction(0)
       .setCollisionGroups(MAP_GROUPS);
-    world.createCollider(desc, body);
+    const c = world.createCollider(desc, body);
+    if (b.wire) wire.add(c.handle);
   }
   world.step(); // build the query structures
   return world;

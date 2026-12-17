@@ -13,6 +13,8 @@ export class Physics {
   private overlays: [number, number, number, number, number, Surface][] = [];
   private downRay = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: -1, z: 0 });
   private isMap = (c: RAPIER.Collider) => this.surfaces.has(c.handle);
+  /** Zombies: shots go through the map's barbed wire (shared throughMapWire); undefined otherwise. */
+  shotPass: ((c: RAPIER.Collider) => boolean) | undefined;
 
   private constructor(map: MapDef) {
     this.world = createMapWorld(map);

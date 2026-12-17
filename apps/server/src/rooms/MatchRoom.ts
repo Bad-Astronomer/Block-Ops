@@ -122,7 +122,7 @@ import {
 import { Cheats } from './Cheats.ts';
 import { SkinRelay } from './skins.ts';
 import { BotBrain, type BotHost } from '../bots/BotBrain.ts';
-import { navFor } from '@blockops/shared';
+import { navFor, throughMapWire } from '@blockops/shared';
 import { BOT_NAMES, BOT_PROFILES, BOT_SKILL_IDS, pickBotLoadout, type BotSkillId } from '../bots/profiles.ts';
 import { ZombieTest, ZOMBIE_HEADSHOT, ZOMBIE_HEADSHOT_BY_CLASS } from './ZombieTest.ts';
 
@@ -325,6 +325,8 @@ export class MatchRoom extends Room {
   private botHost: BotHost | null = null;
   /** Zombies test mode (dev server only, TRD-006): the horde, waves, zombie hits. */
   private zombies: ZombieTest | null = null;
+  /** Zombies: shots go through the map's barbed wire (throughMapWire); undefined otherwise. */
+  private wirePass: ((c: RAPIER.Collider) => boolean) | undefined;
   private zsnapN = 0;
   private pathBudget = 0;
   /** Dev: server tick cost with bots (logged every 30 s). */
@@ -352,6 +354,7 @@ export class MatchRoom extends Room {
     this.nades = new GrenadeSim(this.world);
     this.areas = new AreaSim(this.world);
     if (zmode) {
+      this.wirePass = throughMapWire(this.world);
       this.zombies = new ZombieTest(this.world, this.map, {
         targets: () => {
           const out: { id: number; x: number; y: number; z: number }[] = [];
@@ -1311,7 +1314,7 @@ export class MatchRoom extends Room {
     const z = this.zombies;
     if (!z) return;
     const ray = new RAPIER.Ray(eye, dir);
-    const mapHit = this.world.castRayAndGetNormal(ray, MG.range, true, undefined, PLAYER_MOVE_FILTER);
+    const mapHit = this.world.castRayAndGetNormal(ray, MG.range, true, undefined, PLAYER_MOVE_FILTER, undefined, undefined, this.wirePass);
     const mapT = mapHit ? mapHit.timeOfImpact : MG.range;
     const hits = z.rayHitAll(eye, dir, mapT, MG.pierce);
     const endT = hits.length ? hits[hits.length - 1]!.t : mapT;
@@ -1442,7 +1445,7 @@ export class MatchRoom extends Room {
     meleePad = 0.15,
   ) {
     const ray = new RAPIER.Ray(eye, dir);
-    const mapHit = this.world.castRayAndGetNormal(ray, range, true, undefined, PLAYER_MOVE_FILTER);
+    const mapHit = this.world.castRayAndGetNormal(ray, range, true, undefined, PLAYER_MOVE_FILTER, undefined, undefined, this.wirePass);
     const mapT = mapHit ? mapHit.timeOfImpact : range;
     const t = Math.max(this.serverTick - COMBAT.maxRewindTicks, Math.min(this.serverTick, renderTick || this.serverTick));
 

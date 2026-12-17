@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { MG, MG_POSTS, mgAt, gateCost, CROSSING, atGenerator, POWER_DEAD, POWER_READY, POWER_ON, GENERATOR, FRONT_BELT, exitGates, groundHeight, useDistance, AIRDROP, BREACH, CRATE, FIRE_STEPS, crateCost, aimedWallBuy, wallGunCentre, MUDLINE, MUDLINE_LIP_WIRE, MUDLINE_LIP_WIRE_BRIDGE, MUDLINE_LIP_WIRE_LOW, MUDLINE_ZOMBIES, RAPIER, USE_RANGE, WEAPONS, addLipWire, addZombieMapPieces, breachToRepair, gateGroups, type BreachDef, type GateDef, type WallBuyDef, type ZombiesLayout } from '@blockops/shared';
+import { NORTH_FLANKS, NORTH_BRIDGE_BLOCKS, MG, MG_POSTS, mgAt, gateCost, CROSSING, atGenerator, POWER_DEAD, POWER_READY, POWER_ON, GENERATOR, FRONT_BELT, exitGates, groundHeight, useDistance, AIRDROP, BREACH, CRATE, FIRE_STEPS, crateCost, aimedWallBuy, wallGunCentre, MUDLINE, MUDLINE_LIP_WIRE, MUDLINE_LIP_WIRE_BRIDGE, MUDLINE_LIP_WIRE_LOW, MUDLINE_ZOMBIES, RAPIER, USE_RANGE, WEAPONS, addLipWire, addZombieMapPieces, breachToRepair, gateGroups, type BreachDef, type GateDef, type WallBuyDef, type ZombiesLayout } from '@blockops/shared';
 import { WEAPON_MATERIAL, loadWeaponModel } from '../render/WeaponModels.ts';
 import { visualFor } from './WeaponCatalog.ts';
 import { enableFlashlights, pointLights } from '../render/Flashlights.ts';
@@ -55,6 +55,8 @@ export class ZombiesWorld {
   private fog: GasWall | null = null;
   /** Between waves (set by Game): the exits stay shut (owner, 2026-12-16). */
   between = true;
+  /** When the end-of-wave barrage lands (performance.now() ms; 0: none coming): the exits stay open till then. */
+  barrageUntil = 0;
   /** The north's machine guns (owner, 2026-12-16). */
   readonly mgs = new MachineGuns();
   /** Your player id (set by Game): whether you're on a gun. */
@@ -104,6 +106,54 @@ export class ZombiesWorld {
         const slat = new THREE.Mesh(new THREE.BoxGeometry((x1 - x0) / n - 0.05, 0.04, z1 - z0 - 0.04), k % 2 ? wood : dark);
         slat.position.set(x0 + (k + 0.5) * ((x1 - x0) / n), y1 + 0.02, (z0 + z1) / 2);
         this.group.add(slat);
+      }
+    }
+    // The north front line's flanks (owner, 2026-12-17): a sandbag wall with wire strung on pickets along its top.
+    const strand = new THREE.MeshLambertMaterial({ color: 0x2e2f33 });
+    for (const [x0, y0, z0, x1, y1, z1] of NORTH_FLANKS) {
+      const len = x1 - x0, zc = (z0 + z1) / 2, wallTop = y1 - 0.5;
+      for (let r = 0, y = y0; y < wallTop - 0.01; r++, y += 0.25) {
+        const n = Math.ceil(len / 0.7);
+        for (let k = 0; k < n; k++) {
+          const b = new THREE.Mesh(new THREE.BoxGeometry(len / n - 0.04, 0.24, z1 - z0 - (r % 2) * 0.06), (k + r) % 2 ? mats.bag : mats.bagDark);
+          b.position.set(x0 + (k + 0.5 + (r % 2) * 0.25) * (len / n) - (r % 2) * 0.1, y + 0.12, zc);
+          b.rotation.y = ((k * 5 + r * 3) % 7 - 3) * 0.012;
+          this.group.add(b);
+        }
+      }
+      for (let x = x0 + 0.3; x < x1; x += 1.2) {
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.07, y1 - wallTop + 0.15, 0.07), dark);
+        post.position.set(x, wallTop + (y1 - wallTop) / 2 - 0.05, zc);
+        post.rotation.z = (Math.round(x * 7) % 3 - 1) * 0.06;
+        this.group.add(post);
+      }
+      for (const [h, dz] of [[0.12, -0.12], [0.3, 0.1], [0.46, 0]] as const) {
+        const w = new THREE.Mesh(new THREE.BoxGeometry(len, 0.015, 0.015), strand);
+        w.position.set((x0 + x1) / 2, wallTop + h, zc + dz);
+        this.group.add(w);
+      }
+    }
+    // Knife rests across the north bridges: two timber X-frames, a ridge pole, wire wound between.
+    for (const [x0, y0, z0, x1, y1, z1] of NORTH_BRIDGE_BLOCKS) {
+      const zc = (z0 + z1) / 2, h = y1 - y0, legLen = Math.hypot(h, z1 - z0 + 0.4);
+      const ends = [x0 + 0.12, x1 - 0.12];
+      for (const x of ends) {
+        for (const s of [-1, 1]) {
+          const leg = new THREE.Mesh(new THREE.BoxGeometry(0.08, legLen, 0.08), dark);
+          leg.position.set(x, y0 + h / 2, zc);
+          leg.rotation.x = s * Math.atan2(z1 - z0 + 0.4, h);
+          this.group.add(leg);
+        }
+      }
+      const ridge = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, 0.08, 0.08), wood);
+      ridge.position.set((x0 + x1) / 2, y0 + h * 0.62, zc);
+      this.group.add(ridge);
+      for (let k = 0; k < 7; k++) {
+        const t = k / 6;
+        const w = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0 - 0.1, 0.015, 0.015), strand);
+        w.position.set((x0 + x1) / 2, y0 + 0.15 + t * (h - 0.3), zc + Math.sin(t * Math.PI * 2.5) * 0.28 * (1 - Math.abs(t - 0.62)));
+        w.rotation.x = Math.sin(k * 1.7) * 0.3;
+        this.group.add(w);
       }
     }
     // Breaches: a barricade standing on the lip in a gap in the wire. Two heavy posts and planks nailed across them
@@ -387,6 +437,7 @@ export class ZombiesWorld {
     const g = this.layout.gates[gate]!;
     const e = this.exitIdx.indexOf(gate);
     if (e >= 0 && this.between && !this.exitOpen[e]) return { key: '', text: 'The way up stays shut between waves', ok: false, kind: 'use', sub: 'Exit gate' };
+    if (e >= 0 && this.exitBought[e] && this.exitOpen[e] && performance.now() < this.barrageUntil) return { key: '', text: 'Stays open until the shells land', ok: false, kind: 'use', sub: 'Exit gate' };
     if (e >= 0 && this.exitBought[e]) return { key: 'E', text: this.exitOpen[e] ? 'Close the gate' : 'Open the gate', ok: true, kind: 'use', sub: 'Exit gate' };
     const cost = gateCost(this.layout, gate, (j) => !!this.open[j]); // (the north's doors get dearer each time)
     return { key: 'Hold E', text: g.prompt, cost, ok: points >= cost, hold: true, kind: 'area', tag: e >= 0 ? 'WAY OUT' : 'NEW AREA' };

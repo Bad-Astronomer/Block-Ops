@@ -69,7 +69,8 @@ through the north trenches, call for extraction, and kill the boss up top while 
 - Up the **north tunnel** into the **north front line** (also a fortress: two corner barricades, exit gates).
 - **Each door after the Crossing costs more than the last** (owner had 5–7k points by waves 6–8): about
   1,500 → 2,500 → 4,000 → 6,000 for the door into the north spawn trench. Tune after a playtest.
-- **Mounted machine guns** in the north comm trenches, aimed up the trench at the front line: endless ammo (they
+- **Mounted machine guns** on the north front line's fire steps, out over no-man's-land (decision 82; they were in the
+  comm trenches): endless ammo (they
   overheat). **Broken until repaired** (hold E, costs points) and only from **wave 6**. Meant to carry the squad up to
   about wave 9, when Brutes arrive and the doors get expensive.
 
@@ -674,6 +675,29 @@ Owner, 2026-12-16 (the break and the surface):
     **2,500**. **Endless ammo** like every pistol ("let's see"). Against the dead they do 0.56 of their damage (about
     17 a body shot up close): one body shot more than before on every small zombie, still a one-shot headshot on all
     of them up close (about 67; with range falloff that stops past ~17 m on a Shambler).
+82. Owner, 2026-12-17, after playing the north: **the machine guns move to the north front line, and after the
+    Crossing the dead come only from the south.** In the comm trenches one missed zombie was death, and with the rear
+    open the dead came from behind too (fine in a team, bad solo).
+    - **Three guns on the front line's fire steps** (bays between the exits, x −13, −2.9 and 13.2; clear of the bridges
+      and the dead trees out front), pointing out over the parapet at no-man's-land. The gunner stands on a platform of
+      ammo boxes 0.4 m up the fire step (so the barrel clears the parapet's sandbags), the tripod's front legs on the
+      parapet. Get on from the platform or the trench floor behind it. The swing is wider: **62° either side** (was 40°).
+      Repair, heat and damage unchanged.
+    - **Spawns after the south is sealed:** only out of the north half of no-man's-land in front of the wire (z −17 to
+      11) and out of the gas wall; **Gassers always walk out of the gas** (the cloud made them; they still start at
+      wave 6). Spawn distances become a preference there (from the north spawn trench everything is over 40 m away).
+    - **The ground behind the north front line is shut off:** a sandbag-and-wire wall at each end of the line (out past
+      the map's edge) and a knife rest across each of the four bridges over it (the dead walked over them; the lip wire
+      only stops players). Anything still up there when the south is sealed dies with the south. The north spawn
+      trench's four barricades are gone (nothing can reach them now): the dead get in only at the north front line's
+      two corners and any cut exits, and then up the comm trenches.
+    - **Bullets go through the map's barbed wire in Zombies** (found here: every round from the new guns stopped in the
+      belt 5 m out; from the fire steps nobody could hit past it either). It still stops players and the horde's paths.
+      TDM is unchanged.
+83. Owner, 2026-12-17 ("found out the hard way"): **the exits stay open through the barrage.** A gate shut at the
+    whistle left whoever was up top no way back in (no opening exits between waves). Now, when the barrage warning
+    sounds, every exit gate cut on your side swings open by itself and can't be shut ("Stays open until the shells
+    land"); the dead can't use them meanwhile. They shut when it lands, with everyone still up top dead.
 71. **No way up during the break.** An exit gate can't be opened or cut between waves ("The way up stays shut between
     waves"); closing one still works. The surface is only ever reached during a wave, under the guns.
 72. **The generator is the objective.** Once wave 5 is over the break doesn't count down (no ready-up either): the

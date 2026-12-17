@@ -55,6 +55,7 @@ interface Opt {
   noCollide?: boolean;
   hidden?: boolean;
   r?: V3;
+  wire?: boolean;
 }
 function ext(x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, surface: Surface, color: number, opt: Opt & { buried?: number } = {}) {
   const b: Block = {
@@ -66,6 +67,7 @@ function ext(x0: number, x1: number, y0: number, y1: number, z0: number, z1: num
   if (opt.r) b.r = opt.r;
   if (opt.noCollide) b.noCollide = true;
   if (opt.hidden) b.hidden = true;
+  if (opt.wire) b.wire = true;
   if (opt.buried !== undefined) b.buried = opt.buried;
   blocks.push(b);
 }
@@ -91,6 +93,7 @@ function mirrored(fn: () => void) {
     if (b.r) m.r = [-b.r[0], -b.r[1], b.r[2]];
     if (b.noCollide) m.noCollide = true;
     if (b.hidden) m.hidden = true;
+    if (b.wire) m.wire = true;
     // Mirroring swaps the +Z and −Z faces
     if (b.buried !== undefined) m.buried = (b.buried & 0b001111) | ((b.buried >> 4) & 1) << 5 | ((b.buried >> 5) & 1) << 4;
     blocks.push(m);
@@ -400,8 +403,8 @@ function ammo(x: number, z: number, y: number, yaw = 0) {
 function wire(ax: number, az: number, bx: number, bz: number, h = 1.0, fence = false) {
   wires.push({ a: [ax, az], b: [bx, bz], h, fence });
   const t = fence ? 0.3 : 0.7;
-  if (ax === bx) ext(ax - t / 2, ax + t / 2, 0, fence ? 8 : h, Math.min(az, bz), Math.max(az, bz), 'flat', C.deadwood, { hidden: true });
-  else ext(Math.min(ax, bx), Math.max(ax, bx), 0, fence ? 8 : h, az - t / 2, az + t / 2, 'flat', C.deadwood, { hidden: true });
+  if (ax === bx) ext(ax - t / 2, ax + t / 2, 0, fence ? 8 : h, Math.min(az, bz), Math.max(az, bz), 'flat', C.deadwood, { hidden: true, wire: !fence });
+  else ext(Math.min(ax, bx), Math.max(ax, bx), 0, fence ? 8 : h, az - t / 2, az + t / 2, 'flat', C.deadwood, { hidden: true, wire: !fence });
 }
 /** Lantern (Kenney) with its light. Very dim on this map. */
 function lantern(x: number, y: number, z: number, intensity = 1.4, range = 5) {
