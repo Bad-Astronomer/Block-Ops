@@ -318,6 +318,14 @@ export class PlayTablet {
     practice.type = 'button';
     practice.className = 'pt-practice';
     practice.innerHTML = `${ICON.target}<span><b>PRACTICE</b><small>Try the guns on straw dummies, on your own</small></span>`;
+    // A picture fading in over the empty right side (owner, 2026-12-17, like a Genshin name card): the practice map's.
+    const practiceMap = this.choice({ ...MODES[0]!, id: 'practice' as ModeId, maps: () => true }, false);
+    if (practiceMap) {
+      const art = document.createElement('i');
+      art.className = 'pt-practice-art';
+      art.style.backgroundImage = `url("${practiceMap.art}")`;
+      practice.prepend(art);
+    }
     practice.addEventListener('click', () => this.show('practice'));
     home.append(modes, practice);
     this.body.replaceChildren(home);

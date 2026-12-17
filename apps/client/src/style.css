@@ -1700,3 +1700,10 @@ img.icon-in { animation: icon-in 0.18s ease-out; }
 .tab-net.off .bars { opacity: 0.45; }
 .tab-net.off .x { stroke: #e0533f; }
 .tab-bar-r .tab-helpbtn { margin-left: 2px; }
+
+/* PRACTICE: the practice map's picture fading in over the right side (owner, 2026-12-17, like a Genshin name card). */
+.pt-practice { position: relative; overflow: hidden; }
+.pt-practice > svg, .pt-practice > span { position: relative; z-index: 1; }
+.pt-practice-art { position: absolute; top: 0; right: 0; bottom: 0; width: 70%; background: center 45% / cover no-repeat; opacity: 0.55; filter: saturate(0.75);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 60%); mask-image: linear-gradient(90deg, transparent, #000 60%); pointer-events: none; transition: opacity 0.15s, filter 0.15s; }
+.pt-practice:hover .pt-practice-art { opacity: 0.75; filter: saturate(0.95); }
