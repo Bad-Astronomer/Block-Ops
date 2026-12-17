@@ -912,6 +912,8 @@ export class ZombieTest {
     if (buy >= 0) {
       const w = this.layout.wallBuys[buy]!;
       const owned = p.loadoutIds[0] === w.weapon || p.loadoutIds[1] === w.weapon;
+      // Pistols never run dry in Zombies (the Twins: owner, 2026-12-17): once it's yours there's nothing to buy here.
+      if (owned && isPistol(w.weapon)) return null;
       if (this.pointsOf(p.id) < (owned ? Math.round(w.cost / 2) : w.cost)) return null;
       return { key: 'w' + buy, hold: BUY_HOLD, run: () => this.buyWall(p, buy) };
     }
@@ -1213,6 +1215,7 @@ export class ZombieTest {
     {
       const w = this.layout.wallBuys[buy]!;
       const owned = p.loadoutIds[0] === w.weapon || p.loadoutIds[1] === w.weapon;
+      if (owned && isPistol(w.weapon)) return; // (endless: nothing to refill)
       const cost = owned ? Math.round(w.cost / 2) : w.cost;
       if (owned && this.host.ammoFull(p.id, w.weapon)) return this.host.sendTo(p.id, 'notice', 'Your ammo is already full');
       if (this.pointsOf(p.id) < cost) return this.host.sendTo(p.id, 'notice', `You need ${cost} points`);
@@ -2173,4 +2176,10 @@ function surfaceNodes(world: RAPIER.World, nav: Horde['nav']): Int32Array {
     if (!lip) out.push(k);
   }
   return Int32Array.from(out);
+}
+
+/** Pistols have endless ammo in Zombies (MatchRoom.zFillAmmo). */
+function isPistol(id: string): boolean {
+  const d = WEAPONS[id];
+  return d?.kind === 'gun' && d.class === 'pistol';
 }

@@ -389,6 +389,8 @@ export class ZombiesWorld {
     if (aimed) {
       const name = WEAPONS[aimed.weapon]?.name ?? aimed.weapon;
       const has = owned.includes(aimed.weapon);
+      // Pistols never run dry (the Twins: owner, 2026-12-17): once it's yours there's nothing to buy (as the server).
+      if (has && isPistol(aimed.weapon)) return { key: '', text: `You have the ${name}`, ok: false, kind: 'ammo', sub: 'Endless ammo' };
       const cost = has ? Math.round(aimed.cost / 2) : aimed.cost;
       return { key: 'Hold E', text: has ? `${name} ammo` : `Buy the ${name}`, cost, ok: points >= cost, hold: true, kind: has ? 'ammo' : 'weapon', sub: has ? 'Ammo refill' : undefined };
     }
@@ -1656,4 +1658,10 @@ function planeModel(): THREE.Group {
   nav.position.set(-9.5, 0.3, -1);
   g.add(nav);
   return g;
+}
+
+/** Pistols have endless ammo in Zombies (MatchRoom.zFillAmmo). */
+function isPistol(id: string): boolean {
+  const d = WEAPONS[id];
+  return d?.kind === 'gun' && d.class === 'pistol';
 }

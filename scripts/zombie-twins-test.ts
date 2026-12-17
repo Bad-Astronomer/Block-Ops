@@ -83,6 +83,10 @@ await wait(0.3);
 await holdE('buy the Twins', 0.9);
 check('the Twins cost 2,500', spends[spends.length - 1] === 2500);
 check('the Twins are in slot 2', loadout[1] === 'twins');
+// Owned: endless ammo, so holding E on the wall again buys nothing (owner, 2026-12-17: it offered a refill).
+const n0 = spends.length;
+await holdE('hold E on the Twins again', 0.9);
+check('nothing to buy once they are yours', spends.length === n0);
 // Out of the north door and up the tunnel, firing ahead (the wave's dead come down it).
 slot = 1;
 await walk(0, -5.2);
