@@ -163,7 +163,7 @@ export const FIRE_STEPS: readonly (readonly [number, number, number, number, num
 /** Zombies-only solid map pieces (the fire steps) added to a physics world: the server's, the client's, the nav's. */
 export function addZombieMapPieces(world: RAPIER.World): RAPIER.RigidBody {
   const body = world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
-  for (const [x0, y0, z0, x1, y1, z1] of [...FIRE_STEPS, GENERATOR.box, ...MG_POSTS.map((m) => m.platform), ...NORTH_FLANKS, ...NORTH_BRIDGE_BLOCKS]) {
+  for (const [x0, y0, z0, x1, y1, z1] of [...FIRE_STEPS, GENERATOR.box, ...MG_POSTS.flatMap((m) => [m.platform, m.step, m.nest]), ...NORTH_FLANKS, ...NORTH_BRIDGE_BLOCKS]) {
     world.createCollider(
       RAPIER.ColliderDesc.cuboid((x1 - x0) / 2, (y1 - y0) / 2, (z1 - z0) / 2).setTranslation((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2).setFriction(0).setCollisionGroups(MAP_GROUPS),
       body,
@@ -398,7 +398,7 @@ export const MG = {
   heatPerShot: 1 / 45, cool: 0.35, coolDelay: 0.25, overCool: 0.45,
   arc: (62 * Math.PI) / 180, pitch: [(-25 * Math.PI) / 180, (18 * Math.PI) / 180] as const,
   /** How close to its seat (m) you have to be to use it, and how far you can be pushed off it before you're off. */
-  reach: 1.4, leave: 0.8,
+  reach: 1.8, leave: 0.8, // (1.8: from the trench floor behind the gunner's step)
   /** How far round from the gun's line you can be looking and still get on it (rad): anything but looking back at the door behind it. */
   facing: (115 * Math.PI) / 180,
 } as const;
@@ -410,32 +410,37 @@ export interface MgPostDef {
   yaw: number;
   /** Where the gunner stands (feet). */
   seat: [number, number, number];
-  /** Where the tripod stands: the front legs' feet (y, on the parapet) and the back leg's (y, on the platform). */
-  front: number;
-  back: number;
-  /** The gunner's platform: a solid box [x0, y0, z0, x1, y1, z1] (ammo boxes stacked on the fire step). */
-  platform: [number, number, number, number, number, number];
+  /** The height (y) all three tripod feet stand at: the top of the parapet and of the nest behind it. */
+  feet: number;
+  /** Solid boxes [x0, y0, z0, x1, y1, z1]: the gunner's platform (ammo boxes up the fire step), the crate step behind it,
+   *  and the nest (sandbags filling the fire step's front edge up to the parapet's top, under the tripod's back leg). */
+  platform: Box6;
+  step: Box6;
+  nest: Box6;
 }
+type Box6 = [number, number, number, number, number, number];
 /**
  * The north front line's guns (owner, 2026-12-17): on the fire steps of the bays between the exits (west, middle
- * beside the tunnel landing, east; clear of the bridges and of the dead trees out front), pointing out over the parapet (+z) at no-man's-land and the
- * gas beyond. The gunner stands on a platform 0.4 m up the fire step (MG_PLATFORM_UP) so the barrel clears the
- * parapet's sandbags (0.3 m): eyes 0.82 m over the ground. `fr`: the bay's fire-step row (mudline's fireRow).
+ * on the tunnel landing's edge (clear of the next bridge's knife rest), east; clear of the bridges and of the dead trees out front), pointing out over the
+ * parapet (+z) at no-man's-land and the gas beyond. `fr`: the bay's fire-step row (mudline's fireRow).
+ * Polish round (owner: higher, the stand planted, a clear view): the gunner stands on ammo boxes 0.7 m up the fire
+ * step, eyes 1.12 m over the ground, above the fallen trunks and the wire coils out front (the lip wire's coils are
+ * cut away round each gun, the client's wire drawing: MG_WIRE_GAP); the gun is 0.36 m under the eye, 1 m ahead, its
+ * tripod's three feet all on one level sandbag top (the parapet's 0.3 m, and the nest filled up to it behind).
  */
-const MG_PLATFORM_UP = 0.4;
-const FIRE_STEP_TOP = -1.2;
+const MG_PLATFORM_TOP = -0.5;
 const PARAPET_TOP = 0.3;
-export const MG_POSTS: readonly MgPostDef[] = ([[-13, -25], [-2.9, -25], [13.2, -24]] as const).map(([x, fr]) => {
-  const top = FIRE_STEP_TOP + MG_PLATFORM_UP;
-  return {
-    p: [x, top + PLAYER_EYE - 0.34, fr + 1.05] as [number, number, number], // (the tripod's head just over the bags)
-    yaw: Math.PI,
-    seat: [x, top, fr + 0.3] as [number, number, number],
-    front: PARAPET_TOP,
-    back: top,
-    platform: [x - 0.55, -2, fr - 0.4, x + 0.55, top, fr + 1] as [number, number, number, number, number, number],
-  };
-});
+/** Half the width (m) of the gap cut in the wire coils in front of each gun. */
+export const MG_WIRE_GAP = 2.1;
+export const MG_POSTS: readonly MgPostDef[] = ([[-13, -25], [-2.35, -25], [12.7, -24]] as const).map(([x, fr]) => ({
+  p: [x, MG_PLATFORM_TOP + PLAYER_EYE - 0.36, fr + 1.15] as [number, number, number],
+  yaw: Math.PI,
+  seat: [x, MG_PLATFORM_TOP, fr + 0.15] as [number, number, number],
+  feet: PARAPET_TOP,
+  platform: [x - 0.6, -2, fr - 0.45, x + 0.6, MG_PLATFORM_TOP, fr + 0.5] as Box6,
+  step: [x - 0.42, -2, fr - 0.9, x + 0.42, -1.25, fr - 0.45] as Box6,
+  nest: [x - 0.7, -2, fr + 0.5, x + 0.7, PARAPET_TOP, fr + 1] as Box6, // (down to the floor: the middle one stands half over the tunnel landing)
+}));
 
 /**
  * The north front line's flanks (owner, 2026-12-17: after the Crossing the dead come only from the south): a wall of
@@ -466,7 +471,7 @@ export const NORTH_SPAWN = { z: [-17, 11] as const, gas: [7.7, 11.4] as const };
 /** Can someone at `feet` use machine gun `i` (at its seat, or below it on the trench floor behind its platform)? */
 export function atMg(i: number, feet: { x: number; y: number; z: number }, r: number = MG.reach): boolean {
   const s = MG_POSTS[i]!.seat;
-  return Math.hypot(feet.x - s[0], feet.z - s[2]) <= r && Math.abs(feet.y - s[1]) < 1.3; // (1.2 m: from the trench floor behind the platform)
+  return Math.hypot(feet.x - s[0], feet.z - s[2]) <= r && Math.abs(feet.y - s[1]) < 1.6; // (1.5 m: from the trench floor behind the platform)
 }
 /**
  * The machine gun someone at `feet` looking along `yaw` can use, or −1: at its seat and facing the way it points

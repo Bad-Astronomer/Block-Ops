@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { RAIL_PAIRS } from '../game/WeaponCatalog.ts';
-import { DEFAULT_GRENADES, DEFAULT_LOADOUT, PF, TICK_RATE, rayHitPlayer, snapSlot, type AttachmentSet, type HitZone, type LoadoutIds, type GrenadeIds, type RosterEntry, type SnapshotMsg } from '@blockops/shared';
+import { DEFAULT_GRENADES, DEFAULT_LOADOUT, PF, PLAYER, TICK_RATE, rayHitPlayer, snapSlot, type AttachmentSet, type HitZone, type LoadoutIds, type GrenadeIds, type RosterEntry, type SnapshotMsg } from '@blockops/shared';
 import { Character, type CharacterAnim } from '../render/character/Character.ts';
 import { skinStore } from './Skins.ts';
 import { NameTags, TAG_FAR_DIST } from '../ui/NameTags.ts';
@@ -212,6 +212,8 @@ export class RemotePlayers {
       // Dead players vanish (the cube burst plays instead); spawn-protected players shimmer.
       const protectedNow = (s.flags & PF.PROTECTED) !== 0;
       r.avatar.root.visible = !r.dead && !this.blown.has(r.id) && (!protectedNow || Math.sin(this.clock * 30) > -0.3);
+      if (this.mountGrips?.(r.id, this.gripL, this.gripR)) r.avatar.setMounted(this.gripL, this.gripR);
+      else r.avatar.setMounted(null);
       r.avatar.update(dt, this.pos, yaw, pitch, a.speed + (c.speed - a.speed) * t, r.crouched, (s.flags & PF.GROUNDED) !== 0, (s.flags & PF.SLIDING) !== 0, an);
       r.yaw = yaw;
       r.pitch = pitch;
@@ -266,11 +268,29 @@ export class RemotePlayers {
   }
 
   /** Visible lasers / switched-on lights of other players: emitter position, aim direction, rail id. */
+  /** Zombies: is player `id` on a machine gun (their torch then shines from their eyes along it). */
+  mounted: ((id: number) => boolean) | null = null;
+  /** Zombies: the grips (world) of the machine gun player `id` is on, into `l` / `r`; false if they're not on one. */
+  mountGrips: ((id: number, l: THREE.Vector3, r: THREE.Vector3) => boolean) | null = null;
+  private gripL = new THREE.Vector3();
+  private gripR = new THREE.Vector3();
+
   forEachRail(cb: (from: THREE.Vector3, dir: THREE.Vector3, railId: string, laser: boolean, light: boolean) => void) {
     for (const r of this.remotes.values()) {
       if (r.dead || !r.avatar.root.visible || (!r.laser && !r.light)) continue;
       const railId = this.railOf(r);
       if (!railId) continue;
+      if (this.mounted?.(r.id)) {
+        if (!r.light) continue;
+        const cp = Math.cos(r.pitch);
+        this.railDir.set(-Math.sin(r.yaw) * cp, Math.sin(r.pitch), -Math.cos(r.yaw) * cp);
+        this.railFrom.copy(r.pos).addScaledVector(this.railDir, 0.12);
+        this.railFrom.y += PLAYER.standEye + 0.12;
+        const pair = RAIL_PAIRS[railId];
+        const id = pair ? (pair.right ?? pair.left ?? railId) : railId;
+        cb(this.railFrom, this.railDir, id, false, true);
+        continue;
+      }
       const pair = RAIL_PAIRS[railId];
       if (pair) {
         // The Twins: each pistol's own part, along its own barrel.

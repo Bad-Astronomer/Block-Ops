@@ -135,7 +135,7 @@ const STUCK_AFTER = 25;
 const TOO_FAR = 55;
 /** Kinds by wave: [kind, weight, from wave]. The Major comes with the second surge every 10th wave. */
 const MIX: [string, number, number][] = [
-  ['shambler', 10, 1], ['sprinter', 2, 3], ['crawler', 2, 4], ['lunger', 2, 4], ['gasser', 1.5, 6], ['sapper', 1.5, 8], ['brute', 1, 9],
+  ['shambler', 10, 1], ['sprinter', 2, 3], ['crawler', 2, 4], ['lunger', 2, 4], ['gasser', 1.5, 6], ['brute', 1, 9], // (no Sappers on Mudline: owner, 2026-12-17, too much solo; a later map)
 ];
 /** The big ones: a wave can't end while one is alive (owner). */
 const BIG = new Set(['brute', 'major']);
@@ -859,16 +859,9 @@ export class ZombieTest {
     }
     const lying = this.guns.nearest(f.x, f.y, f.z);
     if (lying && Math.hypot(lying.x - f.x, lying.z - f.z) < PICKUP_R * 0.75) return { key: 'gun', hold: 0, run: () => this.guns.pickUp(lying, p.id) };
-    const c = this.layout.ammoCrates[this.crateSpot];
-    if (c && Math.abs(c.p[1] - f.y) <= 1.2 && Math.hypot(c.p[0] - f.x, c.p[2] - f.z) < USE_RANGE) {
-      const held = this.host.heldWeapon(p.id);
-      if (this.crateUsed.has(p.id) && held && this.pointsOf(p.id) < crateCost(this.layout, held)) return null;
-      return { key: 'crate', hold: BUY_HOLD, run: () => this.useCrate(p) };
-    }
-    if (lying) return { key: 'gun', hold: 0, run: () => this.guns.pickUp(lying, p.id) };
-    // The generator, once it can be started: a long hold (it's a big moment).
-    if (this.power === POWER_READY && atGenerator(f)) return { key: 'gen', hold: GENERATOR.hold, run: () => this.startGenerator(p) };
     // A machine gun you're stood behind and facing the way it points: repair it (a hold, for points), or get on it (a tap).
+    // Before the crate (owner, 2026-12-17: the middle north crate spot is right behind the middle gun; turned round to
+    // it, E is the crate).
     {
       const i = mgAt(f, p.yaw);
       const m = this.mgs[i];
@@ -881,6 +874,15 @@ export class ZombieTest {
         return { key: 'mgon' + i, hold: 0, run: () => this.mount(p, i) };
       }
     }
+    const c = this.layout.ammoCrates[this.crateSpot];
+    if (c && Math.abs(c.p[1] - f.y) <= 1.2 && Math.hypot(c.p[0] - f.x, c.p[2] - f.z) < USE_RANGE) {
+      const held = this.host.heldWeapon(p.id);
+      if (this.crateUsed.has(p.id) && held && this.pointsOf(p.id) < crateCost(this.layout, held)) return null;
+      return { key: 'crate', hold: BUY_HOLD, run: () => this.useCrate(p) };
+    }
+    if (lying) return { key: 'gun', hold: 0, run: () => this.guns.pickUp(lying, p.id) };
+    // The generator, once it can be started: a long hold (it's a big moment).
+    if (this.power === POWER_READY && atGenerator(f)) return { key: 'gen', hold: GENERATOR.hold, run: () => this.startGenerator(p) };
     // The nearest gate in reach: a closed one to buy open, or an exit gate (buy / open / close).
     let gate = -1, gateD = USE_RANGE;
     this.layout.gates.forEach((g, i) => {
@@ -893,12 +895,11 @@ export class ZombieTest {
     const g = this.layout.gates[gate]!;
     const e = this.exitIdx.indexOf(gate);
     // Between waves the way up stays shut (owner, 2026-12-16): no opening an exit gate, no cutting a new one.
-    // (While the barrage comes it's open anyway: startBarrage.)
+    // (While the barrage comes they still work: startBarrage.)
     if (e >= 0 && this.phase === 'break' && !this.exitOpen[e] && this.barrageT < 0) return null;
     if (e >= 0 && this.exitBought[e]) {
       // A tap opens or closes it (owner, 2026-12-15: holding was hard under pressure).
       if (this.exitOpen[e]) {
-        if (this.barrageT >= 0) return null; // (not while the barrage comes: someone may still be up top)
         return { key: 'xc' + e, hold: 0, run: () => {
           if (this.someoneIn(g.box)) return this.host.sendTo(p.id, 'notice', 'Someone is in the way');
           this.exitOpen[e] = 0;
@@ -909,6 +910,7 @@ export class ZombieTest {
       return { key: 'xo' + e, hold: 0, run: () => {
         this.exitOpen[e] = 1;
         this.applyExit(e);
+        if (this.barrageT >= 0) this.horde.setBlocked(g.box, true); // (a way in for you, not for the dead up top)
         this.host.broadcast('zstate', this.stateMsg());
       } };
     }
@@ -1193,20 +1195,11 @@ export class ZombieTest {
   // ---- the barrage at the end of every wave (owner, 2026-12-16) --------------------------------------------------------
 
   private startBarrage() {
-    // While it comes, every exit gate you've cut on this side swings open (owner, 2026-12-17: one shut at the whistle
-    // left whoever was up top no way back down) and stays open till it lands (no shutting it on them); it shuts once
-    // everyone still up top is dead (barrageLands). The dead left up top can't get in: the barricades shut to them, and
-    // the open exits too.
+    // While it comes, the exit gates stay as they are and work as in a wave (owner, 2026-12-17: the "no opening between
+    // waves" rule used to start at the whistle, so one shut then left whoever was up top no way back down); they shut
+    // once it has landed, with everyone still up top dead (barrageLands). The dead left up top can't get in: the
+    // barricades shut to them, and the open exits too (one opened now as well: openExit).
     this.horde.lockBreaches(true);
-    let changed = false;
-    for (let e = 0; e < this.exitIdx.length; e++) {
-      const g = this.layout.gates[this.exitIdx[e]!]!;
-      if (!this.exitBought[e] || this.exitOpen[e] || (g.box[2] < 0) !== (this.cross === 2)) continue;
-      this.exitOpen[e] = 1;
-      this.applyExit(e);
-      changed = true;
-    }
-    if (changed) this.host.broadcast('zstate', this.stateMsg());
     for (let e = 0; e < this.exitIdx.length; e++) if (this.exitOpen[e]) this.horde.setBlocked(this.layout.gates[this.exitIdx[e]!]!.box, true);
     this.barrageT = BARRAGE.warn;
     this.barrageShells = BARRAGE.shells;
@@ -1231,7 +1224,7 @@ export class ZombieTest {
       for (let k = 0; k < DECOYS.each; k++) {
         const a = Math.random() * Math.PI * 2, r = Math.random() * 2.5;
         const m = nav.nodeAt(cx + Math.sin(a) * r, cz + Math.cos(a) * r, nav.py[n]!, 1, 1);
-        if (m >= 0) this.spawnAt('shambler', nav.px[m]!, nav.py[m]!, nav.pz[m]!);
+        if (m >= 0) this.spawnAt('shambler', nav.px[m]!, nav.py[m]!, nav.pz[m]!, true);
       }
     }
   }
@@ -1604,10 +1597,11 @@ export class ZombieTest {
     return !!pt && this.spawnAt(kind, pt.x, pt.y, pt.z);
   }
 
-  private spawnAt(kind: string, x: number, y: number, z: number): boolean {
+  /** `hold`: it climbs out and stands its ground (the barrage's dead: Horde.hold). */
+  private spawnAt(kind: string, x: number, y: number, z: number, hold = false): boolean {
     const k = this.horde.nav.nearest(x, y, z);
     if (k < 0 || !this.openSky[k]) return false; // never under a roof (a tunnel, the bunker, a dugout)
-    const i = this.horde.spawn(zombieKindIndex(kind), x, y, z, kind !== 'major');
+    const i = this.horde.spawn(zombieKindIndex(kind), x, y, z, kind !== 'major', hold);
     if (i < 0) return false;
     this.seeds[i] = this.seedSeq++;
     this.deadT[i] = 0;
@@ -1622,6 +1616,9 @@ export class ZombieTest {
    */
   private recycle(dt: number) {
     const h = this.horde;
+    // (Not while the barrage comes: the way in is shut, so everything up top looks stuck, and they'd be pulled out and
+    // climb out again and again before it landed: owner, 2026-12-17.)
+    if (this.barrageT >= 0) return;
     this.checkT -= dt;
     const step = this.checkT <= 0;
     if (step) this.checkT = 1;

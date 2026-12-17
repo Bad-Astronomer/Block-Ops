@@ -166,6 +166,11 @@ export class Effects {
   }
 
   /** Smaller bursts: a smoke canister popping, a molotov bottle breaking into flame, steam from a fire put out. */
+  /** A small wisp of steam rising (a hot machine-gun jacket). */
+  wisp(at: THREE.Vector3) {
+    this.blastCubes(at, 2, 0.1, 0.25, 0.05, 0.06, 0.7, 1);
+  }
+
   burst(at: THREE.Vector3, kind: 'smoke' | 'molotov' | 'steam' | 'flash') {
     if (kind === 'flash') this.blastCubes(at, 20, 3, 6, 0.3, 0.35, 0.12, 3);
     else if (kind === 'smoke') this.blastCubes(at, 16, 1, 2.5, 0.3, 0.3, 0.6, 1);

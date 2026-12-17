@@ -89,9 +89,9 @@ async function walk(x: number, z: number, max = 15) {
 async function holdE(label: string, s = 0.8) { log(`hold E ${s}s: ${label}`); useUntil = Date.now() + s * 1000; await wait(s + 0.4); }
 const gun = (i: number) => ({ ok: mg[1 + i * 6], gunner: mg[2 + i * 6], heat: mg[3 + i * 6], over: mg[4 + i * 6] });
 const check = (what: string, ok: boolean) => log(`${ok ? 'PASS' : 'FAIL'}  ${what}`);
-// The middle gun: on the trench floor behind its platform.
+// The middle gun: on the trench floor behind its step.
 const G = MG_POSTS[1]!;
-const behindGun = { x: G.seat[0], z: G.platform[2] - 0.45 };
+const behindGun = { x: G.seat[0], z: G.step[2] - 0.35 };
 
 await wait(3);
 room.send('cmd', '/god'); // (so the wave can't end the game mid-test)

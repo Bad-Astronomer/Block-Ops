@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { NORTH_FLANKS, NORTH_BRIDGE_BLOCKS, MG, MG_POSTS, mgAt, gateCost, CROSSING, atGenerator, POWER_DEAD, POWER_READY, POWER_ON, GENERATOR, FRONT_BELT, exitGates, groundHeight, useDistance, AIRDROP, BREACH, CRATE, FIRE_STEPS, crateCost, aimedWallBuy, wallGunCentre, MUDLINE, MUDLINE_LIP_WIRE, MUDLINE_LIP_WIRE_BRIDGE, MUDLINE_LIP_WIRE_LOW, MUDLINE_ZOMBIES, RAPIER, USE_RANGE, WEAPONS, addLipWire, addZombieMapPieces, breachToRepair, gateGroups, type BreachDef, type GateDef, type WallBuyDef, type ZombiesLayout } from '@blockops/shared';
+import { MG_WIRE_GAP, NORTH_FLANKS, NORTH_BRIDGE_BLOCKS, MG, MG_POSTS, mgAt, gateCost, CROSSING, atGenerator, POWER_DEAD, POWER_READY, POWER_ON, GENERATOR, FRONT_BELT, exitGates, groundHeight, useDistance, AIRDROP, BREACH, CRATE, FIRE_STEPS, crateCost, aimedWallBuy, wallGunCentre, MUDLINE, MUDLINE_LIP_WIRE, MUDLINE_LIP_WIRE_BRIDGE, MUDLINE_LIP_WIRE_LOW, MUDLINE_ZOMBIES, RAPIER, USE_RANGE, WEAPONS, addLipWire, addZombieMapPieces, breachToRepair, gateGroups, type BreachDef, type GateDef, type WallBuyDef, type ZombiesLayout } from '@blockops/shared';
 import { WEAPON_MATERIAL, loadWeaponModel } from '../render/WeaponModels.ts';
 import { visualFor } from './WeaponCatalog.ts';
 import { enableFlashlights, pointLights } from '../render/Flashlights.ts';
@@ -55,7 +55,7 @@ export class ZombiesWorld {
   private fog: GasWall | null = null;
   /** Between waves (set by Game): the exits stay shut (owner, 2026-12-16). */
   between = true;
-  /** When the end-of-wave barrage lands (performance.now() ms; 0: none coming): the exits stay open till then. */
+  /** When the end-of-wave barrage lands (performance.now() ms; 0: none coming): the exits work as in a wave till then. */
   barrageUntil = 0;
   /** The north's machine guns (owner, 2026-12-16). */
   readonly mgs = new MachineGuns();
@@ -95,7 +95,7 @@ export class ZombiesWorld {
       bag: new THREE.MeshLambertMaterial({ color: SANDBAG }),
       bagDark: new THREE.MeshLambertMaterial({ color: SANDBAG_DARK }),
     };
-    for (const m of buildWire(MUDLINE_LIP_WIRE, new Set(MUDLINE_LIP_WIRE_LOW), new Set(MUDLINE_LIP_WIRE_BRIDGE), wood, this.layout.breaches)) this.group.add(m);
+    for (const m of buildWire(MUDLINE_LIP_WIRE, new Set(MUDLINE_LIP_WIRE_LOW), new Set(MUDLINE_LIP_WIRE_BRIDGE), wood, this.layout.breaches, MG_GAPS)) this.group.add(m);
     // Fire steps: a timber-faced ledge with a duckboard top.
     for (const [x0, y0, z0, x1, y1, z1] of FIRE_STEPS) {
       const face = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0), dark);
@@ -134,7 +134,9 @@ export class ZombiesWorld {
       }
     }
     // Knife rests across the north bridges: two timber X-frames, a ridge pole, wire wound between.
-    for (const [x0, y0, z0, x1, y1, z1] of NORTH_BRIDGE_BLOCKS) {
+    for (const [x0, y0, z0, x1, , z1] of NORTH_BRIDGE_BLOCKS) {
+      // (Drawn 1.05 m tall, under a gunner's eye line next to it; the block itself stays 1.5 m: only the dead go there.)
+      const y1 = y0 + 1.05;
       const zc = (z0 + z1) / 2, h = y1 - y0, legLen = Math.hypot(h, z1 - z0 + 0.4);
       const ends = [x0 + 0.12, x1 - 0.12];
       for (const x of ends) {
@@ -221,7 +223,7 @@ export class ZombiesWorld {
     gasFx.clear();
     this.group.add(gasFx.group);
     // The fortress front line: a second wire belt out in front of the parapet (solid for players, like the lip wire).
-    for (const m of buildWire(FRONT_BELT, new Set(), new Set(), wood, [])) this.group.add(m);
+    for (const m of buildWire(FRONT_BELT, new Set(), new Set(), wood, [], MG_GAPS)) this.group.add(m);
     // The ammo crate: a lidded box against the wall, a pale band so it reads in the dark, and the same soft glow behind.
     // Built at every spot; only this game's spot is shown (setCrateSpot).
     const crateMat = new THREE.MeshLambertMaterial({ color: 0x4a4b3c });
@@ -397,6 +399,17 @@ export class ZombiesWorld {
     }
     const take = (d: Drop): Prompt => ({ key: 'E', text: `Take the ${WEAPONS[d.weapon]?.name ?? 'gun'}`, ok: true, kind: 'use', sub: 'Pick up' });
     if (lying && lyingD < PICKUP_R * 0.75) return take(lying);
+    // A machine gun you're stood behind (same order as the server: before the crate): repair it, or get on it.
+    const mi = mgAt(feet, this.lookYaw);
+    if (mi >= 0) {
+      const st = this.mgs.state[mi]!;
+      if (!st.ok) {
+        if (!this.mgs.armed) return { key: '', text: 'The machine gun is broken', ok: false, kind: 'use', sub: `It can be fixed from wave ${MG.fromWave}` };
+        return { key: 'Hold E', text: 'Repair the machine gun', cost: MG.repairCost, ok: points >= MG.repairCost, hold: true, holdTime: MG.repairHold, kind: 'weapon', tag: 'MACHINE GUN' };
+      }
+      if (st.gunner) return { key: '', text: 'Someone is on the machine gun', ok: false, kind: 'use', sub: 'Machine gun' };
+      return { key: 'E', text: 'Use the machine gun', ok: true, kind: 'weapon', tag: 'MACHINE GUN' };
+    }
     const c = this.layout.ammoCrates[this.crateSpot];
     if (c && Math.abs(c.p[1] - feet.y) <= 1.2 && Math.hypot(c.p[0] - feet.x, c.p[2] - feet.z) < USE_RANGE) {
       const def = held ? WEAPONS[held] : undefined;
@@ -415,17 +428,6 @@ export class ZombiesWorld {
       if (this.power === POWER_READY) return { key: '', text: 'The generator', ok: true, kind: 'use', sub: 'Get up close and hold E to start it' };
       return { key: '', text: 'The generator is running', ok: true, kind: 'use', sub: 'The bunker doors are open' };
     }
-    // A machine gun you're stood behind (same order as the server): repair it, or get on it.
-    const mi = mgAt(feet, this.lookYaw);
-    if (mi >= 0) {
-      const st = this.mgs.state[mi]!;
-      if (!st.ok) {
-        if (!this.mgs.armed) return { key: '', text: 'The machine gun is broken', ok: false, kind: 'use', sub: `It can be fixed from wave ${MG.fromWave}` };
-        return { key: 'Hold E', text: 'Repair the machine gun', cost: MG.repairCost, ok: points >= MG.repairCost, hold: true, holdTime: MG.repairHold, kind: 'weapon', tag: 'MACHINE GUN' };
-      }
-      if (st.gunner) return { key: '', text: 'Someone is on the machine gun', ok: false, kind: 'use', sub: 'Machine gun' };
-      return { key: 'E', text: 'Use the machine gun', ok: true, kind: 'weapon', tag: 'MACHINE GUN' };
-    }
     let gate = -1, bestD = USE_RANGE;
     this.layout.gates.forEach((g, i) => {
       if (g.fixed || g.kind === 'iron' || (g.kind !== 'exit' && this.open[i])) return;
@@ -436,8 +438,7 @@ export class ZombiesWorld {
     if (gate < 0) return null;
     const g = this.layout.gates[gate]!;
     const e = this.exitIdx.indexOf(gate);
-    if (e >= 0 && this.between && !this.exitOpen[e]) return { key: '', text: 'The way up stays shut between waves', ok: false, kind: 'use', sub: 'Exit gate' };
-    if (e >= 0 && this.exitBought[e] && this.exitOpen[e] && performance.now() < this.barrageUntil) return { key: '', text: 'Stays open until the shells land', ok: false, kind: 'use', sub: 'Exit gate' };
+    if (e >= 0 && this.between && !this.exitOpen[e] && performance.now() >= this.barrageUntil) return { key: '', text: 'The way up stays shut between waves', ok: false, kind: 'use', sub: 'Exit gate' };
     if (e >= 0 && this.exitBought[e]) return { key: 'E', text: this.exitOpen[e] ? 'Close the gate' : 'Open the gate', ok: true, kind: 'use', sub: 'Exit gate' };
     const cost = gateCost(this.layout, gate, (j) => !!this.open[j]); // (the north's doors get dearer each time)
     return { key: 'Hold E', text: g.prompt, cost, ok: points >= cost, hold: true, kind: 'area', tag: e >= 0 ? 'WAY OUT' : 'NEW AREA' };
@@ -806,7 +807,14 @@ function picketGeometry(): THREE.BufferGeometry {
  * coil tiles with uneven heights and turns, a picket every few metres; over a fire step a low, small coil you can see
  * over; along a bridge a wooden handrail instead (owner: no wire on the bridges).
  */
-function buildWire(boxes: readonly number[], low: ReadonlySet<number>, bridge: ReadonlySet<number>, wood: THREE.Material, breaches: readonly BreachDef[]): THREE.Object3D[] {
+/**
+ * The coils cut away in front of each machine gun (owner, 2026-12-17: a clear view from the gun): along the line
+ * within MG_WIRE_GAP m of the gun, from its parapet out past the front belt. Drawn only: the lip wire's collider stays,
+ * so nobody climbs out over the gun.
+ */
+const MG_GAPS = MG_POSTS.map((p) => ({ x: p.p[0], z0: p.p[2] - 0.6, z1: p.p[2] + 3.5 }));
+
+function buildWire(boxes: readonly number[], low: ReadonlySet<number>, bridge: ReadonlySet<number>, wood: THREE.Material, breaches: readonly BreachDef[], gaps: readonly { x: number; z0: number; z1: number }[] = []): THREE.Object3D[] {
   const CHUNK = 24;
   type Tile = { x: number; y: number; z: number; len: number; yaw: number; h: number; roll: number };
   const coils = new Map<string, Tile[]>(), pickets = new Map<string, Tile[]>();
@@ -857,6 +865,12 @@ function buildWire(boxes: readonly number[], low: ReadonlySet<number>, bridge: R
         if (Math.abs((x0 + x1) / 2 - br.x) > BREACH.width / 2 + 0.3) continue;
         cut(br.z - 0.9 - z0, br.z + 0.9 - z0);
       }
+    }
+    for (const gp of gaps) {
+      const zc = (z0 + z1) / 2, xc = (x0 + x1) / 2;
+      if (alongX && zc > gp.z0 && zc < gp.z1) cut(gp.x - MG_WIRE_GAP - x0, gp.x + MG_WIRE_GAP - x0);
+      // The short runs out towards no-man's-land (a traverse's or the tunnel landing's corner) inside the gap go too.
+      if (!alongX && Math.abs(xc - gp.x) < MG_WIRE_GAP && z1 > gp.z0 && z0 < gp.z1) cut(-1, len + 1);
     }
     for (const [a, b] of spans) {
       const sl = b - a;

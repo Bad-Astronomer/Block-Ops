@@ -210,6 +210,7 @@ export class Horde {
     this.sightT = f32();
     this.cx = f32(); this.cy = f32(); this.cz = f32(); this.ex = f32(); this.ey = f32(); this.ez = f32();
     this.stuckT = f32(); this.lastX = f32(); this.lastZ = f32(); this.jx = f32(); this.jz = f32(); this.jitterT = f32();
+    this.hold = new Uint8Array(cap);
     for (let i = cap - 1; i >= 0; i--) this.free.push(i);
     this.flow = new FlowField(nav);
     this.goals = new Int32Array(8).fill(-1);
@@ -227,8 +228,14 @@ export class Horde {
     return this.seed / 2147483647;
   }
 
+  /**
+   * Holding its ground (owner, 2026-12-17: the barrage's dead climb out, then stand there twitching until the shells
+   * come): after rising it doesn't walk, only turns to face the nearest of you.
+   */
+  readonly hold: Uint8Array;
+
   /** Add a zombie standing at (x, y, z) (snapped to the grid). Returns its slot, or −1 (full / no floor there). */
-  spawn(kindIdx: number, x: number, y: number, z: number, rise = true): number {
+  spawn(kindIdx: number, x: number, y: number, z: number, rise = true, hold = false): number {
     const k = this.nav.nearest(x, y, z);
     if (k < 0 || !this.free.length) return -1;
     const i = this.free.pop()!;
@@ -236,6 +243,7 @@ export class Horde {
     this.kind[i] = kindIdx;
     this.state[i] = rise ? ZState.Rise : ZState.Chase;
     this.timer[i] = rise ? RISE_TIME : 0;
+    this.hold[i] = hold ? 1 : 0;
     this.x[i] = this.nav.px[k]!; this.y[i] = this.nav.py[k]!; this.z[i] = this.nav.pz[k]!;
     this.node[i] = k;
     this.hp[i] = st.hp;
@@ -524,8 +532,9 @@ export class Horde {
     }
 
     // ---- Chase
-    if (!tg) {
+    if (!tg || this.hold[i]) {
       this.speed[i] = 0;
+      if (tg) this.face(i, tg.x - px, tg.z - pz, st.turn * 0.4, dt);
       return;
     }
     const dxT = tg.x - px, dzT = tg.z - pz;

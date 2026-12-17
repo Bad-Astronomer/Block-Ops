@@ -847,6 +847,18 @@ export class Game {
         };
         if (s.remotes) s.remotes.sinkAt = (x, y) => (inDeepMud(x, y) ? DEEP_MUD.sink : 0); // others sink in deep mud too
         this.zworld.myId = net.myId;
+        this.zworld.mgs.onSteam = (x, y, z) => this.effects.wisp(this.boomPos.set(x, y - 0.2, z));
+        if (s.remotes) {
+          // Someone on a machine gun: their torch shines from their eyes along the gun (not from the rifle on their back).
+          const zw = this.zworld;
+          s.remotes.mounted = (id) => zw.mgs.gunOf(id) >= 0;
+          s.remotes.mountGrips = (id, l, r) => {
+            const i = zw.mgs.gunOf(id);
+            if (i < 0) return false;
+            zw.mgs.grips(i, l, r);
+            return true;
+          };
+        }
         this.zworld.mgs.onRepaired = (_i, x, y, z) => {
           this.effects.cubeBurst(new THREE.Vector3(x, y, z), [0x3b3d42, 0x8a7440, 0x2a2c30, 0x4d5238], 0.4);
           this.sfx.gateOpen('iron', x, y, z, this.camera.position.distanceTo(this.boomPos.set(x, y, z)));
@@ -2456,7 +2468,16 @@ export class Game {
     const def = ATTACHMENTS[s.weapon.rail];
     let lights = 0;
     const pair = RAIL_PAIRS[s.weapon.rail];
-    if (s.alive && pair && this.railOn && !this.scoped) {
+    if (s.alive && this.onMg >= 0 && this.railOn) {
+      // On a machine gun (owner, 2026-12-17): your torch shines from the middle, just over your eyes, straight out along
+      // the gun: it lights the gun and the ground ahead (from the hidden rifle's rail it came in from the side).
+      if (def?.kind === 'light' || (pair && [pair.left, pair.right].some((id) => ATTACHMENTS[id ?? '']?.kind === 'light'))) {
+        const fwd = this.camera.getWorldDirection(this.railFwd);
+        this.railFrom.copy(this.camera.position).addScaledVector(fwd, 0.12);
+        this.railFrom.y += 0.12;
+        setFlashlight(lights++, this.railFrom, fwd);
+      }
+    } else if (s.alive && pair && this.railOn && !this.scoped) {
       // The Twins (owner, 2026-12-16): each pistol's own part, from its own emitter along its own barrel; one T for both.
       const cam = this.camera.position;
       for (const left of [false, true]) {

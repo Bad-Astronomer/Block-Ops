@@ -3,12 +3,14 @@
  * up top no way back in). One scripted player in a private Zombies room (dev points, /god):
  *   - cuts the middle-west exit (exit-2) on the south front line and goes up top through it;
  *   - shuts it behind them from outside, then clears the wave (dev zclear): the barrage warning;
- *   - the gate must swing open by itself, refuse to be shut while the shells come, let them back down into the trench,
- *     and shut once the barrage has landed.
+ *   - the gate must stay shut (no forcing it open: that lets the dead in), open to a tap of E while the shells come,
+ *     let them back down into the trench, and shut once the barrage has landed (owner, 2026-12-17);
+ *   - the dead that climb out for the barrage do it once and hold their ground (they used to be pulled out and climb
+ *     out again and again before it landed).
  *   npx tsx scripts/zombie-barrage-gate-test.ts [port=2568]
  */
 import { Client } from '@colyseus/sdk';
-import { MUDLINE_ZOMBIES, encodeInput, exitGates, type AckMsg, type WelcomeMsg } from '@blockops/shared';
+import { MUDLINE_ZOMBIES, encodeInput, exitGates, readZSnap, type AckMsg, type WelcomeMsg } from '@blockops/shared';
 
 const [port = '2568'] = process.argv.slice(2);
 const t0 = Date.now();
@@ -30,8 +32,17 @@ room.onMessage('death', () => { died = true; log('DIED'); });
 room.onMessage('zpts', (m: number[]) => { if ((m[1] ?? 0) < 0) spends.push(-(m[1] ?? 0)); });
 room.onMessage('zstate', (m: number[]) => { const was = open(); exitsOpen = m[m.length - 2] ?? 0; if (open() !== was) log(`exit-2 ${open() ? 'open' : 'shut'}`); });
 room.onMessage('zhud', (m: number[]) => { fighting = m[1] === 1; });
-room.onMessage('zbar', (m: number[]) => { barrage = (m[0] ?? 0) > 0; log(`barrage ${m[0]}`); });
-for (const t of ['snap', 'shot', 'killcam', 'boom', 'flash', 'match', 'nades', 'mods', 'tune', 'pong', 'chat', 'skin', 'skins', 'strike', 'roster', 'votes', 'migrate', 'zsnap', 'zev', 'zrev', 'zdl', 'zshell', 'zdown', 'zcrate', 'zgun', 'zair', 'znades', 'zgas', 'zexp', 'zboard', 'zgc', 'zmgs', 'zmg', 'dmg', 'spawn', 'zfog', 'zover', 'cmdlog', 'cmdres', 'hit', 'loadout', 'zammo']) room.onMessage(t, () => {});
+room.onMessage('zbar', (m: number[]) => { barrage = (m[0] ?? 0) > 0; if (barrage) barrageAt = Date.now(); log(`barrage ${m[0]}`); });
+// Zombies by slot + seed: when each was first seen (a recycled one comes back as a new seed).
+let barrageAt = 0;
+const seenAt = new Map<number, number>();
+const lastPos = new Map<number, { x: number; z: number; t: number }>();
+room.onMessage('zsnap', (b: Uint8Array) => readZSnap(b, (r) => {
+  const k = r.slot * 65536 + r.seed;
+  if (!seenAt.has(k)) seenAt.set(k, Date.now());
+  lastPos.set(k, { x: r.x, z: r.z, t: Date.now() });
+}));
+for (const t of ['snap', 'shot', 'killcam', 'boom', 'flash', 'match', 'nades', 'mods', 'tune', 'pong', 'chat', 'skin', 'skins', 'strike', 'roster', 'votes', 'migrate', 'zsnap', 'zev', 'zrev', 'zdl', 'zshell', 'zdown', 'zcrate', 'zgun', 'zair', 'znades', 'zgas', 'zexp', 'zboard', 'zgc', 'zmgs', 'zmg', 'dmg', 'spawn', 'zfog', 'zover', 'cmdlog', 'cmdres', 'hit', 'loadout', 'zammo', 'pings']) room.onMessage(t, () => {});
 
 setInterval(() => {
   let forward = 0;
@@ -91,10 +102,13 @@ room.send('zclear', 0);
 for (let i = 0; i < 20 && !barrage; i++) await wait(0.1);
 await wait(0.3);
 check('the barrage is coming', barrage);
-check('the gate swung open for it', open());
-await holdE('try to shut it', 0.15);
+check('the gate stays shut (nothing forces it open)', !open());
+await holdE('open it to get back in', 0.15);
 await wait(0.3);
-check('it can\'t be shut while the shells come', open());
+check('it opens while the shells come', open());
+// The barrage's dead: snapshot their places now (they've climbed out), to see they stay put.
+await wait(2.5);
+const held = new Map([...lastPos].filter(([k]) => (seenAt.get(k) ?? 0) >= barrageAt - 200).map(([k, p]) => [k, { ...p }]));
 // Back down the stairs into the trench.
 await walk(-8, 23.6);
 await walk(-8, 26.5);
@@ -102,6 +116,13 @@ check(`back down in the trench (feet ${pos.y.toFixed(1)})`, pos.y < -1.5);
 // The shells land (8 s from the warning) and the gate shuts.
 for (let i = 0; i < 140 && open(); i++) await wait(0.1);
 check('the gate shut once it landed', !open());
+// Nothing new climbed out after the first couple of seconds of the warning (no pulling out and climbing out again).
+const late = [...seenAt].filter(([, t]) => t > barrageAt + 2500 && t < barrageAt + 8000).length;
+let moved = 0;
+for (const [k, p] of held) { const q = lastPos.get(k); if (q && q.t < barrageAt + 8000 && Math.hypot(q.x - p.x, q.z - p.z) > 1.5) moved++; }
+log(`barrage dead: ${held.size} climbed out; ${late} new ones later in the warning; ${moved} walked off more than 1.5 m`);
+check('the barrage dead climb out once (none later)', held.size > 0 && late === 0);
+check('and hold their ground', moved === 0);
 check('still alive', !died);
 log('done');
 await room.leave();

@@ -345,7 +345,7 @@ Try them all in the **Zombie Lab**: `/zombies.html` on the dev server (TRD-006 Z
 | **Lunger** (Shambler variant) | 4 | Closes in, coils, then leaps the last 3–6 m | Sidestep the leap |
 | **Crawler** | 4 | Lost its legs (from a frag, or born that way): low to the ground, hard to see in the dark, slows you when it grabs | Look down; flashlight |
 | **Gasser** | 6 | Swollen (each one differently), in one of three looks: **hooded** canvas mask, **box respirator** with a leaking chest canister, or **bare** (face swollen shut, boils, breathing gas); a third have half the face torn away. Sickly, muted glow. Bursts into a green cloud when it dies: the cloud hurts and blurs your view for 4 s | Kill it at range |
-| **Sapper** | 8 | Digs underground and comes up next to a player, or goes for the generator | Keep moving; guard the power |
+| **Sapper** (not on Mudline: decision 84) | 8 | Digs underground and comes up next to a player, or goes for the generator | Keep moving; guard the power |
 | **Brute** | 9 | Big and slow, smashes a whole barricade at once, charges in a straight line. Three looks (owner: no cliché red): **plated** (rusted iron plate bolted over the eyes, jaw torn open, iron collar), **butcher** (bald, bloated, blood-soaked leather apron), **armoured** (WW1 trench armour, visored helmet). Each rolls its own hulk (chest, small sunk head, one swollen arm); ~70 % have half the face torn to the skull | Sidestep the charge, then shoot its back |
 
 **Wave 10 boss: "The Major".** His own model (owner), **assembled from parts** so no two fights look alike (owner: variety; rolled from the server seed): coat **field grey / khaki / black**; weapon arm **iron club / fused trench-spade blade / long cleaver blade**; head **officer's cap / steel helmet / gas mask half torn away to the skull**; on his back **the torn standard / rifles and bayonets stuck in him / coils of barbed wire**. The base: a hunched ~3.7 m giant in a rotting officer's greatcoat and cap, a
@@ -678,11 +678,9 @@ Owner, 2026-12-16 (the break and the surface):
 82. Owner, 2026-12-17, after playing the north: **the machine guns move to the north front line, and after the
     Crossing the dead come only from the south.** In the comm trenches one missed zombie was death, and with the rear
     open the dead came from behind too (fine in a team, bad solo).
-    - **Three guns on the front line's fire steps** (bays between the exits, x −13, −2.9 and 13.2; clear of the bridges
-      and the dead trees out front), pointing out over the parapet at no-man's-land. The gunner stands on a platform of
-      ammo boxes 0.4 m up the fire step (so the barrel clears the parapet's sandbags), the tripod's front legs on the
-      parapet. Get on from the platform or the trench floor behind it. The swing is wider: **62° either side** (was 40°).
-      Repair, heat and damage unchanged.
+    - **Three guns on the front line's fire steps** (bays between the exits; clear of the bridges and the dead trees out
+      front), pointing out over the parapet at no-man's-land. The swing is wider: **62° either side** (was 40°).
+      Repair, heat and damage unchanged. (Where they stand and what they look like: decision 85.)
     - **Spawns after the south is sealed:** only out of the north half of no-man's-land in front of the wire (z −17 to
       11) and out of the gas wall; **Gassers always walk out of the gas** (the cloud made them; they still start at
       wave 6). Spawn distances become a preference there (from the north spawn trench everything is over 40 m away).
@@ -694,10 +692,34 @@ Owner, 2026-12-16 (the break and the surface):
     - **Bullets go through the map's barbed wire in Zombies** (found here: every round from the new guns stopped in the
       belt 5 m out; from the fire steps nobody could hit past it either). It still stops players and the horde's paths.
       TDM is unchanged.
-83. Owner, 2026-12-17 ("found out the hard way"): **the exits stay open through the barrage.** A gate shut at the
-    whistle left whoever was up top no way back in (no opening exits between waves). Now, when the barrage warning
-    sounds, every exit gate cut on your side swings open by itself and can't be shut ("Stays open until the shells
-    land"); the dead can't use them meanwhile. They shut when it lands, with everyone still up top dead.
+83. Owner, 2026-12-17 ("found out the hard way", then corrected the first fix): **the exit gates aren't locked while the
+    barrage comes.** The "no opening an exit between waves" rule used to start at the whistle, so a gate shut then left
+    whoever was up top no way back in. Now the gates stay as they were and work as in a wave until the shells land:
+    open one to get back in, shut one behind you. Nothing forces them open (that would let the dead in), and the dead
+    up top can't use an open one meanwhile. They shut when it lands, with everyone still up top dead.
+84. Owner, 2026-12-17: **the barrage's dead and the Sappers.**
+    - The hordes that climb out in no-man's-land for the barrage do it **once, then hold their ground**, twitching,
+      until the shells come (they used to be pulled out and climb out again and again, because the way in is shut while
+      it comes and they looked stuck). Any zombie standing still twitches about twice as often.
+    - **No Sappers on Mudline** (too much for solo). Kept for a later Zombies map.
+85. Owner, 2026-12-17, **polishing the machine guns** ("all kinds of attention to detail"): higher, planted, a clear
+    view, the torch from the middle.
+    - **Where:** x −13, −2.35 (on the tunnel landing's edge, clear of the next bridge's knife rest) and 12.7. The
+      gunner stands on a **timber firing stand** (corner posts, plank facing, a duckboard deck) 0.7 m up the fire step,
+      eyes 1.12 m over the ground, above the fallen trunks and the wire out front, with an **ammo crate to step up**.
+      Get on from the stand or the trench floor behind it (reach 1.8 m). Facing the gun, E is the gun, not the ammo
+      crate behind you.
+    - **The emplacement:** the tripod's three feet on foot plates on one level sandbag top (the parapet, and a **sandbag
+      nest** filling the fire step's front edge up to it), low **cheek walls** of bags either side, a course under the
+      barrel, a spare ammo box and the jacket's water can on the bags. The wire's coils are cut away 4.2 m wide in front
+      of each gun (the lip wire's collider stays: nobody climbs out there). Each gun sees 83 to 87% of no-man's-land in
+      its swing at chest height; the rest is standing dead trees and the farmhouse ruin (`scripts/zombie-mg-view.ts`).
+    - **Firing:** each round kicks, flashes (a small star with crossed blades, not a flat square), feeds the belt a link
+      and throws a **brass case** out of the right side to rattle down on the bags; the jacket glows and **steams** when
+      hot. Everyone sees it, not only the gunner.
+    - **Your torch** on a gun shines from just over your eyes straight along it (it came from the hidden rifle's rail,
+      from the side); others see a gunner's torch the same way. A gunner's own weapon is put away in third person and
+      their hands are on the spade grips.
 71. **No way up during the break.** An exit gate can't be opened or cut between waves ("The way up stays shut between
     waves"); closing one still works. The surface is only ever reached during a wave, under the guns.
 72. **The generator is the objective.** Once wave 5 is over the break doesn't count down (no ready-up either): the

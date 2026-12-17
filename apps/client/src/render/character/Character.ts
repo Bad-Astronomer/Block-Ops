@@ -314,6 +314,16 @@ export class Character {
   }
 
   /** Show the model of the weapon this player holds (shared, cached geometry). null = empty hands. */
+  /** On a machine gun (Zombies): their own weapon put away, both hands on its spade grips (world points). */
+  private mounted = false;
+  private mountL = new THREE.Vector3();
+  private mountR = new THREE.Vector3();
+  setMounted(left: THREE.Vector3 | null, right?: THREE.Vector3) {
+    this.mounted = !!left && !!right;
+    if (left && right) { this.mountL.copy(left); this.mountR.copy(right); }
+    this.aim.visible = !this.mounted;
+  }
+
   setWeapon(id: string | null) {
     if ((id ?? '') === this.weaponId) return;
     if (this.weaponId) this.switchT = 0; // weapon switch (not the first weapon): the new one comes up from low
@@ -646,7 +656,13 @@ export class Character {
 
     // Arms.
     const armR = BONE.armRU, armL = BONE.armLU;
-    if (this.hold && this.gun.visible) {
+    if (this.mounted) {
+      // Both fists on the machine gun's grips: world points into the body's frame.
+      body.updateWorldMatrix(true, false);
+      tmpM2.copy(body.matrixWorld).invert();
+      this.arm(armR, target.copy(this.mountR).applyMatrix4(tmpM2), poleElbowR);
+      this.arm(armL, target.copy(this.mountL).applyMatrix4(tmpM2), poleElbowL);
+    } else if (this.hold && this.gun.visible) {
       // Hand points on the gun (measured from its back end), moved from the aim frame into the body frame.
       tmpM2.copy(body.matrix).invert().multiply(this.aim.matrix);
       const g = this.gun.position, box = this.gunBox, h = this.hold;

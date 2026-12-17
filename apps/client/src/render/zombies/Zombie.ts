@@ -478,7 +478,8 @@ export class Zombie {
       const big = bone === BONE.head ? 0.9 : bone === BONE.body ? 0.35 : 0.7;
       const r = () => (this.rand() * 2 - 1) * big;
       this.twitches.push({ bone, x: r(), y: r() * (bone === BONE.head ? 1.2 : 0.6), z: r(), t: 0, hold: 0.06 + this.rand() * 0.35 });
-      this.nextTwitch = this.t + (0.15 + this.rand() * 2) / this.def.twitch;
+      // Standing still (held by the wire, waiting for the shells), the curse shows more: twitches come about twice as often.
+      this.nextTwitch = this.t + ((0.15 + this.rand() * 2) / this.def.twitch) * (this.speed < 0.1 ? 0.45 : 1);
       if (this.twitches.length > 3) this.twitches.shift();
     }
     for (let i = this.twitches.length - 1; i >= 0; i--) {
