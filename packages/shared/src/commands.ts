@@ -33,7 +33,7 @@ export const COMMANDS: readonly CommandDef[] = [
   { name: 'ammo', usage: '', desc: 'Infinite ammo, no reloading (on / off)', scope: 'self', practice: true },
   { name: 'nades', usage: '', desc: 'Infinite grenades (on / off)', scope: 'self', practice: true },
   { name: 'speed', usage: '<0.5-3>', desc: 'Movement speed (no number: back to normal)', scope: 'self', arg: 'number', practice: true },
-  { name: 'give', usage: '<gun>', desc: 'Put any gun in your hands', scope: 'self', arg: 'gun', practice: true },
+  { name: 'give', usage: '<gun>', desc: 'Put any gun in your hands (Zombies: also /give stim)', scope: 'self', arg: 'gun', practice: true },
   { name: 'heal', usage: '', desc: 'Back to full health', scope: 'self' },
   { name: 'kill', usage: '', desc: 'Kill yourself (stuck somewhere)', scope: 'self', practice: true },
   { name: 'tp', usage: '<player>', desc: 'Teleport to a player', scope: 'self', arg: 'player' },

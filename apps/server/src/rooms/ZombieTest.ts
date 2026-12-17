@@ -1841,6 +1841,11 @@ export class ZombieTest {
 
   // ---- stims (owner, 2026-12-17) ---------------------------------------------------------------------------------------
 
+  /** /give stim (cheats): one more stim; how many they have now, or −1 if they were full. */
+  cheatStim(id: number): number {
+    return this.giveStim(id) ? (this.stims.get(id) ?? 0) : -1;
+  }
+
   /** One more stim for player `id` (up to STIMS.max); false if they're full. */
   private giveStim(id: number): boolean {
     const n = this.stims.get(id) ?? 0;

@@ -510,7 +510,7 @@ export class Game {
   /** Called when the results phase starts (true) / the next match starts (false). */
   onResultsPhase: (on: boolean) => void = () => {};
   /** The map vote moved the room: main.ts rejoins the same code on the new map. */
-  onMigrate: (m: MigrateMsg & { team: number; wasHost: boolean }) => void = () => {};
+  onMigrate: (m: MigrateMsg & { team: number; wasHost: boolean; spec?: boolean }) => void = () => {};
   /** Killcam numbers from the server, waiting for the 'death' that follows. */
   private killcamNums: KillcamMsg | null = null;
   private beams = new Beams();
@@ -1975,7 +1975,7 @@ export class Game {
     if (!c?.arg) return [];
     const arg = v.slice(sp + 1).toLowerCase();
     let opts: { label: string; sub?: string }[];
-    if (c.arg === 'gun') opts = CHEAT_GUNS.map((g) => ({ label: g.id, sub: g.name }));
+    if (c.arg === 'gun') opts = [...(this.zworld ? [{ label: 'stim', sub: 'A stim (Zombies)' }] : []), ...CHEAT_GUNS.map((g) => ({ label: g.id, sub: g.name }))];
     else if (c.arg === 'bots') opts = BOT_WORDS.map((w) => ({ label: w }));
     else if (c.arg === 'player' && net) opts = [...net.roster.values()].filter((r) => c.name !== 'tp' || r.id !== net.myId).map((r) => ({ label: r.name, sub: r.bot ? 'bot' : undefined }));
     else return [{ html: line(c), insert: value }];

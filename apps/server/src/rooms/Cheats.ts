@@ -53,6 +53,8 @@ export interface CheatHost {
   points(p: CheatPlayer, n: number): void;
   wave(n: number): boolean;
   killAll(): number;
+  /** Zombies: one more stim (up to the most you can carry); how many they have, or −1 if they were full. */
+  stim(p: CheatPlayer): number;
 }
 
 const RATE = { n: 10, ms: 3000 };
@@ -144,6 +146,14 @@ export class Cheats {
         return this.log(p, f.speed === 1 ? '/speed back to normal' : `/speed ${f.speed}x`);
       }
       case 'give': {
+        // Zombies: /give stim (owner, 2026-12-17).
+        if (h.mode === 'zombies' && /^stims?$/i.test(cmd.rest.trim())) {
+          if (!mustPlay()) return;
+          if (!p.alive) return this.reply(p, false, 'You need to be alive for that');
+          const n = h.stim(p);
+          if (n < 0) return this.reply(p, false, 'You already carry as many stims as you can');
+          return this.log(p, `/give stim (${n} now)`);
+        }
         const gun = findGun(cmd.rest);
         if (!gun) return this.reply(p, false, cmd.rest ? `No gun called "${cmd.rest}"` : `Which gun? /give ${def.usage}`);
         if (!mustPlay()) return;
