@@ -10,3 +10,6 @@
 - Units are metres, +Y up, yaw 0 = −Z. Don't allocate in per-frame/per-tick code.
 - Record significant decisions as ADRs in `docs/adr/`. Update the roadmap checkboxes and TRD results when finishing work.
 - Verify with `npm run typecheck`. `window.blockops` exposes the Game instance for console and scripted testing.
+- **Releases:** every build pushed to the playtest server is a release. Bump the version in all four `package.json`
+  files, move Unreleased in `CHANGELOG.md` into a new version, then tag and push (steps at the top of `CHANGELOG.md`).
+  v1.5 is reserved for Zombies leaving beta.

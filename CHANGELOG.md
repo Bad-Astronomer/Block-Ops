@@ -6,6 +6,12 @@ From v0.6 on, a release is a build that went out to friends on the playtest serv
 Versioning: the minor number goes up with each release. **v1.0** was the first full game (Team Deathmatch
 plus the unified tablet UI). **v1.5** is reserved for Zombies leaving beta.
 
+**Cutting a release** (every build that goes to the playtest server):
+1. Bump `"version"` in the root `package.json`, `apps/client`, `apps/server` and `packages/shared`
+   (and their entries in `package-lock.json`), e.g. `npm version 1.4.0 --workspaces --include-workspace-root --no-git-tag-version`.
+2. Move the Unreleased items into a new section for that version and add it to the table.
+3. Commit, tag it (`git tag -a v1.4.0 -m "BlockOps v1.4.0: ..."`) and push the tag. Deploy that tag to the playtest build.
+
 | Version | Date | Commit | Headline |
 |---|---|---|---|
 | [Unreleased](#unreleased) | | `main` | Zombies finale, stims, spectating, HOST tab |
