@@ -510,7 +510,7 @@ export class Game {
   /** Called when the results phase starts (true) / the next match starts (false). */
   onResultsPhase: (on: boolean) => void = () => {};
   /** The map vote moved the room: main.ts rejoins the same code on the new map. */
-  onMigrate: (m: MigrateMsg & { team: number; wasHost: boolean; spec?: boolean }) => void = () => {};
+  onMigrate: (m: MigrateMsg & { team: number; wasHost: boolean }) => void = () => {};
   /** Killcam numbers from the server, waiting for the 'death' that follows. */
   private killcamNums: KillcamMsg | null = null;
   private beams = new Beams();
