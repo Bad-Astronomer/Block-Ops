@@ -23,6 +23,8 @@ import type { AttachmentSet, WeaponMods } from './weapons/attachments.ts';
  *   'attach'  [AttachmentSet, AttachmentSet] attachments for [primary, secondary] (cosmetic + own zoom → applied at once)
  *   'tune'    { path, value } | { reset }   DEV ONLY (F4 panel): change a tunable; ignored on production servers
  *   'cmd'     string                        a chat command ("/fly"; commands.ts), only in rooms hosted with cheats on
+ *   'spec'    (no payload)                   watch instead of playing, or (watching) join the game if there's a free slot
+ *   'watch'   number                         the player id you're watching (dead or watching): the zombies near them come to you
  * Server → client
  *   'welcome' WelcomeMsg                    once after joining
  *   'roster'  RosterEntry[]                 on join/leave/rename
@@ -48,6 +50,7 @@ import type { AttachmentSet, WeaponMods } from './weapons/attachments.ts';
  *   'cheat'   CheatFlags                    to the player: their cheat switches now (the client mirrors them)
  *   'cmdres'  CmdResMsg                     to the player: a command's answer (refused, or /help)
  *   'cmdlog'  CmdLogMsg                     broadcast: someone used a command (everyone sees cheats being used)
+ *   'spec'    0 | 1                         to the player: you're watching now (1) or not (0; a 'spawn' follows)
  *   'pong'    number (echo)
  */
 
@@ -61,6 +64,8 @@ export const PLAYTEST_CLIENT_PORT = 5173;
 export const DEV_CLIENT_PORT = 5174;
 export const SNAPSHOT_EVERY_TICKS = 2; // 60 Hz sim → 30 Hz snapshots
 export const MAX_PLAYERS = 16;
+/** Spectators (docs/design/SPECTATOR.md): at most this many watching one game, on top of its players. */
+export const MAX_WATCHERS = 4;
 
 /** Input button bits. */
 export const BTN = {
@@ -346,6 +351,8 @@ export interface RosterEntry {
   nades: GrenadeIds;
   /** A server-run bot (docs/design/BOTS.md). */
   bot?: boolean;
+  /** Watching, not playing (docs/design/SPECTATOR.md): on no team, not on the scoreboard's teams. */
+  spec?: boolean;
 }
 
 /** [ox, oy, oz, ex, ey, ez, nx, ny, nz] — normal is 0,0,0 when the shot hit nothing. */
@@ -376,6 +383,8 @@ export interface CreateRoomOptions extends JoinRoomOptions {
   hosted?: boolean;
   /** Hosted only: chat commands allowed (commands.ts). No awards in such a room. */
   cheats?: boolean;
+  /** Hosted only: false = nobody may watch (docs/design/SPECTATOR.md). Default: watching allowed. */
+  spectators?: boolean;
 }
 
 export interface JoinRoomOptions {
@@ -389,6 +398,8 @@ export interface JoinRoomOptions {
   /** Rejoining after a map vote moved the room: keep this team / the host role (honoured only right after a move). */
   team?: number;
   wasHost?: boolean;
+  /** Join as a spectator (watch, don't play). */
+  spectate?: boolean;
 }
 
 export interface RoomMetadata {
@@ -408,6 +419,18 @@ export interface RoomMetadata {
   mapId?: string;
   /** Chat commands allowed (the room list shows CHEATS). */
   cheats?: boolean;
+  /** Player slots (the room's maxClients also has MAX_WATCHERS seats for spectators). */
+  maxPlayers?: number;
+  /** How many of the clients are watching, not playing. */
+  watchers?: number;
+  /** The host turned watching off. */
+  noWatch?: boolean;
+}
+
+/** Players (not watchers) in a listed room, and its player slots. */
+export function roomPlayers(r: { clients: number; maxClients: number; metadata?: RoomMetadata | null }): { n: number; max: number; watchers: number } {
+  const watchers = r.metadata?.watchers ?? 0;
+  return { n: Math.max(0, r.clients - watchers), max: r.metadata?.maxPlayers ?? r.maxClients, watchers };
 }
 
 export type MatchPhase = 'playing' | 'results';
@@ -435,6 +458,8 @@ export interface MatchMsg {
   hostId: number;
   /** Chat commands allowed in this room. */
   cheats?: boolean;
+  /** The host turned watching off (no SPECTATE button). */
+  noWatch?: boolean;
   /** Results only: winning team id, or -1 for a draw. */
   winner?: number;
   awards?: MatchAwards;

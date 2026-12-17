@@ -62,7 +62,7 @@ export interface LoadoutHost {
   board(): BoardData | null;
   /** Practice: the session card for the MATCH tab instead of a scoreboard. */
   practice(): PracticeInfo | null;
-  matchAction(a: 'resume' | 'leave' | 'team' | 'restart' | 'invite'): void;
+  matchAction(a: 'resume' | 'leave' | 'team' | 'restart' | 'invite' | 'spec'): void;
   /** The settings form (moved into the SETTINGS tab while it's shown). */
   settingsForm(): HTMLElement;
   /**
@@ -95,6 +95,10 @@ export interface MatchTabInfo {
   roomName: string;
   code: string;
   isHost: boolean;
+  /** Spectating (docs/design/SPECTATOR.md): the button says JOIN GAME instead of SPECTATE. */
+  watching?: boolean;
+  /** The host allows watching. */
+  canWatch?: boolean;
 }
 export type TabletTab = 'results' | 'vote' | 'play' | 'match' | 'loadout' | 'character' | 'settings' | 'help';
 
@@ -439,7 +443,11 @@ export class LoadoutPanel {
     v.querySelector<HTMLElement>('.tm-room')!.hidden = !m.online;
     v.querySelector('.tm-name')!.textContent = m.roomName;
     v.querySelector('.tm-code')!.textContent = m.code;
-    v.querySelector<HTMLElement>('[data-a="team"]')!.hidden = !m.online;
+    v.querySelector<HTMLElement>('[data-a="team"]')!.hidden = !m.online || !!m.watching;
+    const spec = v.querySelector<HTMLElement>('[data-a="spec"]')!;
+    spec.hidden = !m.online || (!m.watching && !m.canWatch);
+    spec.querySelector('b')!.textContent = m.watching ? 'JOIN GAME' : 'SPECTATE';
+    spec.querySelector('small')!.textContent = m.watching ? 'Play, if there is a free slot' : 'Watch without playing';
     v.querySelector<HTMLElement>('[data-a="restart"]')!.hidden = !m.online || !m.isHost;
     v.querySelector('[data-a="leave"] b')!.textContent = m.online ? 'LEAVE ROOM' : 'BACK TO MENU';
   }
@@ -683,6 +691,7 @@ export class LoadoutPanel {
       <div class="tm-actions">
         <button type="button" class="tm-btn main" data-a="resume"><b>RESUME</b><small>Back into the match</small></button>
         <button type="button" class="tm-btn" data-a="team"><b>SWITCH TEAM</b><small>If it keeps the teams even</small></button>
+        <button type="button" class="tm-btn" data-a="spec"><b>SPECTATE</b><small>Watch without playing</small></button>
         <button type="button" class="tm-btn" data-a="restart"><b>RESTART MATCH</b><small>Host: scores back to zero</small></button>
         <button type="button" class="tm-btn" data-a="leave"><b>LEAVE ROOM</b><small>Back to the main menu</small></button>
       </div>
@@ -695,7 +704,7 @@ export class LoadoutPanel {
     this.boardEl = this.matchView.querySelector('.tm-board')!;
     this.matchView.addEventListener('click', (e) => {
       const b = (e.target as HTMLElement).closest<HTMLElement>('[data-a]');
-      if (b) this.host.matchAction(b.dataset.a as 'resume' | 'leave' | 'team' | 'restart' | 'invite');
+      if (b) this.host.matchAction(b.dataset.a as 'resume' | 'leave' | 'team' | 'restart' | 'invite' | 'spec');
     });
     // SETTINGS tab: the same settings form as the main menu (moved in while shown).
     this.settingsView = document.createElement('div');

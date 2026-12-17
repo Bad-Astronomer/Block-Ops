@@ -486,6 +486,17 @@ output { font-variant-numeric: tabular-nums; opacity: 0.8; }
 #dc-ring i { display: grid; place-items: center; width: 19px; height: 19px; border-radius: 50%; background: #1b1c20; font-style: normal; font-size: 10px; font-weight: 800; }
 .dc-keys { margin-left: auto; font-weight: 600; letter-spacing: 0.04em; opacity: 0.75; }
 .dc-keys kbd { margin: 0 2px 0 8px; }
+.sb-watch { margin: 8px 2px 0; font-size: 11px; font-weight: 600; color: var(--dim); }
+.sb-watch b { margin-right: 6px; font-size: 10px; letter-spacing: 0.18em; }
+/* Spectating (docs/design/SPECTATOR.md): who you're watching, bottom centre; the HUD about you goes away. */
+#spec-bar { position: absolute; left: 50%; bottom: 64px; transform: translateX(-50%); display: grid; justify-items: center; gap: 4px; pointer-events: none; text-align: center; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7); }
+#spec-bar small { font-size: 11px; font-weight: 800; letter-spacing: 0.24em; color: #b9b9bd; }
+#spec-bar b { font-size: 22px; letter-spacing: 0.06em; color: #fff; }
+#spec-bar .spec-keys { font-size: 11px; font-weight: 600; color: #cfcfd3; }
+#spec-bar .spec-keys kbd { margin: 0 2px 0 8px; }
+#spec-bar em { font-style: normal; font-size: 11px; font-weight: 800; letter-spacing: 0.18em; color: var(--red-300, #ec7a70); }
+#hud.spectating #zm-stims, #hud.spectating #zm-mg, #hud.watcher #zm-pts,
+#hud.spectating #crosshair, #hud.spectating #bottom-left, #hud.spectating #bottom-right, #hud.spectating #bottom-ammo, #hud.spectating #lowhp, #hud.spectating #reticle, #hud.spectating #dmg-glow { display: none; }
 
 /* ---------- Match flow (M3 TDM) ---------- */
 /* Score + timer (top-centre, docs/design/HUD.md mockup): three small chips, team scores in team colour. */
@@ -1126,6 +1137,12 @@ select.dd-native { position: absolute; width: 1px; height: 1px; opacity: 0; poin
 .pt-room-info small { display: flex; align-items: center; gap: 4px; color: var(--dim); font-size: 11px; font-weight: 600; }
 .pt-room-info small svg { width: 13px; height: 13px; stroke-width: 1.6; }
 .pt-room-n { font-size: 12px; font-weight: 800; }
+/* A hosted game's row with WATCH beside it (docs/design/SPECTATOR.md). */
+.pt-room-row { display: flex; gap: 6px; }
+.pt-room-row .pt-room { flex: 1; min-width: 0; }
+.pt-room-watch { flex: none; padding: 0 12px; border: 0; border-radius: 4px; background: rgba(255, 255, 255, 0.04); color: var(--dim); font: inherit; font-size: 11px; font-weight: 800; letter-spacing: 0.12em; cursor: pointer; }
+.pt-room-watch:hover { background: rgba(255, 255, 255, 0.09); color: var(--ink); }
+.pt-room-watch:disabled { opacity: 0.45; cursor: default; background: rgba(255, 255, 255, 0.04); color: var(--dim); }
 
 /* All actions at the bottom of the right column (owner): secondary above, the primary last. */
 .pt-acts { margin-top: auto; display: grid; gap: 10px; padding-top: 14px; }

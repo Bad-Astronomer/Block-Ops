@@ -1,6 +1,6 @@
 import './style.css';
 import './render/DarkDesat.ts'; // darkness desaturation: patches the shared shader chunk before anything compiles
-import { MATCH, MAX_PLAYERS, WEAPONS, sanitizeName } from '@blockops/shared';
+import { MATCH, MAX_PLAYERS, WEAPONS, roomPlayers, sanitizeName } from '@blockops/shared';
 import { PlayTablet, type HostOptions, type ModeId } from './ui/PlayTablet.ts';
 import type { MapPick } from './ui/MapPicker.ts';
 import { enhanceSelects } from './ui/Dropdown.ts';
@@ -285,7 +285,7 @@ const loadoutPanel = new LoadoutPanel({
   match: () => {
     if (!game.inMatch) return null;
     const net = game.session;
-    return { online: !!net, roomName: net?.roomName ?? '', code: net?.code ?? '', isHost: !!net?.isHost };
+    return { online: !!net, roomName: net?.roomName ?? '', code: net?.code ?? '', isHost: !!net?.isHost, watching: !!net?.spectating, canWatch: !net?.match?.noWatch };
   },
   matchAction: (a) => {
     if (a === 'resume') loadoutPanel.toggle();
@@ -294,6 +294,9 @@ const loadoutPanel = new LoadoutPanel({
       leaveBtn.click();
     } else if (a === 'team') {
       game.session?.switchTeam();
+      loadoutPanel.toggle();
+    } else if (a === 'spec') {
+      game.session?.toggleSpec();
       loadoutPanel.toggle();
     } else if (a === 'restart') {
       game.session?.restartMatch();
@@ -380,7 +383,7 @@ game.onResultsPhase = (on) => {
 loadoutPanel.attachResults(game.hud.results);
 
 game.onMigrate = async (m) => {
-  const opts = { playerName: playerName(), loadout: game.settings.loadout, nades: game.settings.nades, att: game.loadoutAtt(), team: m.team, wasHost: m.wasHost };
+  const opts = { playerName: playerName(), loadout: game.settings.loadout, nades: game.settings.nades, att: game.loadoutAtt(), team: m.team, wasHost: m.wasHost, spectate: m.spec === true };
   await game.leave(true); // keep the results tablet ("MOVING TO …") up while we reconnect
   menu.hidden = true;
   const next = runJobs(game.matchJobs({ map: m.map, time: m.time, weather: m.weather }, false), undefined, 20_000);
@@ -519,6 +522,7 @@ async function enterOnline(open: () => Promise<NetSession>, mode: ModeId | null 
 function friendlyError(err: unknown): string {
   const msg = err instanceof Error ? err.message : String(err);
   if (/not found|invalid|no rooms/i.test(msg)) return 'Room not found. Check the code?';
+  if (/watching|turned/i.test(msg)) return msg;
   if (/full|locked/i.test(msg)) return 'That room is full.';
   if (/fetch|network|connect|ECONNREFUSED|Failed/i.test(msg)) return 'Could not reach the game server.';
   return msg;
@@ -536,10 +540,10 @@ const playTablet = new PlayTablet({
     const meta = mode === 'zombies' ? 'Zombies' : 'TDM';
     const fits = (r: (typeof lobby.rooms extends Map<string, infer R> ? R : never)) => {
       const m = r.metadata;
-      if (!m || m.hosted || m.mode !== meta || r.clients >= r.maxClients) return false;
+      if (!m || m.hosted || m.mode !== meta || roomPlayers(r).n >= roomPlayers(r).max) return false;
       return !pick || ((m.mapId ?? '') === pick.map && (m.time ?? 'day') === pick.time && (m.weather ?? 'clear') === pick.weather);
     };
-    const room = [...lobby.rooms.values()].filter(fits).sort((a, b) => b.clients - a.clients)[0];
+    const room = [...lobby.rooms.values()].filter(fits).sort((a, b) => roomPlayers(b).n - roomPlayers(a).n)[0];
     if (room) return void enterOnline(() => lobby.join(room.roomId, joinOpts()), mode, roomWhere(room.roomId)?.where ?? pick);
     // Nobody to join: start one with the usual rules on that map (any map: a random one from this mode).
     const maps = playTablet.mapsOf(mode);
@@ -561,15 +565,15 @@ const playTablet = new PlayTablet({
       lobby.create({
         roomName: sanitizeName(o.roomName, `${playerName()}'s game`), maxPlayers: Math.min(MAX_PLAYERS, o.maxPlayers), map: o.pick.map, time: o.pick.time, weather: o.pick.weather,
         timeLimit: o.timeLimit, killLimit: o.killLimit, maxHp: o.maxHp, bots: o.mode === 'zombies' ? undefined : o.bots, mode: o.mode === 'zombies' ? 'zombies' : undefined,
-        hosted: true, cheats: o.cheats || undefined, matchSeconds, ...joinOpts(),
+        hosted: true, cheats: o.cheats || undefined, spectators: o.spectators === false ? false : undefined, matchSeconds, ...joinOpts(),
       }),
       o.mode,
       o.pick,
     );
   },
-  join(roomId: string) {
+  join(roomId: string, watch?: boolean) {
     const r = roomWhere(roomId);
-    void enterOnline(() => lobby.join(roomId, joinOpts()), r?.mode ?? null, r?.where ?? null);
+    void enterOnline(() => lobby.join(roomId, watch ? { ...joinOpts(), spectate: true } : joinOpts()), r?.mode ?? null, r?.where ?? null);
   },
   practice(pick: MapPick) {
     void startPractice(pick);

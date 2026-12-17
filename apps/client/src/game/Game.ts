@@ -135,7 +135,8 @@ interface Session {
   /** Online combat state (practice: always alive, 100 HP). */
   alive: boolean;
   hp: number;
-  death: { killer: number; at: THREE.Vector3; respawnAt: number } | null;
+  /** `t`: when (performance.now ms). */
+  death: { killer: number; at: THREE.Vector3; respawnAt: number; t: number } | null;
   lastKiller: number;
   kills: { t: number }[];
   /** Health per player (room setting; practice 100). */
@@ -159,6 +160,12 @@ const MAX_BODIES = 4;
 /** Shot sound family of a weapon id. */
 /** Loadout changes apply immediately within this window after spawning, if you haven't fired (server: LOADOUT_GRACE_TICKS). */
 const LOADOUT_GRACE_MS = 10_000;
+/**
+ * Spectating (docs/design/SPECTATOR.md): the bodycam over the right shoulder of whoever you watch (owner, 2026-12-17:
+ * third person, "an angle like bodycam"). Metres behind their eyes / to their right / above; how fast the view follows
+ * their aim (1/s); how long Zombies shows your death card before it switches to a teammate (ms).
+ */
+const SPEC_CAM = { back: 2.1, side: 0.85, up: 0.32, follow: 14, afterDeath: 2500 };
 /** Your arms on a machine gun, in the world camera (1 = the character's own arms; the viewmodel uses 0.5). Owner,
  * 2026-12-17, from screenshots: at 0.75 the fists hid the gun's back end. */
 const MG_ARM_SCALE = 0.55;
@@ -479,7 +486,12 @@ export class Game {
     const zombies = net.lastZHud !== null; // (the horde client exists in every online game; only Zombies sends 'zhud')
     const wave = net.lastZHud?.[0] ?? 0;
     const rows: BoardRow[] = [];
+    const watching: string[] = [];
     for (const r of net.roster.values()) {
+      if (r.spec) {
+        watching.push(r.name); // spectators: a line under the teams, not a row in one
+        continue;
+      }
       rows.push({
         id: r.id, name: r.name, team: r.team, kills: r.kills, deaths: r.deaths, assists: r.assists, hs: r.hs ?? 0,
         head: headUrl(skinStore.look(r.id, r.team).tex), bot: r.bot,
@@ -500,6 +512,7 @@ export class Game {
       goal: zombies ? `${rows.length} IN THE SQUAD` : m ? `FIRST TO ${m.killLimit}` : '',
       rows,
       cheats: !!m?.cheats,
+      watching,
     };
   }
 
@@ -510,7 +523,7 @@ export class Game {
   /** Called when the results phase starts (true) / the next match starts (false). */
   onResultsPhase: (on: boolean) => void = () => {};
   /** The map vote moved the room: main.ts rejoins the same code on the new map. */
-  onMigrate: (m: MigrateMsg & { team: number; wasHost: boolean }) => void = () => {};
+  onMigrate: (m: MigrateMsg & { team: number; wasHost: boolean; spec?: boolean }) => void = () => {};
   /** Killcam numbers from the server, waiting for the 'death' that follows. */
   private killcamNums: KillcamMsg | null = null;
   private beams = new Beams();
@@ -531,6 +544,19 @@ export class Game {
   private matchPhase: MatchMsg['phase'] | null = null;
   private killcamYaw = 0;
   private killcamPitch = 0;
+  /** Spectating: the player followed (0 = nobody), the one the server was told about, the bodycam's smoothed aim. */
+  private specId = 0;
+  private specSent = -1;
+  private specOn = false;
+  /** Jump straight to the target's aim (just switched) instead of turning to it. */
+  private specSnap = true;
+  private specYaw = 0;
+  private specPitch = 0;
+  /** Seconds until the next look for someone to watch, while there's nobody. */
+  private specRetry = 0;
+  private specPose = { pos: new THREE.Vector3(), yaw: 0, pitch: 0, crouched: false };
+  private specRay = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 });
+  private specIds: number[] = [];
   /** Saffron by day until a match picks a map: it is also the scene behind the main menu on boot. */
   private map: MapDef = SAFFRON; // replaced by MENU_MAP at the end of the constructor
   private storm: StormFx | null = null;
@@ -1097,6 +1123,17 @@ export class Game {
       this.hud.hideDeathCard();
       remotes.setHighlight(0);
       this.viewmodel.setHidden(false);
+      this.specOff(s);
+    };
+    net.onSpec = (on) => {
+      if (on) {
+        // Watching (docs/design/SPECTATOR.md): out of the game at once, no death card; the bodycam takes over.
+        s.alive = false;
+        s.hp = 0;
+        s.death = null;
+        this.hud.hideDeathCard();
+        this.hud.flashToast('SPECTATING');
+      } else if (!this.zworld) this.hud.flashToast('JOINING THE GAME');
     };
     net.onLoadout = (ids: LoadoutIds) => {
       // The server swapped our weapons right away (just spawned, not fired yet). Zombies: a gun bought / picked up.
@@ -1145,6 +1182,7 @@ export class Game {
     this.hud.setRoom(net.roomName, net.code);
     // The first roster can arrive before these handlers exist: apply it now (my team drives tag logic).
     net.onRoster();
+    if (net.spectating) net.onSpec(true); // (joined as a spectator: 'spec' came with the welcome)
     if (net.match) this.onMatch(s, net.match, nameOf);
     await this.settle(progress);
   }
@@ -1321,7 +1359,7 @@ export class Game {
         myId: net.myId,
         scores: m.scores,
         map: this.map.name,
-        rows: [...net.roster.values()].map((r) => ({ id: r.id, name: r.name, team: r.team, kills: r.kills, deaths: r.deaths, assists: r.assists, hs: r.hs ?? 0, head: head(r.id, r.team), bot: r.bot })),
+        rows: [...net.roster.values()].filter((r) => !r.spec).map((r) => ({ id: r.id, name: r.name, team: r.team, kills: r.kills, deaths: r.deaths, assists: r.assists, hs: r.hs ?? 0, head: head(r.id, r.team), bot: r.bot })),
         awards,
         killedBy: duel(this.killedBy),
         killed: duel(this.killedWho),
@@ -1387,6 +1425,10 @@ export class Game {
     }
     this.zDowned = false;
     this.zDownedIds = [];
+    this.specOn = false;
+    this.specId = 0;
+    this.specSent = -1;
+    this.hud.setSpectate(null);
     this.inMud = false;
     this.mudSink = 0;
     if (s.remotes) s.remotes.sinkAt = null;
@@ -1470,6 +1512,10 @@ export class Game {
         if (d) this.hud.board.update(d);
       } else if (!board) this.boardT = 0;
       if (this.input.consumePressed('Slash')) this.openChat(s);
+      // Spectating: left / right click watches the next / previous player. (Consumed always, so an old click never
+      // switches later.)
+      const next = this.input.consumePressed('Mouse0'), prev = this.input.consumePressed('Mouse2');
+      if ((next || prev) && this.specOn) this.specCycle(s, next ? 1 : -1);
       const wheel = this.input.consumeWheel();
       if (!this.frozen(s)) {
         // Loadout: 1 primary, 2 secondary, 3 melee, 4 / 5 grenades, Q = last weapon, wheel cycles (skips used grenades).
@@ -1687,8 +1733,119 @@ export class Game {
     this.renderer.adapt(frameDt * 1000);
   }
 
+  // ---------------------------------------------------------------- spectating (docs/design/SPECTATOR.md)
+
+  /**
+   * Watching someone instead of playing: a spectator, or in Zombies dead until the next wave (once the death card has
+   * had its moment). TDM's dead keep the killcam: they're back in 3 s.
+   */
+  private watchingNow(s: Session): boolean {
+    const net = s.net;
+    if (!net || s.alive) return false;
+    if (net.spectating) return true;
+    return !!this.zworld && (!s.death || performance.now() - s.death.t > SPEC_CAM.afterDeath);
+  }
+
+  /** Can player `id` be watched: someone else, playing (not watching too), and alive. */
+  private specValid(s: Session, id: number): boolean {
+    const net = s.net!;
+    const e = net.roster.get(id);
+    return !!e && id !== net.myId && !e.spec && !!s.remotes?.positionOf(id) && !s.remotes.isDead(id);
+  }
+
+  /** Watch the player nearest the camera (the one we were watching is gone or dead). */
+  private specPick(s: Session) {
+    let best = 0, bestD = Infinity;
+    for (const id of s.net!.roster.keys()) {
+      if (!this.specValid(s, id)) continue;
+      const d = s.remotes!.positionOf(id)!.distanceToSquared(this.camera.position);
+      if (d < bestD) (bestD = d), (best = id);
+    }
+    this.specId = best;
+  }
+
+  /** Left / right click: the next / previous player, in the roster's order. */
+  private specCycle(s: Session, dir: number) {
+    const ids = this.specIds;
+    ids.length = 0;
+    for (const id of s.net!.roster.keys()) if (this.specValid(s, id)) ids.push(id);
+    if (!ids.length) return;
+    const i = ids.indexOf(this.specId);
+    this.specId = ids[i < 0 ? 0 : (i + dir + ids.length) % ids.length]!;
+    this.specSnap = true;
+  }
+
+  private specOff(s: Session) {
+    if (!this.specOn) return;
+    this.specOn = false;
+    this.specSnap = true;
+    this.hud.setSpectate(null);
+    if (s.remotes) s.remotes.hideTagOf = 0;
+  }
+
+  /** The bodycam: behind their right shoulder, looking where they look, pulled in where a wall is in the way. */
+  private specCamera(s: Session, dt: number) {
+    const net = s.net!, remotes = s.remotes!;
+    if (!this.specOn) {
+      this.specOn = true;
+      this.specSnap = true;
+      this.specRetry = 0;
+      this.hud.hideDeathCard();
+      remotes.setHighlight(0);
+      if (this.scoped) {
+        this.scoped = false;
+        this.hud.setScoped(false);
+      }
+    }
+    if (!this.specValid(s, this.specId) && (this.specRetry -= dt) <= 0) {
+      this.specRetry = 0.25;
+      this.specPick(s);
+      this.specSnap = true;
+    }
+    if (this.specId !== this.specSent) {
+      this.specSent = this.specId;
+      net.sendWatch(this.specId); // the server sends us the zombies around them
+    }
+    remotes.hideTagOf = this.specId;
+    const name = this.specId ? (net.roster.get(this.specId)?.name ?? '') : '';
+    this.hud.setSpectate(name, net.spectating ? 'ESC TO JOIN THE GAME' : 'BACK IN THE NEXT WAVE', net.spectating);
+    this.setFov(this.fovCurrent + (this.settings.fov - this.fovCurrent) * Math.min(1, dt * 3));
+    const v = this.specPose;
+    if (!this.specId || !remotes.viewOf(this.specId, v)) return; // nobody to watch: the camera stays where it is
+    if (this.specSnap) {
+      this.specSnap = false;
+      this.specYaw = v.yaw;
+      this.specPitch = v.pitch;
+    } else {
+      // A touch of smoothing: their aim arrives 30 times a second.
+      const k = Math.min(1, dt * SPEC_CAM.follow);
+      let dyaw = v.yaw - this.specYaw;
+      dyaw = Math.atan2(Math.sin(dyaw), Math.cos(dyaw));
+      this.specYaw += dyaw * k;
+      this.specPitch += (v.pitch - this.specPitch) * k;
+    }
+    const yaw = this.specYaw, pitch = this.specPitch;
+    const px = v.pos.x, py = v.pos.y + (v.crouched ? PLAYER.crouchEye : PLAYER.standEye) + SPEC_CAM.up, pz = v.pos.z;
+    const cp = Math.cos(pitch);
+    const fx = -Math.sin(yaw) * cp, fy = Math.sin(pitch), fz = -Math.cos(yaw) * cp;
+    const rx = Math.cos(yaw), rz = -Math.sin(yaw);
+    let dx = -fx * SPEC_CAM.back + rx * SPEC_CAM.side, dy = -fy * SPEC_CAM.back, dz = -fz * SPEC_CAM.back + rz * SPEC_CAM.side;
+    const len = Math.hypot(dx, dy, dz);
+    dx /= len; dy /= len; dz /= len;
+    // Pulled in where the map is in the way (walls, trench sides, a low roof), a little short of it.
+    const r = this.specRay;
+    r.origin.x = px; r.origin.y = py; r.origin.z = pz;
+    r.dir.x = dx; r.dir.y = dy; r.dir.z = dz;
+    const hit = s.physics.world.castRay(r, len + 0.25, true, undefined, NOT_WIRE, s.player.colliderHandle);
+    const dist = hit ? Math.max(0.15, Math.min(len, hit.timeOfImpact - 0.25)) : len;
+    this.camera.position.set(px + dx * dist, py + dy * dist, pz + dz * dist);
+    this.camera.rotation.set(pitch, yaw, 0, 'YXZ');
+  }
+
   private updateCamera(s: Session, alpha: number, frameDt: number) {
     const p = s.player;
+    if (this.watchingNow(s)) return this.specCamera(s, frameDt);
+    if (this.specOn) this.specOff(s);
     if (!s.alive && s.death) {
       // Killcam: from where you died, turn to look at your killer (live).
       const d = s.death;
@@ -1813,12 +1970,13 @@ export class Game {
     const net = s.net!;
     // Rebuild only when the roster changed (onRoster clears the key) or a skin finished loading.
     if (!this.teamHeadsKey || this.teamHeadsSkins !== skinStore.version) {
-      const key = `${net.myId}|${skinStore.version}|${[...net.roster.values()].map((r) => `${r.id}:${r.team}`).join(',')}`;
+      const key = `${net.myId}|${skinStore.version}|${[...net.roster.values()].map((r) => `${r.id}:${r.spec ? 's' : r.team}`).join(',')}`;
       this.teamHeadsKey = key;
       this.teamHeadsSkins = skinStore.version;
       const myTeam = net.roster.get(net.myId)?.team ?? 0;
       const left: { id: number; url: string; me: boolean }[] = [], right: { id: number; url: string }[] = [];
       for (const r of net.roster.values()) {
+        if (r.spec) continue; // spectators are on neither side
         const url = headUrl(skinStore.look(r.id, r.team).tex);
         if (r.team === myTeam) left.push({ id: r.id, url, me: r.id === net.myId });
         else right.push({ id: r.id, url });
@@ -2467,7 +2625,7 @@ export class Game {
       s.alive = false;
       s.hp = 0;
       s.lastKiller = m.killer;
-      s.death = { killer: m.killer, at: new THREE.Vector3(m.x, m.y, m.z), respawnAt };
+      s.death = { killer: m.killer, at: new THREE.Vector3(m.x, m.y, m.z), respawnAt, t: performance.now() };
       this.killcamYaw = s.player.yaw;
       this.killcamPitch = 0;
       this.hud.setHealth(0, s.maxHp);

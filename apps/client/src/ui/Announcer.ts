@@ -25,7 +25,7 @@ const colorOf = (team: number, roster: ReadonlyMap<number, RosterEntry>, myId: n
 
 export class Announcer {
   /** Roster as of the last update (event log diffs against it); null until the first one. */
-  private known: Map<number, { name: string; team: number; bot: boolean }> | null = null;
+  private known: Map<number, { name: string; team: number; bot: boolean; spec: boolean }> | null = null;
 
   constructor(
     private hud: Hud,
@@ -156,14 +156,15 @@ export class Announcer {
   /** Roster update: joined / left / switched team lines (the first roster after joining is taken silently). */
   onRoster(roster: ReadonlyMap<number, RosterEntry>, myId: number) {
     const prev = this.known;
-    this.known = new Map([...roster.values()].map((r) => [r.id, { name: r.name, team: r.team, bot: !!r.bot }]));
+    this.known = new Map([...roster.values()].map((r) => [r.id, { name: r.name, team: r.team, bot: !!r.bot, spec: !!r.spec }]));
     if (!prev) return;
     // Bots come and go as humans join / leave and get moved to even teams: not worth a line each (docs/design/BOTS.md).
     for (const r of roster.values()) {
       if (r.bot) continue;
       const was = prev.get(r.id);
-      if (!was) this.hud.event(`${glyph('join', 'glyph ev-g join')}${this.who(r.id, roster, myId)}<span class="ev-t">joined</span>`);
-      else if (was.team !== r.team) {
+      if (!was) this.hud.event(`${glyph('join', 'glyph ev-g join')}${this.who(r.id, roster, myId)}<span class="ev-t">${r.spec ? 'is watching' : 'joined'}</span>`);
+      else if (was.spec !== !!r.spec) this.hud.event(`${glyph('swap', 'glyph ev-g')}${this.who(r.id, roster, myId)}<span class="ev-t">${r.spec ? 'is watching now' : 'joined the game'}</span>`);
+      else if (was.team !== r.team && !r.spec) {
         this.hud.event(`${glyph('swap', 'glyph ev-g')}${this.who(r.id, roster, myId)}<span class="ev-t">switched to</span><b style="color:${colorOf(r.team, roster, myId)}">${TEAMS[r.team as 0 | 1]?.name ?? ''}</b>`);
       }
     }

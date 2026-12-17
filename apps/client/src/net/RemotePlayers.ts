@@ -237,6 +237,38 @@ export class RemotePlayers {
     }
   }
 
+  /** Spectating: the player we're following has no name tag over their head (it would sit in the middle of the view). */
+  hideTagOf = 0;
+
+  /**
+   * Spectating (docs/design/SPECTATOR.md): where player `id` is drawn this frame (interpolated exactly as update()
+   * does, so the camera never lags their body by a frame) and where they look. False if they aren't here or are dead.
+   * No allocation.
+   */
+  viewOf(id: number, out: { pos: THREE.Vector3; yaw: number; pitch: number; crouched: boolean }): boolean {
+    const r = this.remotes.get(id);
+    if (!r || r.dead || !r.buf.length || this.tickOffset === null) return false;
+    const b = r.buf;
+    const renderTick = performance.now() / MS_PER_TICK + this.tickOffset - INTERP_DELAY_TICKS;
+    let a = b[0]!;
+    let c = b[b.length - 1]!;
+    for (let i = 0; i < b.length - 1; i++) {
+      if (b[i]!.tick <= renderTick && b[i + 1]!.tick >= renderTick) {
+        a = b[i]!;
+        c = b[i + 1]!;
+        break;
+      }
+    }
+    let t = c.tick === a.tick ? 1 : (renderTick - a.tick) / (c.tick - a.tick);
+    t = Math.max(0, Math.min(1, t));
+    if (Math.hypot(c.x - a.x, c.z - a.z) > 5) t = t < 0.5 ? 0 : 1;
+    out.pos.set(a.x + (c.x - a.x) * t, a.y + (c.y - a.y) * t - r.sink, a.z + (c.z - a.z) * t);
+    out.yaw = a.yaw + shortestAngle(a.yaw, c.yaw) * t;
+    out.pitch = a.pitch + (c.pitch - a.pitch) * t;
+    out.crouched = r.crouched;
+    return true;
+  }
+
   private updateTag(r: Remote, dt: number, camera: THREE.Camera, los: LosTest | null) {
     const cam = camera.position;
     const p = this.pos;
@@ -244,7 +276,7 @@ export class RemotePlayers {
     const inFront = this.tmpA.copy(p).sub(cam).dot(this.tmpFwd) > 0;
     const headY = r.crouched ? 1.0 : 1.6;
     let target = 0;
-    if (!r.dead && inFront) {
+    if (!r.dead && inFront && r.id !== this.hideTagOf) {
       if (mate) target = 1;
       else if (!los || los(cam, this.tmpA.set(p.x, p.y + headY, p.z)) || los(cam, this.tmpA.set(p.x, p.y + headY - 0.6, p.z))) target = 1;
     }

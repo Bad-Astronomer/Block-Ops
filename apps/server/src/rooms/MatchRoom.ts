@@ -1,4 +1,4 @@
-import { Room, matchMaker, type Client } from 'colyseus';
+import { Room, ServerError, matchMaker, type Client } from 'colyseus';
 import {
   SAFFRON,
   mapById,
@@ -16,6 +16,7 @@ import {
   makeLoadout,
   MATCH,
   MAX_PLAYERS,
+  MAX_WATCHERS,
   PF,
   SWING_FLAG_TICKS,
   PLAYER_COLORS,
@@ -290,6 +291,10 @@ interface ServerPlayer {
   bot: BotBrain | null;
   /** Chat-command cheats on this player (ALLOW CHEATS rooms; Cheats.ts). */
   cheat: CheatFlags;
+  /** Watching, not playing (docs/design/SPECTATOR.md): never alive, on no team's count, not in snapshots. */
+  spec: boolean;
+  /** Dead or watching: the player they're watching (their client says), so the zombies near them come to us. */
+  watching: number;
 }
 
 /** Neutral weapon input used while the results screen is up (players frozen, gravity still applies). */
@@ -336,6 +341,10 @@ export class MatchRoom extends Room {
   private botsFrozen = false;
   private matchSeconds = MATCH.defaultTimeLimit * 60;
   private hostId = 0;
+  /** Player slots; maxClients is this plus MAX_WATCHERS seats for spectators (none when the host turned watching off). */
+  private maxPlayers = 8;
+  /** Spectators allowed (docs/design/SPECTATOR.md): on unless the host turned it off. */
+  private allowWatch = true;
   /** Player skins (relayed, in memory only). */
   private skins = new SkinRelay(this);
   /** Grenades in flight (server-owned after the throw; shared physics/Grenades.ts). */
@@ -392,7 +401,7 @@ export class MatchRoom extends Room {
         },
         broadcast: (type, msg) => this.broadcast(type, msg),
         sendTo: (id, type, msg) => this.playerById(id)?.client.send(type, msg),
-        humans: () => [...this.players.values()].filter((p) => !p.bot),
+        humans: () => [...this.players.values()].filter((p) => !p.bot && !p.spec), // (watchers aren't in the squad)
         giveWeapon: (id, weapon) => {
           const p = this.playerById(id);
           if (p) this.zGiveWeapon(p, weapon);
@@ -445,7 +454,7 @@ export class MatchRoom extends Room {
           this.kill(p, null, 'zombie', false);
         },
         respawnDead: () => {
-          for (const p of this.players.values()) if (!p.bot && !p.alive) this.respawn(p);
+          for (const p of this.players.values()) if (!p.bot && !p.spec && !p.alive) this.respawn(p);
         },
         takePrimary: (id) => {
           const p = this.playerById(id);
@@ -473,7 +482,9 @@ export class MatchRoom extends Room {
     }
 
     const max = Number(options?.maxPlayers);
-    this.maxClients = Number.isFinite(max) ? Math.max(2, Math.min(MAX_PLAYERS, Math.round(max))) : 8;
+    this.maxPlayers = Number.isFinite(max) ? Math.max(2, Math.min(MAX_PLAYERS, Math.round(max))) : 8;
+    this.allowWatch = !(options?.hosted === true && options?.spectators === false);
+    this.maxClients = this.maxPlayers + (this.allowWatch ? MAX_WATCHERS : 0);
     this.timeLimit = pick(MATCH.timeLimits, options?.timeLimit, MATCH.defaultTimeLimit);
     this.killLimit = pick(MATCH.killLimits, options?.killLimit, MATCH.defaultKillLimit);
     this.maxHp = pick(MATCH.hpOptions, options?.maxHp, MATCH.defaultHp);
@@ -495,6 +506,9 @@ export class MatchRoom extends Room {
     if (options?.hosted) meta.hosted = true; // a hosted (custom) game: matchmaking never drops people into it
     if (this.cheatsOn) meta.cheats = true;
     meta.mapId = this.mapId;
+    meta.maxPlayers = this.maxPlayers;
+    meta.watchers = 0;
+    if (!this.allowWatch) meta.noWatch = true;
     await this.setMetadata(meta);
     const secs = Number(options?.matchSeconds);
     this.matchSeconds = Number.isFinite(secs) && secs >= 10 && secs <= 3600 ? Math.round(secs) : this.timeLimit * 60;
@@ -537,7 +551,7 @@ export class MatchRoom extends Room {
       this.votes.set(client.sessionId, id);
       this.sendVotes();
       // Every human has voted: no need to wait out the results, start in 3 s (owner).
-      const humans = [...this.players.values()].filter((p) => !p.bot);
+      const humans = [...this.players.values()].filter((p) => !p.bot && !p.spec);
       if (humans.length && humans.every((p) => this.votes.has(p.client.sessionId))) {
         const soon = this.serverTick + ALL_VOTED_DELAY * TICK_RATE;
         if (soon < this.phaseEndsTick) {
@@ -559,7 +573,17 @@ export class MatchRoom extends Room {
 
     this.onMessage('team', (client) => {
       const p = this.players.get(client.sessionId);
-      if (p) this.switchTeam(p);
+      if (p && !p.spec) this.switchTeam(p);
+    });
+
+    this.onMessage('spec', (client) => {
+      const p = this.players.get(client.sessionId);
+      if (p && !p.bot) this.toggleSpec(p);
+    });
+
+    this.onMessage('watch', (client, id: unknown) => {
+      const p = this.players.get(client.sessionId);
+      if (p && typeof id === 'number' && Number.isInteger(id)) p.watching = id;
     });
 
     this.onMessage('restart', (client) => {
@@ -663,17 +687,35 @@ export class MatchRoom extends Room {
         this.update();
       }
     }, TICK_MS / 2);
-    console.log(`[room ${this.roomId}] created "${this.metadata.roomName}" (max ${this.maxClients}, TDM ${this.timeLimit} min / ${this.killLimit} kills${this.botSkill ? `, ${this.botSkill} bots` : ''})`);
+    console.log(`[room ${this.roomId}] created "${this.metadata.roomName}" (max ${this.maxPlayers}${this.allowWatch ? ` + ${MAX_WATCHERS} watching` : ''}, TDM ${this.timeLimit} min / ${this.killLimit} kills${this.botSkill ? `, ${this.botSkill} bots` : ''})`);
+  }
+
+  /**
+   * Room for one more? Players up to maxPlayers; spectators (asked for, or a full game) up to MAX_WATCHERS if the host
+   * allows watching. Colyseus' own maxClients counts both, so the split is checked here.
+   */
+  onAuth(_client: Client, options?: Partial<JoinRoomOptions>) {
+    const watch = options?.spectate === true;
+    if (watch && !this.allowWatch) throw new ServerError(403, 'The host turned watching off for this game.');
+    if (!watch && this.playerCount() < this.maxPlayers) return true;
+    if (this.allowWatch && this.watcherCount() < MAX_WATCHERS) return true;
+    throw new ServerError(403, watch ? 'Too many people are watching this game.' : 'That room is full.');
   }
 
   onJoin(client: Client, options?: Partial<JoinRoomOptions & CreateRoomOptions>) {
     const moved = Date.now() < this.movedUntil;
     const keepTeam = moved && (options?.team === 0 || options?.team === 1) ? options.team : undefined;
+    // Asked to watch, or the game's full (onAuth let them in only if a watcher seat is free).
+    const watch = this.allowWatch && (options?.spectate === true || this.playerCount() >= this.maxPlayers);
     const p = this.addPlayer(client, sanitizeName(options?.playerName, ''), options ?? {}, null, keepTeam);
     if (!this.hostId || (moved && options?.wasHost)) this.hostId = p.id;
     const spawn = this.respawn(p, false);
     const welcome: WelcomeMsg = { id: p.id, tick: this.serverTick, roomName: this.metadata.roomName, map: this.mapId, time: this.time, weather: this.weather, spawn };
     client.send('welcome', welcome);
+    if (watch) {
+      this.setSpec(p, true);
+      if (options?.spectate !== true) client.send('notice', "The game is full, so you're watching. Join from the menu when a slot opens");
+    }
     this.syncBots();
     this.broadcastRoster();
     this.sendMatch(client);
@@ -681,7 +723,7 @@ export class MatchRoom extends Room {
     this.skins.sendAll(client);
     if (this.phase === 'results') this.sendVotes(client);
     if (DEV_TUNING && Object.keys(tuneOverrides).length) client.send('tune', tuneOverrides);
-    console.log(`[room ${this.roomId}] ${p.name} joined ${TEAMS[p.team]!.name} (${this.humanCount()}/${this.maxClients})`);
+    console.log(`[room ${this.roomId}] ${p.name} ${p.spec ? 'is watching' : `joined ${TEAMS[p.team]!.name}`} (${this.playerCount()}/${this.maxPlayers}, ${this.watcherCount()} watching)`);
   }
 
   /** A new player (human, or a bot when `bot` is set) on the smaller team unless `team` is given. Not spawned yet. */
@@ -746,6 +788,8 @@ export class MatchRoom extends Room {
       zHitBig: 0,
       bot: null,
       cheat: noCheats(),
+      spec: false,
+      watching: 0,
     };
     if (bot) p.bot = new BotBrain(p, BOT_PROFILES[bot], id);
     this.players.set(client.sessionId, p);
@@ -754,14 +798,75 @@ export class MatchRoom extends Room {
 
   private teamCounts(): [number, number] {
     const c: [number, number] = [0, 0];
-    for (const o of this.players.values()) c[o.team as 0 | 1]++;
+    for (const o of this.players.values()) if (!o.spec) c[o.team as 0 | 1]++;
     return c;
   }
 
+  /** People in the room, playing or watching. */
   private humanCount(): number {
     let n = 0;
     for (const p of this.players.values()) if (!p.bot) n++;
     return n;
+  }
+
+  /** People playing (not bots, not watching): what player slots and bot fill count. */
+  private playerCount(): number {
+    let n = 0;
+    for (const p of this.players.values()) if (!p.bot && !p.spec) n++;
+    return n;
+  }
+
+  private watcherCount(): number {
+    let n = 0;
+    for (const p of this.players.values()) if (p.spec) n++;
+    return n;
+  }
+
+  /**
+   * Start or stop watching (docs/design/SPECTATOR.md). Watching: out of the game at once (no death, no kill feed),
+   * never respawned, on neither team's count. Back to playing: on the smaller team and spawned now in TDM; in Zombies
+   * at the start of the next wave, like the dead (so watching for a moment is never a way back from bleeding out).
+   */
+  private setSpec(p: ServerPlayer, on: boolean) {
+    if (on) {
+      p.spec = true;
+      p.alive = false;
+      p.hp = 0;
+      p.weapon.cook = -1;
+      p.respawnTick = Number.MAX_SAFE_INTEGER;
+      if (p.zDowned) {
+        p.zDowned = false;
+        p.client.send('zdown', [0, 0, 0]);
+      }
+      p.streak = p.multi = 0;
+      p.client.send('spec', 1);
+    } else {
+      if (!this.zombies) {
+        const c = this.teamCounts(); // (still a watcher here, so not counted on either side)
+        p.team = c[0] <= c[1] ? 0 : 1;
+      }
+      p.spec = false;
+      p.respawnTick = this.zombies ? Number.MAX_SAFE_INTEGER : this.serverTick;
+      p.client.send('spec', 0);
+    }
+    this.syncBots();
+    this.broadcastRoster();
+    void this.setMetadata({ ...this.metadata, watchers: this.watcherCount() });
+  }
+
+  /** The menu's WATCH / JOIN GAME button. */
+  private toggleSpec(p: ServerPlayer) {
+    if (!p.spec) {
+      if (!this.allowWatch) return p.client.send('notice', 'The host turned watching off for this game');
+      if (this.watcherCount() >= MAX_WATCHERS) return p.client.send('notice', `${MAX_WATCHERS} people are watching already`);
+      this.setSpec(p, true);
+      console.log(`[room ${this.roomId}] ${p.name} is watching`);
+      return;
+    }
+    if (this.playerCount() >= this.maxPlayers) return p.client.send('notice', 'The game is full. Try again when someone leaves');
+    this.setSpec(p, false);
+    if (this.zombies) p.client.send('notice', "You're in from the next wave");
+    console.log(`[room ${this.roomId}] ${p.name} stopped watching`);
   }
 
   onLeave(client: Client) {
@@ -772,12 +877,14 @@ export class MatchRoom extends Room {
     this.skins.drop(p.id);
     if (p.id === this.hostId) {
       // Host leaves: the longest-staying human takes over (Map keeps join order). Bots never host.
-      this.hostId = [...this.players.values()].find((o) => !o.bot)?.id ?? 0;
+      const humans = [...this.players.values()].filter((o) => !o.bot);
+      this.hostId = (humans.find((o) => !o.spec) ?? humans[0])?.id ?? 0; // a player before a watcher
       this.sendMatch();
     }
     this.syncBots();
     this.broadcastRoster();
-    console.log(`[room ${this.roomId}] ${p.name} left (${this.humanCount()}/${this.maxClients})`);
+    if (p.spec) void this.setMetadata({ ...this.metadata, watchers: this.watcherCount() });
+    console.log(`[room ${this.roomId}] ${p.name} left (${this.playerCount()}/${this.maxPlayers}, ${this.watcherCount()} watching)`);
   }
 
   // ------------------------------------------------------------------ bots (docs/design/BOTS.md)
@@ -808,8 +915,8 @@ export class MatchRoom extends Room {
    */
   private syncBots() {
     if (!this.botSkill) return;
-    const humans = this.humanCount();
-    const want = humans > 0 ? Math.max(0, this.maxClients - humans) : 0;
+    const humans = this.playerCount();
+    const want = humans > 0 ? Math.max(0, this.maxPlayers - humans) : 0;
     let bots = [...this.players.values()].filter((p) => p.bot);
     while (bots.length > want) {
       const c = this.teamCounts();
@@ -938,7 +1045,7 @@ export class MatchRoom extends Room {
         this.broadcastRoster();
       },
       addBot: () => {
-        if (this.players.size >= this.maxClients) return false;
+        if (this.players.size - this.watcherCount() >= this.maxPlayers) return false;
         if (!this.botHost) this.setupBots();
         const c = this.teamCounts();
         this.addBot(c[0] <= c[1] ? 0 : 1);
@@ -1022,7 +1129,7 @@ export class MatchRoom extends Room {
     const d = p.loadout[slot];
     if (d?.kind !== 'gun') return;
     if (d.class === 'pistol') { p.weapon.reserve[slot] = -1; return; } // pistols: endless (owner)
-    const mags = ZOMBIES_SPARE_MAGS.other + (this.humanCount() === 1 ? ZOMBIES_SOLO.extraMags : 0);
+    const mags = ZOMBIES_SPARE_MAGS.other + (this.playerCount() === 1 ? ZOMBIES_SOLO.extraMags : 0);
     p.weapon.reserve[slot] = d.magSize * mags;
   }
 
@@ -1251,7 +1358,10 @@ export class MatchRoom extends Room {
         const n = ++this.zsnapN;
         for (const p of this.players.values()) {
           if (p.bot) continue;
-          p.client.send('zsnap', this.zombies.snapshotFor(n, p.body.feet.x, p.body.feet.z));
+          // Dead or watching: the zombies around whoever they're watching.
+          const w = p.alive ? null : this.playerById(p.watching);
+          const f = w?.alive ? w.body.feet : p.body.feet;
+          p.client.send('zsnap', this.zombies.snapshotFor(n, f.x, f.z));
         }
       }
     }
@@ -1683,7 +1793,7 @@ export class MatchRoom extends Room {
     this.phaseEndsTick = this.serverTick + MATCH.resultsTime * TICK_RATE;
     const [o, t] = this.scores;
     this.winner = o === t ? -1 : o > t ? 0 : 1;
-    const all = [...this.players.values()];
+    const all = [...this.players.values()].filter((p) => !p.spec);
     const best = (score: (p: ServerPlayer) => number) => {
       let top: ServerPlayer | null = null;
       for (const p of all) if (score(p) > 0 && (!top || score(p) > score(top))) top = p;
@@ -1735,7 +1845,7 @@ export class MatchRoom extends Room {
     console.log(`[room ${this.roomId}] vote: moving to ${best}`);
     for (const p of humans) {
       // Each player rejoins with their own team and host flag.
-      p.client.send('migrate', { ...this.moveTo, team: p.team, wasHost: p.id === this.hostId });
+      p.client.send('migrate', { ...this.moveTo, team: p.team, wasHost: p.id === this.hostId, spec: p.spec });
     }
     this.clock.setTimeout(() => void this.disconnect(), 600);
   }
@@ -1755,7 +1865,7 @@ export class MatchRoom extends Room {
       p.kills = p.deaths = p.assists = p.headshots = 0;
       p.streak = p.multi = 0;
       p.blindUntil = 0;
-      this.respawn(p);
+      if (!p.spec) this.respawn(p);
     }
     this.broadcastRoster();
     this.sendMatch();
@@ -1766,7 +1876,7 @@ export class MatchRoom extends Room {
    * friends pick their own sides). With bots, a bot still changes sides to even the numbers out.
    */
   private switchTeam(p: ServerPlayer) {
-    if (this.zombies) return; // one squad against the dead
+    if (this.zombies || p.spec) return; // one squad against the dead; watchers are on no team
     const to = 1 - p.team;
     p.team = to;
     if (this.phase === 'playing') this.respawn(p);
@@ -1786,6 +1896,7 @@ export class MatchRoom extends Room {
       hostId: this.hostId,
     };
     if (this.cheatsOn) msg.cheats = true;
+    if (!this.allowWatch) msg.noWatch = true;
     if (this.phase === 'results') {
       msg.winner = this.winner;
       if (this.awards) msg.awards = this.awards;
@@ -1799,6 +1910,7 @@ export class MatchRoom extends Room {
   private sendSnapshots() {
     const list: SnapPlayer[] = [];
     for (const p of this.players.values()) {
+      if (p.spec) continue; // watchers have no body anyone sees
       const m = p.body.move;
       const flags =
         (m.crouched ? PF.CROUCHED : 0) |
@@ -1865,6 +1977,7 @@ export class MatchRoom extends Room {
       att: [this.attFor(p, 0), this.attFor(p, 1)],
       nades: copyNades(p.nadeIds),
       ...(p.bot ? { bot: true } : {}),
+      ...(p.spec ? { spec: true } : {}),
     }));
     this.broadcast('roster', roster);
   }

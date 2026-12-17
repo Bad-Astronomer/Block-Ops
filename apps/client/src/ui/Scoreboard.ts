@@ -37,6 +37,8 @@ export interface BoardData {
   rows: BoardRow[];
   /** Hosted with cheats on: a CHEATS tag by the mode. */
   cheats?: boolean;
+  /** Spectators' names (docs/design/SPECTATOR.md): a line under the table. */
+  watching?: string[];
 }
 
 const ESC: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -83,13 +85,14 @@ export function boardTable(d: BoardData): string {
   }
   return (
     `<div class="res-table sb-table"><table><thead><tr><th>PLAYER</th>${z ? '<th>POINTS</th><th>K</th><th>D</th><th>HS</th>' : '<th>K</th><th>D</th><th>A</th><th>K/D</th><th>HS</th>'}<th class="pg">PING</th></tr></thead>` +
-    `<tbody>${body}</tbody></table></div>`
+    `<tbody>${body}</tbody></table></div>` +
+    (d.watching?.length ? `<p class="sb-watch"><b>WATCHING</b> ${d.watching.map(esc).join(', ')}</p>` : '')
   );
 }
 
 /** A stable key for "did anything on the board change" (heads are data URLs: ids stand in for them). */
 export function boardKey(d: BoardData): string {
-  let k = `${d.clock}|${d.goal}|${d.scores}|${d.myTeam}|`;
+  let k = `${d.clock}|${d.goal}|${d.scores}|${d.myTeam}|${d.watching?.join(',') ?? ''}|`;
   for (const r of d.rows) k += `${r.id},${r.name},${r.team},${r.kills},${r.deaths},${r.assists},${r.hs},${r.dead ? 1 : 0},${r.ping},${r.points ?? ''};`;
   return k;
 }

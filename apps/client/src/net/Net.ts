@@ -201,7 +201,10 @@ export class NetSession {
   /** Everyone's ping (ms) by player id, from the server every 2 s (scoreboard). Bots aren't in it. */
   readonly pings = new Map<number, number>();
   /** The vote moved the room to another map: rejoin the same code with this team / host flag. */
-  onMigrate: (m: MigrateMsg & { team: number; wasHost: boolean }) => void = () => {};
+  onMigrate: (m: MigrateMsg & { team: number; wasHost: boolean; spec?: boolean }) => void = () => {};
+  /** Watching, not playing (docs/design/SPECTATOR.md). Kept here: it can arrive before the game's handlers exist. */
+  spectating = false;
+  onSpec: (on: boolean) => void = () => {};
   /** Set once a move is announced: the room closing next is expected, not an error. */
   migrating = false;
   onSpawn: (m: SpawnMsg) => void = () => {};
@@ -255,7 +258,11 @@ export class NetSession {
       this.pings.clear();
       for (const [id, ms] of Object.entries(m)) this.pings.set(Number(id), ms);
     });
-    this.on('migrate', (m: MigrateMsg & { team: number; wasHost: boolean }) => {
+    this.on('spec', (m: number) => {
+      this.spectating = m === 1;
+      this.onSpec(this.spectating);
+    });
+    this.on('migrate', (m: MigrateMsg & { team: number; wasHost: boolean; spec?: boolean }) => {
       this.migrating = true;
       this.onMigrate(m);
     });
@@ -376,6 +383,16 @@ export class NetSession {
 
   switchTeam() {
     if (!this.closed) this.send('team');
+  }
+
+  /** Watch instead of playing, or (watching) join the game. */
+  toggleSpec() {
+    if (!this.closed) this.send('spec');
+  }
+
+  /** Dead or watching: who we're following (the server sends us the zombies near them). */
+  sendWatch(id: number) {
+    if (!this.closed) this.send('watch', id);
   }
 
   sendChat(text: string) {

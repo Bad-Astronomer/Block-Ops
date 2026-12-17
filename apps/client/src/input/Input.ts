@@ -35,6 +35,7 @@ export class Input {
       if (!this.locked) return;
       if (e.button === 0) this.fire = true;
       if (e.button === 2) this.ads = true;
+      if (e.button === 0 || e.button === 2) this.pressed.add(e.button === 0 ? 'Mouse0' : 'Mouse2'); // (clicks as edges: spectating)
     });
     document.addEventListener('mouseup', (e) => {
       if (e.button === 0) this.fire = false;

@@ -1,4 +1,4 @@
-import { MATCH } from '@blockops/shared';
+import { MATCH, MAX_WATCHERS, roomPlayers } from '@blockops/shared';
 import type { RoomInfo } from '../net/Net.ts';
 import { mapVariants, pickIcons, type MapPick, type MapVariant } from './MapPicker.ts';
 import { enhanceSelects } from './Dropdown.ts';
@@ -25,6 +25,8 @@ export interface HostOptions {
   bots?: 'easy' | 'normal' | 'hard';
   /** Chat commands allowed (/fly, /give ...): shared/commands.ts. */
   cheats?: boolean;
+  /** People may watch (docs/design/SPECTATOR.md). On by default. */
+  spectators?: boolean;
 }
 
 export interface PlayHost {
@@ -34,7 +36,8 @@ export interface PlayHost {
   /** Matchmaking in a mode: `pick` null = any map. */
   findMatch(mode: ModeId, pick: MapPick | null): void;
   host(opts: HostOptions): void;
-  join(roomId: string): void;
+  /** `watch`: as a spectator. */
+  join(roomId: string, watch?: boolean): void;
   practice(pick: MapPick): void;
   /** Join a game by its code (from a friend). */
   joinCode(code: string): void;
@@ -174,7 +177,7 @@ export class PlayTablet {
 
   // ------------------------------------------------------------------ helpers
   private playing(mode: ModeDef, mapId?: string): number {
-    return this.host.rooms().filter((r) => r.metadata?.mode === mode.meta && (!mapId || this.variantOf(r)?.id === mapId)).reduce((n, r) => n + r.clients, 0);
+    return this.host.rooms().filter((r) => r.metadata?.mode === mode.meta && (!mapId || this.variantOf(r)?.id === mapId)).reduce((n, r) => n + roomPlayers(r).n, 0);
   }
 
   private variantOf(r: RoomInfo): MapVariant | undefined {
@@ -347,19 +350,34 @@ export class PlayTablet {
       const list = document.createElement('div');
       list.className = 'pt-hosted';
       for (const r of hosted) {
-        const full = r.clients >= r.maxClients;
+        const rp = roomPlayers(r);
+        const full = rp.n >= rp.max;
         const v = this.variantOf(r);
         const el = document.createElement('button');
         el.type = 'button';
         el.className = 'pt-room' + (full ? ' full' : '');
         el.disabled = full;
-        el.innerHTML = `<span class="pt-room-info"><b></b><small></small></span><span class="pt-room-n">${r.clients}/${r.maxClients}</span>`;
+        el.innerHTML = `<span class="pt-room-info"><b></b><small></small></span><span class="pt-room-n">${rp.n}/${rp.max}</span>`;
         el.querySelector('b')!.textContent = r.metadata?.roomName ?? 'Game';
         el.querySelector('small')!.innerHTML = (v ? pickIcons(v) : '') + ' ';
-        el.querySelector('small')!.append(`${v?.name ?? r.metadata?.map ?? ''} · ${r.roomId}`);
+        el.querySelector('small')!.append(`${v?.name ?? r.metadata?.map ?? ''} · ${r.roomId}${rp.watchers ? ` · ${rp.watchers} watching` : ''}`);
         if (r.metadata?.cheats) el.querySelector('small')!.insertAdjacentHTML('beforeend', ' <i class="pt-cheats">CHEATS</i>');
         el.addEventListener('click', () => this.host.join(r.roomId));
-        list.append(el);
+        // Watch (docs/design/SPECTATOR.md): beside the row, unless the host turned it off.
+        const row = document.createElement('div');
+        row.className = 'pt-room-row';
+        row.append(el);
+        if (!r.metadata?.noWatch) {
+          const watch = document.createElement('button');
+          watch.type = 'button';
+          watch.className = 'pt-room-watch';
+          watch.textContent = 'WATCH';
+          watch.disabled = rp.watchers >= MAX_WATCHERS;
+          watch.title = watch.disabled ? `${MAX_WATCHERS} people are watching already` : 'Watch the game without playing';
+          watch.addEventListener('click', () => this.host.join(r.roomId, true));
+          row.append(watch);
+        }
+        list.append(row);
       }
       extra.push(lab, list);
     }
@@ -391,7 +409,8 @@ export class PlayTablet {
       ${zombies ? '' : `<label>Time limit<select name="time">${opt(MATCH.timeLimits.map((t) => [String(t), `${t} min`]), String(MATCH.defaultTimeLimit))}</select></label>
       <label>First to<select name="kills">${opt(MATCH.killLimits.map((k) => [String(k), `${k} kills`]), String(MATCH.defaultKillLimit))}</select></label>
       <label class="wide" title="Bots fill the empty slots up to the player count; each person who joins takes a bot's place">Bots<select name="bots">${opt([['', 'Off'], ['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']], '')}</select></label>`}
-      <label class="wide" title="Chat commands for everyone in the game: /fly, /god, /give and more (type /help in chat). No awards.">Cheats<select name="cheats">${opt([['', 'Off'], ['on', 'Allowed']], '')}</select></label>`;
+      <label class="wide" title="Chat commands for everyone in the game: /fly, /god, /give and more (type /help in chat). No awards.">Cheats<select name="cheats">${opt([['', 'Off'], ['on', 'Allowed']], '')}</select></label>
+      <label class="wide" title="People can watch the game without playing (up to ${MAX_WATCHERS} at a time), and players can switch to watching from the menu">Spectators<select name="watch">${opt([['on', 'Allowed'], ['off', 'Off']], 'on')}</select></label>`;
     left.append(form);
     const nameIn = form.querySelector<HTMLInputElement>('input[name=name]')!;
     nameIn.placeholder = `${this.host.playerName()}'s game`;
@@ -409,6 +428,7 @@ export class PlayTablet {
         maxHp: Number(val('hp')) || MATCH.defaultHp,
         bots,
         cheats: val('cheats') === 'on',
+        spectators: val('watch') !== 'off',
       });
     }, !this.host.connected());
     this.page(left, [this.mapList(m, false, () => this.show('host', false))], null, go);
