@@ -11,13 +11,14 @@ Owner decisions, 2026-12-16.
 - **Who can use them.** Commands on yourself: anyone in the room. Match, bot and Zombies commands: host only.
 - **No awards** at the end of a match in a cheats room.
 - **The old dev-only "Infinite" health option is gone.** `/god` replaces it.
-- **Practice (offline)** runs `/help /fly /ammo /nades /speed /give /kill` locally. It has no switch.
+- **Practice (offline)** runs `/help /creative /fly /ammo /nades /speed /give /kill` locally. It has no switch.
 
 ## Phase 1 commands
 
 | Command | Who | Mode | What it does |
 |---|---|---|---|
 | `/help` | anyone | all | Lists the commands |
+| `/creative` | anyone | all | `/god` `/fly` `/ammo` `/nades` all on; if they already all are, all off (practice: no god) |
 | `/god` | anyone | online | Take no damage |
 | `/fly` | anyone | all | Flight on / off (below) |
 | `/ammo` | anyone | all | The magazine never empties |

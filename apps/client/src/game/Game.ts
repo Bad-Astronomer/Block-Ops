@@ -1909,6 +1909,13 @@ export class Game {
         this.applyCheats(s);
         return say(`/${k} ${c[k] ? 'on' : 'off'}`);
       }
+      case 'creative': {
+        // Practice has no damage, so fly, ammo and grenades (all on; if they already all are, all off).
+        const on = !(c.fly && c.ammo && c.nades);
+        c.fly = c.ammo = c.nades = on;
+        this.applyCheats(s);
+        return say(`/creative ${on ? 'on' : 'off'}`);
+      }
       case 'speed': {
         const n = cmd.args[0] ? Number(cmd.args[0]) : 1;
         if (!Number.isFinite(n)) return this.sysLine(false, `Needs a number: /speed ${def.usage}`);

@@ -129,6 +129,13 @@ export class Cheats {
       case 'ammo':
       case 'nades':
         return toggle(def.name);
+      case 'creative': {
+        // All four on; if they already all are, all four off.
+        const on = !(f.god && f.fly && f.ammo && f.nades);
+        f.god = f.fly = f.ammo = f.nades = on;
+        h.applyFlags(p);
+        return this.log(p, `/creative ${on ? 'on' : 'off'}`);
+      }
       case 'speed': {
         const n = cmd.args[0] ? number() : 1;
         if (n === null) return;

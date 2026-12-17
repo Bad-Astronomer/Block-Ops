@@ -27,6 +27,7 @@ export interface CommandDef {
 export const COMMANDS: readonly CommandDef[] = [
   { name: 'help', usage: '', desc: 'List the commands', scope: 'self', practice: true },
   // yourself
+  { name: 'creative', usage: '', desc: 'God, fly, ammo and grenades all at once (on / off)', scope: 'self', practice: true },
   { name: 'god', usage: '', desc: 'Take no damage (on / off)', scope: 'self' },
   { name: 'fly', usage: '', desc: 'Flying (on / off): double-tap Space to take off', scope: 'self', practice: true },
   { name: 'ammo', usage: '', desc: 'Infinite ammo, no reloading (on / off)', scope: 'self', practice: true },
