@@ -1,6 +1,6 @@
 import { Shelling } from './Shelling.ts';
 import { GunDrops, PICKUP_R, type GunItem } from './GunDrops.ts';
-import { NORTH_SPAWN, MG, MG_POSTS, atMg, mgAt, mgStep, mgCool, mgClampAim, gateCost, type MgHeat, upTopAt, CROSSING, gasFront, SHELL_WHISTLE, atGenerator, GENERATOR, POWER_DEAD, POWER_READY, POWER_ON,
+import { NORTH_SPAWN, MG, MG_POSTS, atMg, mgAt, mgStep, mgCool, mgClampAim, gateCost, type MgHeat, upTopAt, CROSSING, gasFront, SHELL_WHISTLE, atGenerator, GENERATOR, POWER_DEAD, POWER_READY, POWER_ON, FINALE, FIN_NONE, FIN_GEN, FIN_PHONE, FIN_QUIET, FIN_BOSS, FIN_EXTRACT, FIN_WON, atFinaleGen, atPhone, groundHeight,
   Horde,
   PLAYER_MOVE_FILTER,
   RAPIER,
@@ -96,6 +96,15 @@ const CROSS_WAVE_SIZE = 0.75;
 /** From this wave on the horde grows by only LATE_STEP (not 8) a wave, before the x3 and the player scaling. */
 const LATE_FROM = 5;
 const LATE_STEP = 2;
+/**
+ * The finale's helicopter (ZOMBIES.md "The finale" 5): how fast it flies (m/s), how far out it circles the Major and
+ * how high, how fast it goes round (rad/s); the door gun's bursts (s on, s off), rounds a second, damage a round, and
+ * which of the dead it shoots: `near`–`far` m from the nearest player (never the ones already on someone, never
+ * the Major), within `reach` m of the helicopter; how fast it settles to land (m/s).
+ */
+const HELI = { speed: 16, r: 17, h: 15, turn: 0.22, burst: 3.5, pause: 5, rate: 9, dmg: 70, near: 10, far: 30, reach: 55, descend: 7 } as const;
+/** The finale's horde: spawned this many a second until FINALE.horde have come, then this many a second for good. */
+const FIN_RATE = 5, FIN_TRICKLE = 1.2;
 /** Points (ZOMBIES.md → Points and buying). */
 const START_POINTS = 500;
 /** Points (owner, after Z1: kill points cut about 3x with 3x the zombies, so income per wave stays about the same). */
@@ -216,6 +225,10 @@ export class ZombieTest {
   private gasT = 0;
   private fogSendT = 0;
   private fogHurtT = 0;
+  /** Gassers walk out of the gas wall (after the Crossing, until the finale clears the gas). */
+  private get gasWall(): boolean {
+    return this.cross === 2 && this.fin < FIN_QUIET;
+  }
   /** The fight has moved north (respawns, airdrops, the barrage's shells). */
   get crossed(): boolean {
     return this.cross === 2;
@@ -252,6 +265,20 @@ export class ZombieTest {
   /** No new dead until waveT reaches this (the lull after the south door seals). */
   private lullUntil = 0;
   private ready = new Set<number>();
+  /** The finale (FINALE): its stage, seconds into it (the quiet: seconds left), the Major's slot, the horde spawned. */
+  private fin = FIN_NONE;
+  private finT = 0;
+  private finMajor = -1;
+  private finSpawned = 0;
+  private finSpawnT = 0;
+  /** The surface the finale's horde climbs out of: no-man's-land, both halves (the gas is gone). */
+  private finSurface: Int32Array;
+  /** The helicopter (server truth; 'zheli' 10 times a second). */
+  private heli: { stage: 'in' | 'circle' | 'land' | 'landed'; x: number; y: number; z: number; yaw: number; a: number; burst: number; shot: number; sendT: number; tx: number; ty: number; tz: number } | null = null;
+  /** Seconds played this game (the EXTRACTED screen). */
+  private gameT = 0;
+  /** The slot the last spawnAt filled. */
+  private lastSpawn = -1;
   private bestDist: Float32Array;
   private sinceProgress: Float32Array;
   private checkT = 0;
@@ -296,6 +323,7 @@ export class ZombieTest {
     const southOf = (lo: number, hi: number) => Int32Array.from([...this.surface].filter((k) => nav.pz[k]! >= lo && nav.pz[k]! <= hi));
     this.northSurface = southOf(NORTH_SPAWN.z[0], NORTH_SPAWN.z[1]);
     this.gasSurface = southOf(NORTH_SPAWN.gas[0], NORTH_SPAWN.gas[1]);
+    this.finSurface = southOf(-22, 22);
     // Where the dead may ever appear: under the open sky only (owner, 2026-12-15: never underground).
     this.openSky = openSkyNodes(world, nav);
     this.horde.emergeOk = this.openSky;
@@ -312,7 +340,7 @@ export class ZombieTest {
   /** …and just inside the gas wall (Gassers). */
   private gasSurface: Int32Array;
   private randomSurfaceNode(): number {
-    const s = this.cross === 2 ? this.northSurface : this.surface;
+    const s = this.fin >= FIN_QUIET ? this.finSurface : this.cross === 2 ? this.northSurface : this.surface;
     return s.length ? s[Math.floor(Math.random() * s.length)]! : -1;
   }
   /** A Gasser walking out of the gas wall (after the Crossing), near `x` along it. */
@@ -370,6 +398,14 @@ export class ZombieTest {
     this.gasT = 0;
     this.crossWave = 0;
     this.lullUntil = 0;
+    this.fin = FIN_NONE;
+    this.finT = 0;
+    this.finMajor = -1;
+    this.finSpawned = 0;
+    this.gameT = 0;
+    if (this.heli) this.host.broadcast('zheli', [2]);
+    this.heli = null;
+    this.host.broadcast('zfin', this.finMsg());
     this.host.broadcast('zfog', [0]);
     this.host.broadcast('zbar', [0]);
     for (let e = 0; e < this.exitIdx.length; e++) this.applyExit(e);
@@ -414,6 +450,7 @@ export class ZombieTest {
     this.guns.welcome((msg) => this.host.sendTo(id, 'zgun', msg));
     if (this.air && this.air.stage !== 'plane') this.host.sendTo(id, 'zair', [4, round(this.air.x), round(this.air.y), round(this.air.z)]);
     this.host.sendTo(id, 'zfog', this.fogMsg());
+    this.host.sendTo(id, 'zfin', this.finMsg());
     this.mgKey = '';
     this.mgSendT = 0;
   }
@@ -482,11 +519,17 @@ export class ZombieTest {
     return true;
   }
 
-  /** 'zhud' [wave, phase (0 break, 1 wave), break seconds left, ready, standing, objective (1: start the generator, 2: the barrage is on)]. */
+  /**
+   * 'zhud' [wave, phase (0 break, 1 wave), break seconds left, ready, standing, objective (1: start the generator, 2: the
+   * barrage is on, 3: start the second generator, 4: crank the telephone, 5: the quiet (seconds left in slot 2), 6: kill
+   * the Major, 7: get to the helicopter, 8: extracted)].
+   */
   private hudMsg(): number[] {
     const standing = this.tgt.length;
     const ready = this.tgt.filter((t) => this.ready.has(t.id)).length;
-    return [this.wave, this.phase === 'wave' ? 1 : 0, this.phase === 'break' ? Math.max(0, Math.ceil(this.breakT)) : 0, ready, standing, this.barrageT >= 0 && this.phase === 'break' ? 2 : this.waitingOnGenerator() ? 1 : 0];
+    if (this.fin >= FIN_QUIET) return [this.wave, this.fin >= FIN_BOSS ? 1 : 0, this.fin === FIN_QUIET ? Math.max(0, Math.ceil(this.finT)) : 0, ready, standing, this.fin - FIN_QUIET + 5];
+    const obj = this.barrageT >= 0 && this.phase === 'break' ? 2 : this.fin === FIN_GEN && this.phase === 'break' ? 3 : this.fin === FIN_PHONE && this.phase === 'break' ? 4 : this.waitingOnGenerator() ? 1 : 0;
+    return [this.wave, this.phase === 'wave' ? 1 : 0, this.phase === 'break' ? Math.max(0, Math.ceil(this.breakT)) : 0, ready, standing, obj];
   }
 
   private trickleT = 0;
@@ -497,7 +540,7 @@ export class ZombieTest {
 
   /** The break waits for the generator (owner, 2026-12-16): once it's ready, starting it is what starts the next wave. */
   private waitingOnGenerator(): boolean {
-    return this.phase === 'break' && this.power === POWER_READY;
+    return this.phase === 'break' && (this.power === POWER_READY || this.fin === FIN_GEN || this.fin === FIN_PHONE);
   }
 
   /** A player pressed F during the break: toggle ready. Everyone standing ready → the next wave in 3 s. */
@@ -531,11 +574,13 @@ export class ZombieTest {
     if (this.over >= 0) {
       this.over -= dt;
       if (this.over < 0) this.host.restart();
-    } else if (this.phase === 'break') this.tickBreak(dt);
+    } else if (this.fin >= FIN_QUIET) this.tickFinale(dt);
+    else if (this.phase === 'break') this.tickBreak(dt);
     else this.tickWave(dt);
+    if (this.over < 0) this.gameT += dt;
     this.tickPlayers(dt);
     this.guns.tick(dt, this.catchers());
-    this.shells.tick(dt, this.tgt, EXPOSED_Y, this.phase === 'wave' && this.over < 0);
+    this.shells.tick(dt, this.tgt, EXPOSED_Y, this.phase === 'wave' && this.over < 0 && this.fin < FIN_QUIET); // (the telephone stops the shelling)
     const hud = this.hudMsg();
     const key = hud.join(',');
     if (key !== this.hudKey) {
@@ -896,6 +941,9 @@ export class ZombieTest {
     if (lying) return { key: 'gun', hold: 0, run: () => this.guns.pickUp(lying, p.id) };
     // The generator, once it can be started: a long hold (it's a big moment).
     if (this.power === POWER_READY && atGenerator(f)) return { key: 'gen', hold: GENERATOR.hold, run: () => this.startGenerator(p) };
+    // The finale: the second generator, then the field telephone (long holds: big moments).
+    if (this.fin === FIN_GEN && atFinaleGen(f)) return { key: 'gen2', hold: FINALE.gen.hold, run: () => this.startFinaleGen(p) };
+    if (this.fin === FIN_PHONE && atPhone(f)) return { key: 'phone', hold: FINALE.phone.hold, run: () => this.crankPhone(p) };
     // The nearest gate in reach: a closed one to buy open, or an exit gate (buy / open / close).
     let gate = -1, gateD = USE_RANGE;
     this.layout.gates.forEach((g, i) => {
@@ -909,7 +957,7 @@ export class ZombieTest {
     const e = this.exitIdx.indexOf(gate);
     // Between waves the way up stays shut (owner, 2026-12-16): no opening an exit gate, no cutting a new one.
     // (While the barrage comes they still work: startBarrage.)
-    if (e >= 0 && this.phase === 'break' && !this.exitOpen[e] && this.barrageT < 0) return null;
+    if (e >= 0 && this.phase === 'break' && !this.exitOpen[e] && this.barrageT < 0 && this.fin < FIN_QUIET) return null;
     if (e >= 0 && this.exitBought[e]) {
       // A tap opens or closes it (owner, 2026-12-15: holding was hard under pressure).
       if (this.exitOpen[e]) {
@@ -1195,7 +1243,7 @@ export class ZombieTest {
     if (!this.tgt.length) return; // nobody standing: the clock waits
     if (this.waitingOnGenerator()) {
       // The next wave waits until someone starts it; if there's no way to it open yet, a few stragglers to earn it with.
-      if (this.barrageT < 0 && !this.wayToGenerator() && (this.trickleT -= dt) <= 0) {
+      if (this.fin === FIN_NONE && this.barrageT < 0 && !this.wayToGenerator() && (this.trickleT -= dt) <= 0) {
         this.trickleT = TRICKLE.every;
         if (this.horde.alive < TRICKLE.max) {
           const t = this.tgt[Math.floor(Math.random() * this.tgt.length)]!;
@@ -1517,6 +1565,11 @@ export class ZombieTest {
       this.phase = 'break';
       this.breakT = BREAK;
       this.startBarrage(); // (it takes the airdrop with it; the wave's points come when it lands)
+      if (this.wave >= FINALE.wave && this.fin === FIN_NONE && this.cross === 2) {
+        this.fin = FIN_GEN;
+        this.host.broadcast('zfin', this.finMsg());
+        this.host.notice('Start the generator by the command dugout. It powers the field telephone');
+      }
       if (this.wave >= GENERATOR.fromWave && this.power === POWER_DEAD) {
         this.power = POWER_READY;
         this.host.broadcast('zstate', this.stateMsg());
@@ -1565,7 +1618,7 @@ export class ZombieTest {
   private spawnPlanned(p: Planned): boolean {
     // The Major climbs out of the central crater (ZOMBIES.md), wherever his surge comes from.
     if (p.kind === 'major') return this.spawnAt('major', MAJOR.from[0], MAJOR.from[1], MAJOR.from[2]);
-    if (this.cross === 2 && p.kind === 'gasser') {
+    if (this.gasWall && p.kind === 'gasser') {
       const s = p.group >= 0 ? this.surges[p.group] : undefined;
       const t = this.tgt[Math.floor(Math.random() * this.tgt.length)]!;
       return this.spawnFromGas(s?.placed ? s.x : t.x);
@@ -1623,7 +1676,7 @@ export class ZombieTest {
   }
 
   private spawnAround(t: { x: number; z: number }, kind: string, dMin: number, dMax: number): boolean {
-    if (this.cross === 2 && kind === 'gasser') return this.spawnFromGas(t.x);
+    if (this.gasWall && kind === 'gasser') return this.spawnFromGas(t.x);
     const pt = this.pickSpot(t, dMin, dMax);
     return !!pt && this.spawnAt(kind, pt.x, pt.y, pt.z);
   }
@@ -1634,6 +1687,7 @@ export class ZombieTest {
     if (k < 0 || !this.openSky[k]) return false; // never under a roof (a tunnel, the bunker, a dugout)
     const i = this.horde.spawn(zombieKindIndex(kind), x, y, z, kind !== 'major', hold);
     if (i < 0) return false;
+    this.lastSpawn = i;
     this.seeds[i] = this.seedSeq++;
     this.deadT[i] = 0;
     this.bestDist[i] = Infinity;
@@ -1744,6 +1798,234 @@ export class ZombieTest {
     return true;
   }
 
+  // ---- the finale (owner, 2026-12-15 → ZOMBIES.md "The finale"; built 2026-12-17) ------------------------------------
+
+  /** 'zfin' [stage, ...]: the finale's stage (FIN_*), for the second generator, the telephone, the sirens and the gas. */
+  private finMsg(): number[] {
+    return [this.fin];
+  }
+
+  /** Someone started the second generator: the field telephone has power. */
+  private startFinaleGen(p: ZPlayer) {
+    if (this.fin !== FIN_GEN) return;
+    this.fin = FIN_PHONE;
+    this.host.broadcast('zfin', this.finMsg());
+    this.host.notice(`${p.name} started the generator. Crank the field telephone in the command dugout`);
+  }
+
+  /**
+   * Someone got through on the field telephone: the sirens go, the gas over the south clears, the shelling stops, and
+   * the collapse in the bunker's roof opens onto the crater. FINALE.quiet s of quiet, then the Major.
+   */
+  private crankPhone(p: ZPlayer) {
+    if (this.fin !== FIN_PHONE) return;
+    this.fin = FIN_QUIET;
+    this.finT = FINALE.quiet;
+    // The quiet is quiet: whatever was left of the dead goes.
+    const h = this.horde;
+    for (let i = 0; i < h.cap; i++) if (h.state[i] !== ZState.Free) h.remove(i);
+    this.plan = [];
+    this.gas.length = 0;
+    // The way up: the collapse in the bunker's roof (the north exits work too, open or shut).
+    const c = this.layout.gates.findIndex((g) => g.id === 'collapse');
+    if (c >= 0) this.openGate(c);
+    this.host.broadcast('zfin', this.finMsg());
+    this.host.broadcast('zfog', [3]); // the gas clears
+    this.host.notice(`${p.name} got through on the telephone. Extraction is coming. Get up top by the crater`);
+  }
+
+  private tickFinale(dt: number) {
+    const h = this.horde;
+    if (this.fin === FIN_QUIET) {
+      this.finT -= dt;
+      if (this.finT > 0) return;
+      this.fin = FIN_BOSS;
+      this.finT = 0;
+      this.finSpawned = 0;
+      this.finSpawnT = 2;
+      this.phase = 'wave';
+      this.waveT = 0;
+      this.lullUntil = 0;
+      this.host.respawnDead(); // everyone for the last fight
+      this.host.broadcast('zfin', this.finMsg());
+      this.host.notice('The Major');
+      this.spawnFinMajor();
+      return;
+    }
+    this.finT += dt;
+    this.waveT += dt;
+    if (this.fin === FIN_BOSS) {
+      if (this.finMajor < 0) this.spawnFinMajor();
+      else if (h.state[this.finMajor] === ZState.Dead || h.state[this.finMajor] === ZState.Free) {
+        this.fin = FIN_EXTRACT;
+        this.finMajor = -1;
+        this.host.broadcast('zfin', this.finMsg());
+        this.host.notice('The Major is dead. Get to the helicopter');
+        if (this.heli) this.heli.stage = 'land';
+      }
+      if (!this.heli && this.finT >= FINALE.heliAfter) this.heliArrives();
+    } else if (this.fin === FIN_EXTRACT) {
+      if (!this.heli) this.heliArrives();
+      const hl = this.heli!;
+      if (hl.stage !== 'land' && hl.stage !== 'landed') hl.stage = 'land';
+      // Everyone standing at the helicopter (the downed are carried): extracted.
+      if (hl.stage === 'landed' && this.tgt.length && this.tgt.every((t) => Math.hypot(t.x - FINALE.land[0], t.z - FINALE.land[1]) <= FINALE.board && t.y > -1.2)) {
+        this.extracted();
+        return;
+      }
+    }
+    // The horde: FINALE.horde of them climb out fast, then a steady trickle until it's over.
+    this.finSpawnT -= dt;
+    const cap = this.cap();
+    let n = 0;
+    while (this.finSpawnT <= 0 && h.alive < cap && this.tgt.length && n++ < 4) {
+      this.finSpawnT += this.finSpawned < FINALE.horde ? 1 / FIN_RATE : 1 / FIN_TRICKLE;
+      const t = this.tgt[Math.floor(Math.random() * this.tgt.length)]!;
+      if (this.spawnAround(t, this.pickKind(t.y > EXPOSED_Y), 14, 34)) this.finSpawned++;
+    }
+    if (this.finSpawnT < 0) this.finSpawnT = 0;
+    this.tickHeli(dt);
+  }
+
+  /** The Major climbs out of the central crater (spawnAt picks his slot). */
+  private spawnFinMajor() {
+    if (this.spawnAt('major', MAJOR.from[0], MAJOR.from[1], MAJOR.from[2])) this.finMajor = this.lastSpawn;
+  }
+
+  /** The helicopter comes in from the north, high. */
+  private heliArrives() {
+    this.heli = { stage: 'in', x: 0, y: 34, z: -95, yaw: 0, a: -Math.PI / 2, burst: HELI.pause, shot: 0, sendT: 0, tx: 0, ty: 0, tz: 0 };
+    this.host.notice('Air support is here');
+  }
+
+  /** Where the helicopter's spotlight points and what it circles: the Major (the landing spot once he's dead). */
+  private heliFocus(): { x: number; y: number; z: number } {
+    const i = this.finMajor, h = this.horde;
+    if (i >= 0 && h.state[i] !== ZState.Dead && h.state[i] !== ZState.Free) return { x: h.x[i]!, y: h.y[i]!, z: h.z[i]! };
+    return { x: FINALE.land[0], y: groundHeight(FINALE.land[0], FINALE.land[1]), z: FINALE.land[1] };
+  }
+
+  private tickHeli(dt: number) {
+    const hl = this.heli;
+    if (!hl) return;
+    const f = this.heliFocus();
+    // Its spotlight eases onto what it's watching.
+    const k = Math.min(1, dt * 3);
+    hl.tx += (f.x - hl.tx) * k; hl.ty += (f.y - hl.ty) * k; hl.tz += (f.z - hl.tz) * k;
+    let gx: number, gy: number, gz: number;
+    if (hl.stage === 'land' || hl.stage === 'landed') {
+      const ground = groundHeight(FINALE.land[0], FINALE.land[1]);
+      gx = FINALE.land[0]; gz = FINALE.land[1];
+      const d = Math.hypot(gx - hl.x, gz - hl.z);
+      // Over the spot first, then straight down.
+      gy = d > 1.5 ? ground + 12 : ground;
+      if (hl.stage === 'land' && d < 0.3 && hl.y - ground < 0.05) hl.stage = 'landed';
+    } else {
+      // Round the Major, its door (left side) facing him.
+      hl.a += HELI.turn * dt;
+      gx = f.x + Math.cos(hl.a) * HELI.r;
+      gz = f.z + Math.sin(hl.a) * HELI.r;
+      gy = groundHeight(gx, gz) + HELI.h;
+      if (hl.stage === 'in' && Math.hypot(gx - hl.x, gz - hl.z) < 4) hl.stage = 'circle';
+    }
+    // Fly there (capped speed; slower going down to land).
+    const dx = gx - hl.x, dy = gy - hl.y, dz = gz - hl.z, d = Math.hypot(dx, dz);
+    const step = HELI.speed * dt * (hl.stage === 'land' ? Math.min(1, 0.25 + d / 12) : 1);
+    if (d > 0.001) { const m = Math.min(1, step / d); hl.x += dx * m; hl.z += dz * m; }
+    hl.y += Math.sign(dy) * Math.min(Math.abs(dy), (hl.stage === 'land' && d < 1.5 ? HELI.descend * Math.max(0.15, Math.min(1, Math.abs(dy) / 6)) : HELI.speed * 0.6) * dt);
+    // Nose: along its way while flying in or landing; round the circle, the door towards the middle.
+    const want = hl.stage === 'circle' ? Math.atan2(-(-Math.sin(hl.a)), -Math.cos(hl.a)) : d > 1 ? Math.atan2(-dx, -dz) : hl.yaw;
+    hl.yaw += Math.atan2(Math.sin(want - hl.yaw), Math.cos(want - hl.yaw)) * Math.min(1, dt * 1.5);
+    // The door gun: bursts at the outer horde while it circles (and while it waits on the ground).
+    if (hl.stage === 'circle' || hl.stage === 'landed') {
+      hl.burst -= dt;
+      if (hl.burst < -HELI.burst) hl.burst = HELI.pause * (0.7 + Math.random() * 0.6);
+      if (hl.burst < 0) {
+        hl.shot -= dt;
+        while (hl.shot <= 0) {
+          hl.shot += 1 / HELI.rate;
+          this.doorGunRound(hl);
+        }
+      }
+    }
+    hl.sendT -= dt;
+    if (hl.sendT <= 0) {
+      hl.sendT = 0.1;
+      this.host.broadcast('zheli', [0, round(hl.x), round(hl.y), round(hl.z), round(hl.yaw), round(hl.tx), round(hl.ty), round(hl.tz), hl.stage === 'landed' ? 2 : hl.stage === 'land' ? 1 : 0]);
+    }
+  }
+
+  /** One round from the door gun: the nearest of the outer horde to the helicopter (or the mud near one, now and then). */
+  private doorGunRound(hl: NonNullable<ZombieTest['heli']>) {
+    const h = this.horde;
+    let best = -1, bestD: number = HELI.reach;
+    for (let i = 0; i < h.cap; i++) {
+      const st = h.state[i];
+      if (st === ZState.Free || st === ZState.Dead || st === ZState.Rise || i === this.finMajor || h.underground(i)) continue;
+      let near = Infinity;
+      for (const t of this.tgt) near = Math.min(near, Math.hypot(t.x - h.x[i]!, t.z - h.z[i]!));
+      if (near < HELI.near || near > HELI.far) continue;
+      const d = Math.hypot(h.x[i]! - hl.x, h.y[i]! - hl.y, h.z[i]! - hl.z);
+      if (d < bestD) { bestD = d; best = i; }
+    }
+    if (best < 0) return;
+    const x = h.x[best]!, y = h.y[best]!, z = h.z[best]!;
+    if (Math.random() < 0.3) {
+      // A miss: the round kicks up the mud beside it.
+      const a = Math.random() * Math.PI * 2;
+      const mx = x + Math.sin(a) * 1.2, mz = z + Math.cos(a) * 1.2;
+      this.host.broadcast('zheli', [1, round(mx), round(groundHeight(mx, mz)), round(mz)]);
+      return;
+    }
+    this.damage(best, HELI.dmg, false, hl.yaw, { x, y: y + 1, z });
+    this.host.broadcast('zheli', [1, round(x), round(y + 0.9), round(z)]);
+  }
+
+  /** Everyone standing is aboard: EXTRACTED ('zwin' [waves, kills, seconds, id, points, ...]); a new game after. */
+  private extracted() {
+    this.fin = FIN_WON;
+    this.over = 20;
+    this.plan = [];
+    this.host.broadcast('zfin', this.finMsg());
+    const ps = this.host.humans();
+    this.host.broadcast('zwin', [this.wave, this.kills, Math.round(this.gameT), ...ps.flatMap((p) => [p.id, this.pointsOf(p.id)])]);
+  }
+
+  /**
+   * Dev only ('zfinale'): straight to the finale. Everyone is put in the north spawn trench, the south sealed, the north's
+   * doors opened, wave FINALE.wave over: the second generator is ready.
+   */
+  devFinale(to?: unknown) {
+    if (this.over >= 0) return;
+    // ('zfinale' "heli": everyone to the landing spot, for testing the extraction.)
+    if (to === 'heli') {
+      for (const p of this.host.humans()) if (p.alive) this.host.placeAt(p.id, FINALE.land[0] + 2, groundHeight(FINALE.land[0] + 2, FINALE.land[1]) + 0.1, FINALE.land[1]);
+      return;
+    }
+    for (const p of this.host.humans()) if (p.alive) this.host.placeAt(p.id, -2.5 + Math.random() * 5, -2, -38.5);
+    for (let i = 0; i < this.horde.cap; i++) this.horde.remove(i);
+    this.plan = [];
+    this.power = POWER_ON;
+    for (const id of ['bunker', 'bunker-north']) {
+      const i = this.layout.gates.findIndex((g) => g.id === id);
+      if (i >= 0) this.openGate(i);
+    }
+    if (this.cross !== 2) {
+      this.cross = 2;
+      this.sealSouth();
+    }
+    this.layout.gates.forEach((g, i) => { if (g.kind === 'gate' && g.id.endsWith('-north')) this.openGate(i); });
+    this.wave = FINALE.wave;
+    this.horde.wave = this.wave;
+    this.phase = 'break';
+    this.breakT = BREAK;
+    this.barrageT = -1;
+    this.fin = FIN_GEN;
+    this.host.broadcast('zfin', this.finMsg());
+    this.host.broadcast('zstate', this.stateMsg());
+    this.host.broadcast('zhud', this.hudMsg());
+  }
+
   /** Gasser clouds: hurt and blur whoever stands in one. */
   private tickGas(dt: number) {
     for (let g = this.gas.length - 1; g >= 0; g--) {
@@ -1771,7 +2053,7 @@ export class ZombieTest {
     for (const p of this.tgt) {
       if (p.id !== targetId && Math.hypot(p.x - h.x[i]!, p.z - h.z[i]!) < MAJOR.splash) this.host.hurt(p.id, MAJOR.splashDmg, h.x[i]!, h.z[i]!);
     }
-    if (this.majorCallT > 0 || this.phase !== 'wave') return;
+    if (this.majorCallT > 0 || (this.phase !== 'wave' && this.fin !== FIN_BOSS)) return;
     this.majorCallT = MAJOR.every;
     this.host.broadcast('zev', [15, i]);
     for (let n = 0; n < MAJOR.n; n++) {

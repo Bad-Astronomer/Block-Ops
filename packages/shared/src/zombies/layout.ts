@@ -163,7 +163,7 @@ export const FIRE_STEPS: readonly (readonly [number, number, number, number, num
 /** Zombies-only solid map pieces (the fire steps) added to a physics world: the server's, the client's, the nav's. */
 export function addZombieMapPieces(world: RAPIER.World): RAPIER.RigidBody {
   const body = world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
-  for (const [x0, y0, z0, x1, y1, z1] of [...FIRE_STEPS, GENERATOR.box, ...MG_POSTS.flatMap((m) => [m.platform, m.step, m.nest]), ...NORTH_FLANKS, ...NORTH_BRIDGE_BLOCKS]) {
+  for (const [x0, y0, z0, x1, y1, z1] of [...FIRE_STEPS, GENERATOR.box, FINALE.gen.box, ...MG_POSTS.flatMap((m) => [m.platform, m.step, m.nest]), ...NORTH_FLANKS, ...NORTH_BRIDGE_BLOCKS]) {
     world.createCollider(
       RAPIER.ColliderDesc.cuboid((x1 - x0) / 2, (y1 - y0) / 2, (z1 - z0) / 2).setTranslation((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2).setFriction(0).setCollisionGroups(MAP_GROUPS),
       body,
@@ -815,6 +815,39 @@ export const CROSSING = { from: 44, to: 6.9, time: 60, dps: 20, sealAfter: 80, t
 /** Where the gas front is (z) `t` s after it started. */
 export function gasFront(t: number): number {
   return CROSSING.from - (CROSSING.from - CROSSING.to) * Math.min(1, Math.max(0, t) / CROSSING.time);
+}
+
+/**
+ * The finale (owner, 2026-12-15 → ZOMBIES.md "The finale"; built 2026-12-17). After wave `wave`:
+ *   - the **second generator** (in the north spawn trench by the command dugout's door) can be started (hold E `gen.hold` s);
+ *   - it powers the **field telephone** on the command dugout's map table: crank it (hold E `phone.hold` s) and the
+ *     sirens go, the gas over the south clears, the shelling stops, and the collapse in the bunker's roof opens;
+ *   - `quiet` s of quiet, then the Major climbs out of the central crater with about `horde` of the dead;
+ *   - `heliAfter` s into that fight the helicopter comes (spotlight on the Major, door-gun bursts at the outer horde);
+ *   - the Major dead, it lands at `land`: everyone standing within `board` m of it is extracted.
+ */
+export const FINALE = {
+  wave: 10,
+  gen: { box: [-6.0, -2, -41, -5.0, -0.9, -39.6] as const, lamp: [-4.75, -0.95, -40.3] as const, hold: 5, reach: 1.5 },
+  phone: { p: [0.05, -1.2, -42.4] as const, hold: 5, reach: 1.7 },
+  quiet: 45,
+  horde: 200,
+  heliAfter: 30,
+  land: [0, -12.5] as const,
+  board: 5,
+} as const;
+/** The finale's stages (server 'zfin' [stage, ...]). */
+export const FIN_NONE = 0, FIN_GEN = 1, FIN_PHONE = 2, FIN_QUIET = 3, FIN_BOSS = 4, FIN_EXTRACT = 5, FIN_WON = 6;
+/** Is someone at `feet` close enough to the second generator to work it? */
+export function atFinaleGen(feet: { x: number; y: number; z: number }): boolean {
+  const [x0, y0, z0, x1, , z1] = FINALE.gen.box;
+  const dx = Math.max(x0 - feet.x, 0, feet.x - x1), dz = Math.max(z0 - feet.z, 0, feet.z - z1);
+  return Math.hypot(dx, dz) <= FINALE.gen.reach && Math.abs(feet.y - y0) < 1;
+}
+/** …and to the field telephone? */
+export function atPhone(feet: { x: number; y: number; z: number }): boolean {
+  const [x, , z] = FINALE.phone.p;
+  return Math.hypot(feet.x - x, feet.z - z) <= FINALE.phone.reach && Math.abs(feet.y - -2) < 1;
 }
 
 /** Is someone at `feet` close enough to the generator to work it? */

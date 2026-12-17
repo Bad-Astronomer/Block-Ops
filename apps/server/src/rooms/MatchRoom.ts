@@ -552,6 +552,8 @@ export class MatchRoom extends Room {
       });
       // Dev only: the generator ready without playing to wave 5 ('zpower').
       this.onMessage('zpower', () => this.zombies?.devPower());
+      // Dev only: straight to the finale (wave 10 over, the second generator ready) ('zfinale').
+      this.onMessage('zfinale', (_c, to: unknown) => this.zombies?.devFinale(to));
       // Dev only: clear the wave now (testing the barrage) ('zclear').
       this.onMessage('zclear', (_c, n: unknown) => this.zombies?.devClear(typeof n === 'number' ? Math.max(0, Math.min(5, n)) : 0));
       this.onMessage('tune', (_client, msg: unknown) => {
