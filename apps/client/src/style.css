@@ -1632,3 +1632,11 @@ img.icon-in { animation: icon-in 0.18s ease-out; }
 #cheat-tags[hidden] { display: none; }
 .pt-cheats, .sb-cheats { font-style: normal; font-size: 9px; font-weight: 800; letter-spacing: 0.16em; color: var(--red-300, #ec7a70); }
 .sb-cheats { margin-left: 8px; }
+
+/*
+ * Hover lifts (translateY −2 / −3 px) inside scroll lists (overflow: auto clips them): the first row's top border was
+ * cut off on hover (owner, 2026-12-17: RESUME on the match tab, the outfits). Room at the top of every list whose
+ * items lift, a little more than the biggest lift.
+ */
+.map-grid, .tab-grid, .tab-opt-grid, .pt-maps, .pt-hosted, #menu .mm-right .skin-grid, .tab-char-side .skin-grid,
+.tm-side, .cz-opts, .cz-side { padding-top: 4px; }
