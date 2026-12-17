@@ -715,10 +715,6 @@ export class Hud {
       this.specEl.innerHTML = '<small>WATCHING</small><b></b><span class="spec-keys"><kbd>LMB</kbd> next <kbd>RMB</kbd> previous <kbd>SPACE</kbd> view</span><em></em>';
       $('hud').append(this.specEl);
     }
-    // First person: a card over their health panel (whose HUD this is); the bodycam: centred at the bottom.
-    if (firstPerson) {
-      if (this.specEl.nextElementSibling !== this.hpBox) this.hpBox.before(this.specEl); // right on the health (the event log above)
-    } else if (this.specEl.parentElement !== $('hud')) $('hud').append(this.specEl);
     this.specEl.querySelector('b')!.textContent = name || 'NOBODY TO WATCH';
     const em = this.specEl.querySelector('em')!;
     em.textContent = foot;

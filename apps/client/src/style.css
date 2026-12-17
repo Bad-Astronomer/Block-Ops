@@ -489,15 +489,12 @@ output { font-variant-numeric: tabular-nums; opacity: 0.8; }
 .sb-watch { margin: 8px 2px 0; font-size: 11px; font-weight: 600; color: var(--dim); }
 .sb-watch b { margin-right: 6px; font-size: 10px; letter-spacing: 0.18em; }
 /* Spectating (docs/design/SPECTATOR.md): who you're watching, bottom centre; the HUD about you goes away. */
-#spec-bar { position: absolute; left: 50%; bottom: 64px; transform: translateX(-50%); display: grid; justify-items: center; gap: 4px; pointer-events: none; text-align: center; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7); }
+#spec-bar { position: absolute; right: 26px; bottom: 24px; display: grid; justify-items: end; gap: 3px; pointer-events: none; text-align: right; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7); }
 #spec-bar small { font-size: 11px; font-weight: 800; letter-spacing: 0.24em; color: #b9b9bd; }
-#spec-bar b { font-size: 22px; letter-spacing: 0.06em; color: #fff; }
+#spec-bar b { font-size: 19px; letter-spacing: 0.06em; color: #fff; }
 #spec-bar .spec-keys { font-size: 11px; font-weight: 600; color: #cfcfd3; }
 #spec-bar .spec-keys kbd { margin: 0 2px 0 8px; }
 #spec-bar em { font-style: normal; font-size: 11px; font-weight: 800; letter-spacing: 0.18em; color: var(--red-300, #ec7a70); }
-#bottom-left #spec-bar { position: static; transform: none; justify-items: start; text-align: left; gap: 2px; margin-bottom: 12px; }
-#bottom-left #spec-bar b { font-size: 17px; }
-#bottom-left #spec-bar .spec-keys kbd:first-child { margin-left: 0; }
 #hud.spec-fp #zm-stims, #hud.spec-fp #zm-mg,
 #hud.spectating #zm-stims, #hud.spectating #zm-mg, #hud.watcher #zm-pts,
 #hud.spectating #crosshair, #hud.spectating #bottom-left, #hud.spectating #bottom-right, #hud.spectating #bottom-ammo, #hud.spectating #lowhp, #hud.spectating #reticle, #hud.spectating #dmg-glow { display: none; }

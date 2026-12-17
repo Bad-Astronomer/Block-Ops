@@ -21,7 +21,7 @@ Owner decisions, 2026-12-17.
   - TDM's dead keep the killcam: they're back in 3 s.
   - TDM, the one you watch dies (owner, 2026-12-17): the view stays where they fell ("RESPAWNING") and picks them up
     again when they respawn; no switching. Zombies moves on to a teammate (the dead are out until the next wave).
-  - First person: the WATCHING card sits on their health panel, bottom left; the bodycam has it centred at the bottom.
+  - The WATCHING card (who, the keys) sits in the bottom-right corner, in first person and the bodycam (owner).
 - **Alone and watching** (owner, 2026-12-17): playing and watching both count as someone being in the room, so the
   bots keep every slot and play on while the host watches; the room stays open.
 - **Ghosting** (a watcher calling out positions) is accepted for now; the host switch is the answer.
