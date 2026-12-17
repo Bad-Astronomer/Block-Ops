@@ -733,6 +733,36 @@ Owner, 2026-12-16 (the break and the surface):
     - **After wave 5 the horde barely grows** (owner: the tougher kinds that come in later make up the difference;
       adding numbers on top was unfair). The count grows by 2 a wave instead of 8 (before the x3 and the per-player
       scaling). Solo: wave 5 120, wave 7 130, wave 10 144, wave 20 192 (was 216 at wave 10, 408 at wave 20).
+87. Owner, 2026-12-17: **the dead hurt you in chunks** ("a tonne of zombies catch a player off guard, it's almost an
+    insta death"; like Minecraft's damage cap). Once a swipe, a Brute's ram or the Major's slam lands, for **0.75 s**
+    more of them only deal what they have over the biggest hit so far: five Shamblers at once count as one, a Brute
+    arriving mid-window adds only its difference. Gas, the Crossing and shells aren't melee and always count. Surrounded
+    with 100 hp you now last about 2 s (5 Shamblers: 0.6 s before; 12: 0.3 s), time for a shotgun shot or two.
+    (`ZOMBIE_HIT_WINDOW` in MatchRoom.ts; `scripts/zombie-hit-window-test.ts`)
+88. Owner, 2026-12-17: **the finale, built** (the plan above, "The finale"; the flamethrower left out, the boss-fight
+    weapon is still open). Numbers to tune after a playtest are in `FINALE` (shared layout.ts) and `HELI` (ZombieTest.ts).
+    - **Wave 10 over** (the barrage lands): the **second generator** is ready, in the north spawn trench right by the
+      command dugout's door, under a work lamp on a timber gallows (the first one's model, its panel facing the dugout).
+      The break waits for it. Hold E **5 s**; its cable runs along the floor into the dugout.
+    - It powers the **field telephone** on the dugout's map table: a walnut case with its lid open (an instruction
+      card inside), twin brass bells, a magneto crank, the handset on its cradle, a lamp (dark, then blinking amber,
+      then green). Hold E **5 s** to crank it (the crank turns while you do): it rings, **sirens** wail over the front,
+      the gas over the south **rolls back and clears**, the shelling stops, every zombie left goes, and the **collapse
+      in the bunker's roof opens** onto the crater (the north exits also open and shut freely from now on).
+    - **45 s of quiet** ("EXTRACTION IN 45 / Get up top by the crater"), then **the Major** climbs out of the central
+      crater and **200 of the dead** come out of no-man's-land (both halves now), 5 a second up to the alive cap, then a
+      steady trickle. Everyone dead comes back for it.
+    - **The helicopter** comes 30 s in, high from the north: a modern utility helicopter (its own design: olive, a
+      tinted canopy with two pilots, open cabin doors with a red-lit inside, skids, four blades and a blur disc, nav
+      lights and red beacons, a door gunner in the right door). It circles the Major 17 m out and 15 m up, its
+      **searchlight** on him (a shaft through the air and a pool of light round him). The **door gun** fires in bursts
+      (3.5 s on, about 5 off, 9 rounds a second) at the dead 10–30 m from the nearest player, never the ones on you,
+      never the Major; some rounds kick up the mud beside them. No points for its kills.
+    - **The Major dead:** it lands just north of the crater (x 0, z −12.5), throwing the mud about as it comes down.
+      When everyone standing is within 5 m of it (the downed are carried): **EXTRACTED**, with the waves, the kills, the
+      time and everyone's points. A new game after 20 s.
+    - Dev: `zfinale` skips to the finale (everyone to the north spawn trench, wave 10 over); `zfinale heli` puts
+      everyone at the landing spot. `scripts/zombie-finale-test.ts` plays it through.
 71. **No way up during the break.** An exit gate can't be opened or cut between waves ("The way up stays shut between
     waves"); closing one still works. The surface is only ever reached during a wave, under the guns.
 72. **The generator is the objective.** Once wave 5 is over the break doesn't count down (no ready-up either): the

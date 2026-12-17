@@ -154,13 +154,13 @@ play area, loot (the fallen) only in trenches, surges + loners, cap 75–100, 30
     - [x] North ammo crate (moves north when the south is sealed, a free refill again)
     - [ ] Playtest push + owner feedback
     - Moved to part 4 (owner, 2026-12-16): the flamethrower, for the boss fight (or a different weapon, not decided). Bodies / loot spots wait for the fallen.
-  - [ ] **Part 4: the finale**
+  - [ ] **Part 4: the finale** (built 2026-12-17 except the boss weapon; ZOMBIES.md decision 88; owner playtest next)
     - [ ] The flamethrower (or another weapon, owner undecided) for the boss fight: a new weapon type (fire stream, burns the horde)
-    - [ ] Second generator (north command dugout, after wave 10) → field telephone (hold E) → sirens, north gas clears, shelling stops
-    - [ ] 45 s of quiet + the telephone message; the way up through the bunker's collapse
-    - [ ] The Major climbs out of the central crater with ~200 zombies; boss fight up top
-    - [ ] The helicopter: model, flight path, spotlight on the Major, door-gun bursts at the outer horde, arrives ~30 s in; optional flare call
-    - [ ] Extraction: lands by the crater, the squad boards (downed are carried) → "EXTRACTED" screen (waves, kills, time, points)
+    - [x] Second generator (north command dugout, after wave 10) → field telephone (hold E) → sirens, north gas clears, shelling stops
+    - [x] 45 s of quiet + the telephone message; the way up through the bunker's collapse
+    - [x] The Major climbs out of the central crater with ~200 zombies; boss fight up top
+    - [x] The helicopter: model, flight path, spotlight on the Major, door-gun bursts at the outer horde, arrives ~30 s in (the flare call not done)
+    - [x] Extraction: lands by the crater, the squad boards (downed are carried) → "EXTRACTED" screen (waves, kills, time, points)
     - [ ] Performance check: 200 zombies + helicopter + spotlight at 60 fps on the M4 Air
   - Done earlier (2026-12-15): the special zombies: Brute charge + smashes a whole barricade, Sapper burrows up beside you, the Major (slam shockwave, calls up Shamblers from the central crater), Gasser death cloud (hurts + blurs)
   - Later: special ammo types (phase 2: incendiary, corrosive, FMJ), Endless, Quartermaster's crate / Armourer's bench (undecided)
