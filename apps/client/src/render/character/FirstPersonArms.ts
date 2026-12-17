@@ -155,6 +155,25 @@ export class FirstPersonArms {
     this.mesh.scale.setScalar(on ? TWINS_SHOULDERS.scale : ARM_SCALE);
   }
 
+  /** Arm size (the machine gun's arms, in the world camera, are a little heavier than the viewmodel's). */
+  setScale(s: number) {
+    this.mesh.scale.setScalar(s);
+  }
+
+  /**
+   * On a machine gun (owner, 2026-12-17: the first-person pose): this set lives on the world camera (the viewmodel is
+   * hidden) and puts both fists on the gun's spade grips, world points, from the usual shoulders.
+   */
+  reachWorld(left: THREE.Vector3, right: THREE.Vector3) {
+    this.mesh.visible = true;
+    this.bones[BONE.armLU]!.scale.setScalar(1);
+    this.mesh.updateWorldMatrix(true, false);
+    tmpInv.copy(this.mesh.matrixWorld).invert();
+    const cam = this.mesh.parent!;
+    this.reachArm(BONE.armRU, SHOULDER_R, target.copy(right).applyMatrix4(tmpInv), POLE_R, cam);
+    this.reachArm(BONE.armLU, SHOULDER_L, target.copy(left).applyMatrix4(tmpInv), POLE_L, cam);
+  }
+
   setHidden(hidden: boolean) {
     this.hidden = hidden;
     this.mesh.visible = !hidden && this.hold !== null;

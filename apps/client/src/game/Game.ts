@@ -69,6 +69,8 @@ import { StormFx } from '../render/Storm.ts';
 import { Acoustics } from '../audio/Acoustics.ts';
 import { MenuMusic } from '../audio/MenuMusic.ts';
 import { Viewmodel } from '../render/Viewmodel.ts';
+import { FirstPersonArms } from '../render/character/FirstPersonArms.ts';
+import { defaultSkinTexture } from '../render/character/DefaultSkins.ts';
 import { OPTIC_BODY_LAYER, captureScene, lensActive } from '../render/Optics.ts';
 import { Effects } from '../render/Effects.ts';
 import { Beams } from '../render/Beams.ts';
@@ -155,6 +157,9 @@ const MAX_BODIES = 4;
 /** Shot sound family of a weapon id. */
 /** Loadout changes apply immediately within this window after spawning, if you haven't fired (server: LOADOUT_GRACE_TICKS). */
 const LOADOUT_GRACE_MS = 10_000;
+/** Your arms on a machine gun, in the world camera (1 = the character's own arms; the viewmodel uses 0.5). Owner,
+ * 2026-12-17, from screenshots: at 0.75 the fists hid the gun's back end. */
+const MG_ARM_SCALE = 0.55;
 /** Muzzle flash and molotov light colours. */
 const MUZZLE_COLOR = 0xffb867;
 const FIRE_COLOR = 0xff7a26;
@@ -239,6 +244,10 @@ export class Game {
   private zMgMarks = Array.from({ length: 3 }, () => ({ x: 0, y: 0, z: 0, ready: false }));
   /** The machine gun you're on (−1: none), this frame. */
   private onMg = -1;
+  /** Your arms on a machine gun (world camera) and its grips this frame. */
+  private readonly mgArms = new FirstPersonArms(defaultSkinTexture('swat'));
+  private readonly mgGripL = new THREE.Vector3();
+  private readonly mgGripR = new THREE.Vector3();
   /** The last 'zmg' (it can come before the Zombies world is built). */
   private lastZMg: number[] | null = null;
   private mgMuzzle = new THREE.Vector3();
@@ -587,6 +596,9 @@ export class Game {
     this.viewmodel = new Viewmodel(sunDir);
     this.vmReady = this.viewmodel.setWeapon(visualFor('kv47'));
     this.scene.add(this.camera);
+    // Your arms on a machine gun (the viewmodel is hidden then): on the world camera, fists on its grips.
+    this.mgArms.setScale(MG_ARM_SCALE);
+    this.camera.add(this.mgArms.mesh);
     // The menu backdrop: stormy Mudline (owner). setMap builds its meshes, lamps, acoustics and the storm.
     this.setMap(MENU_MAP);
 
@@ -1470,6 +1482,13 @@ export class Game {
     this.zworld?.updateDrops(frameDt, this.camera.position);
     if (this.zworld && s) {
       this.zworld.mgs.update(frameDt, this.onMg, s.player.yaw, s.player.pitch);
+      // First person on a gun (owner, 2026-12-17): your own arms out to its spade grips.
+      if (this.onMg >= 0 && s.alive) {
+        const look = this.armsLook();
+        if (look) this.mgArms.setSkin(look.tex, look.slim);
+        this.zworld.mgs.grips(this.onMg, this.mgGripL, this.mgGripR);
+        this.mgArms.reachWorld(this.mgGripL, this.mgGripR);
+      } else this.mgArms.mesh.visible = false;
       this.zhud.setMg(this.onMg >= 0 && s.alive ? this.zworld.mgs.localHeat : null);
     }
     if (this.zworld) this.zombieFog();

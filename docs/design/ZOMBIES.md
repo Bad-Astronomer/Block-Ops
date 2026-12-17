@@ -720,6 +720,8 @@ Owner, 2026-12-16 (the break and the surface):
     - **Your torch** on a gun shines from just over your eyes straight along it (it came from the hidden rifle's rail,
       from the side); others see a gunner's torch the same way. A gunner's own weapon is put away in third person and
       their hands are on the spade grips.
+    - **First person on a gun** (owner asked the same day): your own arms come up from the bottom corners, both fists on
+      the spade grips (a set of arms on the world camera, 0.55 of the character's size; at 0.75 they hid the gun's back).
 71. **No way up during the break.** An exit gate can't be opened or cut between waves ("The way up stays shut between
     waves"); closing one still works. The surface is only ever reached during a wave, under the guns.
 72. **The generator is the objective.** Once wave 5 is over the break doesn't count down (no ready-up either): the
