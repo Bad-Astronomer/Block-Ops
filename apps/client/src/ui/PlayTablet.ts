@@ -282,15 +282,14 @@ export class PlayTablet {
     this.body.replaceChildren(page);
   }
 
-  private primary(icon: string, label: string, sub: string, subIcons: string, onClick: () => void, disabled = false): HTMLButtonElement {
+  /** The big red button: icon, its label on one line, centred (owner, 2026-12-17: no line under it), the SPACE key. */
+  private primary(icon: string, label: string, onClick: () => void, disabled = false): HTMLButtonElement {
     const go = document.createElement('button');
     go.type = 'button';
     go.className = 'pt-go';
     go.disabled = disabled;
-    go.innerHTML = `<i class="pt-go-ic">${icon}</i><span><b></b><small></small></span><i class="key-glyph cap pt-go-key">SPACE</i>`;
+    go.innerHTML = `<i class="pt-go-ic">${icon}</i><span><b></b></span><i class="key-glyph cap pt-go-key">SPACE</i>`;
     go.querySelector('b')!.textContent = label;
-    go.querySelector('small')!.innerHTML = subIcons ? subIcons + ' ' : '';
-    go.querySelector('small')!.append(sub);
     go.addEventListener('click', onClick);
     return go;
   }
@@ -335,11 +334,10 @@ export class PlayTablet {
     const m = this.mode;
     const maps = this.mapsFor(m);
     const pick = this.choice(m, maps.length > 1);
-    const total = this.playing(m);
     const hero = pick
       ? this.hero(pick.art, pick.name, pick.blurb, `${m.name.toLowerCase()} · ${pick.size[0]} × ${pick.size[1]} m`, pickIcons(pick))
       : this.hero(m.art, 'Any map', 'Drops you into whichever game is busiest, on any of these maps.', m.name.toLowerCase());
-    const find = this.primary(ICON.find, 'FIND MATCH', `${pick ? pick.name : 'Any map'} · ${total ? 'join a game' : 'start a game'}`, pick ? pickIcons(pick) : '', () => this.host.findMatch(m.id, pick), !this.host.connected());
+    const find = this.primary(ICON.find, 'FIND MATCH', () => this.host.findMatch(m.id, pick), !this.host.connected());
     this.page(hero, [this.mapList(m, true, () => this.show('mode', false))], null, find);
   }
 
@@ -480,7 +478,7 @@ export class PlayTablet {
     const nameIn = form.querySelector<HTMLInputElement>('input[name=name]')!;
     nameIn.placeholder = `${this.host.playerName()}'s game`;
     enhanceSelects(form.querySelectorAll('select'));
-    const go = this.primary(ICON.host, 'START HOSTING', `${pick.name} · get a code to share`, pickIcons(pick), () => {
+    const go = this.primary(ICON.host, 'START HOSTING', () => {
       const val = (n: string) => form.querySelector<HTMLSelectElement>(`select[name=${n}]`)?.value ?? '';
       const bots = (['easy', 'normal', 'hard'] as const).find((b) => b === val('bots'));
       this.host.host({
@@ -503,7 +501,7 @@ export class PlayTablet {
     const key: ModeDef = { ...MODES[0]!, id: 'practice' as ModeId, maps: () => true };
     const pick = this.choice(key, false)!;
     const hero = this.hero(pick.art, pick.name, pick.blurb, `practice · ${pick.size[0]} × ${pick.size[1]} m`, pickIcons(pick));
-    const go = this.primary(ICON.target, 'START PRACTICE', `${pick.name} · just you and the dummies`, pickIcons(pick), () => this.host.practice(pick));
+    const go = this.primary(ICON.target, 'START PRACTICE', () => this.host.practice(pick));
     this.page(hero, [this.mapList(key, false, () => this.show('practice', false))], null, go);
   }
 }
