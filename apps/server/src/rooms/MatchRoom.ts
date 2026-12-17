@@ -1483,7 +1483,7 @@ export class MatchRoom extends Room {
     this.broadcast('zmgs', [gun, round(eye.x + dir.x * endT), round(eye.y + dir.y * endT), round(eye.z + dir.z * endT), round(n.x), round(n.y), round(n.z)], { except: p.client });
     let fall = 1, anyKill = false;
     for (const h of hits) {
-      const dmg = MG.damage * (h.head ? MG.headMul : 1) * fall;
+      const dmg = MG.damage * (h.head ? z.headMul(h.i, MG.headMul) : 1) * fall;
       fall *= MG.falloff;
       const at = { x: eye.x + dir.x * h.t, y: eye.y + dir.y * h.t, z: eye.z + dir.z * h.t };
       const killed = z.damage(h.i, dmg, h.head, p.yaw, at, { id: p.id, knife: false });
@@ -1645,7 +1645,7 @@ export class MatchRoom extends Room {
       const hits = pierced?.length ? pierced : [zh];
       let fall = 1, anyKill = false;
       for (const h of hits) {
-        const dmg = damageFor('chest', h.t) * (h.head ? (ZOMBIE_HEADSHOT_BY_CLASS[gunClass] ?? ZOMBIE_HEADSHOT) : 1) * backstabMul * mul * fall;
+        const dmg = damageFor('chest', h.t) * (h.head ? this.zombies.headMul(h.i, ZOMBIE_HEADSHOT_BY_CLASS[gunClass] ?? ZOMBIE_HEADSHOT) : 1) * backstabMul * mul * fall;
         fall *= SHOTGUN_PIERCE.falloff;
         const at = { x: eye.x + dir.x * h.t, y: eye.y + dir.y * h.t, z: eye.z + dir.z * h.t };
         const killed = this.zombies.damage(h.i, dmg, h.head, shooter.yaw, at, { id: shooter.id, knife: !visual });

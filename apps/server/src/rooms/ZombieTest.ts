@@ -129,6 +129,8 @@ export const ZOMBIE_HEADSHOT = 4;
  * downgrade). SMG: 26 × 0.7 × 1.6 ≈ 29 a headshot, two for a small zombie; the KV-47 still one-taps (144).
  */
 export const ZOMBIE_HEADSHOT_BY_CLASS: Record<string, number> = { smg: 1.6 };
+/** Headshots on these kinds count at most this much, whatever the gun (owner, 2026-12-18: the Major, 2x). */
+export const ZOMBIE_HEADSHOT_CAP: Record<string, number> = { major: 2 };
 /** Share of headshot kills that blow the head off (owner, round 5: more often than 1 in 8; the rest just tumble). */
 const HEAD_POP = 0.35;
 /** A wave doesn't end while any zombie is this close (m) to a standing player. */
@@ -1827,6 +1829,12 @@ export class ZombieTest {
   }
 
   /** Damage a zombie. Returns true if it died. `fromYaw` = the shooter's yaw (which way it falls). */
+  /** A headshot's multiplier on zombie `i` from a gun that would deal `mul` (capped for some kinds: ZOMBIE_HEADSHOT_CAP). */
+  headMul(i: number, mul: number): number {
+    const cap = ZOMBIE_HEADSHOT_CAP[ZOMBIE_STATS[this.horde.kind[i]!]?.id ?? ''];
+    return cap === undefined ? mul : Math.min(mul, cap);
+  }
+
   damage(i: number, amount: number, head: boolean, fromYaw: number, at: Vec3, by?: { id: number; knife: boolean }): boolean {
     const h = this.horde;
     if (h.state[i] === ZState.Free || h.state[i] === ZState.Dead || h.underground(i)) return false;

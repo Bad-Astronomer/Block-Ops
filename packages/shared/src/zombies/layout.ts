@@ -846,8 +846,9 @@ export const FINALE = {
   quiet: 45,
   /** (Owner, after playing it 2026-12-18: 200 with plenty of runners was too much; mostly Shamblers and crawlers now.) */
   horde: 90,
-  /** The finale's Major has this many times his usual health (owner: 4-5 shotgun blasts killed him). */
-  majorHp: 4,
+  /** The finale's Major has this many times his usual health (owner, 2026-12-18: 4-5 shotgun blasts killed him; 4x
+   *  was too much, 2x with headshots on him only 2x). */
+  majorHp: 2,
   heliAfter: 30,
   land: [0, -12.5] as const,
   board: 5,

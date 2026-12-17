@@ -782,7 +782,8 @@ Owner, 2026-12-16 (the break and the surface):
 91. Owner, 2026-12-18, after playing the whole campaign through (about 22 minutes: "perfect for the office break"):
     - **No Major in wave 10** (the finale's Major is the boss). He still comes every 10th wave after that, if a game
       ever gets there.
-    - **The finale's Major has 4× his health** (10,400; 4-5 shotgun blasts killed him), `FINALE.majorHp`.
+    - **The finale's Major has 2× his health** (5,200; 4-5 shotgun blasts killed him; 4× was tried first), `FINALE.majorHp`,
+      and **headshots on the Major count only 2×** (4× on the others), any gun, the machine guns too (`ZOMBIE_HEADSHOT_CAP`).
     - **The finale's dead are far fewer and mostly the basic kinds:** 90 of them (was 200), 2.5 a second then 0.6, at
       most 45 alive solo (+15 a player); Shamblers 10 : crawlers 5 : Lungers 0.6 : Sprinters 0.5 : Gassers 0.5 :
       Brutes 0.25 (`FIN_MIX`).
