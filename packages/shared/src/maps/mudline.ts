@@ -596,7 +596,7 @@ mirrored(() => {
   ext(3.6, 5.8, TUNNEL, TUNNEL + 0.9, -5.8, -4.9, 'concrete', C.concreteDark);
   ammo(-5.3, -2.4, TUNNEL, 90);
   lantern(4.7, TUNNEL + 0.9, -5.35, 1.2, 6);
-  prop('survival/bedroll', -2.5, TUNNEL, -5.2, 90, 2.4);
+  // (No bedroll here: the medical supplies sit under the Twins, owner 2026-12-18.)
 
   // ── Boundary: wire fence all the way round (the forest beyond it is scenery)
   wire(-34, -44, 34, -44, 1.5, true);
