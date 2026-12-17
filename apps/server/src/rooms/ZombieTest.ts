@@ -93,6 +93,9 @@ const BREAK = 30;
 const SEAL_LULL = 30;
 /** The Crossing's wave, as a share of the wave before it (owner, 2026-12-17: chiller than wave 5). */
 const CROSS_WAVE_SIZE = 0.75;
+/** From this wave on the horde grows by only LATE_STEP (not 8) a wave, before the x3 and the player scaling. */
+const LATE_FROM = 5;
+const LATE_STEP = 2;
 /** Points (ZOMBIES.md → Points and buying). */
 const START_POINTS = 500;
 /** Points (owner, after Z1: kill points cut about 3x with 3x the zombies, so income per wave stays about the same). */
@@ -1418,8 +1421,9 @@ export class ZombieTest {
   /** How many dead this wave brings. */
   private waveSize(): number {
     const players = Math.max(1, this.tgt.length);
-    // 3x the zombies at about a third of the health (owner, after Z1).
-    const size = (w: number) => Math.round(3 * (10 + 8 * w) * (0.6 + 0.2 * players));
+    // 3x the zombies at about a third of the health (owner, after Z1). Past wave LATE_FROM the count grows only
+    // LATE_STEP a wave, not 8 (owner, 2026-12-17: the tougher kinds that come in later make up the difference).
+    const size = (w: number) => Math.round(3 * (10 + 8 * Math.min(w, LATE_FROM) + LATE_STEP * Math.max(0, w - LATE_FROM)) * (0.6 + 0.2 * players));
     // The Crossing's wave is lighter than the one before it (owner, 2026-12-17: a new area to get used to, and the
     // Gassers to meet).
     return this.wave === this.crossWave ? Math.round(size(this.wave - 1) * CROSS_WAVE_SIZE) : size(this.wave);

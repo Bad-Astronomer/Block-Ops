@@ -730,6 +730,9 @@ Owner, 2026-12-16 (the break and the surface):
       seals before the wave has started, the break lasts at least those 30 s.
     - The wave itself (normally wave 6) is **three quarters the size of the wave before it**, planned fresh in the
       north once the lull is over, so the Gassers meet you in a quiet wave. (`scripts/zombie-seal-lull-test.ts`)
+    - **After wave 5 the horde barely grows** (owner: the tougher kinds that come in later make up the difference;
+      adding numbers on top was unfair). The count grows by 2 a wave instead of 8 (before the x3 and the per-player
+      scaling). Solo: wave 5 120, wave 7 130, wave 10 144, wave 20 192 (was 216 at wave 10, 408 at wave 20).
 71. **No way up during the break.** An exit gate can't be opened or cut between waves ("The way up stays shut between
     waves"); closing one still works. The surface is only ever reached during a wave, under the guns.
 72. **The generator is the objective.** Once wave 5 is over the break doesn't count down (no ready-up either): the
