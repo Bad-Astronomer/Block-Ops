@@ -53,6 +53,8 @@ const GLYPHS = {
   grip: '<path d="M8 4h8v5l-2 11h-4L8 9z"/>',
   laser: '<path d="M3 12h6M13 12h8"/><circle cx="11" cy="12" r="2"/>',
   light: '<path d="M3 9h7l4-4v14l-4-4H3z"/><path d="M17 8l4-2M17 12h4M17 16l4 2"/>',
+  /** A stim (Zombies): an injector, plunger up-right, needle down-left. */
+  stim: '<path d="M14 4l6 6"/><path d="M17 7l-9 9H5v-3l9-9"/><path d="M5 19l-2 2"/><path d="M18 2l4 4"/><path d="M9 11l2 2"/>',
 } as const;
 export type GlyphName = keyof typeof GLYPHS;
 
