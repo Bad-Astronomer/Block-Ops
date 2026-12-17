@@ -17,6 +17,8 @@ Owner decisions, 2026-12-17.
   - Spectators: anyone playing, both teams.
   - Zombies, dead until the next wave: the death card for 2.5 s, then your squad. ("BACK IN THE NEXT WAVE".)
   - TDM's dead keep the killcam: they're back in 3 s.
+- **Alone and watching** (owner, 2026-12-17): playing and watching both count as someone being in the room, so the
+  bots keep every slot and play on while the host watches; the room stays open.
 - **Ghosting** (a watcher calling out positions) is accepted for now; the host switch is the answer.
 - Everyone sees "Name is watching" in the event log. The Tab board lists watchers under the teams. They get no awards.
 

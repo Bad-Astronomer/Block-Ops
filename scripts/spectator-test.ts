@@ -4,7 +4,7 @@
  * 1. TDM, 2 player slots: joining to watch, a full game seating the next one as a watcher, the room list's counts,
  *    watchers out of snapshots / team counts, SPECTATE and JOIN GAME (refused while full, then in and spawned).
  * 2. A host that turned watching off: WATCH refused, SPECTATE refused, a full game stays full.
- * 3. At most MAX_WATCHERS watchers.
+ * 3. At most MAX_WATCHERS watchers. 3b. Alone and watching: the bots keep playing.
  * 4. Zombies: a watcher gets the zombies near whoever they watch; JOIN GAME waits for the next wave.
  */
 import { Client, type Room } from '@colyseus/sdk';
@@ -154,6 +154,24 @@ lobby.onMessage('-', (id: string) => listed.delete(id));
   await wait(400);
   check(p2.spec.length === 0, 'a player still gets the free slot');
   await leave(ann, p2, ...ws);
+}
+
+// ---- 3b. a host watching a game of bots
+{
+  log('== 3b. the only person in the room watches the bots');
+  const hostRoom = await client.create('match', { ...base, maxPlayers: 4, bots: 'easy', playerName: 'Ann' });
+  const ann = wire(hostRoom, 'Ann');
+  await wait(800);
+  ann.room.send('spec');
+  await wait(1500);
+  const bots = ann.roster.filter((r) => r.bot).length;
+  check(ann.spec.at(-1) === 1 && bots === 4, `Ann watching: all 4 slots are bots (${bots})`);
+  check((ann.snap?.[1].length ?? 0) === 4, `the bots are in the snapshots to watch (${ann.snap?.[1].length})`);
+  ann.room.send('spec');
+  await wait(800);
+  const after = ann.roster.filter((r) => r.bot).length;
+  check(ann.spec.at(-1) === 0 && after === 3, `Ann back in: she takes a bot's place (${after} bots)`);
+  await leave(ann);
 }
 
 // ---- 4. Zombies

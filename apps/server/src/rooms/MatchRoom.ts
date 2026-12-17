@@ -915,8 +915,9 @@ export class MatchRoom extends Room {
    */
   private syncBots() {
     if (!this.botSkill) return;
-    const humans = this.playerCount();
-    const want = humans > 0 ? Math.max(0, this.maxPlayers - humans) : 0;
+    // Bots take the slots people aren't playing in, as long as anyone's in the room: a host can watch a game of bots
+    // (owner, 2026-12-17: playing and watching both count as someone being there).
+    const want = this.humanCount() > 0 ? Math.max(0, this.maxPlayers - this.playerCount()) : 0;
     let bots = [...this.players.values()].filter((p) => p.bot);
     while (bots.length > want) {
       const c = this.teamCounts();
