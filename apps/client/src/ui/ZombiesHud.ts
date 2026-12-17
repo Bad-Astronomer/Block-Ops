@@ -569,4 +569,4 @@ const MUD_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="#d9c9a8" stroke-w
  * A stim's HUD silhouette, like the grenade tiles' (flat white with a coloured band): an auto-injector standing up,
  * the red safety cap on top, the body with its grip ridges, the needle's guard at the bottom.
  */
-const STIM_SILHOUETTE = '<svg viewBox="0 0 14 28"><rect x="2" y="1" width="10" height="8.5" rx="2.5" fill="#d8423a"/><g fill="#fff"><rect x="2.8" y="8.5" width="8.4" height="14" rx="2.6"/><rect x="4.8" y="21.5" width="4.4" height="5" rx="1.4"/></g><g fill="rgba(0,0,0,.3)"><rect x="2.8" y="12.5" width="8.4" height="1.3"/><rect x="2.8" y="15.3" width="8.4" height="1.3"/></g></svg>';
+const STIM_SILHOUETTE = '<svg viewBox="0 0 14 28"><rect x="3" y="1" width="8" height="8.5" rx="2.2" fill="#d8423a"/><g fill="#fff"><rect x="3.7" y="8.5" width="6.6" height="14" rx="2.2"/><rect x="5.3" y="21.5" width="3.4" height="5" rx="1.2"/></g><g fill="rgba(0,0,0,.3)"><rect x="3.7" y="12.5" width="6.6" height="1.3"/><rect x="3.7" y="15.3" width="6.6" height="1.3"/></g></svg>';
