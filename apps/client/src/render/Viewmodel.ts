@@ -814,7 +814,8 @@ export class Viewmodel {
     this.kickR = Math.max(0, this.kickR - dt * 9);
     this.kickL = Math.max(0, this.kickL - dt * 9);
     this.kick = Math.max(0, this.kick - dt * 9);
-    this.draw = Math.max(0, this.draw - dt * 5);
+    // (The Twins' draw twirl runs at half speed while sprinting: owner, 2026-12-17, too fast on the run.)
+    this.draw = Math.max(0, this.draw - dt * (this.dual ? 5 - 2.5 * this.sprint : 5));
     this.land = Math.max(0, this.land - dt * 4);
 
     // Bob while moving on the ground.
