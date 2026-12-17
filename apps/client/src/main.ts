@@ -426,8 +426,15 @@ function renderRooms() {
   playTablet.refresh();
   hostTablet.refresh();
   loadoutPanel.setTabCount('host', hostTablet.hostedCount());
+  syncOnline();
 }
 lobby.onChange = renderRooms;
+/** The tablet's signal icon: connected to the game server (and the browser has a network). */
+function syncOnline() {
+  loadoutPanel.setOnline(lobby.connected && navigator.onLine);
+}
+window.addEventListener('online', syncOnline);
+window.addEventListener('offline', syncOnline);
 
 async function connectLobby() {
   try {

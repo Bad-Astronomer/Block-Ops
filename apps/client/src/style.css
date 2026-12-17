@@ -1597,7 +1597,7 @@ body:has(#zm-hud:not([hidden])) #hud #killfeed { top: 74px; }
 .tab-bar { min-width: 0; }
 .tab-tabs { min-width: 0; display: flex; }
 .tab.res-tab .tab-tab { padding: 9px 11px 13px; font-size: 14px; letter-spacing: 0.14em; white-space: nowrap; }
-.tab.res-tab .tab-brand, .tab.res-tab .tab-bar-r > svg { display: none; }
+.tab.res-tab .tab-brand, .tab.res-tab .tab-bar-r > svg, .tab.res-tab .tab-net { display: none; }
 .tab.res-tab .tab-tabs .tab-keyq { margin-right: 2px; }
 .tab.res-tab .tab-tabs .tab-keye { margin-left: 2px; }
 .tab.res-tab .res-info { display: flex; align-items: center; gap: 8px; min-width: 0; white-space: nowrap; }
@@ -1690,3 +1690,12 @@ img.icon-in { animation: icon-in 0.18s ease-out; }
 .tab-help:hover { color: var(--ink); border-color: rgba(236, 235, 232, 0.45); background: rgba(255, 255, 255, 0.08); }
 .tab-help.on { color: var(--ink); border-color: #d8423a; background: rgba(216, 66, 58, 0.14); }
 .tab-help[hidden] { display: none; }
+
+/* The corner signal icon: bars online, greyed with a red cross offline (owner, 2026-12-17). */
+.tab-net { display: grid; }
+.tab-net > svg { grid-area: 1 / 1; }
+.tab-net > svg:last-child, .tab-net.off > svg:first-child { display: none; }
+.tab-net.off > svg:last-child { display: block; }
+.tab-net.off .bars { opacity: 0.45; }
+.tab-net.off .x { stroke: #e0533f; }
+.tab-bar-r .tab-help { margin-left: 2px; }

@@ -143,6 +143,8 @@ const ICON = {
   iron: svg('<path d="M6 17V9l2-2 2 2v8M14 17V9h4v8"/>'),
   battery: svg('<rect x="2" y="8" width="17" height="8"/><path d="M21 11v2"/><rect x="4" y="10" width="11" height="4" fill="currentColor" stroke="none"/>'),
   signal: svg('<path d="M4 20v-3M9 20v-7M14 20v-11M19 20V5"/>'),
+  /** No connection (owner, 2026-12-17): the bars greyed out, a small cross over the tall end. */
+  signalOff: svg('<path class="bars" d="M4 20v-3M9 20v-7M14 20v-3"/><path class="x" d="M15 5l6 6M21 5l-6 6"/>'),
   kevlar: svg('<path d="M7 3h3l2 2 2-2h3l3 4-2 3v11H6V10L4 7z"/><path d="M9 13h6"/>'),
   helmet: svg('<path d="M4 15a8 8 0 0 1 16 0v2H4z"/><path d="M12 7v4M4 17h17l1 2H7"/>'),
   health: svg('<path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/>'),
@@ -302,6 +304,14 @@ export class LoadoutPanel {
     this.tab = tab;
     this.setOpen(true);
     this.host.unlock();
+  }
+
+  /** The signal icon in the corner: bars while connected to the game server, crossed out when not. */
+  setOnline(on: boolean) {
+    const el = this.screen.querySelector<HTMLElement>('.tab-net');
+    if (!el || el.classList.contains('off') === !on) return;
+    el.classList.toggle('off', !on);
+    el.title = on ? 'Online' : 'Offline: no connection to the game server';
   }
 
   /** A count beside a tab's name (HOST: hosted games up), lit while it's above 0; 0 hides it. */
@@ -516,7 +526,7 @@ export class LoadoutPanel {
 
     const bar = document.createElement('div');
     bar.className = 'tab-bar';
-    bar.innerHTML = `<b class="tab-brand">BLOCK<span>OPS</span></b><nav class="tab-tabs"></nav><b class="tab-sp"></b><span class="tab-bar-r">${ICON.signal}${ICON.battery}<button class="tab-x" title="Leave to the main menu">${ICON.exit}<span>LEAVE</span></button></span>`;
+    bar.innerHTML = `<b class="tab-brand">BLOCK<span>OPS</span></b><nav class="tab-tabs"></nav><b class="tab-sp"></b><span class="tab-bar-r"><span class="tab-net off" title="Offline: no connection to the game server">${ICON.signal}${ICON.signalOff}</span>${ICON.battery}<button class="tab-x" title="Leave to the main menu">${ICON.exit}<span>LEAVE</span></button></span>`;
     // Owner: the corner button leaves to the main menu (closing is Esc / RESUME). It asks once: the first press arms
     // it ("LEAVE?"), a second within a few seconds leaves.
     const exitBtn = bar.querySelector<HTMLButtonElement>('.tab-x')!;
@@ -561,7 +571,7 @@ export class LoadoutPanel {
     help.textContent = '?';
     help.addEventListener('click', () => this.showTab(this.tab === 'help' ? 'play' : 'help'));
     this.tabBtns.set('help', help);
-    tabs.after(help);
+    bar.querySelector('.tab-bar-r')!.append(help); // at the very end (owner)
     this.chip = document.createElement('div');
     this.chip.className = 'tab-chip';
     this.chip.hidden = true;
