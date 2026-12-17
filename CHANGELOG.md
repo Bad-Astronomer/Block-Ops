@@ -44,7 +44,10 @@ On `main`, not yet on the playtest server.
 - **Menu.** A HOST tab for hosted games (PLAY is matchmaking only); HOW TO PLAY moves to a "?" button;
   the PRACTICE button shows its map.
 - Zombies: the dead hurt in chunks, exit gates start shut and can be set in the break, Gasser clouds fixed.
-- Cheats: `/give stim`.
+- Zombies, after the first full playthrough: no Major in wave 10, the finale's Major has 4x health and a smaller,
+  plainer horde (mostly Shamblers and crawlers), the helicopter comes from close by if he dies early, zombies shot at
+  a barricade fall back off it.
+- Cheats: `/give stim`, `/finale` and `/finale boss`.
 
 ## v1.3: The north and the Twins
 
