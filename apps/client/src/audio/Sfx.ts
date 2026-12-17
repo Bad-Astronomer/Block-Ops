@@ -129,6 +129,10 @@ const HORDE_GRAINS = 10;
 const ZOMBIE_GAIN = 0.5;
 /** The wave-cleared bell + chord, matched to the wave-start horn (measured on the master). */
 const WAVE_CLEARED_GAIN = 4.2;
+/** Audio buffer asked for off Windows (s): see unlock(). */
+const AUDIO_LATENCY = 0.02;
+/** Takes rendered per gun (and per suppressed gun), played in turn so no two shots in a row are the same sample. */
+const SHOT_TAKES = 4;
 /** Cap on any one send, so a very live room doesn't drown the dry step. */
 const MAX_SEND = 4;
 /** Weights of the three reverbs for a decay time (smooth blend between neighbours). */
@@ -202,7 +206,12 @@ export class Sfx {
   /** Must be called from a user gesture (browser autoplay policy). */
   unlock() {
     if (!this.ctx) {
-      this.ctx = new AudioContext();
+      // A bigger audio buffer off Windows (2026-12-17: sound cut out in busy Zombies fights on friends' M4 / M5 Macs).
+      // Chrome on a Mac asks for the smallest buffer the hardware takes (128 frames, ~2.7 ms), so one slow moment on the
+      // audio thread (a burst of shots, a horde) is a dropout. Windows never goes under 10 ms, which is why it never
+      // glitched there. 20 ms gives Macs that slack and more; the delay is too small to notice under a gunshot.
+      const win = /Windows/i.test(navigator.userAgent);
+      this.ctx = win ? new AudioContext() : new AudioContext({ latencyHint: AUDIO_LATENCY });
       this.master = this.ctx.createGain();
       this.master.gain.value = this.volume;
       // Limiter on the way out, so a burst of loud gunfire (or a grenade next to you) doesn't clip
@@ -445,30 +454,106 @@ export class Sfx {
     this.shotVoice(gun, suppressed, GUN_GAIN * (cannon ? 1 + Math.min(0.45, dist / 80) : 1), this.spatial(x, y, z, Math.min(1, dist / (cannon ? 140 : 70))));
   }
 
+  /**
+   * Gunshots, pre-rendered (2026-12-17). Each shot used to be built live from its layers: 4 to 8 sources, each with its
+   * own filter and gain, so a squad on full auto was ~500 new audio nodes a second, and the audio thread on Macs
+   * couldn't keep up (sound cut out). Now each gun's voice is rendered once, offline, into SHOT_TAKES short mono takes
+   * (the noise in each is different, like before), and a shot is one buffer source and a gain. Same sound, a fraction
+   * of the work. Until a gun's takes are ready (the first shot or so) it plays the live way.
+   */
+  private shotTakes = new Map<string, { bufs: AudioBuffer[]; next: number } | null>();
+
   private shotVoice(gun: string, suppressed: boolean, vol: number, dest: AudioNode) {
+    const key = (GUN_VOICES[gun] ? gun : CLASS_VOICE[gun as Exclude<ShotKind, 'suppressed'>] ?? 'kv47') + (suppressed ? '|s' : '');
+    const takes = this.shotTakes.get(key);
+    if (takes === undefined) this.renderShot(key, gun, suppressed);
+    if (!takes) return this.shotSynth(gun, suppressed, vol, dest);
+    const c = this.ctx!;
+    const src = c.createBufferSource();
+    src.buffer = takes.bufs[takes.next]!;
+    takes.next = (takes.next + 1) % takes.bufs.length;
+    const g = c.createGain();
+    g.gain.value = vol;
+    src.connect(g).connect(dest);
+    src.start();
+  }
+
+  /** Render one gun's takes in the background (see shotTakes). */
+  private renderShot(key: string, gun: string, suppressed: boolean) {
+    const live = this.ctx!;
+    if (typeof OfflineAudioContext === 'undefined') return void this.shotTakes.set(key, null);
+    this.shotTakes.set(key, null); // in progress: live shots until it's done
+    const v = GUN_VOICES[gun] ?? GUN_VOICES[CLASS_VOICE[gun as Exclude<ShotKind, 'suppressed'>] ?? 'kv47']!;
+    // Long enough for the longest layer (the cannon's wind-down is ~2.1 s), plus a little.
+    const len = suppressed ? 0.15 : Math.max(v.crack[1], v.body[1], v.thump[2], v.tail ? v.tail[1] + 0.035 : 0, v.ring ? v.ring[1] : 0, v.cannon ? 2.5 : 0) + 0.1;
+    const sr = live.sampleRate;
+    const step = Math.ceil(len * sr);
+    let off: OfflineAudioContext;
+    try {
+      off = new OfflineAudioContext(1, step * SHOT_TAKES, sr);
+    } catch {
+      return;
+    }
+    // The layers are built with this class's own noise() / tone(), pointed at the offline context for the moment
+    // (all synchronous, so nothing live can slip in between). Takes sit end to end in one render, then get cut apart.
+    const ctx = this.ctx;
+    this.ctx = off as unknown as AudioContext;
+    try {
+      for (let k = 0; k < SHOT_TAKES; k++) {
+        const g = off.createGain();
+        g.connect(off.destination);
+        this.shotSynthAt(gun, suppressed, 1, g, (k * step) / sr);
+      }
+    } finally {
+      this.ctx = ctx;
+    }
+    void off
+      .startRendering()
+      .then((all) => {
+        if (this.ctx !== live) return; // (a different context by now)
+        const data = all.getChannelData(0);
+        const bufs: AudioBuffer[] = [];
+        for (let k = 0; k < SHOT_TAKES; k++) {
+          const b = live.createBuffer(1, step, sr);
+          const d = data.slice(k * step, (k + 1) * step);
+          for (let i = 0, f = Math.min(256, step); i < f; i++) d[step - 1 - i]! *= i / f; // (no click at the cut)
+          b.copyToChannel(d, 0);
+          bufs.push(b);
+        }
+        this.shotTakes.set(key, { bufs, next: 0 });
+      })
+      .catch(() => {});
+  }
+
+  private shotSynth(gun: string, suppressed: boolean, vol: number, dest: AudioNode) {
+    this.shotSynthAt(gun, suppressed, vol, dest, 0);
+  }
+
+  /** A gun's voice built from its layers, starting `at` s from now (see GunVoice). */
+  private shotSynthAt(gun: string, suppressed: boolean, vol: number, dest: AudioNode, at: number) {
     const v = GUN_VOICES[gun] ?? GUN_VOICES[CLASS_VOICE[gun as Exclude<ShotKind, 'suppressed'>] ?? 'kv47']!;
     vol *= v.level ?? 1;
     if (suppressed) {
       // A soft "pfft" + mechanical click, pitched from the gun's own crack: carries much less than a normal shot.
-      this.noise(0.07, v.crack[0] * 0.55, 0.9, 0.22 * vol, 'bandpass', 0, dest);
-      this.noise(0.04, 4200, 2, 0.12 * vol, 'bandpass', 0.01, dest);
-      this.tone(v.thump[0] * 2.6, 0.03, 0.08 * vol, 'square', v.thump[0] * 1.3, 0.005, dest);
+      this.noise(0.07, v.crack[0] * 0.55, 0.9, 0.22 * vol, 'bandpass', at, dest);
+      this.noise(0.04, 4200, 2, 0.12 * vol, 'bandpass', at + 0.01, dest);
+      this.tone(v.thump[0] * 2.6, 0.03, 0.08 * vol, 'square', v.thump[0] * 1.3, at + 0.005, dest);
       return;
     }
     const [cf, cd, cg, cq] = v.crack;
-    this.noise(cd, cf, cq, cg * vol, 'bandpass', 0, dest);
+    this.noise(cd, cf, cq, cg * vol, 'bandpass', at, dest);
     const [bf, bd, bg] = v.body;
-    this.noise(bd, bf, 0.5, bg * vol, 'lowpass', 0, dest);
+    this.noise(bd, bf, 0.5, bg * vol, 'lowpass', at, dest);
     const [t0, t1, td, tg] = v.thump;
-    this.tone(t0, td, tg * vol, 'triangle', t1, 0, dest);
-    if (v.tail) this.noise(v.tail[1], v.tail[0], 0.4, v.tail[2] * vol, 'lowpass', 0.035, dest);
-    if (v.ring) this.tone(v.ring[0], v.ring[1], v.ring[2] * vol, 'sine', v.ring[0] * 0.97, 0.005, dest);
+    this.tone(t0, td, tg * vol, 'triangle', t1, at, dest);
+    if (v.tail) this.noise(v.tail[1], v.tail[0], 0.4, v.tail[2] * vol, 'lowpass', at + 0.035, dest);
+    if (v.ring) this.tone(v.ring[0], v.ring[1], v.ring[2] * vol, 'sine', v.ring[0] * 0.97, at + 0.005, dest);
     if (v.cannon) {
-      this.noise(0.05, 1700, 0.4, 0.4 * vol, 'bandpass', 0, dest); // the snap, low and wide (no ring)
-      this.tone(60, 0.35, 0.7 * vol, 'sine', 38, 0, dest); // sub thump: a short drop, so it doesn't "boing"
+      this.noise(0.05, 1700, 0.4, 0.4 * vol, 'bandpass', at, dest); // the snap, low and wide (no ring)
+      this.tone(60, 0.35, 0.7 * vol, 'sine', 38, at, dest); // sub thump: a short drop, so it doesn't "boing"
       // The wind-down (owner: "a big boom and then a wind down"): one continuous rumble after the bang, sweeping
       // darker as it fades. No pitched tones gliding under it: those made it ring like a banged tin sheet (owner).
-      this.windDown(2.1, 1500, 110, 0.6 * vol, 0.03, dest);
+      this.windDown(2.1, 1500, 110, 0.6 * vol, at + 0.03, dest);
     }
   }
 

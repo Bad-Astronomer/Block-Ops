@@ -432,12 +432,23 @@ export class ZombiesHud {
     this.root?.remove();
     this.root = null;
     document.getElementById('hud')?.classList.remove('zm');
+    // Everything cached against the old root goes with it. The marker pool especially: its elements lived inside the
+    // removed root, so keeping them meant the next game (map vote, matchmaking, rejoin) drew its barricade / gate / MG /
+    // airdrop markers into detached nodes and none showed. The same goes for the "already showing" flags below, which
+    // would otherwise skip the first update in the new game.
+    this.marks = [];
+    clearInterval(this.barTimer);
     this.lastWave = 0;
+    this.phase = 0;
+    this.clearPending = false;
     this.iReady = false;
     this.downed = false;
     this.overShown = false;
     this.promptKey = '';
+    this.mgKey = '';
     this.mud = false;
+    this.exposed = false;
+    this.crossing = false;
   }
 }
 
