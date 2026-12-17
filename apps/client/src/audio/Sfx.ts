@@ -1334,6 +1334,170 @@ export class Sfx {
   }
 
   /**
+   * The finale's sirens (the telephone got through): hand-cranked air-raid sirens wailing over the whole front, two of
+   * them a little out of step and far off (mostly the long reverb), rising, holding, falling, twice. Not positional.
+   */
+  sirens() {
+    if (!this.ok) return;
+    const c = this.ctx!;
+    const t = c.currentTime;
+    const cycle = 7.5, n = 2;
+    const dur = cycle * n;
+    for (const [lag, det, lvl] of [[0, 0, 0.34], [1.3, -38, 0.22]] as const) {
+      const t0 = t + lag;
+      const g = c.createGain();
+      g.gain.setValueAtTime(0.0001, t0);
+      // Swell on each rise, dip at the bottom of each fall.
+      for (let k = 0; k < n; k++) {
+        const a = t0 + k * cycle;
+        g.gain.exponentialRampToValueAtTime(lvl, a + 2.6);
+        g.gain.setValueAtTime(lvl, a + 4.4);
+        g.gain.exponentialRampToValueAtTime(lvl * 0.12, a + cycle - 0.05);
+      }
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur + 0.5);
+      const lp = c.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = 1800;
+      lp.connect(g);
+      g.connect(this.master!);
+      const wet = c.createGain();
+      wet.gain.value = 1.1;
+      g.connect(wet).connect(this.reverbs[this.reverbs.length - 1]!);
+      // The rotor's note: the fundamental and the chopped overtone a fifth up, sliding together.
+      for (const [mul, type, amp] of [[1, 'sawtooth', 0.5], [1.5, 'square', 0.18], [2, 'triangle', 0.3]] as const) {
+        const o = c.createOscillator();
+        o.type = type;
+        o.detune.value = det;
+        o.frequency.setValueAtTime(140 * mul, t0);
+        for (let k = 0; k < n; k++) {
+          const a = t0 + k * cycle;
+          o.frequency.exponentialRampToValueAtTime(560 * mul, a + 3.0);
+          o.frequency.setValueAtTime(560 * mul, a + 4.4);
+          o.frequency.exponentialRampToValueAtTime(150 * mul, a + cycle);
+        }
+        const og = c.createGain();
+        og.gain.value = amp;
+        o.connect(og).connect(lp);
+        o.start(t0);
+        o.stop(t0 + dur + 0.6);
+      }
+    }
+  }
+
+  /** The field telephone getting through: its twin bells rung hard and fast by the magneto (a trill), twice. */
+  phoneRing(x: number, y: number, z: number, dist: number) {
+    if (!this.ok) return;
+    const c = this.ctx!;
+    const dest = this.boosted(this.spatial(x, y, z, Math.min(1, dist / 60), 8, 0.9), 1.6);
+    const t = c.currentTime;
+    for (const [start, len] of [[0, 0.9], [1.25, 0.9]] as const) {
+      for (let k = 0; k * 0.045 < len; k++) {
+        const at = t + start + k * 0.045;
+        for (const [f, g0] of [[k % 2 ? 2350 : 2210, 0.16], [k % 2 ? 5480 : 5130, 0.05]] as const) {
+          const o = c.createOscillator();
+          o.type = 'sine';
+          o.frequency.value = f;
+          const g = c.createGain();
+          g.gain.setValueAtTime(g0, at);
+          g.gain.exponentialRampToValueAtTime(0.0001, at + 0.16);
+          o.connect(g).connect(dest);
+          o.start(at);
+          o.stop(at + 0.18);
+        }
+      }
+    }
+  }
+
+  /**
+   * The helicopter (the finale): the rotor's beat (air chopped about 19 times a second: a thudding band of noise), the
+   * turbine's whine over it, and the low rumble of the downwash. Runs until stop(); move() puts it where it is.
+   */
+  helicopter(): { move(x: number, y: number, z: number): void; stop(): void } {
+    const none = { move() {}, stop() {} };
+    if (!this.ok) return none;
+    const c = this.ctx!;
+    const t = c.currentTime;
+    const p = c.createPanner();
+    p.panningModel = 'equalpower';
+    p.distanceModel = 'inverse';
+    p.refDistance = 22;
+    p.rolloffFactor = 0.9;
+    const out = c.createGain();
+    out.gain.setValueAtTime(0.0001, t);
+    out.gain.exponentialRampToValueAtTime(2.6, t + 4);
+    out.connect(p).connect(this.master!);
+    const wet = c.createGain();
+    wet.gain.value = 0.35;
+    out.connect(wet).connect(this.reverbs[this.reverbs.length - 1]!);
+    const src = c.createBufferSource();
+    src.buffer = this.noiseBuf;
+    src.loop = true;
+    // The blades: noise through a low band, its loudness beaten by a pulse (sharp attacks: each blade slapping by).
+    const band = c.createBiquadFilter();
+    band.type = 'bandpass';
+    band.frequency.value = 260;
+    band.Q.value = 0.9;
+    const beat = c.createGain();
+    beat.gain.value = 0.1;
+    const lfo = c.createOscillator();
+    lfo.type = 'sawtooth';
+    lfo.frequency.value = 19;
+    const shape = c.createWaveShaper();
+    const curve = new Float32Array(256);
+    for (let i = 0; i < 256; i++) { const u = i / 255; curve[i] = Math.pow(1 - u, 3) * 1.2; } // (a sharp attack, quick decay)
+    shape.curve = curve;
+    lfo.connect(shape).connect(beat.gain);
+    src.connect(band).connect(beat).connect(out);
+    // The thump under each slap.
+    const thump = c.createOscillator();
+    thump.frequency.value = 58;
+    const tg = c.createGain();
+    tg.gain.value = 0;
+    const shape2 = c.createWaveShaper();
+    shape2.curve = curve;
+    lfo.connect(shape2).connect(tg.gain);
+    const tl = c.createGain();
+    tl.gain.value = 0.5;
+    thump.connect(tg).connect(tl).connect(out);
+    // The turbine's whine and the downwash rumble.
+    const whine = c.createOscillator();
+    whine.type = 'triangle';
+    whine.frequency.value = 1320;
+    const wg = c.createGain();
+    wg.gain.value = 0.018;
+    whine.connect(wg).connect(out);
+    const lp = c.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 140;
+    const rg = c.createGain();
+    rg.gain.value = 0.35;
+    src.connect(lp).connect(rg).connect(out);
+    src.start(t);
+    for (const o of [lfo, thump, whine]) o.start(t);
+    let stopped = false;
+    return {
+      move: (x, y, z) => {
+        if (stopped) return;
+        const now = c.currentTime;
+        if (p.positionX) {
+          p.positionX.setTargetAtTime(x, now, 0.05);
+          p.positionY.setTargetAtTime(y, now, 0.05);
+          p.positionZ.setTargetAtTime(z, now, 0.05);
+        }
+      },
+      stop: () => {
+        if (stopped) return;
+        stopped = true;
+        const now = c.currentTime;
+        out.gain.cancelScheduledValues(now);
+        out.gain.setValueAtTime(Math.max(0.0001, out.gain.value), now);
+        out.gain.exponentialRampToValueAtTime(0.0001, now + 2.5);
+        for (const o of [src, lfo, thump, whine]) o.stop(now + 2.6);
+      },
+    };
+  }
+
+  /**
    * Wave start: a far-off, low horn swelling over the line, and a drum. `cleared`: the wave's over, the same horn
    * softer and falling. Not positional: it's the whole front.
    */

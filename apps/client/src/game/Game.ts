@@ -69,6 +69,8 @@ import { StormFx } from '../render/Storm.ts';
 import { Acoustics } from '../audio/Acoustics.ts';
 import { MenuMusic } from '../audio/MenuMusic.ts';
 import { Viewmodel } from '../render/Viewmodel.ts';
+import { Finale } from './Finale.ts';
+import { FIN_QUIET } from '@blockops/shared';
 import { FirstPersonArms } from '../render/character/FirstPersonArms.ts';
 import { defaultSkinTexture } from '../render/character/DefaultSkins.ts';
 import { OPTIC_BODY_LAYER, captureScene, lensActive } from '../render/Optics.ts';
@@ -221,6 +223,12 @@ export class Game {
   private zhud = new ZombiesHud();
   /** Zombies map pieces (gates, wall-buys); made when the room first sends Zombies state. */
   private zworld: ZombiesWorld | null = null;
+  /** The finale's pieces (second generator, field telephone, helicopter). */
+  private zfinale: Finale | null = null;
+  private heliSound: { move(x: number, y: number, z: number): void; stop(): void } | null = null;
+  private spotFrom = new THREE.Vector3();
+  private spotDir = new THREE.Vector3();
+  private doorFrom = new THREE.Vector3();
   /** Zombies: shells arcing in and the far-off front flashing. */
   private shellArcs: ShellArcs | null = null;
   private mapMid = new THREE.Vector3();
@@ -341,6 +349,21 @@ export class Game {
         m.n = 5;
         m.kind = 'power';
         m.label = `${Math.round(d)} m`;
+      }
+    }
+    // The finale's objective: the generator, the telephone, the crater, the helicopter.
+    const fm = this.zfinale?.mark();
+    if (fm && count < this.zMarks.length) {
+      const p = this.zMarkPos.set(fm.x, fm.y, fm.z);
+      const d = cam.position.distanceTo(p);
+      p.project(cam);
+      if (p.z <= 1 && Math.abs(p.x) <= 1.1 && Math.abs(p.y) <= 1.1) {
+        const m = this.zMarks[count++]!;
+        m.x = (p.x * 0.5 + 0.5) * innerWidth;
+        m.y = (-p.y * 0.5 + 0.5) * innerHeight;
+        m.n = 5;
+        m.kind = fm.label === 'GENERATOR' || fm.label === 'TELEPHONE' ? 'power' : 'way';
+        m.label = `${fm.label} ${Math.round(d)} m`;
       }
     }
     // The north's machine guns nobody's on (owner, 2026-12-16): broken (to fix) or ready, within 35 m.
@@ -859,6 +882,25 @@ export class Game {
         };
         if (s.remotes) s.remotes.sinkAt = (x, y) => (inDeepMud(x, y) ? DEEP_MUD.sink : 0); // others sink in deep mud too
         this.zworld.myId = net.myId;
+        // The finale (owner, 2026-12-17): the second generator, the field telephone, the helicopter.
+        const fin = (this.zfinale = new Finale());
+        this.scene.add(fin.group);
+        this.zworld.finale = fin;
+        fin.onSirens = () => this.sfx.sirens();
+        fin.onRing = (x, y, z) => this.sfx.phoneRing(x, y, z, this.camera.position.distanceTo(this.boomPos.set(x, y, z)));
+        fin.onHeli = (here) => {
+          this.heliSound?.stop();
+          this.heliSound = here ? this.sfx.helicopter() : null;
+        };
+        fin.onDoorGun = (from, to) => {
+          this.doorFrom.copy(from);
+          this.effects.tracer(this.doorFrom, to, false);
+          this.effects.cubeBurst(to, [0x3a3128, 0x2c251e, 0x4a3d30], 0.35);
+          pointLights.flash(from.x, from.y, from.z, MUZZLE_COLOR, 3, 10, 0.05);
+          this.sfx.shotAt(from.x, from.y, from.z, this.camera.position.distanceTo(from), 'kv47');
+        };
+        fin.onWash = (x, y, z) => this.effects.cubeBurst(this.boomPos.set(x, y, z), [0x3a3128, 0x2c251e, 0x4a3d30], 0.25);
+        if (net.lastZFin) fin.onFin(net.lastZFin);
         this.zworld.mgs.onSteam = (x, y, z) => this.effects.wisp(this.boomPos.set(x, y - 0.2, z));
         if (s.remotes) {
           // Someone on a machine gun: their torch shines from their eyes along the gun (not from the rifle on their back).
@@ -901,6 +943,9 @@ export class Game {
     net.onZRevive = (m) => this.zhud.onRevive(m, net.roster.get(m[0]!)?.name ?? 'them');
     net.onZDownedList = (m) => (this.zDownedIds = Array.isArray(m) ? m : []);
     net.onZOver = (m) => this.zhud.onOver(m);
+    net.onZFin = (m) => this.zfinale?.onFin(m);
+    net.onZHeli = (m) => this.zfinale?.onHeliMsg(m);
+    net.onZWin = (m) => this.zhud.onWin(m, (id) => net.roster.get(id)?.name ?? 'Someone');
     net.onZExposed = (m) => this.zhud.setExposed(m[0] === 1);
     net.onZBarrage = (m) => {
       this.zhud.setBarrage(m[0] ?? 0);
@@ -1480,6 +1525,11 @@ export class Game {
     this.zombies?.update(frameDt, this.camera.position);
     this.shellArcs?.update(frameDt, this.zhud.inWave, this.mapMid);
     this.zworld?.updateDrops(frameDt, this.camera.position);
+    if (this.zfinale) {
+      this.zfinale.update(frameDt, this.camera.position);
+      const at = this.zfinale.heliAt;
+      if (at && this.heliSound) this.heliSound.move(at.x, at.y, at.z);
+    }
     if (this.zworld && s) {
       this.zworld.mgs.update(frameDt, this.onMg, s.player.yaw, s.player.pitch);
       // First person on a gun (owner, 2026-12-17): your own arms out to its spade grips.
@@ -1506,7 +1556,7 @@ export class Game {
       this.zworld.tickRepair(s.player.feet, !this.zDowned && this.input.down('KeyE'), frameDt);
       this.breachMarks();
       this.zworld.aimAt(this.camera);
-      this.zworld.between = !this.zhud.inWave;
+      this.zworld.between = !this.zhud.inWave && (this.zfinale?.stage ?? 0) < FIN_QUIET; // (the finale: the way up is open)
       // The Crossing: in the gas, the screen goes sick; south of the north door while it comes, the card says go.
       const zw = this.zworld;
       if (zw.fogState !== 0 && this.camera.position.z > zw.fogFront) this.zGas = Math.max(this.zGas, 1.5);
@@ -1518,6 +1568,7 @@ export class Game {
       const holdKey = pr?.hold ? pr.text : '';
       const eDown = this.input.down('KeyE') && !this.zDowned;
       if (!eDown) this.zHoldLatch = false;
+      if (this.zfinale) this.zfinale.cranking = holdKey === 'Crank the field telephone' && eDown && !this.zHoldLatch;
       if (holdKey && eDown && !this.zHoldLatch) {
         if (holdKey !== this.zHoldKey) { this.zHoldKey = holdKey; this.zHoldT = 0; }
         this.zHoldT += frameDt;
@@ -2525,6 +2576,8 @@ export class Game {
       if (def.kind === 'laser') b.laser(this.railFrom, this.railTo, def.beam ?? 0xff3b2f, dist >= 0);
       else setFlashlight(lights++, this.railFrom, dir);
     }
+    // The helicopter's searchlight on the Major (the finale): before the others' torches.
+    if (this.zfinale && lights < MAX_LIGHTS && this.zfinale.spot(this.spotFrom, this.spotDir)) setFlashlight(lights++, this.spotFrom, this.spotDir, 3.2);
     s.remotes?.forEachRail((from, dir, railId, laser, light) => {
       const d = ATTACHMENTS[railId];
       if (laser && d?.kind === 'laser') {

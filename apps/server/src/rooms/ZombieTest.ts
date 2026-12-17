@@ -1018,6 +1018,7 @@ export class ZombieTest {
 
   /** 'zfog' [0] no gas · [1, front z] rolling in · [2] the south is sealed (full of it). */
   private fogMsg(): number[] {
+    if (this.fin >= FIN_QUIET) return [3]; // (the telephone cleared it)
     return this.cross === 0 ? [0] : this.cross === 1 ? [1, round(gasFront(this.gasT))] : [2];
   }
 

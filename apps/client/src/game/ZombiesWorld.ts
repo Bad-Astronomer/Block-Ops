@@ -59,6 +59,8 @@ export class ZombiesWorld {
   barrageUntil = 0;
   /** The north's machine guns (owner, 2026-12-16). */
   readonly mgs = new MachineGuns();
+  /** The finale's pieces (second generator, telephone, helicopter), for their prompts (set by Game). */
+  finale: { prompt(feet: { x: number; y: number; z: number }): Prompt | null } | null = null;
   /** Your player id (set by Game): whether you're on a gun. */
   myId = 0;
   /** Nailing a plank back: which breach, and how far into it (s). */
@@ -419,6 +421,8 @@ export class ZombiesWorld {
       return { key: 'Hold E', text: `Fill up the ${def.name}`, cost, ok: points >= cost, hold: true, kind: 'ammo', sub: 'Ammo crate' };
     }
     if (lying) return take(lying);
+    const fp = this.finale?.prompt(feet);
+    if (fp) return fp;
     // The generator: dead until wave 5 is over, then a long hold starts it.
     // The generator: up close (once it can be started) a hold starts it; looked at, it says how it is.
     const nearGen = atGenerator(feet);
@@ -612,8 +616,9 @@ export class ZombiesWorld {
     const [st = 0, z = CROSSING.from] = m;
     const was = this.fogState;
     this.fogState = st;
+    // (3: the finale's telephone cleared it: it rolls back south and thins away.)
     this.fogTarget = st === 1 ? z : st === 2 ? CROSSING.to : CROSSING.from + 4;
-    if (st === 0 || was === 0) this.fogFront = st === 1 ? Math.max(z, CROSSING.from) : this.fogTarget;
+    if (st === 0 || was === 0) this.fogFront = st === 1 ? Math.max(z, CROSSING.from) : st === 3 ? CROSSING.from + 4 : this.fogTarget;
     if (st !== 0 && !this.fog) {
       this.fog = buildGasWall();
       this.group.add(this.fog.g);
@@ -628,7 +633,14 @@ export class ZombiesWorld {
     if (!f || !f.g.visible) return;
     // From inside it, the screen itself goes sick (Game); the haze box would only show hard edges round the walls.
     f.body.visible = !cam || cam.z < this.fogFront;
-    this.fogFront += (this.fogTarget - this.fogFront) * Math.min(1, dt * 2);
+    if (this.fogState === 3) {
+      this.fogFront = Math.min(this.fogTarget, this.fogFront + dt * 2.2); // rolling back at a walk
+      if (this.fogFront >= this.fogTarget - 0.01) {
+        f.g.visible = false;
+        gasFx.setFront(null, CROSSING.from);
+        return;
+      }
+    } else this.fogFront += (this.fogTarget - this.fogFront) * Math.min(1, dt * 2);
     f.t += dt;
     placeGasWall(f, this.fogFront, f.t);
     gasFx.setFront(this.fogFront, CROSSING.from);
@@ -1136,7 +1148,22 @@ function lampGlowMaterial(): THREE.SpriteMaterial {
 }
 
 /** The generator's moving parts: the body (shakes when running), the flywheel, the status bulb (dead, ready, on). */
-interface GeneratorParts { g: THREE.Group; body: THREE.Group; fly: THREE.Object3D; bulb: THREE.MeshBasicMaterial; t: number; outline: THREE.Object3D[] }
+export interface GeneratorParts { g: THREE.Group; body: THREE.Group; fly: THREE.Object3D; bulb: THREE.MeshBasicMaterial; t: number; outline: THREE.Object3D[] }
+
+/**
+ * Where a generator stands: its box, its work lamp, which way its control panel faces (0: −x, π: +x), its cable's
+ * floor run (x, z corners) and the riser at the end of it ([x, z, height]), and what the lamp hangs from (the bunker
+ * side room's roof, or a timber gallows in an open trench).
+ */
+export interface GeneratorSpec {
+  box: readonly number[];
+  lamp: readonly number[];
+  yaw?: number;
+  cable: [number, number][];
+  riser: [number, number, number];
+  hang: 'roof' | 'post';
+}
+const GEN1: GeneratorSpec = { box: GENERATOR.box, lamp: GENERATOR.lamp, cable: [], riser: [0.78, 6.85, 1.9], hang: 'roof' };
 
 /**
  * The generator (owner, 2026-12-16: low poly, but it has to look like a machine): an olive-drab engine on a steel
@@ -1144,12 +1171,13 @@ interface GeneratorParts { g: THREE.Group; body: THREE.Group; fly: THREE.Object3
  * facing the tunnel, a spoked flywheel, an exhaust with a muffler, a caged work lamp hanging over it, and a cable run
  * along the floor to the bunker's iron door (what it powers).
  */
-function buildGenerator(): GeneratorParts {
-  const [x0, y0, z0, x1, , z1] = GENERATOR.box;
+export function buildGenerator(spec: GeneratorSpec = GEN1): GeneratorParts {
+  const [x0, y0, z0, x1, , z1] = spec.box as [number, number, number, number, number, number];
   const g = new THREE.Group();
   const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
   g.position.set(cx, y0, cz);
   const body = new THREE.Group();
+  body.rotation.y = spec.yaw ?? 0;
   g.add(body);
   const olive = new THREE.MeshLambertMaterial({ color: 0x545a40 });
   const oliveLt = new THREE.MeshLambertMaterial({ color: 0x666d4c });
@@ -1206,9 +1234,19 @@ function buildGenerator(): GeneratorParts {
   cyl(body, 0.075, 0.28, steel, 0.22, 1.12, 0.2, 'y', 10);
   cyl(body, 0.035, 0.22, steel, 0.33, 1.28, 0.2, 'x', 8);
   // The work lamp: a cord from the roof, a shade, a caged bulb (the light itself is GENERATOR.lamp, lit per frame).
-  const [lx, ly, lz] = GENERATOR.lamp;
+  const [lx, ly, lz] = spec.lamp as [number, number, number];
   const lp = new THREE.Vector3(lx - cx, ly - y0, lz - cz);
-  box(g, 0.015, 2.4 - lp.y - 0.12, 0.015, steel, lp.x, (2.4 + lp.y + 0.12) / 2, lp.z);
+  if (spec.hang === 'roof') box(g, 0.015, 2.4 - lp.y - 0.12, 0.015, steel, lp.x, (2.4 + lp.y + 0.12) / 2, lp.z);
+  else {
+    // A timber gallows against the trench's back wall (−z): a post, a jib out over the lamp and a brace, a short cord.
+    const wood = new THREE.MeshLambertMaterial({ color: 0x4a3a2a });
+    const postZ = z0 - cz + 0.09, top = 2.15;
+    box(g, 0.1, top, 0.1, wood, lp.x, top / 2, postZ);
+    box(g, 0.08, 0.08, lp.z - postZ + 0.1, wood, lp.x, top - 0.04, (postZ + lp.z) / 2 + 0.03);
+    const brace = box(g, 0.06, 0.62, 0.06, wood, lp.x, top - 0.3, postZ + 0.2);
+    brace.rotation.x = 0.72;
+    box(g, 0.015, top - 0.08 - lp.y - 0.12, 0.015, steel, lp.x, (top - 0.08 + lp.y + 0.12) / 2, lp.z);
+  }
   const shade = new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.12, 10, 1, true), new THREE.MeshLambertMaterial({ color: 0x2a2c30, side: THREE.DoubleSide }));
   shade.position.set(lp.x, lp.y + 0.1, lp.z);
   g.add(shade);
@@ -1224,14 +1262,14 @@ function buildGenerator(): GeneratorParts {
   g.add(glow);
   // The cable to the bunker door: out of the panel, along the floor to the tunnel, down it to the door, up the wall.
   const cable = new THREE.MeshLambertMaterial({ color: 0x141517 });
-  const pts: [number, number][] = [[x0 - 0.06, cz - 0.3], [0.78, cz - 0.3], [0.78, 6.85]];
+  const pts: [number, number][] = spec.cable.length ? spec.cable : [[x0 - 0.06, cz - 0.3], [0.78, cz - 0.3], [0.78, 6.85]];
   for (let k = 0; k + 1 < pts.length; k++) {
     const [ax, az] = pts[k]!, [bx, bz] = pts[k + 1]!;
     const len = Math.hypot(bx - ax, bz - az);
     const seg = box(g, Math.abs(bx - ax) > 0.01 ? len + 0.04 : 0.04, 0.035, Math.abs(bz - az) > 0.01 ? len + 0.04 : 0.04, cable, (ax + bx) / 2 - cx, 0.018, (az + bz) / 2 - cz);
     seg.rotation.y = 0;
   }
-  box(g, 0.04, 1.9, 0.04, cable, 0.78 - cx, 0.95, 6.85 - cz); // up the wall beside the door
+  box(g, 0.04, spec.riser[2], 0.04, cable, spec.riser[0] - cx, spec.riser[2] / 2, spec.riser[1] - cz); // up the wall beside the door (or the table's leg)
   // Its outline while you look at it (like the wall guns): each part again, back faces pushed out.
   const outline: THREE.Object3D[] = [];
   body.updateMatrixWorld(true);

@@ -56,6 +56,7 @@ const CSS = `
 #zm-over { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
   background: rgba(8,6,6,.78); pointer-events: none; }
 #zm-over b { font-size: 56px; font-weight: 900; letter-spacing: .12em; color: #b8231b; text-shadow: 0 3px 8px rgba(0,0,0,.9); }
+#zm-over b.win { color: #ecebe8; }
 #zm-over span { font-size: 16px; font-weight: 700; color: #ecebe8; letter-spacing: .05em; }
 #zm-over small { font-size: 12px; color: #8b8d93; letter-spacing: .12em; margin-top: 14px; }
 /* Alerts (owner, 2026-12-15: nicer than plain text): an icon in a ring, a small caps title and one line. No card or
@@ -155,6 +156,30 @@ export class ZombiesHud {
     this.phase = phase;
     if (wave === 0) this.clearOver();
     this.wave.textContent = roman(wave);
+    // The finale (objectives 3–8): its own cards and banners.
+    if (objective !== this.lastObjective) {
+      const banner = objective === 6 ? 'THE MAJOR<small>KILL HIM</small>' : objective === 7 ? 'EXTRACTION<small>GET TO THE HELICOPTER</small>' : objective === 5 ? 'COMMS SENT<small>EXTRACTION IS COMING</small>' : '';
+      if (banner) {
+        this.banner.innerHTML = banner;
+        this.banner.classList.remove('show');
+        void this.banner.offsetWidth;
+        this.banner.classList.add('show');
+      }
+      this.lastObjective = objective;
+    }
+    if (objective >= 3) {
+      const card: Record<number, string> = {
+        3: '<span class="obj">START THE GENERATOR<small>By the command dugout. It powers the field telephone</small></span>',
+        4: '<span class="obj">CRANK THE FIELD TELEPHONE<small>In the command dugout. Call for extraction</small></span>',
+        5: `<span class="obj">EXTRACTION IN <b>${left}</b><small>Get up top by the crater</small></span>`,
+        6: '<span class="obj">KILL THE MAJOR<small>Air support is on its way</small></span>',
+        7: '<span class="obj">GET TO THE HELICOPTER<small>Everyone standing has to be aboard</small></span>',
+      };
+      this.brk.innerHTML = card[objective] ?? '';
+      this.brk.hidden = !card[objective];
+      this.lastWave = wave;
+      return;
+    }
     if (phase === 0 && objective === 2) {
       // The barrage is on: its own card says it all; the break (and its clock) starts once it's over.
       this.brk.hidden = true;
@@ -410,6 +435,24 @@ export class ZombiesHud {
     this.promptKey = '';
   }
   private overShown = false;
+  private lastObjective = 0;
+
+  /** 'zwin' [waves, kills, seconds, id, points, ...]: extracted. `name` finds a player's name. */
+  onWin(m: number[], name: (id: number) => string) {
+    this.activate();
+    const el = this.el('zm-over');
+    if (!el) return;
+    const [wave = 0, kills = 0, secs = 0] = m;
+    const mins = Math.floor(secs / 60), rest = secs % 60;
+    const rows: string[] = [];
+    for (let i = 3; i + 1 < m.length; i += 2) rows.push(`<span>${esc(name(m[i]!))} · ${(m[i + 1] ?? 0).toLocaleString('en-US')} points</span>`);
+    el.innerHTML = `<b class="win">EXTRACTED</b><span>${wave} waves held, the Major put down</span><span>${kills.toLocaleString('en-US')} dead put back in the ground · ${mins}:${String(rest).padStart(2, '0')}</span>${rows.join('')}<small>A NEW GAME STARTS IN A FEW SECONDS</small>`;
+    el.hidden = false;
+    this.overShown = true;
+    for (const id of ['zm-down', 'zm-prompt', 'zm-revive', 'zm-mud', 'zm-exp', 'zm-bar', 'zm-cross', 'zm-mg']) { const o = this.el(id); if (o) o.hidden = true; }
+    this.promptKey = '';
+    this.brk.hidden = true;
+  }
   /** A new game started (wave back to 0): clear the end screen. */
   private clearOver() {
     if (!this.overShown) return;

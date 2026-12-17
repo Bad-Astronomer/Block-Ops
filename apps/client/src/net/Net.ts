@@ -158,6 +158,11 @@ export class NetSession {
   /** Zombies: the Crossing's gas ('zfog' [0] none · [1, front z] rolling in · [2] the south sealed). */
   onZFog: (m: number[]) => void = () => {};
   lastZFog: number[] | null = null;
+  /** Zombies: the finale ('zfin' [stage]), its helicopter ('zheli', see Finale.onHeliMsg), extracted ('zwin' [waves, kills, seconds, id, points, ...]). */
+  onZFin: (m: number[]) => void = () => {};
+  lastZFin: number[] | null = null;
+  onZHeli: (m: number[]) => void = () => {};
+  onZWin: (m: number[]) => void = () => {};
   /** Zombies: thrown / dropped guns ('zgun'), and the crate ('zcrate' [free refill left 0/1, crate spot]). */
   onZGun: (m: unknown[]) => void = () => {};
   onZCrate: (m: number[]) => void = () => {};
@@ -279,6 +284,9 @@ export class NetSession {
     this.on('zexp', (m: number[]) => this.onZExposed(m));
     this.on('zbar', (m: number[]) => this.onZBarrage(m));
     this.on('zfog', (m: number[]) => { this.lastZFog = m; this.onZFog(m); });
+    this.on('zfin', (m: number[]) => { this.lastZFin = m; this.onZFin(m); });
+    this.on('zheli', (m: number[]) => this.onZHeli(m));
+    this.on('zwin', (m: number[]) => this.onZWin(m));
     this.on('zgun', (m: unknown[]) => this.onZGun(m));
     this.on('zcrate', (m: number[]) => { this.lastZCrate = m; this.onZCrate(m); });
     this.on('spawn', (m: SpawnMsg) => this.onSpawn(m));
