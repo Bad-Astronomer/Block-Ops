@@ -869,11 +869,14 @@ Owner, 2026-12-16 (the break and the surface):
     the Twins, at their height (was a chest on the floor under them): pressed steel painted pale, the door swung open
     with a red cross inside and out, shelves of bandages and brown bottles, a clip rack of stims (yours is the one that
     goes), tins and a field dressing.
+    **Lamps** (owner, 2026-12-18: the caged, dangling work lamps didn't fit the look): the generators and the exit posts
+    have the map's own chunky lantern instead, standing on the generator's tank and on a plank cap on top of the post.
 99. Owner, 2026-12-18: **the machine-gun nests, easy to get on** (you had to jump onto the fire step and then
     awkwardly again onto the gunner's stand: "no novice player is gonna be able to do that"): the gunner now stands on
     its stand (−0.5, where it always was) up a stair of ammo crates: −1.6, −1.2, −0.85, then the stand, every rise under
-    the 0.45 m step-up, so you just walk up. The trench is dug a metre wider behind each gun (mudline `MG_ALCOVES`) so
-    the stair doesn't narrow the way along it. (A first go stood the gunner lower and lifted the camera instead: it
+    the 0.45 m step-up, so you just walk up. The guns sit half a metre further forward than they did (the stand on the
+    fire step's front half, the nest over the trench's edge), so the stair stops short of the duckboards down the
+    trench's middle. (A metre of trench dug out behind each gun came first; not needed once they moved forward.) (A first go stood the gunner lower and lifted the camera instead: it
     looked wrong to everyone else and to spectators, so the gunner really stands at the gun now.) Tap E
     anywhere on the trench floor behind the gun (2.4 m from the seat) and you're on it; tap E again and you're back down
     on the floor behind it (`MG_POSTS.off`). Downed on it, you drop to the floor behind it, where you can be picked up.

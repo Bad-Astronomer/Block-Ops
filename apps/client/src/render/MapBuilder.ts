@@ -138,6 +138,21 @@ function loadPropOnce(model: string) {
 }
 
 /**
+ * One of the map's prop models as a mesh of its own, lit by the scene's lights (not baked): for pieces the game places
+ * itself (Zombies: the lanterns on the generators and the exit posts). Resolves once it has loaded.
+ */
+const propMats = new Map<string, THREE.MeshLambertMaterial>();
+export function propMesh(model: string, scale = 1): Promise<THREE.Mesh> {
+  return loadProp(model).then(({ geometry, map }) => {
+    let mat = propMats.get(model);
+    if (!mat) propMats.set(model, (mat = new THREE.MeshLambertMaterial({ map })));
+    const mesh = new THREE.Mesh(geometry, mat);
+    mesh.scale.setScalar(scale);
+    return mesh;
+  });
+}
+
+/**
  * Unlit material for baked props: model colour × the per-vertex baked light (`aLight`).
  * The light is applied at the very end rather than folded into the colour, so anything added before it in the
  * shader (the flashlight term) still sees the model's true colour and can light a prop that sits in the dark.

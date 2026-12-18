@@ -452,20 +452,27 @@ export const MG_WIRE_GAP = 2.1;
  * Getting on and off (owner, 2026-12-18: you couldn't climb it without jumping, nobody new would manage it; and no
  * visual tricks, they looked wrong to everyone else and to spectators): three low steps of ammo crates up to the
  * gunner's stand, every one walkable, and the trench dug a metre wider behind each gun (mudline MG_ALCOVES) so they
- * don't block it. The gunner really stands at the gun. Tap E (from the floor behind it too) and you're on it; tap E
+ * don't block it (since moved half a metre forward, so the steps stop short of the duckboards: the alcoves went). The
+ * gunner really stands at the gun. Tap E (from the floor behind it too) and you're on it; tap E
  * again and you're back down on the floor behind the steps (`off`).
  */
-export const MG_POSTS: readonly MgPostDef[] = ([[-13, -25], [-2.35, -25], [12.7, -24]] as const).map(([x, fr]) => ({
-  p: [x, MG_PLATFORM_TOP + PLAYER_EYE - 0.36, fr + 1.15] as [number, number, number],
-  yaw: Math.PI,
-  seat: [x, MG_PLATFORM_TOP, fr + 0.15] as [number, number, number], // (as far forward as a body goes: the nest's bags start at +0.5)
-  off: [x, -2, fr - MG_STEP_D * 3 - 0.5] as [number, number, number],
-  eye: MG_PLATFORM_TOP + PLAYER_EYE,
-  feet: PARAPET_TOP,
-  platform: [x - 0.6, -2, fr, x + 0.6, MG_PLATFORM_TOP, fr + 0.5] as Box6,
-  steps: MG_STEP_TOPS.map((top, k) => [x - 0.6, -2, fr - MG_STEP_D * (3 - k), x + 0.6, top, fr - MG_STEP_D * (2 - k)] as Box6),
-  nest: [x - 0.7, -2, fr + 0.5, x + 0.7, PARAPET_TOP, fr + 1] as Box6, // (down to the floor: the middle one stands half over the tunnel landing)
-}));
+// (Owner, 2026-12-18: pushed forward till the steps are clear of the duckboards down the trench's middle: the stand on
+// the fire step's front half, the nest over the trench's edge into the parapet. `F`: the stand's front edge. The
+// gunner's body can't go further forward: the earth's edge is at fr + 1, and their feet are below it.)
+export const MG_POSTS: readonly MgPostDef[] = ([[-13, -25], [-2.35, -25], [12.7, -24]] as const).map(([x, fr]) => {
+  const F = fr + 0.5;
+  return {
+    p: [x, MG_PLATFORM_TOP + PLAYER_EYE - 0.36, F + 1.15] as [number, number, number],
+    yaw: Math.PI,
+    seat: [x, MG_PLATFORM_TOP, F + 0.15] as [number, number, number], // (as far forward as a body goes: the nest's bags start at F + 0.5)
+    off: [x, -2, F - MG_STEP_D * 3 - 0.5] as [number, number, number],
+    eye: MG_PLATFORM_TOP + PLAYER_EYE,
+    feet: PARAPET_TOP,
+    platform: [x - 0.6, -2, F, x + 0.6, MG_PLATFORM_TOP, F + 0.5] as Box6,
+    steps: MG_STEP_TOPS.map((top, k) => [x - 0.6, -2, F - MG_STEP_D * (3 - k), x + 0.6, top, F - MG_STEP_D * (2 - k)] as Box6),
+    nest: [x - 0.7, -2, F + 0.5, x + 0.7, PARAPET_TOP, F + 1] as Box6, // (down to the floor: the middle one stands half over the tunnel landing)
+  };
+});
 
 /**
  * The north front line's flanks (owner, 2026-12-17: after the Crossing the dead come only from the south): a wall of

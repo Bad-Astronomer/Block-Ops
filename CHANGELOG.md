@@ -49,9 +49,11 @@ On `main`, not yet on the playtest server.
   driven out through his hump, back, shoulders, arms and thighs. He twitches and jerks, and freezes like stop-motion,
   more so when he moves or attacks. Zombie Lab: Major line-up and skins.
 - Zombies: the machine guns are easy to get to: a stair of ammo crates up to the gunner's stand, every step walkable (no
-  jumping), the trench dug a metre wider behind each gun so the stair doesn't block it; or tap E from the trench floor
+  jumping), the guns pushed forward so the stair stops short of the duckboards; or tap E from the trench floor
   behind it. Tap E to get off and you're back down behind it. The gunner really stands at the gun (it looks right to
   everyone else and to spectators).
+- Zombies: the generators and the exit posts have the map's own chunky lantern (on the generator, on top of the post)
+  instead of a dangling work lamp.
 - Zombies: the medical supplies are a proper field medical cabinet on the wall, right of the Twins (door open, shelves of
   bandages, bottles and a rack of stims).
 

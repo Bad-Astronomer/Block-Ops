@@ -8,6 +8,7 @@ import { gasFx } from '../render/GasFx.ts';
 import type { Effects } from '../render/Effects.ts';
 import { MachineGuns } from './MachineGuns.ts';
 import { ModelBuilder } from '../render/ModelBuilder.ts';
+import { propMesh } from '../render/MapBuilder.ts';
 
 /**
  * Zombies map pieces on the client (TRD-006): gates, wire, sandbags and barricades (drawn, and solid in the client's
@@ -1127,27 +1128,16 @@ function buildExitFrame(gate: GateDef, m: Mats): THREE.Group {
   const backing = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.6, 0.05), m.dark);
   backing.position.set(0, top - 0.48, 0);
   g.add(backing);
-  // The lamp (owner, 2026-12-18: it floated over the post): an iron bracket off the post, out over the trench side,
-  // the caged lamp hanging from it.
-  const px = -(len / 2 + 0.12), tz = alongX ? side : -side, armY = top - 0.22;
-  const iron = workLampIron();
-  const arm = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.42), iron);
-  arm.position.set(px, armY, tz * 0.21);
-  g.add(arm);
-  const brace = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, 0.34), iron);
-  brace.position.set(px, armY - 0.12, tz * 0.13);
-  brace.rotation.x = tz * 0.75;
-  g.add(brace);
-  const lampAt = new THREE.Vector3(px, armY - 0.24, tz * 0.36);
-  const hook = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.06, 0.012), iron);
-  hook.position.set(px, armY - 0.04, tz * 0.36);
-  g.add(hook);
-  const lamp = buildWorkLamp(0.85);
-  lamp.position.copy(lampAt);
-  g.add(lamp);
+  // The lamp (owner, 2026-12-18: the map's own chunky lantern, not a dangling one): sitting on a little plank cap on
+  // top of the post, its glow round it.
+  const px = -(len / 2 + 0.12);
+  const cap = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.05, 0.32), pale);
+  cap.position.set(px, top + 0.025, 0);
+  g.add(cap);
+  addLantern(g, px, top + 0.05, 0, 1.05);
   const glow = new THREE.Sprite(lampGlowMaterial());
   glow.scale.setScalar(1.1);
-  glow.position.copy(lampAt);
+  glow.position.set(px, top + 0.27, 0);
   g.add(glow);
   return g;
 }
@@ -1172,41 +1162,12 @@ function exitBoardMaterial(): THREE.MeshBasicMaterial {
   return EXIT_BOARD;
 }
 
-let LAMP_IRON: THREE.MeshLambertMaterial | null = null;
-let LAMP_BULB: THREE.MeshBasicMaterial | null = null;
-let LAMP_SHADE: THREE.MeshLambertMaterial | null = null;
-function workLampIron(): THREE.MeshLambertMaterial {
-  return (LAMP_IRON ??= new THREE.MeshLambertMaterial({ color: 0x2a2c30 }));
-}
-
-/**
- * A caged work lamp (owner, 2026-12-18: the old one looked half done): a hook on top, a cap and an enamel shade with a
- * rolled rim, the bulb, a cage of six bars bowed out round it on two rings, and a foot cap. Origin at the bulb; about
- * 0.35 m tall at `s` 1. Merged: 3 draw calls.
- */
-function buildWorkLamp(s = 1): THREE.Group {
-  const g = new THREE.Group();
-  const iron = workLampIron();
-  const bulb = (LAMP_BULB ??= new THREE.MeshBasicMaterial({ color: 0xffd9a0 }));
-  const shade = (LAMP_SHADE ??= new THREE.MeshLambertMaterial({ color: 0x33352f, side: THREE.DoubleSide }));
-  const b = new ModelBuilder();
-  b.torus(iron, 0.022, 0.006, 0, 0.175, 0, 0, 0, 0, 10); // the hook's ring
-  b.cyl(iron, 0.045, 0.03, 0.05, 0, 0.13, 0, 'y', 10); // the cap
-  b.cyl(shade, 0.135, 0.05, 0.07, 0, 0.075, 0, 'y', 14, true); // the shade
-  b.torus(iron, 0.135, 0.008, 0, 0.04, 0, Math.PI / 2, 0, 0, 16); // its rolled rim
-  b.cyl(iron, 0.022, 0.022, 0.04, 0, 0.05, 0, 'y', 8); // the socket
-  b.torus(iron, 0.085, 0.006, 0, -0.04, 0, Math.PI / 2, 0, 0, 14); // the cage's middle ring
-  b.torus(iron, 0.05, 0.006, 0, -0.115, 0, Math.PI / 2, 0, 0, 12); // …and its bottom ring
-  for (let k = 0; k < 6; k++) {
-    const a = (k / 6) * Math.PI * 2, c = Math.cos(a), sn = Math.sin(a);
-    b.strut(iron, new THREE.Vector3(c * 0.12, 0.04, sn * 0.12), new THREE.Vector3(c * 0.085, -0.04, sn * 0.085), 0.008);
-    b.strut(iron, new THREE.Vector3(c * 0.085, -0.04, sn * 0.085), new THREE.Vector3(c * 0.05, -0.115, sn * 0.05), 0.008);
-  }
-  b.cyl(iron, 0.03, 0.02, 0.025, 0, -0.125, 0, 'y', 10); // the foot cap
-  b.sphere(bulb, 0.05, 0, -0.01, 0, 1, 1.25, 1, 10);
-  b.into(g);
-  g.scale.setScalar(s);
-  return g;
+/** The map's chunky lantern (props/lamps/lantern-candle) at (x, y, z) in `parent`, once it has loaded. */
+function addLantern(parent: THREE.Object3D, x: number, y: number, z: number, scale: number) {
+  void propMesh('lamps/lantern-candle', scale).then((m) => {
+    m.position.set(x, y, z);
+    parent.add(enableFlashlights(m));
+  });
 }
 
 let LAMP_GLOW: THREE.SpriteMaterial | null = null;
@@ -1313,31 +1274,13 @@ export function buildGenerator(spec: GeneratorSpec = GEN1): GeneratorParts {
   cyl(body, 0.04, 0.45, steel, 0.22, 0.85, 0.2, 'y', 8);
   cyl(body, 0.075, 0.28, steel, 0.22, 1.12, 0.2, 'y', 10);
   cyl(body, 0.035, 0.22, steel, 0.33, 1.28, 0.2, 'x', 8);
-  // The work lamp: a cord from the roof, a shade, a caged bulb (the light itself is GENERATOR.lamp, lit per frame).
-  const [lx, ly, lz] = spec.lamp as [number, number, number];
-  const lp = new THREE.Vector3(lx - cx, ly - y0, lz - cz);
-  const roof = spec.roof ?? 2.4;
-  if (spec.hang === 'roof') {
-    box(g, 0.015, roof - lp.y - 0.17, 0.015, steel, lp.x, (roof + lp.y + 0.17) / 2, lp.z);
-    box(g, 0.12, 0.03, 0.06, steel, lp.x, roof - 0.015, lp.z); // its hook plate on the roof timbers
-  }
-  else {
-    // A timber gallows against the trench's back wall (−z): a post, a jib out over the lamp and a brace, a short cord.
-    const wood = new THREE.MeshLambertMaterial({ color: 0x4a3a2a });
-    const postZ = z0 - cz + 0.09, top = 2.15;
-    box(g, 0.1, top, 0.1, wood, lp.x, top / 2, postZ);
-    box(g, 0.08, 0.08, lp.z - postZ + 0.1, wood, lp.x, top - 0.04, (postZ + lp.z) / 2 + 0.03);
-    const brace = box(g, 0.06, 0.62, 0.06, wood, lp.x, top - 0.3, postZ + 0.2);
-    brace.rotation.x = 0.72;
-    box(g, 0.015, top - 0.08 - lp.y - 0.17, 0.015, steel, lp.x, (top - 0.08 + lp.y + 0.17) / 2, lp.z);
-  }
-  const lampModel = buildWorkLamp();
-  lampModel.position.copy(lp);
-  g.add(lampModel);
+  // Its lamp (owner, 2026-12-18: the map's own chunky lantern, not a dangling work lamp): stood on top of the fuel
+  // tank, shaking with the engine (the light itself is GENERATOR.lamp / FINALE.gen.lamp, lit per frame).
+  addLantern(body, 0, 1.04, -0.32, 1.1);
   const glow = new THREE.Sprite(lampGlowMaterial());
   glow.scale.setScalar(0.9);
-  glow.position.copy(lp);
-  g.add(glow);
+  glow.position.set(0, 1.27, -0.32);
+  body.add(glow);
   // The cable to the bunker door: out of the panel, along the floor to the tunnel, down it to the door, up the wall.
   const cable = new THREE.MeshLambertMaterial({ color: 0x141517 });
   const pts: [number, number][] = spec.cable.length ? spec.cable : [[x0 - 0.06, cz - 0.3], [0.78, cz - 0.3], [0.78, 6.85]];

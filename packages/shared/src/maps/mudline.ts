@@ -193,11 +193,6 @@ for (const x of EXITS) stairs(x, fireRow(x), 0, 1, FLOOR, 4);
 // lip between the sap and that bay is 3 m wide, room for the corner barricade (Zombies) to stand on it, like the east one.
 carve(-24, -23, fireRow(-24), fireRow(-24) + 1, { lo: 0, hi: undefined });
 
-// Room behind each of the north line's machine guns (Zombies' MG_POSTS: x, fire-step row; owner, 2026-12-18): the trench
-// dug a metre further back for 3 m round each, so the gun's steps don't block the way along the trench.
-const MG_ALCOVES = [[-13, -25], [-2.35, -25], [12.7, -24]] as const;
-for (const [gx, fr] of MG_ALCOVES) trench(Math.floor(gx - 1.5), Math.ceil(gx + 1.5), fr - LINE_W - 1, fr - LINE_W);
-
 // ── Saps + MG nests at both ends of the front line
 for (const sx of [-1, 1]) {
   const sapX = sx < 0 ? -28 : 26; // west edge of the 2 m sap
