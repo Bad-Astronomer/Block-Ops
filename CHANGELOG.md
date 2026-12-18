@@ -15,6 +15,7 @@ plus the unified tablet UI). **v1.5** is reserved for Zombies leaving beta.
 | Version | Date | Commit | Headline |
 |---|---|---|---|
 | [Unreleased](#unreleased) | | `main` | |
+| [v1.4.1](#v141--extraction-cutscene-and-the-majors-slam) | 2026-12-18 | `RELEASE` | Zombies: extraction cutscene, the Major's ripple slam |
 | [v1.4](#v14--the-finale) | 2026-12-18 | `4d1635c` | Zombies: the finale and extraction, stims, spectating |
 | [v1.3](#v13--the-north-and-the-twins) | 2026-12-17 | `564ea69` | Zombies: the north, machine guns, the Twins |
 | [v1.2](#v12--the-crossing) | 2026-12-16 | `beb3435` | Zombies campaign: fortress line, the Crossing |
@@ -36,6 +37,10 @@ plus the unified tablet UI). **v1.5** is reserved for Zombies leaving beta.
 ## Unreleased
 
 On `main`, not yet on the playtest server.
+
+## v1.4.1: Extraction cutscene and the Major's slam
+
+2026-12-18 · `RELEASE`
 
 - **Zombies: extraction cutscene.** The helicopter lifts off and flies away, the camera following it from the ground.
 - Zombies: the Major climbs out of a mud crater; his slam ripples out through the ground (blocks jump up, jump it);
