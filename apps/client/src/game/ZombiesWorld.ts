@@ -1832,7 +1832,7 @@ let CRATE_MATS: Record<string, THREE.MeshLambertMaterial> | null = null;
  * stacked beside it; a soft glow behind it so it reads in the dark. `locked`: shut, two chains round it and a padlock
  * (the bunker's, until the telephone: setBunkerCrate). Local: front −z, back (+z) to the wall, scaled by CRATE.scale.
  */
-function buildAmmoCrate(locked: boolean): AmmoCrate {
+function buildAmmoCrateSource(): { g: THREE.Group; open: THREE.Group; shut: THREE.Group } {
   const M = (CRATE_MATS ??= {
     wood: new THREE.MeshLambertMaterial({ color: 0x4f5338 }),
     woodDk: new THREE.MeshLambertMaterial({ color: 0x363929 }),
@@ -1849,7 +1849,6 @@ function buildAmmoCrate(locked: boolean): AmmoCrate {
     canvas: new THREE.MeshLambertMaterial({ color: 0x7d7154 }),
   });
   const g = new THREE.Group();
-  g.scale.setScalar(CRATE.scale);
   const W = 0.9, H = 0.4, D = 0.36, R = 0.03; // the chest; R: its rim's height over the contents
   const b = new ModelBuilder();
   // Skids under it, the body (a shade under the rim so the clips sit inside), plank seams, corner battens.
@@ -1951,12 +1950,72 @@ function buildAmmoCrate(locked: boolean): AmmoCrate {
   sb.box(M.brass, 0.012, 0.02, 0.004, 0, H - 0.105, -D / 2 - 0.046); // its keyhole plate
   sb.into(shut);
   g.add(shut);
+  return { g, open, shut };
+}
+
+/**
+ * The crate, optimised (owner, 2026-12-18: "an optimized asset"): its hundreds of parts are built once, then baked into
+ * three geometries (the chest, its open parts, its shut parts) with the colours in the vertices, so every crate is
+ * three meshes sharing one material and the same geometry: two draw calls for one in view (plus the glow), nothing
+ * new per crate. ~3k triangles.
+ */
+let CRATE_BAKED: { body: THREE.BufferGeometry; open: THREE.BufferGeometry; shut: THREE.BufferGeometry; mat: THREE.MeshLambertMaterial } | null = null;
+function bakedCrate() {
+  if (CRATE_BAKED) return CRATE_BAKED;
+  const src = buildAmmoCrateSource();
+  src.g.updateMatrixWorld(true);
+  const bake = (meshes: THREE.Mesh[]): THREE.BufferGeometry => {
+    const c = new THREE.Color();
+    const parts = meshes.map((m) => {
+      const geo = m.geometry.clone().applyMatrix4(m.matrixWorld);
+      const mat = m.material as THREE.MeshLambertMaterial;
+      c.copy(mat.color).add(mat.emissive); // (the bright bits keep a little of their glow in their colour)
+      const n = geo.getAttribute('position').count;
+      const col = new Float32Array(n * 3);
+      for (let k = 0; k < n; k++) col.set([c.r, c.g, c.b], k * 3);
+      geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      return geo;
+    });
+    const out = mergeGeometries(parts)!;
+    for (const p of parts) p.dispose();
+    out.computeBoundingSphere();
+    return out;
+  };
+  const meshesIn = (o: THREE.Object3D) => {
+    const list: THREE.Mesh[] = [];
+    o.traverse((m) => { if ((m as THREE.Mesh).isMesh) list.push(m as THREE.Mesh); });
+    return list;
+  };
+  const body = bake(src.g.children.filter((m): m is THREE.Mesh => (m as THREE.Mesh).isMesh));
+  const open = bake(meshesIn(src.open));
+  const shut = bake(meshesIn(src.shut));
+  src.g.traverse((m) => { if ((m as THREE.Mesh).isMesh) (m as THREE.Mesh).geometry.dispose(); });
+  return (CRATE_BAKED = { body, open, shut, mat: new THREE.MeshLambertMaterial({ vertexColors: true }) });
+}
+
+/** An ammo crate (shut and chained when `locked`): the baked crate's meshes, the glow behind it. */
+function buildAmmoCrate(locked: boolean): AmmoCrate {
+  const k = bakedCrate();
+  const g = new THREE.Group();
+  g.scale.setScalar(CRATE.scale);
+  g.add(new THREE.Mesh(k.body, k.mat));
+  const open = new THREE.Group();
+  open.add(new THREE.Mesh(k.open, k.mat));
+  const shut = new THREE.Group();
+  shut.add(new THREE.Mesh(k.shut, k.mat));
+  g.add(open, shut);
   open.visible = !locked;
   shut.visible = locked;
   // The soft glow behind it so it reads in the dark.
-  const glow = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1.1), glowMaterial());
+  const glow = new THREE.Mesh((CRATE_GLOW ??= new THREE.PlaneGeometry(1.6, 1.1)), glowMaterial());
   glow.rotation.y = Math.PI;
   glow.position.set(-0.1, 0.5, 0.2);
   g.add(glow);
   return { g, open, shut };
+}
+let CRATE_GLOW: THREE.PlaneGeometry | null = null;
+/** The baked crate's triangles (body, open, shut), for checking its cost. */
+export function crateTriangles(): number[] {
+  const k = bakedCrate();
+  return [k.body, k.open, k.shut].map((g) => g.getAttribute('position').count / 3);
 }

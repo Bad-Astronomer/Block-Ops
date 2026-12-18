@@ -884,7 +884,7 @@ Owner, 2026-12-16 (the break and the surface):
     in the side room off the tunnel just outside the bunker's north door (`NORTH_RESPAWN`, a lantern on the ammo box
     there), keeping the Twins; the cheap SMG (Buzz-5) hangs behind them on that room's far wall. On the north front
     line's back wall: the R4 Carbine, the BX Bullpup and the Breacher, and only that one shotgun (the Major's fight
-    is at mid range: close in, his slams get you). A second ammo crate in the bunker at the foot of the collapse
+    is at mid range: close in, his slams get you). A second ammo crate in the bunker by its south door, near the collapse
     (`BUNKER_CRATE`), chained shut until the telephone. Objective markers never leave the screen (pinned to its edge
     with an arrow). The barrage's card is big and clear and looks nothing like the in-the-open line, which is quiet
     and no longer reads as if the guns were after you; machine gunners don't count as in the open at all (no warning,

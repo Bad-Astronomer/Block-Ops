@@ -401,11 +401,12 @@ export const NORTH_RESPAWN: readonly { p: [number, number, number]; yaw: number 
 ];
 
 /**
- * A second ammo crate in the bunker, by the foot of the rubble up through the collapse (owner, 2026-12-18): chained
+ * A second ammo crate in the bunker, against its south wall beside the door, a few steps from the rubble up through the
+ * collapse (owner, 2026-12-18): chained
  * shut when you first come through, open once the telephone has got through (the way up for the Major's fight). It
  * works like the other crate (the same free fill a wave).
  */
-export const BUNKER_CRATE = { p: [-5.42, -4, 1.9] as [number, number, number], yaw: -Math.PI / 2 } as const;
+export const BUNKER_CRATE = { p: [-3.2, -4, 5.42] as [number, number, number], yaw: 0 } as const;
 
 // 'zstate' sends the open gates as a 32-bit mask.
 if (MUDLINE_ZOMBIES.gates.length > 31) throw new Error(`${MUDLINE_ZOMBIES.gates.length} gates: the 'zstate' mask holds 31`);

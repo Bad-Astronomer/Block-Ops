@@ -60,7 +60,8 @@ On `main`, not yet on the playtest server.
   tunnel by the bunker's north door (a lantern, a Buzz-5 on the wall behind you), keeping the Twins if they had them.
   On the north front line's back wall: the R4 Carbine (1,500), the BX Bullpup (1,750) and the Breacher (1,250), the
   only shotgun up there (the Major's fight is at mid range).
-- Zombies: a second ammo crate in the bunker at the foot of the rubble, chained shut until the telephone gets through.
+- Zombies: a second ammo crate in the bunker by its south door, chained shut until the telephone gets through. Both
+  crates are one baked mesh set (vertex colours, shared geometry): two draw calls and ~2k triangles for one in view.
 - Zombies: objectives always show: off screen, their marker sits on the edge of the screen with an arrow to turn to
   (the generators, the telephone, the way north, the helicopter, the airdrop, a downed teammate).
 - Zombies: the barrage warning has its own big, clear card (a countdown, "Get down in the trenches"); the in-the-open
