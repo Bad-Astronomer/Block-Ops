@@ -233,7 +233,7 @@ function lampGlows(map: MapDef): THREE.Points {
     ctx.fillRect(0, 0, 64, 64);
     glowTex = new THREE.CanvasTexture(c);
   }
-  const lights = map.lights!.filter((l) => !l.noHalo);
+  const lights = map.lights!.filter((l) => !l.bakedOnly);
   const pos = new Float32Array(lights.length * 3);
   const col = new Float32Array(lights.length * 3);
   const tmp = new THREE.Color();

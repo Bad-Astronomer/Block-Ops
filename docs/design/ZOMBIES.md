@@ -913,7 +913,10 @@ Owner, 2026-12-16 (the break and the surface):
     own colour as emission), so they read without a torch.
     (Later the same day, owner: "remove the lamp spam": no lanterns on the gun racks or in the respawn room; the wall
     guns and the cabinet get a fainter copy of the ammo crate's glow, their baked lamps are faint and low, and baked
-    Zombies lamps draw no halo (`LightDef.noHalo`).)
+    Zombies lamps draw no halo or live light (`LightDef.bakedOnly`).) (And after that, owner: "the glow is not looking
+    good no matter what we do; the ammo crates with glow were looking good": no baked lights behind the wall guns or
+    the cabinet (they drew circles on the walls); they get the crate's glow plane, and the objects' own light is shaded
+    as if from over your shoulder (view space), not flat, so they keep their form.)
 71. **No way up during the break.** An exit gate can't be opened between waves ("The way up stays shut between
     waves"); closing one still works. The surface is only ever reached during a wave, under the guns. (Setting a new
     gate in the break is allowed since decision 89.)

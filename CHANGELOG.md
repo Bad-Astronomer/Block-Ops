@@ -61,10 +61,11 @@ On `main`, not yet on the playtest server.
   (2,000). On the north front line, just two: the KV-47 (1,500) and the Auto-12 (2,000). The BX does a touch less to
   the dead than the KV-47 (30 a round against 36). Whoever dies on the north side comes back with the next wave in the
   side room off the tunnel by the bunker's north door, keeping the Twins if they had them.
-- **Zombies: the glowing things light what's round them.** The wall guns, the medical cabinet and the bunker's crate
-  glow like the ammo crate, fainter, with a faint warm light on the wall round them; the lanterns on the exit gates
-  and generators light their surroundings a little too. Baked into Zombies' own Mudline lightmap (no cost; Team
-  Deathmatch's lighting is untouched); this game's ammo crate gets a faint live light. You see them without your torch.
+- **Zombies: readable in the dark without your torch.** The wall guns and the medical cabinet have the ammo crate's
+  warm glow behind them, and they, the crates and the generators catch a soft light of their own from over your
+  shoulder (shaded, so they keep their form). The lanterns on the exit gates and generators and the bunker's crate
+  light their surroundings a little, baked into Zombies' own Mudline lightmap (no cost; Team Deathmatch's lighting is
+  untouched); this game's ammo crate gets a faint live light.
 - **Mudline: the front lines are symmetric** (both sides, so Team Deathmatch too): the west half of each front line
   is now the mirror of the east, with its bays, exits, bridges and corner. Zombies: two machine guns, not three (the
   middle one, by the tunnel, was too strong): the west one is the east one's mirror, in a forward bay by its comm

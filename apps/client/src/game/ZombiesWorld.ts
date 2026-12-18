@@ -223,7 +223,7 @@ export class ZombiesWorld {
     }
     // The generator in the side room by the bunker's door, with its work lamp (owner, 2026-12-15).
     this.gen = buildGenerator();
-    selfLitTree(this.gen.g, 0.25);
+    selfLitTree(this.gen.g, 0.2);
     this.group.add(this.gen.g);
     // White chalk arrows on the tunnel walls pointing the way to the bunker door (owner, 2026-12-16).
     this.group.add(buildChalkArrows());
@@ -651,7 +651,7 @@ export class ZombiesWorld {
     this.medTaken = m[1] === 1;
     if (!this.med) {
       this.med = buildMedPack();
-      selfLitTree(this.med.g, 0.3);
+      selfLitTree(this.med.g, 0.28);
       this.group.add(this.med.g);
     }
     this.med.mine.visible = !this.medTaken;
@@ -987,7 +987,7 @@ function hangGun(w: WallBuyDef, wood: THREE.Material): WallGun {
   // A gun rack (owner, round 8; local −Z = into the trench): a backboard on two uprights, a rail under the gun with
   // a hook at each end, and a top rail. Free-standing: the uprights go down into the floor, on splayed feet.
   void wood;
-  const board = new THREE.Mesh(new THREE.BoxGeometry(len * 1.12, 0.62, 0.035), (RACK_BOARD ??= selfLit(new THREE.MeshLambertMaterial({ color: 0x4a3a2a }), 0.3)));
+  const board = new THREE.Mesh(new THREE.BoxGeometry(len * 1.12, 0.62, 0.035), (RACK_BOARD ??= selfLit(new THREE.MeshLambertMaterial({ color: 0x4a3a2a }), 0.18)));
   board.position.set(0, 0.02, -0.018);
   holder.add(board);
   const free = w.floor !== undefined;
@@ -1016,12 +1016,13 @@ function hangGun(w: WallBuyDef, wood: THREE.Material): WallGun {
   }
   // A soft warm glow on the board behind it, like the ammo crate's but fainter (owner, 2026-12-18), so it shows up in
   // the dark (a faint baked light on the wall too: ZOMBIE_LAMPS).
-  const glow = new THREE.Mesh(new THREE.PlaneGeometry(len * 1.3, Math.max(0.6, len * 0.45)), faintGlowMaterial());
+  // (The ammo crate's glow: owner, 2026-12-18, the one that looked good.)
+  const glow = new THREE.Mesh(new THREE.PlaneGeometry(len * 1.4, Math.max(0.7, len * 0.5)), glowMaterial());
   glow.rotation.y = Math.PI; // face the trench (local −Z)
   glow.position.set(0, 0, -0.037);
   holder.add(glow);
   void loadWeaponModel(v.file, len).then((wm) => {
-    const gun = new THREE.Mesh(wm.geometry, (WALL_GUN_MAT ??= selfLit(WEAPON_MATERIAL.clone(), 0.35))) // plain and dark (owner): the glow behind is what shows it;
+    const gun = new THREE.Mesh(wm.geometry, (WALL_GUN_MAT ??= selfLit(WEAPON_MATERIAL.clone(), 0.6))) // plain and dark (owner): the glow behind is what shows it;
     gun.rotation.y = Math.PI / 2; // barrel along the wall, its side facing the trench
     const thick = (wm.box.max.x - wm.box.min.x) / 2;
     gun.position.set(0, 0, -(thick + 0.1)); // resting on the hooks, clear of the board
@@ -1044,7 +1045,7 @@ function hangGun(w: WallBuyDef, wood: THREE.Material): WallGun {
 let RACK: THREE.MeshLambertMaterial | null = null;
 /** Darker timber for the rack's uprights, rails and hooks. */
 function rackDark(): THREE.MeshLambertMaterial {
-  return (RACK ??= selfLit(new THREE.MeshLambertMaterial({ color: 0x2e261f }), 0.3));
+  return (RACK ??= selfLit(new THREE.MeshLambertMaterial({ color: 0x2e261f }), 0.18));
 }
 
 /** What E does where you stand (the HUD prompt). `hold`: a buy-style hold (the HUD fills a bar while you hold E). */
@@ -1187,7 +1188,7 @@ function exitBoardMaterial(): THREE.MeshBasicMaterial {
 function addLantern(parent: THREE.Object3D, x: number, y: number, z: number, scale: number) {
   void propMesh('lamps/lantern-candle', scale).then((m) => {
     m.position.set(x, y, z);
-    selfLit(m.material as THREE.Material, 0.55);
+    selfLit(m.material as THREE.Material, 0.3);
     parent.add(enableFlashlights(m));
   });
 }
@@ -1202,8 +1203,10 @@ function selfLit<T extends THREE.Material>(mat: T, k = 0.3): T {
   const prev = mat.onBeforeCompile;
   mat.onBeforeCompile = (shader, renderer) => {
     prev?.call(mat, shader, renderer);
+    // Shaped, not flat (owner, 2026-12-18: a flat glow read as a cut-out): as if a soft light came from over your
+    // shoulder (view space, up and to the right), so its faces shade and it keeps its form.
     shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-  totalEmissiveRadiance += diffuseColor.rgb * ${k.toFixed(3)};`);
+  totalEmissiveRadiance += diffuseColor.rgb * ${k.toFixed(3)} * (0.2 + 0.8 * max(dot(normalize(normal), vec3(0.33, 0.52, 0.79)), 0.0));`);
   };
   const key = mat.customProgramCacheKey.bind(mat);
   mat.customProgramCacheKey = () => key() + '|sl' + k;
@@ -1686,14 +1689,6 @@ const OUTLINE_MATERIAL = (() => {
 
 let GLOW: THREE.MeshBasicMaterial | null = null;
 /** A warm radial glow, additive, drawn once. */
-let FAINT_GLOW: THREE.MeshBasicMaterial | null = null;
-/** The ammo crate's glow, fainter (the wall guns, the medical cabinet: owner, 2026-12-18). */
-function faintGlowMaterial(): THREE.MeshBasicMaterial {
-  if (FAINT_GLOW) return FAINT_GLOW;
-  FAINT_GLOW = glowMaterial().clone();
-  FAINT_GLOW.opacity = 0.55;
-  return FAINT_GLOW;
-}
 function glowMaterial(): THREE.MeshBasicMaterial {
   if (GLOW) return GLOW;
   const c = document.createElement('canvas');
@@ -1855,7 +1850,7 @@ function buildMedPack(): { g: THREE.Group; mine: THREE.Object3D } {
   db.box(M.red, 0.06, 0.2, 0.004, -W / 2, 0.04, -0.006);
   db.into(door);
   // A faint glow on the wall behind it, like the ammo crate's (owner, 2026-12-18).
-  const glow = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 1.4), faintGlowMaterial());
+  const glow = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 1.5), glowMaterial());
   glow.position.set(0, 0, 0.004);
   g.add(glow);
   return { g, mine };
@@ -2036,7 +2031,7 @@ function bakedCrate() {
   const open = bake(meshesIn(src.open));
   const shut = bake(meshesIn(src.shut));
   src.g.traverse((m) => { if ((m as THREE.Mesh).isMesh) (m as THREE.Mesh).geometry.dispose(); });
-  return (CRATE_BAKED = { body, open, shut, mat: selfLit(new THREE.MeshLambertMaterial({ vertexColors: true }), 0.3) });
+  return (CRATE_BAKED = { body, open, shut, mat: selfLit(new THREE.MeshLambertMaterial({ vertexColors: true }), 0.4) });
 }
 
 /** An ammo crate (shut and chained when `locked`): the baked crate's meshes, the glow behind it. */

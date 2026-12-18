@@ -1008,25 +1008,22 @@ export function applyDowned(move: MoveInput, weapon: WeaponInput) {
 export const ZOMBIE_LAMPS: readonly LightDef[] = (() => {
   const warm = 0xffa04a;
   const out: LightDef[] = [];
-  for (const w of MUDLINE_ZOMBIES.wallBuys) {
-    const fx = -Math.sin(w.yaw), fz = -Math.cos(w.yaw); // into the trench
-    out.push({ p: [w.p[0] + fx * 0.4, w.p[1], w.p[2] + fz * 0.4], color: warm, intensity: 0.3, range: 2.6 }); // (faint: a glow on the wall round it)
-  }
+  // (No lights behind the wall guns or the medical cabinet: owner, 2026-12-18, they drew circles on the walls; those
+  // get the ammo crate's glow and a soft light of their own instead, ZombiesWorld.)
   for (const g of MUDLINE_ZOMBIES.gates) {
     if (g.kind !== 'exit') continue;
     out.push({ p: [g.box[0] - 0.12, 2.0, (g.box[2] + g.box[5]) / 2], color: warm, intensity: 0.9, range: 6 });
   }
   const gens = [GENERATOR.box, FINALE.gen.box];
   for (const b of gens) out.push({ p: [(b[0] + b[3]) / 2, b[4] + 0.45, (b[2] + b[5]) / 2], color: warm, intensity: 0.7, range: 4 });
-  out.push({ p: [STIMS.med.p[0], STIMS.med.p[1] + 1.25, -5.55], color: warm, intensity: 0.3, range: 2.6 });
-  out.push({ p: [BUNKER_CRATE.p[0], BUNKER_CRATE.p[1] + 0.8, BUNKER_CRATE.p[2] - 0.7], color: warm, intensity: 0.35, range: 3 });
+  out.push({ p: [BUNKER_CRATE.p[0], BUNKER_CRATE.p[1] + 0.9, BUNKER_CRATE.p[2] + 0.5], color: warm, intensity: 0.4, range: 2.6 }); // (behind it, on the wall)
   return out;
 })();
 
 /** Mudline as Zombies draws it: the same map with Zombies' lamps baked in (its own lightmap file). */
 export const MUDLINE_ZOMBIES_LIT: MapDef = {
   ...MUDLINE,
-  lights: [...(MUDLINE.lights ?? []), ...ZOMBIE_LAMPS.map((l) => ({ ...l, noHalo: true }))], // (the light only: the objects and their lanterns draw their own glow)
+  lights: [...(MUDLINE.lights ?? []), ...ZOMBIE_LAMPS.map((l) => ({ ...l, bakedOnly: true }))], // (the light only: the objects and their lanterns draw their own glow)
   lightmap: { file: 'mudline-zombies', density: MUDLINE.lightmap!.density },
 };
 

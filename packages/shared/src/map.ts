@@ -83,8 +83,11 @@ export interface LightDef {
   intensity: number;
   /** Metres at which it has faded to nothing. */
   range: number;
-  /** Baked only: no glowing halo drawn at it (Zombies' faint glows round its objects, owner 2026-12-18). */
-  noHalo?: boolean;
+  /**
+   * Baked only: no glowing halo drawn at it and no live light for players and guns (Zombies' faint glows behind its
+   * objects, owner 2026-12-18).
+   */
+  bakedOnly?: boolean;
 }
 
 /** The parts of a map that change with the time of day. */

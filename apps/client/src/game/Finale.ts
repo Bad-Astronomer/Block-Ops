@@ -123,7 +123,7 @@ export class Finale {
 
   constructor() {
     this.gen = buildGenerator(GEN2_SPEC);
-    selfLitTree(this.gen.g, 0.25); // (readable without your torch, by its baked lamp: ZOMBIE_LAMPS)
+    selfLitTree(this.gen.g, 0.2); // (readable without your torch, by its baked lamp: ZOMBIE_LAMPS)
     this.group.add(this.gen.g);
     this.phone = buildPhone();
     this.group.add(this.phone.g);

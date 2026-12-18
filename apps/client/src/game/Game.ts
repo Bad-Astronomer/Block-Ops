@@ -824,6 +824,7 @@ export class Game {
     if (!this.lampLights.parent) this.scene.add(this.lampLights);
     const c = new THREE.Color();
     for (const l of map.lampsOn ? (map.lights ?? []) : []) {
+      if (l.bakedOnly) continue; // (Zombies' glows behind its objects: the lightmap only)
       const pl = new THREE.PointLight(l.color, l.intensity * 1.6, l.range, 2);
       pl.position.set(...l.p);
       this.lampLights.add(pl);
