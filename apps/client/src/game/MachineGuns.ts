@@ -413,8 +413,8 @@ function buildGun(post: MgPostDef): MgParts {
 /**
  * The dug-in post round a gun (world space; the gun faces +z): the nest (sandbags filling the fire step's front edge up
  * to the parapet, under the tripod's back leg), low cheek walls of bags either side of the gun and a course under its
- * barrel, and behind it the gunner's timber firing stand (corner posts, plank facing, a duckboard deck) with an ammo
- * crate to step up on.
+ * barrel, and behind it the gunner's timber firing stand on the fire step (corner posts, plank facing, a duckboard
+ * deck; no step: you tap E from the trench floor to get on, owner 2026-12-18).
  */
 function buildEmplacement(post: MgPostDef): THREE.Group {
   const g = new THREE.Group();
@@ -481,15 +481,9 @@ function buildEmplacement(post: MgPostDef): THREE.Group {
   const deck = Math.max(1, Math.round((pz1 - pz0) / 0.16));
   for (let k = 0; k < deck; k++) b.box(k % 2 ? 'plank' : 'crate', px1 - px0 + 0.06, 0.035, (pz1 - pz0) / deck - 0.035, (px0 + px1) / 2, py1 + 0.017, pz0 + (k + 0.5) * ((pz1 - pz0) / deck));
   for (const cx of [px0 + 0.12, px1 - 0.12]) b.box('crateDk', 0.06, 0.03, pz1 - pz0, cx, py1 + 0.045, (pz0 + pz1) / 2); // the deck's battens
-  // The step: an ammo crate, battens round its ends, rope handles, a stencilled number.
-  const [sx0, sy0, sz0, sx1, sy1, sz1] = post.step;
-  const cxs = (sx0 + sx1) / 2, cys = (sy0 + sy1) / 2, czs = (sz0 + sz1) / 2;
-  b.box('crate', sx1 - sx0 - 0.04, sy1 - sy0 - 0.02, sz1 - sz0 - 0.04, cxs, cys, czs);
-  for (const ex of [sx0 + 0.04, sx1 - 0.04]) b.box('crateDk', 0.05, sy1 - sy0, sz1 - sz0, ex, cys, czs);
-  b.box('crateDk', sx1 - sx0, 0.04, sz1 - sz0, cxs, sy1 - 0.02, czs); // lid
-  for (const ex of [sx0 - 0.005, sx1 + 0.005]) b.box('stencil', 0.02, 0.03, 0.16, ex, sy1 - 0.14, czs); // rope handles
-  b.box('stencil', 0.09, 0.07, 0.006, cxs - 0.06, cys + 0.05, sz0 - 0.003);
-  b.box('stencil', 0.05, 0.07, 0.006, cxs + 0.06, cys + 0.05, sz0 - 0.003);
+  // A stencilled number on the stand's face (which gun this is, as the step's crate had).
+  b.box('stencil', 0.09, 0.07, 0.006, (px0 + px1) / 2 - 0.06, py0 + 0.9, pz0 - 0.03);
+  b.box('stencil', 0.05, 0.07, 0.006, (px0 + px1) / 2 + 0.06, py0 + 0.9, pz0 - 0.03);
   b.into(g);
   return g;
 }

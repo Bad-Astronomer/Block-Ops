@@ -1280,8 +1280,15 @@ export class ZombieTest {
     this.sendMgs(true);
   }
 
+  /** Off the gun: back down on the trench floor behind it (owner, 2026-12-18: not left up on its stand). */
   private dismount(i: number) {
-    this.mgs[i]!.gunner = 0;
+    const m = this.mgs[i]!;
+    const id = m.gunner;
+    m.gunner = 0;
+    if (id) {
+      const o = MG_POSTS[i]!.off;
+      this.host.placeAt(id, o[0], o[1], o[2]);
+    }
     this.sendMgs(true);
   }
 
@@ -1309,8 +1316,10 @@ export class ZombieTest {
       const m = this.mgs[i]!;
       if (m.gunner) {
         const p = ps.find((o) => o.id === m.gunner);
-        // Off it: gone, dead, down, or pushed away from it.
-        if (!p || !p.alive || p.zDowned || !atMg(i, p.body.feet, MG.leave)) m.gunner = 0;
+        // Off it: gone, dead, down (down off the stand onto the trench floor, where they can be picked up), or pushed
+        // away from it.
+        if (p && p.alive && p.zDowned) this.dismount(i);
+        else if (!p || !p.alive || !atMg(i, p.body.feet, MG.leave)) m.gunner = 0;
       } else {
         m.idle += dt;
         mgCool(m, dt);
