@@ -891,6 +891,11 @@ Owner, 2026-12-16 (the break and the surface):
     no shells walked onto them, no dead climbing out round them). After wave X a trickle while the second generator
     and the telephone wait. When the barrage lands, every straggler below ground goes too (waves VIII to X felt like
     one long wave).
+101. Owner, 2026-12-18: **the guns, reshuffled** (replaces the wall buys of decision 100 and the comm trenches' ones):
+    waves I to V have only two, both on the south front line's back wall (out of the comm trenches and on to the front):
+    the BX Bullpup and the Breacher. The north front line has the R4, the KV-47 and the Auto-12. No SMG buy anywhere.
+    Rifles 1,500, shotguns 2,000. The BX hits the dead a touch softer than the KV-47 and the R4
+    (`ZOMBIE_GUN_MUL_BY_ID.bx` 0.94: 30 a round against 32 and 36; TDM untouched).
 71. **No way up during the break.** An exit gate can't be opened between waves ("The way up stays shut between
     waves"); closing one still works. The surface is only ever reached during a wave, under the guns. (Setting a new
     gate in the break is allowed since decision 89.)

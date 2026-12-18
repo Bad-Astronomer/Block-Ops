@@ -365,27 +365,20 @@ export const MUDLINE_ZOMBIES: ZombiesLayout = {
     { p: [9.8, -2, -27.42], yaw: Math.PI, north: true },
   ],
   wallBuys: [
-    // Home Trench: on a rack planted in the floor of the command dugout, in front of the map table, facing the door
-    // (owner, round 8: away from the barricade it used to hang by, and easy to see from the trench).
-    // (No Service: pistols never run dry, owner round 7.)
-    { weapon: 'buzz5', cost: 1000, p: [-0.3, -0.85, 41.62], yaw: 0, floor: -2 },
-    // One in each comm trench, on its east wall under the roof.
-    { weapon: 'breacher', cost: 1000, p: [-12.02, -0.9, 31.5], yaw: Math.PI / 2 },
-    { weapon: 'kv47', cost: 1200, p: [0.98, -0.9, 31.5], yaw: Math.PI / 2 },
-    // An automatic shotgun in the east trench (owner: the Sparrow sniper was useless against a horde).
-    { weapon: 'auto12', cost: 1500, p: [13.98, -0.9, 31.5], yaw: Math.PI / 2 },
+    // The south (waves I to V; owner, 2026-12-18: out of the comm trenches and on to the front line, only two guns):
+    // the BX Bullpup and the Breacher on the front line's back wall, in the bays either side of the middle comm trench.
+    // Rifles 1,500, shotguns 2,000. (No Service: pistols never run dry, owner round 7.)
+    { weapon: 'bx', cost: 1500, p: [-9, -0.9, 26.98], yaw: 0 },
+    { weapon: 'breacher', cost: 2000, p: [3.5, -0.9, 26.98], yaw: 0 },
     // The Twins (owner, 2026-12-16): on the bunker's north wall beside the iron door, so the whole squad passes them
     // in the Crossing (and they're out of reach until the generator opens the bunker). Endless ammo, like every pistol.
     // Free from 2026-12-17 (owner): with the med pack under them, the reward for getting through wave V.
     { weapon: 'twins', cost: 0, p: [-3.2, -2.9, -5.98], yaw: Math.PI },
-    // The north side (owner, 2026-12-18: the dead come back up there with nothing). The cheap SMG behind you where you
-    // come back (the side room off the tunnel by the bunker's north door, on its far wall), and the big guns on the
-    // north front line's back wall: two rifles and one shotgun (the Major's fight is at mid range: get in close and his
-    // slams will have you).
-    { weapon: 'buzz5', cost: 1000, p: [3.98, -2.9, -9.5], yaw: Math.PI / 2 },
+    // The north side (owner, 2026-12-18): the big guns on the north front line's back wall, the R4, the KV-47 and the
+    // Auto-12, the one shotgun (the Major's fight is at mid range: get in close and his slams will have you).
     { weapon: 'r4', cost: 1500, p: [-9, -0.9, -26.98], yaw: Math.PI },
-    { weapon: 'bx', cost: 1750, p: [3.5, -0.9, -26.98], yaw: Math.PI },
-    { weapon: 'breacher', cost: 1250, p: [20.5, -0.9, -27.98], yaw: Math.PI },
+    { weapon: 'kv47', cost: 1500, p: [3.5, -0.9, -26.98], yaw: Math.PI },
+    { weapon: 'auto12', cost: 2000, p: [20.5, -0.9, -27.98], yaw: Math.PI },
   ],
 };
 
@@ -718,7 +711,9 @@ export const ZOMBIE_GUN_MUL: Record<string, number> = { smg: 0.7, shotgun: 1.6, 
  * Per gun, over its class (owner, 2026-12-16): the Twins (endless ammo in Zombies) one body shot more on every small
  * zombie than at 30 a round, still a one-shot headshot on all of them: 30 × 0.56 ≈ 17 (×4 on the head ≈ 67).
  */
-export const ZOMBIE_GUN_MUL_BY_ID: Record<string, number> = { twins: 0.56 };
+export const ZOMBIE_GUN_MUL_BY_ID: Record<string, number> = { twins: 0.56, bx: 0.94 };
+// (bx, owner 2026-12-18: the BX Bullpup a touch under the KV-47 and the R4 on the dead: 32 × 0.94 ≈ 30, the R4 32, the
+// KV-47 36.)
 export const SHOTGUN_PIERCE = { pierce: 4, falloff: 0.75 } as const;
 
 /** Going down (ZOMBIES.md → the loop): crawl at this share of normal speed, pistol only, 30 s to be picked up. */

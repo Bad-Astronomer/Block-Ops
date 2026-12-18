@@ -1,6 +1,6 @@
 /**
  * Zombies gun throwing + ammo crates on a dev server (after the 5-player playtest): two scripted players in a private
- * Zombies room. A buys the Buzz-5 and throws it at B (B should catch it), B throws it off into the trench (it should
+ * Zombies room. A buys the Breacher and throws it at B (B should catch it), B throws it off into the trench (it should
  * land), A walks over and takes it with E. Then A opens the way to the front line, empties a magazine and fills up at
  * an ammo crate twice (first free, then paid). Also prints the pistol's spare ammo (−1 = endless).
  *   npx tsx scripts/zombie-guns-test.ts [port=2568]
@@ -71,8 +71,9 @@ async function walk(b: Bot, x: number, z: number, max = 12) {
 }
 async function pressE(b: Bot, label: string) {
   log(b.name, `E at ${label}`);
-  b.use = 3;
-  await wait(0.5);
+  // (Held about a second: buying, opening and the crate all need a hold since 2026-12-15.)
+  b.use = 60;
+  await wait(1.3);
 }
 const face = (b: Bot, x: number, z: number) => { b.yaw = Math.atan2(-(x - b.pos.x), -(z - b.pos.z)); };
 
@@ -80,23 +81,23 @@ const A = await join('A');
 const B = await join('B', A.room.roomId);
 await wait(1.5);
 A.room.send('zgive', 6000);
-// The Buzz-5 hangs over the command dugout's map table: E only buys it while you look at it (round 8).
-await walk(A, 0, 39.5);
-await walk(A, -0.3, 40.6);
-A.yaw = 0; // facing back out of the dugout
-await pressE(A, 'Buzz-5 rack, facing away (should do nothing)');
-A.yaw = Math.PI;
-A.pitch = -0.44;
-await wait(0.3);
-await pressE(A, 'Buzz-5 rack, looking at it');
-A.pitch = 0;
-A.slot = 0;
-// Front line first (before the first wave arrives): middle gate, front gate, the middle crate.
+// Front line first (before the first wave arrives): middle gate, front gate.
 await walk(A, 0, 36.6);
 await pressE(A, 'middle gate');
 await walk(A, 0, 28.3);
 await pressE(A, 'front gate');
 await walk(A, 0, 26.0);
+// The Breacher hangs on the front line's back wall (owner, 2026-12-18): E only buys it while you look at it (round 8).
+await walk(A, 3.5, 25.4);
+A.yaw = 0; // facing the parapet, away from it
+await pressE(A, 'Breacher, facing away (should do nothing)');
+A.yaw = Math.PI;
+A.pitch = -0.35;
+await wait(0.3);
+await pressE(A, 'Breacher, looking at it');
+A.pitch = 0;
+A.slot = 0;
+// The middle crate.
 await walk(A, -2.6, 25.9);
 await pressE(A, 'crate with a full gun');
 log('A', 'emptying a magazine');

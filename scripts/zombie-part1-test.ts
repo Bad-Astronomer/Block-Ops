@@ -1,8 +1,8 @@
 /**
  * Zombies campaign part 1 on a dev server (owner, 2026-12-15): hold-to-buy, exit gates, the "in the open" warning.
  * One scripted player in a private Zombies room (infinite health, dev points):
- *   - taps E at the Buzz-5 rack (nothing), then holds E (bought);
  *   - opens the middle comm trench and its front gate (holds);
+ *   - taps E at the Breacher on the front line (nothing), then holds E (bought);
  *   - buys exit 2 during the break (hold: wire cut, gate set, shut), can't open it till the wave, then opens, closes and
  *     opens it again with taps;
  *   - walks up through it during a wave (warning on), and back down (off).
@@ -68,18 +68,19 @@ async function holdE(label: string, s = 0.8) { log(`hold E ${s}s: ${label}`); us
 await wait(1.5);
 room.send('zgive', 8000);
 await wait(0.3);
-await walk(0, 39.5);
-await walk(-0.3, 40.6);
-yaw = Math.PI; pitch = -0.44;
-await wait(0.3);
-await tapE('Buzz-5 rack (should do nothing)');
-await holdE('Buzz-5 rack (should buy)');
-pitch = 0;
 await walk(0, 36.4);
 await holdE('middle comm gate');
 await walk(0, 29.3);
 await holdE('middle front gate');
-await walk(0, 27);
+await walk(0, 26);
+// The Breacher on the front line's back wall (owner, 2026-12-18).
+await walk(3.5, 25.4);
+yaw = Math.PI; pitch = -0.35;
+await wait(0.3);
+await tapE('Breacher (should do nothing)');
+await holdE('Breacher (should buy)');
+pitch = 0;
+await walk(0, 26);
 await walk(-8, 26.2);
 await walk(-8, 23.7);
 // A gate can be set between waves, and goes in shut; it only opens during a wave (owner, 2026-12-16 / 2026-12-17).

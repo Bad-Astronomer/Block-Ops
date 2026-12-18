@@ -56,10 +56,12 @@ On `main`, not yet on the playtest server.
   instead of a dangling work lamp.
 - Zombies: the medical supplies are a proper field medical cabinet on the wall, right of the Twins (door open, shelves of
   bandages, bottles and a rack of stims).
-- **Zombies: guns for the north.** Whoever dies on the north side comes back with the next wave in the side room off the
-  tunnel by the bunker's north door (a lantern, a Buzz-5 on the wall behind you), keeping the Twins if they had them.
-  On the north front line's back wall: the R4 Carbine (1,500), the BX Bullpup (1,750) and the Breacher (1,250), the
-  only shotgun up there (the Major's fight is at mid range).
+- **Zombies: the guns, reshuffled.** Waves I to V: just two guns, both on the south front line's back wall (out of
+  the comm trenches): the BX Bullpup (1,500) and the Breacher (2,000); the Buzz-5, KV-47 and Auto-12 are gone from the
+  south. The north front line: the R4 Carbine and the KV-47 (1,500 each) and the Auto-12 (2,000), the only shotgun up
+  there (the Major's fight is at mid range). The BX does a touch less to the dead than the KV-47 and the R4 (30 a round
+  against 32 and 36). Whoever dies on the north side comes back with the next wave in the side room off the tunnel by
+  the bunker's north door (a lantern on the ammo box there), keeping the Twins if they had them.
 - Zombies: a second ammo crate in the bunker by its south door, chained shut until the telephone gets through. Both
   crates are one baked mesh set (vertex colours, shared geometry): two draw calls and ~2k triangles for one in view.
 - Zombies: objectives always show: off screen, their marker sits on the edge of the screen with an arrow to turn to
