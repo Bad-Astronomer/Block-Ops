@@ -470,7 +470,7 @@ mirrored(() => {
   // Command dugout: map table, crates, the one lantern
   ext(-1.2, 1.2, FLOOR, FLOOR + 0.8, -42.8, -42.0, 'wood', C.plank);
   lantern(0.6, FLOOR + 0.8, -42.4);
-  prop('survival/chest', -0.6, FLOOR + 0.8, -42.4, 0, 2);
+  // (No chest on the table: owner, 2026-12-19, the field telephone needs the room.)
   ammo(-1.83, -42.35, FLOOR); // (by the table: the finale's generator stands at the west end, Zombies)
   ammo(3.2, -42.3, FLOOR, 90);
   prop('survival/bedroll', -12, FLOOR, -42, 90, 2.4);

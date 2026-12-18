@@ -430,6 +430,7 @@ function buildPhone(): PhoneParts {
   const [px, py, pz] = FINALE.phone.p;
   const g = new THREE.Group();
   g.position.set(px, py, pz);
+  g.scale.setScalar(1.45); // (owner, 2026-12-19: it looked small next to the lantern)
   const M = {
     walnut: lam(C.walnut),
     walnutDk: lam(C.walnutDk),
@@ -502,13 +503,10 @@ function buildPhone(): PhoneParts {
     b.rod(M.cord, new THREE.Vector3(0.1 + off, 0.008, back - 0.05), new THREE.Vector3(lineEnd.x + 0.2, 0.006, back - 0.06 + off), 0.003, 4);
     b.rod(M.cord, new THREE.Vector3(lineEnd.x + 0.2, 0.006, back - 0.06 + off), new THREE.Vector3(lineEnd.x, 0.006, lineEnd.z + off), 0.003, 4);
   }
-  // A message pad and a pencil, a tin mug.
+  // A message pad and a pencil (no mug: owner, 2026-12-19).
   b.box(M.paper, 0.1, 0.008, 0.14, 0.27, 0.008, 0.08, 0, -0.25, 0);
   for (let k = 0; k < 5; k++) b.box(M.ink, 0.07, 0.001, 0.003, 0.27 - 0.008 * k, 0.013, 0.05 + k * 0.016, 0, -0.25, 0);
   b.cyl(M.walnutDk, 0.004, 0.004, 0.13, 0.32, 0.016, 0.07, 'z', 6);
-  b.geo(M.tin, new THREE.CylinderGeometry(0.036, 0.032, 0.08, 14), -0.25, 0.044, 0.12);
-  b.cyl(M.bakelite, 0.032, 0.032, 0.002, -0.25, 0.0845, 0.12, 'y', 14); // (cold tea)
-  b.torus(M.tin, 0.022, 0.004, -0.29, 0.046, 0.12, 0, 0, Math.PI / 2, 10, Math.PI);
   b.into(g);
   // Moving parts: the crank (turns round x), the clapper between the bells, the status lamp.
   const crank = new THREE.Group();

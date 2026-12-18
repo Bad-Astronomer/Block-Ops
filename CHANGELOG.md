@@ -66,7 +66,10 @@ On `main`, not yet on the playtest server.
   shoulder (shaded, so they keep their form). The lanterns on the exit gates and generators and the bunker's crate
   light their surroundings a little, baked into Zombies' own Mudline lightmap (no cost; Team Deathmatch's lighting is
   untouched). The ammo crate has one fixed spot on each front line (the middle, beside the middle comm trench, about
-  as far from both corner barricades), with a soft baked light round it like the generator's lamp.
+  as far from both corner barricades), with a soft baked light round it like the generator's lamp; the bunker's crate
+  has the same.
+- Zombies: the field telephone is bigger, with no chest or mug crowding it on the table, and it rings like an army
+  field set: a harsh call buzzer in short bursts, not a house phone's bells (in the sound lab: Field telephone).
 - Mudline: the front lines decluttered (both sides, TDM too): no supply boxes or shovel in the bays (one stood in the
   middle of a bay's floor).
 - **Every fixed lamp is baked, none is a live light** (all maps): no live lights for the map's lanterns and street

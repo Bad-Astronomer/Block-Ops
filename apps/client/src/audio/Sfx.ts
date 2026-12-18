@@ -1542,26 +1542,66 @@ export class Sfx {
     for (const at of [0.55, 0.8, 1.35, 1.6]) this.tone(52, 0.16, 0.55, 'sine', 38, at, dest);
   }
 
-  /** The field telephone getting through: its twin bells rung hard and fast by the magneto (a trill), twice. */
+  /**
+   * The field telephone getting through (owner, 2026-12-19: military, not a house phone): an army field set's call
+   * buzzer, a harsh electromechanical rasp (a low reed vibrating ~22 times a second, coarse and nasal), in three short
+   * urgent bursts, with the dull clank of the iron case under it. No bright twin bells.
+   */
   phoneRing(x: number, y: number, z: number, dist: number) {
     if (!this.ok) return;
     const c = this.ctx!;
     const dest = this.boosted(this.spatial(x, y, z, Math.min(1, dist / 60), 8, 0.9), 1.6);
     const t = c.currentTime;
-    for (const [start, len] of [[0, 0.9], [1.25, 0.9]] as const) {
-      for (let k = 0; k * 0.045 < len; k++) {
-        const at = t + start + k * 0.045;
-        for (const [f, g0] of [[k % 2 ? 2350 : 2210, 0.16], [k % 2 ? 5480 : 5130, 0.05]] as const) {
-          const o = c.createOscillator();
-          o.type = 'sine';
-          o.frequency.value = f;
-          const g = c.createGain();
-          g.gain.setValueAtTime(g0, at);
-          g.gain.exponentialRampToValueAtTime(0.0001, at + 0.16);
-          o.connect(g).connect(dest);
-          o.start(at);
-          o.stop(at + 0.18);
-        }
+    // A hard-clipping curve: the buzzer's reed slapping its stop.
+    const curve = new Float32Array(256);
+    for (let i = 0; i < 256; i++) { const v = i / 127.5 - 1; curve[i] = Math.tanh(v * 4); }
+    for (const [start, len] of [[0, 0.55], [0.75, 0.55], [1.5, 1.0]] as const) {
+      const at = t + start;
+      // The buzz: a sawtooth at the reed's pitch, chopped by the reed's own beat, clipped, then through the case's
+      // nasal resonance.
+      const o = c.createOscillator();
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(168, at);
+      o.frequency.linearRampToValueAtTime(162, at + len);
+      const chop = c.createGain();
+      chop.gain.value = 0.5;
+      const lfo = c.createOscillator();
+      lfo.type = 'square';
+      lfo.frequency.value = 22;
+      const lfoAmt = c.createGain();
+      lfoAmt.gain.value = 0.5;
+      lfo.connect(lfoAmt).connect(chop.gain);
+      const clip = c.createWaveShaper();
+      clip.curve = curve;
+      const nasal = c.createBiquadFilter();
+      nasal.type = 'bandpass';
+      nasal.frequency.value = 1150;
+      nasal.Q.value = 2.2;
+      const body = c.createBiquadFilter();
+      body.type = 'peaking';
+      body.frequency.value = 420;
+      body.gain.value = 6;
+      const env = c.createGain();
+      env.gain.setValueAtTime(0.0001, at);
+      env.gain.exponentialRampToValueAtTime(0.22, at + 0.012);
+      env.gain.setValueAtTime(0.22, at + len - 0.04);
+      env.gain.exponentialRampToValueAtTime(0.0001, at + len);
+      o.connect(chop).connect(clip).connect(nasal).connect(body).connect(env).connect(dest);
+      o.start(at);
+      lfo.start(at);
+      o.stop(at + len + 0.02);
+      lfo.stop(at + len + 0.02);
+      // The iron case clanking as the buzzer starts: a short, dull, inharmonic knock.
+      for (const [f, g0] of [[310, 0.12], [742, 0.06], [1213, 0.03]] as const) {
+        const k = c.createOscillator();
+        k.type = 'triangle';
+        k.frequency.value = f;
+        const kg = c.createGain();
+        kg.gain.setValueAtTime(g0, at);
+        kg.gain.exponentialRampToValueAtTime(0.0001, at + 0.12);
+        k.connect(kg).connect(dest);
+        k.start(at);
+        k.stop(at + 0.14);
       }
     }
   }

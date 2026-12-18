@@ -323,6 +323,7 @@ button('inter', 'Ammo topped up', () => sfx.ammo());
 button('inter', 'New gun in hand', () => sfx.weaponGet());
 button('inter', 'Not enough points', () => sfx.denied());
 button('inter', 'Gate opens', () => sfx.gateOpen('gate', 0, 1, -4, 4));
+button('inter', 'Field telephone gets through (the call buzzer, 3 m)', () => sfx.phoneRing(0, 1, -3, 3));
 button('inter', 'Wire cut', () => sfx.gateOpen('wire', 0, 1, -4, 4));
 button('inter', 'Sandbags cleared', () => sfx.gateOpen('sandbags', 0, 1, -4, 4));
 button('inter', 'Barricade smashed', () => sfx.gateOpen('barricade', 0, 1, -4, 4));

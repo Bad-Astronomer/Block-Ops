@@ -1013,9 +1013,9 @@ export const ZOMBIE_LAMPS: readonly LightDef[] = (() => {
   }
   const gens = [GENERATOR.box, FINALE.gen.box];
   for (const b of gens) out.push({ p: [(b[0] + b[3]) / 2, b[4] + 0.45, (b[2] + b[5]) / 2], color: warm, intensity: 0.7, range: 4 });
-  out.push({ p: [BUNKER_CRATE.p[0], BUNKER_CRATE.p[1] + 0.9, BUNKER_CRATE.p[2] + 0.5], color: warm, intensity: 0.18, range: 2 }); // (behind it, on the wall; faint: owner, 2026-12-18)
   // The ammo crates (one fixed spot each side, owner 2026-12-19): about the generator lamp's light, over the crate's front.
-  for (const c of MUDLINE_ZOMBIES.ammoCrates) {
+  // (…and the bunker's, the same: owner 2026-12-19.)
+  for (const c of [...MUDLINE_ZOMBIES.ammoCrates, BUNKER_CRATE]) {
     const fx = -Math.sin(c.yaw), fz = -Math.cos(c.yaw);
     out.push({ p: [c.p[0] + fx * 0.45, c.p[1] + 1.25, c.p[2] + fz * 0.45], color: warm, intensity: 0.7, range: 4 });
   }
