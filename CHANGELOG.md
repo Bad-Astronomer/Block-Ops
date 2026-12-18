@@ -15,6 +15,7 @@ plus the unified tablet UI). **v1.5** is reserved for Zombies leaving beta.
 | Version | Date | Commit | Headline |
 |---|---|---|---|
 | [Unreleased](#unreleased) | | `main` | |
+| [v1.4.3](#v143--boss-theme-and-the-results-tablet) | 2026-12-18 | `RELEASE` | Zombies: the boss theme, a results tablet at the end |
 | [v1.4.2](#v142--no-shelling-warning-in-the-majors-fight) | 2026-12-18 | `bd71776` | Zombies: no shelling warning in the Major's fight |
 | [v1.4.1](#v141--extraction-cutscene-and-the-majors-slam) | 2026-12-18 | `351e340` | Zombies: extraction cutscene, the Major's ripple slam |
 | [v1.4](#v14--the-finale) | 2026-12-18 | `4d1635c` | Zombies: the finale and extraction, stims, spectating |
@@ -38,6 +39,10 @@ plus the unified tablet UI). **v1.5** is reserved for Zombies leaving beta.
 ## Unreleased
 
 On `main`, not yet on the playtest server.
+
+## v1.4.3: Boss theme and the results tablet
+
+2026-12-18 · `RELEASE`
 
 - **Zombies: a boss theme for the Major's fight.** Original 8-bit, D minor, 132 BPM: it builds while the crater shakes,
   then power-chord stabs, a galloping bass and a heroic minor melody. It hits a beat after the Major's scream, as he
