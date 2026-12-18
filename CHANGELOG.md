@@ -40,6 +40,8 @@ On `main`, not yet on the playtest server.
 - **Zombies: extraction cutscene.** The helicopter lifts off and flies away, the camera following it from the ground.
 - Zombies: the Major climbs out of a mud crater; his slam ripples out through the ground (blocks jump up, jump it);
   after air support thins the horde a steady churn keeps it coming; the key moments' titles stay up three times as long.
+- Zombies: the Major no longer teleports; the bunker shuts behind the squad for the extraction (and gas gets into it
+  during the fight); the gas over the south clears before the fight.
 
 ## v1.4: The finale
 

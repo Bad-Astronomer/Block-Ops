@@ -659,7 +659,8 @@ export class ZombiesWorld {
     // From inside it, the screen itself goes sick (Game); the haze box would only show hard edges round the walls.
     f.body.visible = !cam || cam.z < this.fogFront;
     if (this.fogState === 3) {
-      this.fogFront = Math.min(this.fogTarget, this.fogFront + dt * 2.2); // rolling back at a walk
+      // Rolling back, quickly (owner, 2026-12-18: none of it left by the time the Major's fight starts, ~8 s at the soonest).
+      this.fogFront = Math.min(this.fogTarget, this.fogFront + dt * 6.5);
       if (this.fogFront >= this.fogTarget - 0.01) {
         f.g.visible = false;
         gasFx.setFront(null, CROSSING.from);

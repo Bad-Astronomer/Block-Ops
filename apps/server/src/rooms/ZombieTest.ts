@@ -113,6 +113,11 @@ const FIN_RATE = 2.5, FIN_TRICKLE = 0.6;
 const FIN_CHURN = { after: 20, low: 0.4, rate: 1.6, fill: 0.75 } as const;
 /** The quiet's countdown drops to this once everyone is up top (s). */
 const FIN_ALL_UP = 3;
+/** Hurt a second down in the bunker during the Major's fight (the gas getting in), and where the bunker is. */
+const BUNKER_GAS_DPS = 12;
+function inBunker(x: number, y: number, z: number): boolean {
+  return y < -1.7 && Math.abs(x) < 7 && Math.abs(z) < 7;
+}
 /** The finale's dead alive at once: this many solo, more per extra player (owner, 2026-12-18: far fewer than a wave). */
 const FIN_CAP = 45, FIN_CAP_PER = 15;
 /**
@@ -242,6 +247,11 @@ export class ZombieTest {
   private cross = 0;
   /** After the Crossing, the bunker's north door shut behind the squad once they're all out of it (owner, 2026-12-18). */
   private northShut = false;
+  /** The finale: the bunker shut for good (north door and the collapse) once everyone's up top. */
+  private bunkerShut = false;
+  private bunkerGasT = 0;
+  /** Who's been told the gas is getting into the bunker (once each). */
+  private bunkerWarned = new Set<number>();
   private gasT = 0;
   private fogSendT = 0;
   private fogHurtT = 0;
@@ -440,6 +450,8 @@ export class ZombieTest {
     this.finMajor = -1;
     this.majorIn = 0;
     this.northShut = false;
+    this.bunkerShut = false;
+    this.bunkerWarned.clear();
     this.finChurn = false;
     this.ripples.length = 0;
     this.finSpawned = 0;
@@ -1808,6 +1820,8 @@ export class ZombieTest {
     for (let i = 0; i < h.cap; i++) {
       const st = h.state[i];
       if (st !== ZState.Chase) continue;
+      // Never the Major (owner, 2026-12-18: he'd vanish and a fresh one climb out across the map, at his usual health).
+      if (ZOMBIE_STATS[h.kind[i]!]!.id === 'major') continue;
       const node = h.node[i]!;
       const d = node >= 0 ? h.flow.dist[node]! : Infinity;
       if (d < this.bestDist[i]! - 2) { this.bestDist[i] = d; this.sinceProgress[i] = 0; }
@@ -1974,6 +1988,7 @@ export class ZombieTest {
 
   private tickFinale(dt: number) {
     const h = this.horde;
+    this.tickBunkerFinale(dt);
     if (this.fin === FIN_QUIET) {
       this.finT -= dt;
       // Everyone's up top already (out of the bunker and the trenches): no more waiting, 3, 2, 1 (owner, 2026-12-18).
@@ -2063,6 +2078,37 @@ export class ZombieTest {
       this.host.notice('The Major');
     } else if (this.majorIn === 2) {
       if (i < 0 || h.state[i] !== ZState.Rise) this.majorIn = 3;
+    }
+  }
+
+  /**
+   * The bunker in the finale (owner, 2026-12-18: it mustn't be a place to sit out the fight). Once everyone standing is
+   * up top, its north door and the collapse shut behind them for good. Until then, from the Major's fight on, the gas
+   * from the south gets into it: anyone down there is hurt until they go up.
+   */
+  private tickBunkerFinale(dt: number) {
+    if (this.bunkerShut || this.fin < FIN_QUIET || this.fin >= FIN_WON) return;
+    const ps = this.host.humans().filter((p) => p.alive);
+    const ids = ['bunker-north', 'collapse'].map((id) => this.layout.gates.findIndex((g) => g.id === id)).filter((i) => i >= 0);
+    if (ps.length && ps.every((p) => upTopAt(p.body.feet.x, p.body.feet.y, p.body.feet.z)) && !ids.some((i) => this.someoneIn(this.layout.gates[i]!.box))) {
+      this.bunkerShut = true;
+      for (const i of ids) this.closeGate(i);
+      this.host.broadcast('zstate', this.stateMsg());
+      return;
+    }
+    if (this.fin < FIN_BOSS) return;
+    this.bunkerGasT -= dt;
+    if (this.bunkerGasT > 0) return;
+    this.bunkerGasT = 0.5;
+    for (const p of ps) {
+      const f = p.body.feet;
+      if (!inBunker(f.x, f.y, f.z)) continue;
+      this.host.hurt(p.id, BUNKER_GAS_DPS * 0.5, f.x, f.z + 3);
+      this.host.sendTo(p.id, 'zgas', [2]);
+      if (!this.bunkerWarned.has(p.id)) {
+        this.bunkerWarned.add(p.id);
+        this.host.sendTo(p.id, 'notice', 'The gas is getting into the bunker. Get up top');
+      }
     }
   }
 

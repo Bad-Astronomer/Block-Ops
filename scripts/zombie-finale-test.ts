@@ -45,8 +45,9 @@ room.onMessage('zsnap', (b: Uint8Array) => {
 let lastHud = '';
 // The bunker's north door: shut behind the squad once they're all out north, open again with the telephone.
 const northDoor = MUDLINE_ZOMBIES.gates.findIndex((g) => g.id === 'bunker-north');
-let northOpen = true;
-room.onMessage('zstate', (m: number[]) => { northOpen = !!(m[0]! & (1 << northDoor)); });
+const collapse = MUDLINE_ZOMBIES.gates.findIndex((g) => g.id === 'collapse');
+let northOpen = true, collapseOpen = false;
+room.onMessage('zstate', (m: number[]) => { northOpen = !!(m[0]! & (1 << northDoor)); collapseOpen = !!(m[0]! & (1 << collapse)); });
 let hudLeft = 0;
 room.onMessage('zhud', (m: number[]) => {
   hudLeft = m[2] ?? 0;
@@ -104,6 +105,7 @@ check(hudLeft > 30, `still in the dugout: the quiet counts down in full (${hudLe
 room.send('zfinale', 'heli');
 for (let i = 0; i < 50 && fin === 3; i++) await wait(1);
 check(fin === 4, `the Major comes (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
+check(!northOpen && !collapseOpen, 'everyone up top: the bunker is shut behind them (north door and the collapse)');
 room.send('zfinale', 'med'); // (back down in the bunker: up there the god-mode player has the whole horde round him)
 await wait(6); // (his entrance: the crater stirs first)
 check(major === 1, `the Major is up (${major})`);

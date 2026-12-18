@@ -840,6 +840,15 @@ Owner, 2026-12-16 (the break and the surface):
       second up to 75% of the cap (`FIN_CHURN`). The door gun has never aimed at the Major or hurt him.
     - **The key moments' titles stay up three times as long** (7.8 s, not 2.6): they have a line under them to read.
       Waves' titles are as before.
+95. Owner, 2026-12-18 ("the difficulty is good"):
+    - **The Major no longer teleports:** the stuck-zombie recycler (one that can't reach anyone or hasn't gained ground
+      is replaced by a fresh one nearer the players) skips him. It was swapping him for a new Major across the map, at
+      his usual health.
+    - **The bunker is no place to sit out the fight.** Once everyone standing is up top for the extraction, its north
+      door and the collapse shut behind them for good. Until then, from the Major's fight on, the gas gets into it:
+      anyone down there takes 12 a second (and the blur) and is told to get up top.
+    - **No gas left on the field during the fight:** once the telephone clears it, it rolls back south at 6.5 m/s (was
+      2.2), gone in about 6 s, before the Major can be out even when the quiet's cut to 3.
 71. **No way up during the break.** An exit gate can't be opened between waves ("The way up stays shut between
     waves"); closing one still works. The surface is only ever reached during a wave, under the guns. (Setting a new
     gate in the break is allowed since decision 89.)
