@@ -1598,6 +1598,7 @@ export class Game {
     this.specId = 0;
     this.specSent = -1;
     this.specOwn = null;
+    this.specFp = true; // every game starts watching in first person (owner)
     this.specMirror = null; // (bound to that session's physics)
     this.specAtt = null;
     this.specBuf.length = 0;
@@ -1977,6 +1978,7 @@ export class Game {
       this.specOn = true;
       this.specSnap = true;
       this.specRetry = 0;
+      this.input.consumePressed('Space'); // (a Space from before, e.g. while down in Zombies, mustn't flip the view)
       this.hud.hideDeathCard();
       remotes.setHighlight(0);
       if (this.scoped) {
@@ -3083,6 +3085,8 @@ export class Game {
     const def = ATTACHMENTS[s.weapon.rail];
     let lights = 0;
     const pair = RAIL_PAIRS[s.weapon.rail];
+    // Yours, or (watching in first person) theirs: their body is hidden then, so its torch / laser comes from here.
+    const own = s.alive || (!!this.specOwn && !s.remotes?.isGone(this.specId));
     if (s.alive && this.onMg >= 0 && this.railOn) {
       // On a machine gun (owner, 2026-12-17): your torch shines from the middle, just over your eyes, straight out along
       // the gun: it lights the gun and the ground ahead (from the hidden rifle's rail it came in from the side).
@@ -3092,7 +3096,7 @@ export class Game {
         this.railFrom.y += 0.12;
         setFlashlight(lights++, this.railFrom, fwd);
       }
-    } else if (s.alive && pair && this.railOn && !this.scoped) {
+    } else if (own && pair && this.railOn && !this.scoped) {
       // The Twins (owner, 2026-12-16): each pistol's own part, from its own emitter along its own barrel; one T for both.
       const cam = this.camera.position;
       for (const left of [false, true]) {
@@ -3106,7 +3110,7 @@ export class Game {
         if (part.kind === 'laser') b.laser(this.railFrom, this.railTo, part.beam ?? 0xff3b2f, dist >= 0);
         else if (lights < MAX_LIGHTS) setFlashlight(lights++, this.railFrom, dir);
       }
-    } else if (s.alive && def && this.railOn && (def.kind === 'laser' || def.kind === 'light')) {
+    } else if (own && def && this.railOn && (def.kind === 'laser' || def.kind === 'light')) {
       const cam = this.camera.position;
       const fwd = this.camera.getWorldDirection(this.railFwd);
       // Origin: the rail's emitter on the viewmodel, carried into the world along its screen ray (like tracers).
