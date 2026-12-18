@@ -645,8 +645,9 @@ export const VOICE_TYPES: Record<string, VoiceType> = {
   sapper: { style: { rate: 1.08, drive: 0.3, lp: 3800, chest: 2, rattle: 0.2, creak: 0.05, reverse: 0, presence: 2.5 }, rate: [0.95, 1.08], gain: 0.9, idle: 'growl', near: 'growl', every: [5, 10] },
   // Brutes: the dark one. Huge, deep, saturated.
   brute: { style: { rate: 0.72, drive: 0.5, lp: 2400, chest: 8, rattle: 0.3, creak: 0.2, reverse: 0, presence: 0 }, rate: [0.95, 1.05], gain: 1.15, idle: 'growl', near: 'growl', every: [5, 9] },
-  // The Major: hollow, slow, tonal: not quite a voice any more.
-  major: { style: { rate: 0.58, drive: 0.3, lp: 1600, chest: 9, rattle: 0.2, creak: 0.5, reverse: 0.2, presence: 0 }, rate: [0.95, 1.05], gain: 1.5, idle: 'drone', near: 'growl', every: [6, 10] },
+  // The Major: hollow, slow, tonal: not quite a voice any more. (2.5: the horde was cut 40% on 2026-12-18 and he
+  // wasn't, so this makes up for it.)
+  major: { style: { rate: 0.58, drive: 0.3, lp: 1600, chest: 9, rattle: 0.2, creak: 0.5, reverse: 0.2, presence: 0 }, rate: [0.95, 1.05], gain: 2.5, idle: 'drone', near: 'growl', every: [6, 10] },
 };
 export const rollRate = (t: VoiceType) => t.rate[0] + Math.random() * (t.rate[1] - t.rate[0]);
 

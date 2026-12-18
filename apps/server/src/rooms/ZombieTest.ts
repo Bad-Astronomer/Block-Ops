@@ -278,6 +278,8 @@ export class ZombieTest {
   private fin = FIN_NONE;
   private finT = 0;
   private finMajor = -1;
+  /** The finale Major's entrance (FINALE.entrance): 0 the crater stirring, 1 climbing out, 2 screaming, 3 on his way. */
+  private majorIn = 0;
   private finSpawned = 0;
   private finSpawnT = 0;
   /** The surface the finale's horde climbs out of: no-man's-land, both halves (the gas is gone). */
@@ -418,6 +420,7 @@ export class ZombieTest {
     this.fin = FIN_NONE;
     this.finT = 0;
     this.finMajor = -1;
+    this.majorIn = 0;
     this.finSpawned = 0;
     this.gameT = 0;
     if (this.heli) this.host.broadcast('zheli', [2]);
@@ -1838,6 +1841,7 @@ export class ZombieTest {
   damage(i: number, amount: number, head: boolean, fromYaw: number, at: Vec3, by?: { id: number; knife: boolean }): boolean {
     const h = this.horde;
     if (h.state[i] === ZState.Free || h.state[i] === ZState.Dead || h.underground(i)) return false;
+    if (i === this.finMajor && this.majorIn < 2) return false; // still down in the crater, climbing out
     const dealt = Math.min(amount, Math.max(0, h.hp[i]!));
     h.hp[i]! -= amount;
     this.host.broadcast('zev', [10, i, round(at.x), round(at.y), round(at.z), head ? 1 : 0]);
@@ -1934,20 +1938,26 @@ export class ZombieTest {
       this.fin = FIN_BOSS;
       this.finT = 0;
       this.finSpawned = 0;
-      this.finSpawnT = 2;
+      // The horde waits for him: his entrance, then FINALE.entrance.hordeAfter more (owner, 2026-12-18).
+      const e = FINALE.entrance;
+      this.finSpawnT = e.stir + e.rise + e.scream + e.hordeAfter;
+      this.majorIn = 0;
       this.phase = 'wave';
       this.waveT = 0;
       this.lullUntil = 0;
       this.host.respawnDead(); // everyone for the last fight
       this.host.broadcast('zfin', this.finMsg());
-      this.host.notice('The Major');
-      this.spawnFinMajor();
+      // Something stirs under the crater (a sound from there, the ground shaking: everyone looks).
+      this.host.broadcast('zmajor', [0, MAJOR.from[0], MAJOR.from[1], MAJOR.from[2]]);
+      this.host.notice('The ground is shaking by the crater');
       return;
     }
     this.finT += dt;
     this.waveT += dt;
     if (this.fin === FIN_BOSS) {
-      if (this.finMajor < 0) this.spawnFinMajor();
+      this.majorEntrance();
+      if (this.majorIn === 0) { /* not up yet */ }
+      else if (this.finMajor < 0) this.spawnFinMajor();
       else if (h.state[this.finMajor] === ZState.Dead || h.state[this.finMajor] === ZState.Free) {
         this.fin = FIN_EXTRACT;
         this.finMajor = -1;
@@ -1979,11 +1989,37 @@ export class ZombieTest {
     this.tickHeli(dt);
   }
 
-  /** The Major climbs out of the central crater (spawnAt picks his slot). */
+  /**
+   * The finale Major's entrance (FINALE.entrance): after the stir he climbs out of the crater (can't be hurt while he's
+   * down there), stands and screams (he can be shot now), then comes for them.
+   */
+  private majorEntrance() {
+    const e = FINALE.entrance, h = this.horde, i = this.finMajor;
+    if (this.majorIn === 0) {
+      if (this.finT < e.stir) return;
+      this.spawnFinMajor();
+      if (this.finMajor < 0) return; // try again next tick
+      this.majorIn = 1;
+      this.host.broadcast('zmajor', [1, this.finMajor]);
+    } else if (this.majorIn === 1) {
+      if (i < 0 || h.state[i] === ZState.Rise) return;
+      // Up: he stands there and screams.
+      this.majorIn = 2;
+      h.stand(i, e.scream);
+      this.host.broadcast('zmajor', [2, i]);
+      this.host.notice('The Major');
+    } else if (this.majorIn === 2) {
+      if (i < 0 || h.state[i] !== ZState.Rise) this.majorIn = 3;
+    }
+  }
+
+  /** The Major climbs out of the central crater (spawnAt picks his slot), slowly (FINALE.entrance.rise). */
   private spawnFinMajor() {
     if (!this.spawnAt('major', MAJOR.from[0], MAJOR.from[1], MAJOR.from[2])) return;
-    this.finMajor = this.lastSpawn;
-    this.horde.hp[this.finMajor] = this.horde.hp[this.finMajor]! * FINALE.majorHp;
+    const i = this.lastSpawn;
+    this.finMajor = i;
+    this.horde.hp[i] = this.horde.hp[i]! * FINALE.majorHp;
+    if (this.majorIn < 2) this.horde.stand(i, FINALE.entrance.rise);
   }
 
   /** The helicopter comes in from the north, high. */

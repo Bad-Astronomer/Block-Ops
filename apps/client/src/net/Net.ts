@@ -163,6 +163,8 @@ export class NetSession {
   onZFin: (m: number[]) => void = () => {};
   lastZFin: number[] | null = null;
   onZHeli: (m: number[]) => void = () => {};
+  /** Zombies: the finale Major's entrance ('zmajor', see ZombiesClient.onMajor). */
+  onZMajor: (m: number[]) => void = () => {};
   onZWin: (m: number[]) => void = () => {};
   /** Zombies: your stims ('zstim' [carried, taken yours from the medical supplies]); someone used one ('zstimfx' [id, x, y, z]). */
   onZStim: (m: number[]) => void = () => {};
@@ -305,6 +307,7 @@ export class NetSession {
     this.on('zfog', (m: number[]) => { this.lastZFog = m; this.onZFog(m); });
     this.on('zfin', (m: number[]) => { this.lastZFin = m; this.onZFin(m); });
     this.on('zheli', (m: number[]) => this.onZHeli(m));
+    this.on('zmajor', (m: number[]) => this.onZMajor(m));
     this.on('zwin', (m: number[]) => this.onZWin(m));
     this.on('zstim', (m: number[]) => { this.lastZStim = m; this.onZStim(m); });
     this.on('zstimfx', (m: number[]) => this.onZStimFx(m));

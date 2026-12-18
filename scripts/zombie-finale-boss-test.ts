@@ -1,12 +1,13 @@
 /**
  * Zombies: the finale's boss fight on a dev server (owner, 2026-12-18), via the cheat '/finale boss':
- *   the Major comes in 5 s with his finale health; the dead around him are few and mostly Shamblers and crawlers;
+ *   the Major's entrance (the crater stirs, he climbs out, he screams: 'zmajor' 0, 1, 2) with nothing else about, and the
+ *   horde only after it (FINALE.entrance.hordeAfter); his finale health; the dead around him are few and mostly Shamblers and crawlers;
  *   the Major killed early ('zclear', dev) before the helicopter's here: it comes from close by and lands quickly;
  *   standing at it: EXTRACTED at once.
  *   npx tsx scripts/zombie-finale-boss-test.ts [port=2568]
  */
 import { Client } from '@colyseus/sdk';
-import { encodeInput, readZSnap, ZOMBIE_STATS } from '@blockops/shared';
+import { encodeInput, readZSnap, ZOMBIE_STATS, FINALE } from '@blockops/shared';
 
 const [port = '2568'] = process.argv.slice(2);
 const t0 = Date.now();
@@ -21,6 +22,9 @@ room.onMessage('notice', (t: string) => log(`notice "${t}"`));
 room.onMessage('cmdres', (m: unknown) => log(`cmdres ${JSON.stringify(m)}`));
 room.onMessage('zfin', (m: number[]) => { if (m[0] !== fin) log(`zfin stage ${m[0]}`); fin = m[0]!; });
 room.onMessage('zwin', () => { won = true; log('EXTRACTED'); });
+const entrance: number[] = [];
+const entranceAt: number[] = [];
+room.onMessage('zmajor', (m: number[]) => { entrance.push(m[0]!); entranceAt.push(Date.now()); log(`zmajor ${JSON.stringify(m)} (${live} alive)`); });
 room.onMessage('zheli', (m: number[]) => {
   if (m[0] === 0 && m[8] !== heliStage) { heliStage = m[8]!; log(`heli stage ${heliStage} at ${m[1]}, ${m[2]}, ${m[3]}`); if (heliStage === 2) landedAt = Date.now(); }
 });
@@ -43,7 +47,16 @@ await wait(1.5);
 room.send('cmd', '/god');
 room.send('cmd', '/finale boss');
 for (let i = 0; i < 20 && fin !== 4; i++) await wait(0.5);
-check(fin === 4, 'the Major is up within seconds');
+check(fin === 4, 'the boss stage within seconds');
+const bossAt = Date.now();
+const e = FINALE.entrance;
+await wait(e.stir + e.rise + 1);
+check(entrance.join() === '0,1,2', `his entrance in order: stir, climb, scream (${entrance.join()})`);
+check(live <= 1, `nobody else about during his entrance (${live} alive)`);
+const firstHorde = e.stir + e.rise + e.scream + e.hordeAfter;
+await wait(firstHorde - (Date.now() - bossAt) / 1000 - 1.5);
+// (Him, and the few his slam calls up out of the mud: MAJOR.n.)
+check(live <= 6, `still just him and the few he calls up ${((Date.now() - bossAt) / 1000).toFixed(1)} s in (${live} alive)`);
 await wait(20);
 log(`20 s in: ${live} alive (peak ${peak}); seen so far: ${JSON.stringify(Object.fromEntries(kinds))}`);
 const total = [...kinds.values()].reduce((a, b) => a + b, 0);

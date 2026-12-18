@@ -333,11 +333,13 @@ function model(look: MajorLook): BoxModel {
   return m;
 }
 
-export type MajorAction = 'slam' | 'swing' | 'roar';
+export type MajorAction = 'slam' | 'swing' | 'roar' | 'rise';
 const SLAM_TIME = 1.7;
 const SLAM_HIT = 1.0;
 const SWING_TIME = 1.15;
 const ROAR_TIME = 2.2;
+/** How far down he starts when he climbs out of the crater (m, before his 1.15 scale). */
+const RISE_DEPTH = 3.4;
 
 const clamp01 = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x);
 const smooth = (x: number) => { x = clamp01(x); return x * x * (3 - 2 * x); };
@@ -356,6 +358,10 @@ export class Major {
   private slamT = 99;
   private swingT = 99;
   private roarT = 99;
+  private roarFor = ROAR_TIME;
+  /** Climbing out of the crater (the finale): time in, and how long it takes. */
+  private riseT = 99;
+  private riseFor = 4;
   private deathT = -1;
   private lanternA = 0;
   private lanternV = 0;
@@ -386,11 +392,18 @@ export class Major {
     return this.deathT >= 0;
   }
 
-  act(a: MajorAction) {
+  /** `dur`: how long a roar or a rise lasts (s; the finale's scripted scream is longer than his usual roar). */
+  act(a: MajorAction, dur?: number) {
     if (this.dead) return;
     if (a === 'slam') { this.slamT = 0; this.slamFired = false; }
     else if (a === 'swing') this.swingT = 0;
-    else this.roarT = 0;
+    else if (a === 'rise') { this.riseT = 0; this.riseFor = dur ?? 4; this.tilt.position.y = -RISE_DEPTH; }
+    else { this.roarT = 0; this.roarFor = dur ?? ROAR_TIME; }
+  }
+
+  /** Still climbing out. */
+  get rising() {
+    return this.riseT < this.riseFor;
   }
   die() {
     if (!this.dead) this.deathT = 0;
@@ -409,7 +422,7 @@ export class Major {
 
   update(dt: number) {
     this.t += dt;
-    this.slamT += dt; this.swingT += dt; this.roarT += dt;
+    this.slamT += dt; this.swingT += dt; this.roarT += dt; this.riseT += dt;
     this.slamImpact = false;
     const B = this.bones;
     for (const k in B) {
@@ -478,8 +491,8 @@ export class Major {
       r('head', 0, 0.3 * wind - 0.3 * sweep);
     }
     // Roar: head thrown back, arms wide, everything shaking.
-    if (this.roarT < ROAR_TIME) {
-      const w = bump(this.roarT / ROAR_TIME, 0.15, 0.8, 1);
+    if (this.roarT < this.roarFor) {
+      const w = bump(this.roarT / this.roarFor, 0.15, 0.8, 1);
       const sh = Math.sin(this.t * 37) * 0.04 * w;
       r('torso', 0.4 * w + sh);
       r('head', 0.9 * w + sh * 2);
@@ -487,6 +500,26 @@ export class Major {
       r('armL', 0.6 * w, 0, -1.2 * w);
       this.lanternV += sh * 30;
     }
+    // Rise (the finale): he hauls himself up out of the crater in three heaves, clawing at the mud over his head, then
+    // straightens up.
+    if (this.riseT < this.riseFor + 0.6) {
+      const p = clamp01(this.riseT / this.riseFor);
+      const n = 3, f = Math.min(n - 1e-6, p * n), k = Math.floor(f);
+      const up = Math.min(1, (k + smooth((f - k) * 1.7)) / n);
+      this.tilt.position.y = -RISE_DEPTH * (1 - up);
+      const claw = 1 - smooth((p - 0.7) / 0.3);
+      const heave = Math.sin((f - k) * Math.PI) * claw;
+      this.tilt.rotation.x = -0.35 * claw + 0.12 * heave;
+      r('armR', 2.5 * claw - 0.9 * heave, 0, 0.4 * claw);
+      r('foreR', 0.9 * claw + 0.6 * heave);
+      r('armL', 2.7 * claw - 0.7 * heave + Math.sin(this.t * 7) * 0.15 * claw, 0, -0.4 * claw);
+      r('foreL', 0.8 * claw + 0.5 * heave);
+      r('torso', -0.45 * claw + 0.2 * heave);
+      r('head', 0.5 * claw);
+      // The last of it: straightening up, a shudder.
+      const st = smooth((this.riseT - this.riseFor) / 0.6);
+      if (p >= 1) this.tilt.rotation.x = Math.sin(this.t * 31) * 0.02 * (1 - st);
+    } else if (this.riseT < this.riseFor + 1.5) { this.tilt.position.y = 0; this.tilt.rotation.x = 0; }
     // Head twitches.
     if (this.t > this.twitchT) {
       this.twitch = { x: (Math.random() - 0.5) * 0.8, y: (Math.random() - 0.5) * 1.2, z: (Math.random() - 0.5) * 0.8, t: 0 };

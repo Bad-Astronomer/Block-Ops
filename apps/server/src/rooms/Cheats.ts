@@ -151,7 +151,7 @@ export class Cheats {
         if (!mustPlay()) return;
         const arg = cmd.rest.trim().toLowerCase();
         if (!h.finale(arg)) return this.reply(p, false, "Can't do that now");
-        return this.log(p, arg === 'boss' ? '/finale boss: the Major in 5 s' : '/finale: wave 10 is over, start the generator');
+        return this.log(p, arg === 'boss' ? '/finale boss: the Major is coming' : '/finale: wave 10 is over, start the generator');
       }
       case 'give': {
         // Zombies: /give stim (owner, 2026-12-17).

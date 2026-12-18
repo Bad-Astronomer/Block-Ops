@@ -47,6 +47,8 @@ On `main`, not yet on the playtest server.
 - Zombies, after the first full playthrough: no Major in wave 10, the finale's Major has 2x health (headshots on him 2x) and a smaller,
   plainer horde (mostly Shamblers and crawlers), the helicopter comes from close by if he dies early, zombies shot at
   a barricade fall back off it.
+- Zombies: the finale's Major makes an entrance (the crater shakes and glows, he climbs out, then screams) and the horde
+  waits for him; zombie voices about 40% quieter (not his).
 - Cheats: `/give stim`, `/finale` and `/finale boss`.
 
 ## v1.3: The north and the Twins

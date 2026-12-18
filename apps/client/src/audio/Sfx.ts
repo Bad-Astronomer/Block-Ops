@@ -1,6 +1,6 @@
 import { OPEN_AIR, type AcousticEnv, type Surface } from '@blockops/shared';
 import { fetchBytes, takeBytes } from '../assets/Cache.ts';
-import { ZombieBank, ZombieVoiceKit, type DarkStyle, type ZPool } from './ZombieVoice.ts';
+import { SHRIEKS, VOICE_TYPES, ZombieBank, ZombieVoiceKit, type DarkStyle, type ZPool } from './ZombieVoice.ts';
 
 /** What a footstep sounds like, by the map surface under it. */
 export type StepKind = 'mud' | 'sand' | 'wood' | 'stone' | 'metal' | 'soft';
@@ -126,7 +126,11 @@ const RUN_SCREAMS = 3;
 const HORDE_GRAINS = 10;
 // Mix pass (owner 2026-12-15: "peak zombie volume as loud as guns", nothing drowned by them): measured on the master,
 // a rifle shot peaks ~0.6, a shotgun ~1.3; zombie voices were 0.6–1.6 and long. Now the loudest land near 0.6.
-const ZOMBIE_GAIN = 0.5;
+// Then (owner, 2026-12-18): still way too loud, about 40% down, all but the Major (VOICE_TYPES.major.gain makes up
+// his share, so he's as loud as before).
+const ZOMBIE_GAIN = 0.3;
+/** The Major's scripted sounds (the stir under the crater, the scream): the level his voice had before the cut. */
+const MAJOR_VOICE_GAIN = 0.5;
 /** The wave-cleared bell + chord, matched to the wave-start horn (measured on the master). */
 const WAVE_CLEARED_GAIN = 4.2;
 /** Audio buffer asked for off Windows (s): see unlock(). */
@@ -1261,6 +1265,125 @@ export class Sfx {
       this.tone(50 - heavy * 5, 0.45 + 0.2 * heavy, 0.42 * heavy, 'sine', 24, 0, dest);
       this.noise(0.4 + 0.1 * heavy, 130, 0.7, 0.32 * heavy, 'lowpass', 0, dest);
     }
+  }
+
+  /**
+   * The finale: something big stirring under the crater, `dur` s before the Major climbs out (owner, 2026-12-18: a cue
+   * from where he is, so everyone looks). Heard from right across the map: the earth groaning (a swelling low rumble),
+   * stones cracking, deep thuds like something pounding up from below, and a hollow groan under it all.
+   */
+  majorStir(x: number, y: number, z: number, dist: number, dur: number) {
+    if (!this.ok) return;
+    const c = this.ctx!;
+    const t = c.currentTime;
+    const dest = this.spatial(x, y, z, Math.min(0.6, dist / 120), 30, 0.45);
+    // The rumble: low noise swelling the whole time, a slow wobble in it.
+    const src = c.createBufferSource();
+    src.buffer = this.noiseBuf;
+    src.loop = true;
+    const lp = c.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(90, t);
+    lp.frequency.linearRampToValueAtTime(240, t + dur);
+    lp.Q.value = 1.2;
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(2.2, t + dur * 0.85);
+    g.gain.setValueAtTime(2.2, t + dur);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur + 2.5);
+    const wob = c.createOscillator();
+    wob.frequency.value = 3.1;
+    const wg = c.createGain();
+    wg.gain.value = 0.35;
+    const mod = c.createGain();
+    mod.gain.value = 1;
+    wob.connect(wg).connect(mod.gain);
+    src.connect(lp).connect(mod).connect(g).connect(dest);
+    src.start(t);
+    src.stop(t + dur + 2.6);
+    wob.start(t);
+    wob.stop(t + dur + 2.6);
+    // A sub you feel, sliding down.
+    this.tone(48, dur + 1.5, 0.9, 'sine', 31, 0, dest);
+    // Thuds from below, closer together as he comes; stones and mud cracking between them.
+    let at = 0.6;
+    for (let k = 0; at < dur; k++) {
+      const w = 0.4 + 0.6 * (at / dur);
+      this.tone(62, 0.9, 1.4 * w, 'sine', 30, at, dest);
+      this.noise(0.6, 160, 0.7, 0.9 * w, 'lowpass', at, dest);
+      if (k % 2) this.noise(0.12, 1100 + Math.random() * 600, 1.4, 0.35 * w, 'bandpass', at + 0.15 + Math.random() * 0.3, dest);
+      at += Math.max(0.45, 1.5 - k * 0.18);
+    }
+    // A hollow groan from deep down, twice.
+    const k = this.zkit;
+    if (k?.bank.ready) {
+      const style = VOICE_TYPES.major!.style;
+      const mg = c.createGain();
+      mg.gain.value = 0.9;
+      const glp = c.createBiquadFilter();
+      glp.type = 'lowpass';
+      glp.frequency.value = 700; // under the earth
+      mg.connect(glp).connect(dest);
+      k.voice('drone', style, mg, 0.8, 2.4 * MAJOR_VOICE_GAIN, 0.8);
+      k.voice('growl', style, mg, 0.72, 2.6 * MAJOR_VOICE_GAIN, dur * 0.6);
+    }
+  }
+
+  /**
+   * The Major, up out of the crater, screams (owner, 2026-12-18: "a large scream, a new type, scripted"). Not one of the
+   * horde's voices: three of them stacked at once, way down (his hollow drone, a growl and a runner's torn scream
+   * slowed to a bellow), a sub drop and a roar of breath, long reverb. It carries across the whole map.
+   */
+  majorScream(x: number, y: number, z: number, dist: number) {
+    if (!this.ok) return;
+    const k = this.zkit;
+    const dest = this.spatial(x, y, z, Math.min(0.5, dist / 140), 35, 0.4);
+    const c = this.ctx!;
+    const t = c.currentTime;
+    const bus = c.createGain();
+    bus.gain.value = 1;
+    bus.connect(dest);
+    const wet = c.createGain();
+    wet.gain.value = 0.9;
+    bus.connect(wet).connect(this.reverbs[this.reverbs.length - 1]!);
+    if (k?.bank.ready) {
+      const style = VOICE_TYPES.major!.style;
+      k.voice('growl', style, bus, 0.78, 2.4 * MAJOR_VOICE_GAIN, 0);
+      k.voice('drone', style, bus, 0.85, 2.0 * MAJOR_VOICE_GAIN, 0.05);
+      k.tornScream('shriek', SHRIEKS[1]!, bus, 0.42, 1.3 * MAJOR_VOICE_GAIN, 0.12);
+      k.tornScream('shriek', SHRIEKS[0]!, bus, 0.36, 0.9 * MAJOR_VOICE_GAIN, 0.2);
+    }
+    // His breath behind it, and the ground answering.
+    const src = c.createBufferSource();
+    src.buffer = this.noiseBuf;
+    src.loop = true;
+    const bp = c.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(420, t);
+    bp.frequency.exponentialRampToValueAtTime(220, t + 2.6);
+    bp.Q.value = 0.8;
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.7, t + 0.25);
+    g.gain.setValueAtTime(0.7, t + 1.6);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 3);
+    src.connect(bp).connect(g).connect(bus);
+    src.start(t);
+    src.stop(t + 3.1);
+    this.tone(70, 2.8, 1.3, 'sine', 28, 0, bus);
+    this.tone(35, 3.2, 0.9, 'sine', 24, 0.05, bus);
+    this.noise(1.6, 150, 0.6, 0.9, 'lowpass', 0.05, bus);
+  }
+
+  /** The Major heaving himself out of the mud: a deep wet tearing and a thud. */
+  majorClimb(x: number, y: number, z: number, dist: number) {
+    if (!this.ok) return;
+    const dest = this.spatial(x, y, z, Math.min(0.6, dist / 100), 25, 0.5);
+    this.tone(55, 1.4, 1.5, 'sine', 26, 0, dest);
+    this.noise(1.2, 220, 0.7, 1.1, 'lowpass', 0, dest);
+    this.noise(0.5, 700, 1.1, 0.5, 'bandpass', 0.1, dest);
+    this.playTake(STEP_SOUNDS.mud.takes, 0.45, 3, dest);
+    this.playTake(STEP_SOUNDS.mud.takes, 0.5, 2.5, dest);
   }
 
   /** A plank torn off a barricade: a splintering crack. */

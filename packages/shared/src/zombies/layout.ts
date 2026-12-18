@@ -849,7 +849,14 @@ export const FINALE = {
   /** The finale's Major has this many times his usual health (owner, 2026-12-18: 4-5 shotgun blasts killed him; 4x
    *  was too much, 2x with headshots on him only 2x). */
   majorHp: 2,
-  heliAfter: 30,
+  /**
+   * His entrance (owner, 2026-12-18: he just popped in): the crater rumbles and shakes for `stir` s (a sound from where he
+   * is, so everyone looks), he climbs out over `rise` s, then screams (`scream` s, standing there). The horde starts
+   * `hordeAfter` s after the scream. ('zmajor' [0 stir, x, y, z] / [1 rise, slot] / [2 scream, slot].)
+   */
+  entrance: { stir: 5, rise: 4.5, scream: 3.2, hordeAfter: 12 },
+  /** (From when the Major's stage starts, so after his entrance.) */
+  heliAfter: 40,
   land: [0, -12.5] as const,
   board: 5,
 } as const;

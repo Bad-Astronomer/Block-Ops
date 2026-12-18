@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ZOMBIE_STATS, ZState, readZSnap, type ZRec } from '@blockops/shared';
+import { FINALE, ZOMBIE_STATS, ZState, readZSnap, type ZRec } from '@blockops/shared';
 import { Zombie, type ZombieKind } from '../render/zombies/Zombie.ts';
 import { Major } from '../render/zombies/Major.ts';
 import type { Effects } from '../render/Effects.ts';
@@ -17,7 +17,18 @@ export interface ZombieSounds {
   burst(x: number, y: number, z: number, dist: number): void;
   /** One fragment of the horde's murmur (round 11). */
   grain(x: number, y: number, z: number, dist: number, gain: number): void;
+  /** The finale Major's entrance: the crater stirring (`dur` s), him heaving himself out, his scream. */
+  majorStir(x: number, y: number, z: number, dist: number, dur: number): void;
+  majorClimb(x: number, y: number, z: number, dist: number): void;
+  majorScream(x: number, y: number, z: number, dist: number): void;
 }
+
+/**
+ * The finale Major's entrance (owner, 2026-12-18: he just popped in): the ground shakes (camera jitter, radians at the
+ * crater; less the further you are), an ember glow comes up out of the crater and mud keeps spraying up from it.
+ */
+const QUAKE = { stir: 0.022, rise: 0.035, heave: 0.07, scream: 0.06, falloff: 22 } as const;
+const EMBER = 0xff5a2a;
 
 /** Stride per footstep (m) by kind; heavy ones (Brute 1, Major 2) thump. */
 const STRIDE: Record<string, number> = { sprinter: 1.1, crawler: 0.5, brute: 1.3, major: 2.1 };
@@ -97,6 +108,13 @@ export class ZombiesClient {
   private crowdZ = new Float32Array(CROWD_MAX);
   private crowdD = new Float32Array(CROWD_MAX);
   private crowdT = 0;
+  /**
+   * The Major's entrance in progress: where (the crater), which part (0 stir, 1 climbing out, 2 scream, 3 dying away),
+   * time in that part, the next spray of mud, the heaves done so far. null when there's none.
+   */
+  private quake: { x: number; y: number; z: number; part: number; t: number; mud: number; heaves: number; slot: number } | null = null;
+  /** This frame's ground shake for the camera (Game takes the larger of this and its own). */
+  quakeShake = 0;
 
   constructor(private effects: Effects) {}
 
@@ -130,7 +148,10 @@ export class ZombiesClient {
     if (kind === 'major') {
       v.boss = new Major(hashSeed(seed));
       v.root = v.boss.root;
-      v.boss.act('roar');
+      // The finale's Major climbs out of the crater (his entrance); any other one roars as he comes.
+      if (state === ZState.Rise && this.quake && this.quake.part <= 1) {
+        v.boss.act('rise', Math.max(0.5, FINALE.entrance.rise - (this.quake.part === 1 ? this.quake.t : 0)));
+      } else v.boss.act('roar');
     } else {
       v.z = new Zombie(kind as ZombieKind, hashSeed(seed));
       v.root = v.z.root;
@@ -168,6 +189,86 @@ export class ZombiesClient {
       v.boss.die();
       this.deathSound(v);
       this.effects.cubeBurst(at, [...BLOOD, 0x33342b, 0x3f3833, 0x6e1010], 2);
+    }
+  }
+
+  /** 'zmajor': the finale Major's entrance: [0, x, y, z] the crater stirs, [1, slot] he climbs out, [2, slot] he screams. */
+  onMajor(m: number[]) {
+    if (!Array.isArray(m)) return;
+    const e = FINALE.entrance;
+    if (m[0] === 0) {
+      const [, x = 0, y = 0, z = 0] = m;
+      this.quake = { x, y, z, part: 0, t: 0, mud: 0, heaves: 0, slot: -1 };
+      this.sounds?.majorStir(x, y + 0.5, z, this.distTo(x, y, z), e.stir + e.rise * 0.6);
+      return;
+    }
+    const q = this.quake;
+    if (!q) return;
+    const v = this.views.get(m[1]!);
+    if (m[0] === 1) {
+      q.part = 1; q.t = 0; q.heaves = 0; q.slot = m[1]!;
+      if (v?.boss) v.boss.act('rise', e.rise);
+    } else if (m[0] === 2) {
+      q.part = 2; q.t = 0;
+      const x = v?.x ?? q.x, y = v?.y ?? q.y, z = v?.zz ?? q.z;
+      v?.boss?.act('roar', e.scream);
+      this.sounds?.majorScream(x, y + 3.2, z, this.distTo(x, y, z));
+      pointLights.flash(x, y + 2, z, EMBER, 4, 16, 1.2);
+      for (let k = 0; k < 8; k++) {
+        const a = (k / 8) * Math.PI * 2;
+        this.effects.cubeBurst(this.tmp.set(x + Math.sin(a) * 3, y + 0.3, z + Math.cos(a) * 3), MUD, 1.2);
+      }
+    }
+  }
+
+  /** Per frame while the Major makes his entrance: the shake, the glow from the crater, the mud. */
+  private quakeTick(dt: number) {
+    const q = this.quake;
+    this.quakeShake = 0;
+    if (!q) return;
+    const e = FINALE.entrance;
+    q.t += dt;
+    const d = this.distTo(q.x, q.y, q.z);
+    const near = 1 / (1 + d / QUAKE.falloff);
+    let shake = 0, glow = 0;
+    if (q.part === 0) {
+      const p = Math.min(1, q.t / e.stir);
+      shake = QUAKE.stir * (0.25 + 0.75 * p);
+      glow = 0.4 + 2.2 * p;
+    } else if (q.part === 1) {
+      shake = QUAKE.rise;
+      glow = 2.6 + Math.sin(q.t * 9) * 0.4;
+      // Three heaves as he hauls himself up (Major.ts 'rise'): each a jolt, a spray of mud, a wet tearing thud.
+      const due = Math.min(3, 1 + Math.floor(q.t / (e.rise / 3)));
+      if (q.heaves < due) {
+        q.heaves++;
+        this.quakeShake = QUAKE.heave * near;
+        this.sounds?.majorClimb(q.x, q.y, q.z, d);
+        for (let k = 0; k < 5; k++) {
+          const a = Math.random() * Math.PI * 2, r = 1 + Math.random() * 2.2;
+          this.effects.cubeBurst(this.tmp.set(q.x + Math.sin(a) * r, q.y + 0.2, q.z + Math.cos(a) * r), MUD, 1.3);
+        }
+        this.effects.burst(this.tmp.set(q.x, q.y + 0.4, q.z), 'smoke');
+      }
+    } else if (q.part === 2) {
+      const p = Math.min(1, q.t / e.scream);
+      shake = QUAKE.scream * (1 - p * 0.7);
+      glow = 2.6 * (1 - p);
+      if (q.t > e.scream) { q.part = 3; q.t = 0; }
+    } else {
+      shake = QUAKE.stir * 0.3 * Math.max(0, 1 - q.t / 1.5);
+      if (q.t > 1.5) { this.quake = null; return; }
+    }
+    this.quakeShake = Math.max(this.quakeShake, shake * near);
+    if (glow > 0.05) pointLights.steady('majorpit', q.x, q.y + 0.6, q.z, EMBER, glow, 11);
+    // Mud spraying up out of the crater, faster as he comes.
+    if (q.part <= 1) {
+      q.mud -= dt;
+      if (q.mud <= 0) {
+        q.mud = q.part === 1 ? 0.18 : Math.max(0.2, 0.7 - q.t * 0.1);
+        const a = Math.random() * Math.PI * 2, r = Math.random() * 3.5;
+        this.effects.cubeBurst(this.tmp.set(q.x + Math.sin(a) * r, q.y + 0.1, q.z + Math.cos(a) * r), MUD, q.part === 1 ? 0.9 : 0.55);
+      }
     }
   }
 
@@ -319,6 +420,7 @@ export class ZombiesClient {
     const k = 1 - Math.exp(-dt * 14);
     this.cam.copy(cam);
     this.clock += dt;
+    this.quakeTick(dt);
     let crowd = 0;
     for (const v of this.views.values()) {
       if (!v.dead) {
@@ -378,6 +480,8 @@ export class ZombiesClient {
 
   clear() {
     this.trail.clear();
+    this.quake = null;
+    this.quakeShake = 0;
     for (const v of [...this.views.values()]) this.drop(v);
   }
 }

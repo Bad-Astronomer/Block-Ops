@@ -795,6 +795,18 @@ Owner, 2026-12-16 (the break and the surface):
     - **Cheat `/finale`** (host, cheats on): straight to the finale (everyone in the north spawn trench, wave 10 over,
       start the second generator); **`/finale boss`**: past the telephone, everyone up by the crater, the Major in 5 s.
       (`scripts/zombie-finale-boss-test.ts`)
+92. Owner, 2026-12-18: **the finale Major makes an entrance** (he just popped in), and **the horde is quieter**.
+    - **The stir (5 s):** the ground shakes (camera shake, more the closer you are), an ember glow comes up out of the
+      crater, mud sprays up from it, and a cue from right there that carries across the map (a swelling rumble, thuds
+      from below, a hollow groan) so everyone looks. "The ground is shaking by the crater".
+    - **He climbs out (4.5 s)** in three heaves, clawing at the mud, a jolt and a spray of mud with each. He can't be
+      hurt until he's out.
+    - **Then he screams (3.2 s)**, standing there (he can be shot now): a scripted scream of its own, not one of the
+      horde's voices (his drone, a growl and a runner's torn scream slowed right down, stacked, with a sub drop and
+      long reverb), a flash of the glow, mud bursting all round him, a big shake. "The Major".
+    - **The horde comes 12 s after that** (was 2 s after he appeared): about 25 s of just him. The helicopter now
+      comes 40 s into the fight (was 30), so it's still about 27 s after he's up. `FINALE.entrance`, 'zmajor'.
+    - **Zombie voices about 40% quieter** (the murmur and breathing too), all but the Major's, who's as loud as before.
 71. **No way up during the break.** An exit gate can't be opened between waves ("The way up stays shut between
     waves"); closing one still works. The surface is only ever reached during a wave, under the guns. (Setting a new
     gate in the break is allowed since decision 89.)

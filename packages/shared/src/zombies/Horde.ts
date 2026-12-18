@@ -234,6 +234,12 @@ export class Horde {
    */
   readonly hold: Uint8Array;
 
+  /** Hold zombie i where it is for `secs` (as if climbing out: it only turns to face someone): the Major's entrance. */
+  stand(i: number, secs: number) {
+    this.state[i] = ZState.Rise;
+    this.timer[i] = secs;
+  }
+
   /** Add a zombie standing at (x, y, z) (snapped to the grid). Returns its slot, or −1 (full / no floor there). */
   spawn(kindIdx: number, x: number, y: number, z: number, rise = true, hold = false): number {
     const k = this.nav.nearest(x, y, z);

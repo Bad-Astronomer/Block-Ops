@@ -897,7 +897,11 @@ export class Game {
       step: (x, y, z, dist, heavy) => sfx.zombieStep(x, y, z, dist, heavy),
       burst: (x, y, z, dist) => sfx.smokePop(x, y, z, dist),
       grain: (x, y, z, dist, gain) => sfx.zombieGrain(x, y, z, dist, gain),
+      majorStir: (x, y, z, dist, dur) => sfx.majorStir(x, y, z, dist, dur),
+      majorClimb: (x, y, z, dist) => sfx.majorClimb(x, y, z, dist),
+      majorScream: (x, y, z, dist) => sfx.majorScream(x, y, z, dist),
     };
+    net.onZMajor = (m) => zombies.onMajor(m);
     this.zhud.onWave = (start) => sfx.waveHorn(!start);
     net.onZSnap = (m) => zombies.onSnap(m);
     net.onZEvent = (m) => zombies.onEvent(m);
@@ -1624,6 +1628,7 @@ export class Game {
     }
     if (this.zworld) void this.sfx.zombiesOn(); // loads the horde's voices once (Zombies games only)
     this.zombies?.update(frameDt, this.camera.position);
+    if (this.zombies && this.zombies.quakeShake > 0) this.shake = Math.max(this.shake, this.zombies.quakeShake); // the Major's entrance
     this.shellArcs?.update(frameDt, this.zhud.inWave, this.mapMid);
     this.zworld?.updateDrops(frameDt, this.camera.position);
     if (this.zfinale) {
