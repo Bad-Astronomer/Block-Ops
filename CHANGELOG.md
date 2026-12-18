@@ -64,7 +64,8 @@ On `main`, not yet on the playtest server.
   crates are one baked mesh set (vertex colours, shared geometry): two draw calls and ~2k triangles for one in view.
 - Zombies: objectives always show: off screen, their marker sits on the edge of the screen with an arrow to turn to
   (the generators, the telephone, the way north, the helicopter, the airdrop, a downed teammate).
-- Zombies: the barrage warning has its own big, clear card (a countdown, "Get down in the trenches"); the in-the-open
+- Zombies: the barrage warning has its own clear card, no icons: the countdown, BARRAGE INCOMING, "Get into the
+  trenches" under it; the in-the-open
   warning is a quiet grey line ("Shells land up here. You could get caught in them") and doesn't show on a machine
   gun (gunners aren't counted as out in the open at all).
 - Zombies: after wave X a few of the dead keep coming while the second generator and the telephone wait, as after

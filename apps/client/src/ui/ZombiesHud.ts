@@ -90,11 +90,9 @@ const CSS = `
   gap: 2px; padding: 16px 60px 18px; background: radial-gradient(closest-side, rgba(20,0,0,.62), rgba(0,0,0,0));
   text-shadow: 0 2px 4px rgba(0,0,0,.9); pointer-events: none; white-space: nowrap; animation: zm-alert-in .22s ease-out; }
 #zm-bar[hidden] { display: none; }
-#zm-bar .hd { display: flex; align-items: center; gap: 10px; }
-#zm-bar .hd svg { width: 20px; height: 20px; color: #e0533f; animation: zm-blink .6s steps(2) infinite; }
-#zm-bar b { font-size: 24px; font-weight: 900; letter-spacing: .16em; color: #e0533f; }
-#zm-bar .n { font-size: 40px; font-weight: 900; line-height: 1.05; color: #fff; font-variant-numeric: tabular-nums; }
-#zm-bar > span { font-size: 15px; font-weight: 700; color: #ecebe8; letter-spacing: .03em; }
+#zm-bar .n { font-size: 34px; font-weight: 900; line-height: 1; color: #ecebe8; font-variant-numeric: tabular-nums; }
+#zm-bar b { font-size: 26px; font-weight: 900; letter-spacing: .16em; line-height: 1.15; color: #e0533f; }
+#zm-bar > span { margin-top: 2px; font-size: 12px; font-weight: 700; letter-spacing: .3em; text-transform: uppercase; color: #c9c7c2; }
 #zm-cross { top: 11%; --acc: #b5c45e; }
 .zm-mark.ico.down { background: rgba(120,20,16,.8); border-color: rgba(255,150,130,.5); color: #fff; animation: zm-down 1s ease-in-out infinite; }
 @keyframes zm-down { 50% { box-shadow: 0 0 12px rgba(224,83,63,.6); } }
@@ -394,7 +392,8 @@ export class ZombiesHud {
     const draw = () => {
       const left = Math.ceil((until - performance.now()) / 1000);
       if (left <= 0) { el.hidden = true; clearInterval(this.barTimer); return; }
-      el.innerHTML = `<div class="hd">${SHELL_ICON}<b>BARRAGE INCOMING</b>${SHELL_ICON}</div><div class="n">${left}</div><span>Get down in the trenches. Anyone up top when it lands is dead</span>`;
+      // (Owner, 2026-12-18: no icons, serious; the countdown on top, the title, the line under it as everywhere else.)
+      el.innerHTML = `<div class="n">${left}</div><b>BARRAGE INCOMING</b><span>Get into the trenches</span>`;
       el.hidden = this.overShown;
     };
     draw();
