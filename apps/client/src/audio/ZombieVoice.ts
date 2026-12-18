@@ -761,7 +761,7 @@ export const VOICE_TYPES: Record<string, VoiceType> = {
   // Runners: raw, bright, driven screams. They stand out over everything.
   // Runners (owner, rounds 4–5): a scream like nothing else on the map, a zombie tearing its vocal cords out: the torn
   // scream (SHRIEKS, A by default until the owner picks in the lab).
-  sprinter: { style: { rate: 1, drive: 0, lp: 12000, chest: 0, rattle: 0, creak: 0, reverse: 0, shriek: { v: SHRIEKS[0]!, level: 1 } }, rate: [0.9, 1.12], gain: 1.45, idle: 'shriek', near: 'shriek', every: [2.5, 4.5] },
+  sprinter: { style: { rate: 1, drive: 0, lp: 12000, chest: 0, rattle: 0, creak: 0, reverse: 0, shriek: { v: SHRIEKS[0]!, level: 1 } }, rate: [0.9, 1.12], gain: 1.16 /* owner 2026-12-19: 20% down from 1.45 */, idle: 'shriek', near: 'shriek', every: [2.5, 4.5] },
   // Lungers: tense snarls, sharper than a Shambler; a scream as they leap.
   lunger: { style: { rate: 1.05, drive: 0.35, lp: 5200, chest: 1, rattle: 0.1, creak: 0, reverse: 0, presence: 3.5 }, rate: [0.95, 1.05], gain: 1, idle: 'growl', near: 'growl', every: [4, 8] },
   // Crawlers: low and wet, mostly gurgle, close to the ground.
