@@ -561,11 +561,12 @@ function buildEmplacement(post: MgPostDef): THREE.Group {
   const courses = Math.round((ny1 - ny0) / 0.15);
   const ch = (ny1 - ny0) / courses;
   for (let r = 0; r < courses; r++) course(nx0, nx1, ny0 + r * ch, nz0, nz1, ch, false, r % 2 === 1);
-  // Cheek walls either side of the gun (owner, 2026-12-19: much beefier, and standing on the ground, not floating):
-  // big bags, two deep, built up from whatever is under each one (the parapet, the fire step, the trench floor) to well
-  // over the parapet; and two courses under the barrel at the front. Few, big pieces: less detail.
+  // Cheek walls either side of the gun (owner, 2026-12-19: much beefier bags, fat and tall, standing on the ground,
+  // not floating; the wall itself no higher than it was, so the gun's view stays clear): big bags, two deep, built up
+  // from whatever is under each one (the parapet, the fire step, the trench floor); and a course of them under the
+  // barrel at the front. Few, big pieces: less detail.
   const x = post.p[0], zf = post.p[2], top = post.feet;
-  const BAG_L = 0.5, BAG_H = 0.2, CHEEK_TOP = top + 0.6;
+  const BAG_L = 0.55, BAG_H = 0.3, CHEEK_TOP = top + 0.33;
   const bag = (cx: number, y: number, cz: number, l: number, d: number, alongZ: boolean) => {
     const mat = rnd() < 0.5 ? 'bag' : 'bagDk';
     const ry = (alongZ ? Math.PI / 2 : 0) + (rnd() - 0.5) * 0.08;
@@ -593,7 +594,7 @@ function buildEmplacement(post: MgPostDef): THREE.Group {
       }
     }
   }
-  for (let r = 0; r < 2; r++) course(x - 0.8, x + 0.8, top + r * 0.2, zf + 0.5, zf + 0.85, 0.2, false, r % 2 === 1);
+  course(x - 0.8, x + 0.8, top, zf + 0.5, zf + 0.88, 0.26, false, false);
   // The gunner's firing stand: four corner posts, plank facing on the three open sides, a duckboard deck.
   const [px0, py0, pz0, px1, py1, pz1] = post.platform;
   for (const cx of [px0 + 0.05, px1 - 0.05]) for (const cz of [pz0 + 0.05, pz1 - 0.05]) b.box('wood', 0.1, py1 - py0, 0.1, cx, (py0 + py1) / 2, cz);

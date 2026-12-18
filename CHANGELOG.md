@@ -49,8 +49,8 @@ On `main`, not yet on the playtest server.
   driven out through his hump, back, shoulders, arms and thighs. He twitches and jerks, and freezes like stop-motion,
   more so when he moves or attacks. Zombie Lab: Major line-up and skins.
 - Zombies: the machine guns are easy to get to: steps cut in the earth and revetted like the fire steps up to the
-  gunner's stand, every step walkable (no jumping); big, beefy sandbag walls either side, built up from the ground,
-  well over the parapet; the guns pushed forward so the stair stops short of the duckboards; or tap E from the trench floor
+  gunner's stand, every step walkable (no jumping); big, fat sandbags either side, built up from the ground (no
+  floating), no higher than before; the guns pushed forward so the stair stops short of the duckboards; or tap E from the trench floor
   behind it. Tap E to get off and you're back down behind it. The gunner really stands at the gun (it looks right to
   everyone else and to spectators).
 - Zombies: the generators and the exit posts have the map's own chunky lantern (on the generator, on top of the post)
