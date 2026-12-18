@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { FINALE, MAJOR_RIPPLE, ZOMBIE_STATS, ZState, groundHeight, readZSnap, type ZRec } from '@blockops/shared';
 import { Zombie, type ZombieKind } from '../render/zombies/Zombie.ts';
-import { Major } from '../render/zombies/Major.ts';
+import { Major, type MajorSkin } from '../render/zombies/Major.ts';
 import type { Effects } from '../render/Effects.ts';
 import { enableFlashlights, pointLights } from '../render/Flashlights.ts';
 import { VOICE_TYPES, rollRate, type DarkStyle, type ZPool } from '../audio/ZombieVoice.ts';
@@ -31,6 +31,8 @@ export interface ZombieSounds {
  */
 const QUAKE = { stir: 0.022, rise: 0.035, heave: 0.07, scream: 0.06, falloff: 22 } as const;
 const EMBER = 0xff5a2a;
+/** The Major's skin (render/zombies/Major.ts MAJOR_SKINS; the owner's pick). */
+const MAJOR_SKIN: MajorSkin = 'rot';
 
 /**
  * The Major's slam ripple (MAJOR_RIPPLE; owner, 2026-12-18: like a Minecraft slam): mud blocks laid out in rings round
@@ -173,7 +175,9 @@ export class ZombiesClient {
     const vt = VOICE_TYPES[kind] ?? VOICE_TYPES.shambler!;
     const v: View = { slot, seed, kind, z: null, boss: null, root: new THREE.Group(), x, y, zz: z, yaw, tx: x, ty: y, tz: z, tyaw: yaw, speed: 0, state, seen: 0, dead: false, vt: 0.5 + Math.random() * vt.every[1], st: Math.random(), bt: 1 + Math.random() * 3, rt: Math.random(), scream: null, spotted: false };
     if (kind === 'major') {
-      v.boss = new Major(hashSeed(seed), { weapon: this.phase2.has(slot) ? 'machete' : 'club' }); // (his mace: he throws it away for the machete)
+      // His look (owner, 2026-12-18): wrapped in chains, half his face torn away, his back spiked with rifles and bayonets;
+      // the mace (thrown away for the machete in his second phase). The seed only picks his coat. MAJOR_SKIN: his skin.
+      v.boss = new Major(hashSeed(seed), { weapon: this.phase2.has(slot) ? 'machete' : 'club', body: 'chains', head: 'torn', back: 'rifles', skin: MAJOR_SKIN });
       v.root = v.boss.root;
       // The finale's Major climbs out of the crater (his entrance); any other one roars as he comes.
       if (state === ZState.Rise && this.quake && this.quake.part <= 1) {

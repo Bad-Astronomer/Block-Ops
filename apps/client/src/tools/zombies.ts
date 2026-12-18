@@ -13,7 +13,7 @@ import { createSky } from '../render/Sky.ts';
 import { Effects } from '../render/Effects.ts';
 import { enableFlashlights, pointLights, setFlashlight } from '../render/Flashlights.ts';
 import { ZOMBIE_KINDS, Zombie, type ZombieKind } from '../render/zombies/Zombie.ts';
-import { MAJOR_BODIES, Major } from '../render/zombies/Major.ts';
+import { MAJOR_BODIES, MAJOR_SKINS, Major, type MajorSkin } from '../render/zombies/Major.ts';
 import { MenuMusic } from '../audio/MenuMusic.ts';
 
 const map = mapAt(MUDLINE, 'night');
@@ -245,6 +245,27 @@ lineupBtn.onclick = () => {
   lineupBtn.blur();
 };
 hordeBtn.after(lineupBtn);
+// (Console: __majorSkin(name) puts the finale's Major (chains, the torn half-face, the spiked back) in that skin alone
+// 5.5 m ahead; __majorSkins() all the skins side by side.)
+const skinNames = Object.keys(MAJOR_SKINS) as MajorSkin[];
+const showMajors = (skins: MajorSkin[], dist: number, gap: number) => {
+  for (const m of lineup) actors.remove(m.root);
+  lineup.length = 0;
+  scene.add(lineupLight);
+  const f = me.feet, fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
+  skins.forEach((skin, k) => {
+    const m = new Major(777, { body: 'chains', head: 'torn', back: 'rifles', weapon: 'club', coat: 0, skin });
+    const off = (k - (skins.length - 1) / 2) * gap;
+    m.root.position.set(f.x + fx * dist + rx * off, f.y, f.z + fz * dist + rz * off);
+    m.root.rotation.y = yaw + Math.PI + (skins.length === 1 ? 0.35 : 0);
+    m.update(0.016);
+    actors.add(m.root);
+    lineup.push(m);
+  });
+};
+const win = window as unknown as { __majorSkin: (s: MajorSkin) => void; __majorSkins: () => void };
+win.__majorSkin = (s) => showMajors([s], 5.5, 0);
+win.__majorSkins = () => showMajors(skinNames, 9, 3.6);
 // (Console: __majorOne(k) puts body k alone 5.5 m ahead, for a close look.)
 (window as unknown as { __majorOne: (k: number) => void }).__majorOne = (k: number) => {
   for (const m of lineup) actors.remove(m.root);

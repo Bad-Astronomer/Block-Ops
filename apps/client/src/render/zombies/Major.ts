@@ -15,9 +15,19 @@ import { buildBoxModel, skinBoxModel, type BoneDef, type BoxDef, type BoxModel, 
 
 // ---- palette -----------------------------------------------------------------------------------------------------
 const BRASS = 0x7a6532;
-const FLESH = 0x5f634f;
-const FLESH_DARK = 0x43453a;
-const VEIN = 0x2a2626;
+/**
+ * His skin (owner, 2026-12-18: the green looked generic): `rot` the old zombie green; `grave` cold blue-grey, a corpse
+ * left out in the rain; `bruise` livid purple-grey; `ash` charred grey with ember-red cracks for veins; `pallid` sick
+ * yellow-white, drained. base / dark (speckle) / vein.
+ */
+export const MAJOR_SKINS = {
+  rot: [0x5f634f, 0x43453a, 0x2a2626],
+  grave: [0x6c7479, 0x4a5156, 0x262a36],
+  bruise: [0x6b5862, 0x4a3a44, 0x2c1622],
+  ash: [0x57514d, 0x2f2b29, 0x8a2a10],
+  pallid: [0x9a9278, 0x6e6852, 0x52281e],
+} as const;
+export type MajorSkin = keyof typeof MAJOR_SKINS;
 const BLOOD = 0x4a0e0c;
 const BLOOD_DARK = 0x2c0807;
 const BONE_C = 0xb3a98a;
@@ -52,6 +62,7 @@ export interface MajorLook {
    * armour (riveted steel plates down his front), a butcher's apron, chains wrapped round him, or ammo bandoliers.
    */
   body: 'greatcoat' | 'armour' | 'apron' | 'chains' | 'bandolier';
+  skin: MajorSkin;
 }
 export const MAJOR_BODIES: MajorLook['body'][] = ['greatcoat', 'armour', 'apron', 'chains', 'bandolier'];
 export function rollMajorLook(seed: number): MajorLook {
@@ -59,7 +70,7 @@ export function rollMajorLook(seed: number): MajorLook {
   const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
   r(); r();
   const pick = <T,>(a: readonly T[]) => a[Math.floor(r() * a.length)]!;
-  const look: MajorLook = { coat: Math.floor(r() * COATS.length), weapon: pick(['club', 'spade', 'cleaver'] as const), head: pick(['cap', 'helmet', 'torn'] as const), back: pick(['flag', 'rifles', 'wire'] as const), body: 'greatcoat' };
+  const look: MajorLook = { coat: Math.floor(r() * COATS.length), weapon: pick(['club', 'spade', 'cleaver'] as const), head: pick(['cap', 'helmet', 'torn'] as const), back: pick(['flag', 'rifles', 'wire'] as const), body: 'greatcoat', skin: 'rot' };
   look.body = pick(MAJOR_BODIES);
   return look;
 }
@@ -73,12 +84,13 @@ const coatPaint = (c: Coat, mudBelow = true): FacePaint => (p, f, w, h) => {
   if (f === 'py' || f === 'ny') return;
   p.rect(0, 0, w, 1, c.edge, 0.05);
 };
-const flesh: FacePaint = (p, _f, w, h) => {
-  p.fill(FLESH, 0.1);
-  p.speckle(Math.floor(w * h * 0.1), FLESH_DARK);
+const fleshPaint = (skin: MajorSkin): FacePaint => (p, _f, w, h) => {
+  const [base, dark, vein] = MAJOR_SKINS[skin];
+  p.fill(base, 0.1);
+  p.speckle(Math.floor(w * h * 0.1), dark);
   for (let i = 0; i < Math.max(1, (w * h) / 60); i++) {
     const x = Math.floor(p.rnd() * w);
-    for (let y = Math.floor(p.rnd() * h), n = 0; n < 5 && y < h; n++, y++) p.px(x + (n % 2), y, VEIN); // veins
+    for (let y = Math.floor(p.rnd() * h), n = 0; n < 5 && y < h; n++, y++) p.px(x + (n % 2), y, vein); // veins
   }
   p.blots(Math.max(1, Math.floor(w * h / 50)), BLOOD, 2);
 };
@@ -180,7 +192,7 @@ const torsoGlow: FacePaint = (p, f, w) => {
   p.rect(cx - 1, 12, 2, 1, 0x808080, 0);
 };
 /** Head: gas-mask rubber over rotten flesh with round lenses — or (torn) half the mask ripped off, skull beneath. */
-const headPaint = (torn: boolean): FacePaint => (p, f, w, h) => {
+const headPaint = (torn: boolean, flesh: FacePaint): FacePaint => (p, f, w, h) => {
   const ly = Math.floor(h * 0.32);
   if (f === 'nz') {
     p.fill(RUBBER, 0.06);
@@ -266,6 +278,7 @@ const box = (bone: string, min: V3, max: V3, paint: FacePaint, glow?: FacePaint,
 const mirror = (b: BoxDef, bone: string): BoxDef => ({ ...b, bone, min: [-b.max[0], b.min[1], b.min[2]], max: [-b.min[0], b.max[1], b.max[2]] });
 
 function boxes(look: MajorLook): BoxDef[] {
+  const flesh = fleshPaint(look.skin);
   const c = COATS[look.coat] ?? COATS[0]!;
   const coat = (mud = true) => coatPaint(c, mud);
   const shinR = box('shinR', [0.2, 0.18, -0.24], [0.64, 0.74, 0.26], coat());
@@ -289,7 +302,7 @@ function boxes(look: MajorLook): BoxDef[] {
     box('torso', [-0.12, 2.05, -0.98], [0.12, 2.42, -0.66], rubber), // mask hose down the chest
     box('torso', [-0.16, 1.98, -1.0], [0.16, 2.14, -0.66], metal), // filter canister
     // Head sunk low and forward under the hump; the mask snout (gone with the torn half).
-    box('head', [-0.3, 2.3, -1.12], [0.3, 2.86, -0.56], headPaint(torn), headGlow(torn)),
+    box('head', [-0.3, 2.3, -1.12], [0.3, 2.86, -0.56], headPaint(torn, flesh), headGlow(torn)),
     torn ? box('head', [0.0, 2.36, -1.3], [0.13, 2.6, -1.1], rubber) : box('head', [-0.13, 2.36, -1.32], [0.13, 2.6, -1.1], rubber),
     // Left arm: long and thin, an epaulette, a claw-like hand round the lantern ring.
     box('armL', [-1.14, 1.58, -0.13], [-0.86, 2.56, 0.13], coat(false)),
@@ -436,7 +449,7 @@ const RIDGE: FacePaint = (p) => p.fill(0x3a3c38, 0.08);
 
 const models = new Map<string, BoxModel>();
 function model(look: MajorLook): BoxModel {
-  const key = `${look.coat}|${look.weapon}|${look.head}|${look.back}|${look.body}`;
+  const key = `${look.coat}|${look.weapon}|${look.head}|${look.back}|${look.body}|${look.skin}`;
   let m = models.get(key);
   if (!m) models.set(key, (m = buildBoxModel(BONES, boxes(look), 31)));
   return m;
