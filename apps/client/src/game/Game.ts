@@ -73,7 +73,7 @@ import { Acoustics } from '../audio/Acoustics.ts';
 import { MenuMusic } from '../audio/MenuMusic.ts';
 import { Viewmodel } from '../render/Viewmodel.ts';
 import { Finale } from './Finale.ts';
-import { FIN_QUIET, FIN_BOSS, FIN_EXTRACT } from '@blockops/shared';
+import { FIN_QUIET, FIN_BOSS } from '@blockops/shared';
 import { FirstPersonArms } from '../render/character/FirstPersonArms.ts';
 import { defaultSkinTexture } from '../render/character/DefaultSkins.ts';
 import { OPTIC_BODY_LAYER, captureScene, lensActive } from '../render/Optics.ts';
@@ -1002,7 +1002,8 @@ export class Game {
     net.onZOver = (m) => this.zhud.onOver(m);
     net.onZFin = (m) => {
       this.zfinale?.onFin(m);
-      this.bossFight(m[0] === FIN_BOSS || m[0] === FIN_EXTRACT);
+      // (Fades out when the Major dies: owner, 2026-12-18.)
+      this.bossFight(m[0] === FIN_BOSS);
     };
     net.onZHeli = (m) => this.zfinale?.onHeliMsg(m);
     net.onZWin = (m) => {
@@ -1383,7 +1384,7 @@ export class Game {
     return this.losFn;
   }
 
-  /** The Major's theme on (from its opening) or off. Respects the music level. */
+  /** The Major's theme on (from its opening) or off (a slow fade). Respects the music level. */
   private bossFight(on: boolean) {
     on = on && this.settings.musicVolume > 0;
     if (on && !this.bossOn) {
@@ -1391,7 +1392,7 @@ export class Game {
       this.bossMusic.restart();
     }
     this.bossOn = on;
-    this.bossMusic.setPlaying(on);
+    this.bossMusic.setPlaying(on, 4);
   }
   private bossOn = false;
 

@@ -226,14 +226,14 @@ export class MenuMusic {
     if (this.ctx) this.nextTime = this.ctx.currentTime + 0.1;
   }
 
-  /** Fade in / out (menu shown / match started). Safe to call often. */
-  setPlaying(on: boolean) {
+  /** Fade in / out (menu shown / match started). Safe to call often. `fadeOut`: how long the fade out takes (s). */
+  setPlaying(on: boolean, fadeOut = 1) {
     if (on === this.playing) return;
     if (on && !this.init()) return; // audio not unlocked yet: try again later
     this.playing = on;
     const c = this.ctx!;
     this.out!.gain.cancelScheduledValues(c.currentTime);
-    this.out!.gain.setTargetAtTime(on ? this.volume * 0.9 : 0, c.currentTime, on ? 0.6 : 0.35);
+    this.out!.gain.setTargetAtTime(on ? this.volume * 0.9 : 0, c.currentTime, on ? 0.6 : 0.35 * fadeOut);
     if (on && this.timer === undefined) {
       this.nextTime = c.currentTime + 0.1;
       this.timer = setInterval(() => this.schedule(), 25);
@@ -245,7 +245,7 @@ export class MenuMusic {
           clearInterval(this.timer);
           this.timer = undefined;
         }
-      }, 1600);
+      }, 1600 * fadeOut);
     }
   }
 
