@@ -387,7 +387,10 @@ function boxes(look: MajorLook): BoxDef[] {
     box('pelvis', [0.04, 0.6, -0.48], [0.76, 1.14, -0.38], coat()),
     box('pelvis', [0.68, 0.58, -0.4], [0.78, 1.14, 0.4], coat()),
     box('pelvis', [-0.78, 0.58, -0.4], [-0.68, 1.14, 0.4], coat()),
-    box('coatB', [-0.76, 0.45, 0.38], [0.76, 1.3, 0.48], coat()),
+    // The back tail, split up the middle like the front (owner, 2026-12-18: from behind one panel hid both legs): a
+    // flap over each thigh, a gap between them.
+    box('coatB', [-0.76, 0.74, 0.38], [-0.13, 1.3, 0.48], coat()),
+    box('coatB', [0.13, 0.74, 0.38], [0.76, 1.3, 0.48], coat()),
     // Torso: narrow belly, huge chest, and a hump of shoulders that rises above the head.
     box('torso', [-0.7, 1.5, -0.5], [0.7, 2.0, 0.46], coat(false)),
     box('torso', [-1.0, 1.95, -0.66], [1.0, 2.8, 0.56], torsoPaint(c), torsoGlow),
