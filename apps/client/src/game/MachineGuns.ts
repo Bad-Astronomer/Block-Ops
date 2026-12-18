@@ -562,9 +562,9 @@ function buildEmplacement(post: MgPostDef): THREE.Group {
   const ch = (ny1 - ny0) / courses;
   for (let r = 0; r < courses; r++) course(nx0, nx1, ny0 + r * ch, nz0, nz1, ch, false, r % 2 === 1);
   // Cheek walls either side of the gun (owner, 2026-12-19: much beefier bags, fat and tall, standing on the ground,
-  // not floating; the wall itself no higher than it was, so the gun's view stays clear): big bags, two deep, built up
-  // from whatever is under each one (the parapet, the fire step, the trench floor); and a course of them under the
-  // barrel at the front. Few, big pieces: less detail.
+  // not floating; the wall itself no higher than it was, so the gun's view stays clear): a course of big bags, two
+  // deep, on plain earth that goes down to whatever is under it (the parapet, the fire step, the trench floor); and a
+  // course of them under the barrel at the front. Few, big pieces: less detail.
   const x = post.p[0], zf = post.p[2], top = post.feet;
   const BAG_L = 0.55, BAG_H = 0.3, CHEEK_TOP = top + 0.33;
   const bag = (cx: number, y: number, cz: number, l: number, d: number, alongZ: boolean) => {
@@ -585,12 +585,10 @@ function buildEmplacement(post: MgPostDef): THREE.Group {
         let g = Infinity;
         for (const dz of [-l / 2 + 0.03, 0, l / 2 - 0.03]) for (const dx of [-d / 2, d / 2]) g = Math.min(g, groundHeight(cx + dx, cz + dz));
         g = Math.max(g, -2);
-        const rows = Math.max(1, Math.round((CHEEK_TOP - g) / BAG_H));
-        const h = (CHEEK_TOP - g) / rows;
-        for (let r = 0; r < rows; r++) {
-          const stagger = r % 2 ? l * 0.25 : 0;
-          bag(cx, g + r * h, cz + stagger, l - 0.03, d, true);
-        }
+        // Only the top course is bags (owner, 2026-12-19); under it, plain earth down to the ground, like the trench wall.
+        const bagY = CHEEK_TOP - BAG_H;
+        if (bagY - g > 0.02) b.box('mud', d + 0.02, bagY - g, l + 0.005, cx, (g + bagY) / 2, cz);
+        bag(cx, Math.max(g, bagY), cz, l - 0.03, d, true);
       }
     }
   }
