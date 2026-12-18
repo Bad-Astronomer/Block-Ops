@@ -523,7 +523,8 @@ mirrored(() => {
   // Dead trees and stumps
   for (const [x, z, h] of [[-30, -21, 9], [-17, -22, 7], [-4, -16, 8.5], [7.5, -17, 6], [17, -14, 10], [30, -21, 8], [-17.5, -17.5, 7.5], [-9, -9, 6.5]] as const)
     deadTree(x, z, h);
-  for (const [x, z] of [[-30.5, -16], [-2, -11], [11, -21], [20, -20], [-15, -14]] as const) {
+  // (No stump at (11, −21) any more: it stood right in front of the east machine gun, owner 2026-12-18.)
+  for (const [x, z] of [[-30.5, -16], [-2, -11], [20, -20], [-15, -14]] as const) {
     ext(x - 0.25, x + 0.25, 0, 0.8, z - 0.25, z + 0.25, 'wood', C.deadwood, { hidden: true });
     prop(rand(x, z) < 0.5 ? 'graveyard/trunk-long' : 'graveyard/trunk', x, 0, z, rand(z, x) * 360, 1.8);
   }
