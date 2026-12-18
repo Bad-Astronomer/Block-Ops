@@ -496,8 +496,15 @@ export class ZombiesClient {
       v.boss?.act('coil');
       this.say(v, 'growl', null, 90, 0.8);
     } else if (type === 22) {
-      // The second phase's spin: one full turn with the machete out.
+      // The second phase's spin: one full turn with the machete out, mud thrown up in a ring round him as he goes.
       v.boss?.act('spin');
+      setTimeout(() => {
+        if (v.dead) return;
+        for (let k = 0; k < 8; k++) {
+          const a = (k / 8) * Math.PI * 2;
+          this.effects.cubeBurst(this.tmp.set(v.x + Math.sin(a) * 2.6, v.y + 0.2, v.zz + Math.cos(a) * 2.6), MUD, 0.9);
+        }
+      }, 700);
       this.sounds?.majorSlash(v.x, v.y + 2.5, v.zz, this.distTo(v.x, v.y, v.zz), true);
       this.say(v, VOICE_TYPES[v.kind]?.near ?? 'growl', null, 20);
     } else if (type === 21) {

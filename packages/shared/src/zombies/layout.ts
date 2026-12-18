@@ -943,7 +943,7 @@ export const MAJOR_RIPPLE = { speed: 8, width: 1.6, range: 11, dmg: 30, below: 1
  * (`speed`) and attacks twice as often (`cool`). His blows become a wide `slash` (an arc in front of him) and, every
  * other time, a three-cut `combo` (`gap` s apart) that leaves him catching his breath (`breath` s: the time to punish
  * him). From `lunge.min`-`lunge.max` m away he coils (`tell` s) and leaps at you, cutting down as he lands. The ripple
- * slam stays, much rarer (`rippleEvery`; owner 2026-12-19: fewer slams). Every third blow is a `spin` (owner,
+ * slam stays, much rarer (`rippleEvery`; owner 2026-12-19: fewer slams). Every other blow is a `spin` (owner,
  * 2026-12-19): one full turn with the machete held out, all round him. The horde holds off `hordePause` s after the
  * change. Damage per [range m, half arc (rad), hurt]. ('zmajor' [3, slot]: the change; 'zev' 18 combo cut, 19
  * catching breath, 20 coiling, 21 the landing cut, 22 the spin.)

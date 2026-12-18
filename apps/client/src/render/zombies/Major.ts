@@ -573,7 +573,7 @@ const RISE_DEPTH = 3.4;
 const clamp01 = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x);
 const smooth = (x: number) => { x = clamp01(x); return x * x * (3 - 2 * x); };
 /** The spin's wind-up (the tell), the turn itself, and the whole move (s). The turn's middle lands on the blow. */
-const SPIN_WIND = 0.55, SPIN_TURN = 0.45, SPIN_TIME = SPIN_WIND + SPIN_TURN + 0.3;
+const SPIN_WIND = 0.5, SPIN_TURN = 0.75, SPIN_TIME = SPIN_WIND + SPIN_TURN + 0.35;
 const bump = (t: number, a: number, b: number, c: number) => (t < a ? smooth(t / a) : t < b ? 1 : 1 - smooth((t - b) / (c - b)));
 
 export class Major {
@@ -720,6 +720,7 @@ export class Major {
     // Stop-motion: the pose holds for a few frames, then snaps on (not while dying or climbing out).
     if (this.deathT < 0 && this.riseT >= this.riseFor) {
       const busy = this.speed > 0.4 || this.slashT < 1.3 || this.spinT < SPIN_TIME || this.slamT < SLAM_TIME || this.swingT < SWING_TIME;
+      if (this.spinT < SPIN_TIME) this.freezeLeft = 0; // (no stop-motion through his spin: it has to read)
       if (this.freezeLeft > 0) {
         this.freezeLeft -= dt;
         return;
@@ -868,14 +869,18 @@ export class Major {
       const wind = t < SPIN_WIND ? smooth(t / SPIN_WIND) : 1 - smooth((t - SPIN_WIND) / 0.12);
       const p = clamp01((t - SPIN_WIND) / SPIN_TURN);
       const out = t < SPIN_WIND ? 0 : t < SPIN_WIND + SPIN_TURN ? smooth(clamp01((t - SPIN_WIND) / 0.1)) : 1 - smooth((t - SPIN_WIND - SPIN_TURN) / 0.3);
-      this.tilt.rotation.y = -Math.PI * 2 * smooth(p);
-      B.pelvis!.position.y -= 0.25 * wind + 0.12 * out;
-      r('legR', 0.45 * wind, 0, -0.2 * out); r('shinR', -0.8 * wind);
-      r('legL', 0.25 * wind, 0, 0.2 * out); r('shinL', -0.5 * wind);
-      r('torso', -0.3 * wind - 0.1 * out, 0.7 * wind);
-      r('armR', 1.1 * wind + 1.55 * out, 1.2 * wind, 0.5 * wind + 1.2 * out);
-      r('foreR', 0.4 * wind);
-      r('armL', 0.4 * out, 0, -1.0 * out);
+      // (Eased in and out, but most of the turn at full speed: one clear, whole revolution.)
+      const turn = p - Math.sin(Math.PI * 2 * p) / (Math.PI * 2);
+      this.tilt.rotation.y = -Math.PI * 2 * turn;
+      B.pelvis!.position.y -= 0.3 * wind + 0.15 * out;
+      r('legR', 0.5 * wind, 0, -0.25 * out); r('shinR', -0.9 * wind);
+      r('legL', 0.3 * wind, 0, 0.25 * out); r('shinL', -0.6 * wind);
+      r('torso', -0.35 * wind - 0.15 * out, 0.9 * wind, -0.2 * out);
+      // The machete: drawn far back across his body, then held straight out to the side, level, through the turn.
+      r('armR', 1.2 * wind + 1.57 * out, 1.4 * wind, 0.6 * wind + 1.5 * out);
+      r('foreR', 0.5 * wind);
+      r('armL', 0.5 * out, 0, -1.3 * out);
+      r('head', 0, -0.4 * out);
     } else if (this.spinT < SPIN_TIME + 0.1) this.tilt.rotation.y = 0;
     // Catching his breath after the combo: hunched, heaving, the blade hanging (the time to punish him).
     if (this.pantT < 2) {

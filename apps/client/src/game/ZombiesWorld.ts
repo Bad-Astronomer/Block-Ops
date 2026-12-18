@@ -881,6 +881,9 @@ function buildWire(boxes: readonly number[], low: ReadonlySet<number>, bridge: R
     const yaw = alongX ? 0 : Math.PI / 2;
     const at = (t: number) => ({ x: alongX ? x0 + (x1 - x0) * t : (x0 + x1) / 2, z: alongX ? (z0 + z1) / 2 : z0 + (z1 - z0) * t });
     if (bridge.has(run)) {
+      // (Not round the collapse in the bunker's roof, owner 2026-12-19: its edges aren't a bridge. Its collider stays:
+      // it keeps the Major from walking into the hole.)
+      if (Math.max(Math.abs(x0), Math.abs(x1)) < 4.6 && Math.max(Math.abs(z0), Math.abs(z1)) < 1.6) continue;
       // Handrail: a post every ~1.2 m and a rail on top.
       const n = Math.max(1, Math.round(len / 1.2));
       for (let k = 0; k <= n; k++) { const p = at(k / n); rails.push({ x: p.x, y: y0, z: p.z, len: 0.08, yaw, h: 1, roll: 0 }); }

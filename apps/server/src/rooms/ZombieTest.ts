@@ -104,7 +104,14 @@ const LATE_STEP = 2;
  * which of the dead it shoots: `near`–`far` m from the nearest player (never the ones already on someone, never
  * the Major), within `reach` m of the helicopter; how fast it settles to land (m/s).
  */
-const HELI = { speed: 16, r: 17, h: 15, turn: 0.22, burst: 3.5, pause: 5, rate: 9, dmg: 70, near: 10, far: 30, reach: 55, descend: 7 } as const;
+const HELI = { speed: 16, r: 17, h: 15, turn: 0.22, burst: 4, pause: 1.2, rate: 9, dmg: 70, near: 10, far: 30, reach: 55, descend: 7 } as const;
+/**
+ * The helicopter's fodder (owner, 2026-12-19: it should keep firing out there, it's doing a lot): a few of the dead
+ * standing about out in the deep mud on the flanks, far from the fight, there to be cut down by the door gun when
+ * nothing's near the players (panic, and hope). Up to `n` at once, a new one every `every` s, `x` from the middle
+ * (both flanks), `z` along no-man's-land.
+ */
+const FODDER = { n: 7, every: 1.4, x: [20, 29], z: [-21, 4] } as const;
 /** The finale's horde: spawned this many a second until FINALE.horde have come, then this many a second for good. */
 const FIN_RATE = 2.5, FIN_TRICKLE = 0.6;
 /**
@@ -494,6 +501,7 @@ export class ZombieTest {
     this.fin = FIN_NONE;
     this.finT = 0;
     this.finMajor = -1;
+    this.fodder?.clear();
     this.majorIn = 0;
     this.majorBlows = 0;
     this.comboQ.length = 0;
@@ -702,7 +710,7 @@ export class ZombieTest {
     for (let e = 0; e < h.evCount; e++) {
       const i = h.evId[e]!, type = h.evType[e];
       // (The Major's second phase: every third blow is his spin, zev 22, so clients play it from the wind-up.)
-      if (type === ZEvent.Swipe) this.host.broadcast('zev', [i === this.finMajor && this.majorIn === 5 && (this.majorBlows + 1) % 3 === 0 ? 22 : 1, i]);
+      if (type === ZEvent.Swipe) this.host.broadcast('zev', [i === this.finMajor && this.majorIn === 5 && (this.majorBlows + 1) % 2 === 0 ? 22 : 1, i]);
       else if (type === ZEvent.Lunge) this.host.broadcast('zev', [3, i]);
       else if (type === ZEvent.Hit) {
         const t = this.tgt[h.evArg[e]!];
@@ -1910,8 +1918,9 @@ export class ZombieTest {
     for (let i = 0; i < h.cap; i++) {
       const st = h.state[i];
       if (st !== ZState.Chase) continue;
-      // Never the Major (owner, 2026-12-18: he'd vanish and a fresh one climb out across the map, at his usual health).
-      if (ZOMBIE_STATS[h.kind[i]!]!.id === 'major') continue;
+      // Never the Major (owner, 2026-12-18: he'd vanish and a fresh one climb out across the map, at his usual health),
+      // nor the ones that stand their ground (the barrage's decoys, the helicopter's fodder).
+      if (ZOMBIE_STATS[h.kind[i]!]!.id === 'major' || h.hold[i]) continue;
       const node = h.node[i]!;
       const d = node >= 0 ? h.flow.dist[node]! : Infinity;
       if (d < this.bestDist[i]! - 2) { this.bestDist[i] = d; this.sinceProgress[i] = 0; }
@@ -2078,7 +2087,7 @@ export class ZombieTest {
     if (nd >= 0 && this.northShut) this.openGate(nd); // (and the bunker's north door again, to get to it)
     this.host.broadcast('zfin', this.finMsg());
     this.host.broadcast('zfog', [3]); // the gas clears
-    this.host.notice(`${p ? p.name + ' got through' : 'Got through'} on the telephone. Extraction is coming. Get up top by the crater`);
+    this.host.notice(`${p ? p.name + ' got through' : 'Got through'} on the telephone. Chopper inbound. Get up top for extraction`);
   }
 
   private tickFinale(dt: number) {
@@ -2150,6 +2159,7 @@ export class ZombieTest {
       if (this.spawnAround(t, finKind(), 14, 34)) this.finSpawned++;
     }
     if (this.finSpawnT < 0) this.finSpawnT = 0;
+    this.tickFodder(dt);
     this.tickHeli(dt);
   }
 
@@ -2286,7 +2296,30 @@ export class ZombieTest {
     }
   }
 
-  /** One round from the door gun: the nearest of the outer horde to the helicopter (or the mud near one, now and then). */
+  private fodder = new Set<number>();
+  private fodderT = 0;
+  /** The helicopter's fodder (FODDER): kept topped up out in the deep mud while it's here. */
+  private tickFodder(dt: number) {
+    const h = this.horde;
+    for (const i of this.fodder) if (h.state[i] === ZState.Free || h.state[i] === ZState.Dead || !h.hold[i]) this.fodder.delete(i);
+    if (!this.heli || this.fin >= FIN_WON) return;
+    if ((this.fodderT -= dt) > 0 || this.fodder.size >= FODDER.n) return;
+    this.fodderT = FODDER.every;
+    const nav = h.nav;
+    for (let tries = 0; tries < 8; tries++) {
+      const x = (Math.random() < 0.5 ? -1 : 1) * (FODDER.x[0] + Math.random() * (FODDER.x[1] - FODDER.x[0]));
+      const z = FODDER.z[0] + Math.random() * (FODDER.z[1] - FODDER.z[0]);
+      const k = nav.nodeAt(x, z, 0, 1.5, 1.5);
+      if (k < 0 || !this.isSurface[k]) continue;
+      if (this.spawnAt(finKind() === 'crawler' ? 'crawler' : 'shambler', nav.px[k]!, nav.py[k]!, nav.pz[k]!, true)) this.fodder.add(this.lastSpawn);
+      return;
+    }
+  }
+
+  /**
+   * One round from the door gun: the nearest of the outer horde to the helicopter (or the mud near one, now and then);
+   * with none of those about (or now and then anyway), one of its fodder out in the deep mud.
+   */
   private doorGunRound(hl: NonNullable<ZombieTest['heli']>) {
     const h = this.horde;
     let best = -1, bestD: number = HELI.reach;
@@ -2295,9 +2328,17 @@ export class ZombieTest {
       if (st === ZState.Free || st === ZState.Dead || st === ZState.Rise || i === this.finMajor || h.underground(i)) continue;
       let near = Infinity;
       for (const t of this.tgt) near = Math.min(near, Math.hypot(t.x - h.x[i]!, t.z - h.z[i]!));
-      if (near < HELI.near || near > HELI.far) continue;
+      if (h.hold[i] || near < HELI.near || near > HELI.far) continue;
       const d = Math.hypot(h.x[i]! - hl.x, h.y[i]! - hl.y, h.z[i]! - hl.z);
       if (d < bestD) { bestD = d; best = i; }
+    }
+    if (best < 0 || Math.random() < 0.3) {
+      let fd = Infinity;
+      for (const i of this.fodder) {
+        if (h.state[i] === ZState.Free || h.state[i] === ZState.Dead || h.state[i] === ZState.Rise) continue;
+        const d = Math.hypot(h.x[i]! - hl.x, h.z[i]! - hl.z);
+        if (d < fd) { fd = d; best = i; }
+      }
     }
     if (best < 0) return;
     const x = h.x[best]!, y = h.y[best]!, z = h.z[best]!;
@@ -2504,13 +2545,16 @@ export class ZombieTest {
     }
   }
 
-  /** The second phase's blows, in turn: a wide slash, the first cut of three, the spin (all round him). */
+  /**
+   * The second phase's blows, in turn (owner, 2026-12-19: more spins): a wide slash, the spin, the first cut of three,
+   * the spin (all round him).
+   */
   private majorSlash(i: number) {
     const P = MAJOR_P2;
     this.majorBlows++;
-    const m = this.majorBlows % 3;
+    const m = this.majorBlows % 4;
     if (m === 1) this.arcHit(i, P.slash.range, P.slash.half, P.slash.dmg, true);
-    else if (m === 0) this.arcHit(i, P.spin.range, Math.PI, P.spin.dmg, true);
+    else if (m === 0 || m === 2) this.arcHit(i, P.spin.range, Math.PI, P.spin.dmg, true);
     else {
       this.arcHit(i, P.combo.range, P.combo.half, P.combo.dmg, true);
       this.comboQ.push({ t: P.combo.gap, k: 2 }, { t: P.combo.gap * 2, k: 3 });

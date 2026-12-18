@@ -402,12 +402,12 @@ export class Hud {
     this.hitmarker.classList.toggle('head', head);
   }
 
-  flashToast(text: string, head = false) {
+  flashToast(text: string, head = false, ms = 700) {
     this.toast.textContent = text;
     this.toast.classList.toggle('head', head);
     this.toast.classList.add('show');
     clearTimeout(this.toastTimer);
-    this.toastTimer = window.setTimeout(() => this.toast.classList.remove('show'), 700);
+    this.toastTimer = window.setTimeout(() => this.toast.classList.remove('show'), ms);
   }
 
   setMode(mode: 'menu' | 'practice' | 'online') {

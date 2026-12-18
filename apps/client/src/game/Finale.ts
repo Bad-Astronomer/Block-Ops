@@ -403,7 +403,7 @@ export class Finale {
       return { x: (b[0] + b[3]) / 2, y: b[4] + 0.9, z: (b[2] + b[5]) / 2, label: 'GENERATOR' };
     }
     if (this.stage === FIN_PHONE) return { x: FINALE.phone.p[0], y: FINALE.phone.p[1] + 0.6, z: FINALE.phone.p[2], label: 'TELEPHONE' };
-    if (this.stage === FIN_QUIET) return { x: 0, y: 0.6, z: -3, label: 'CRATER' };
+    if (this.stage === FIN_QUIET) return { x: 0, y: 0.6, z: -3, label: 'EXTRACTION' };
     if (this.stage === FIN_EXTRACT && this.heli) {
       const [x, z] = FINALE.land;
       return { x, y: groundHeight(x, z) + 2.6, z, label: 'HELICOPTER' };
@@ -708,26 +708,15 @@ function buildHeli(): HeliParts {
   b.box(M.visor, 0.04, 0.06, 0.18, 0.94, 1.83, 0.05);
   b.box(M.crew, 0.5, 0.18, 0.18, 1.0, 1.24, 0.05); // thighs out over the sill
   b.box(M.crew, 0.14, 0.45, 0.16, 1.22, 1.0, 0.05); // shins
-  b.box(M.crew, 0.12, 0.12, 0.42, 1.04, 1.55, -0.15); // arms out to the gun
   b.into(tilt);
-  // The door gun on its pintle (turns to its target).
+  // The door gun's pivot (turns to its target): no gun drawn any more (owner, 2026-12-19: barely visible; the rounds
+  // coming out of the dark doorway are enough). Its muzzle is still where they start.
   const gun = new THREE.Group();
   gun.position.copy(GUN_AT);
   gun.rotation.y = -Math.PI / 2;
   tilt.add(gun);
   const gunTilt = new THREE.Group();
   gun.add(gunTilt);
-  const gb = new ModelBuilder();
-  gb.cyl(M.steel, 0.03, 0.03, 0.35, 0, -0.2, 0, 'y', 8);
-  gb.rbox(M.black, 0.12, 0.14, 0.55, 0.03, 0, 0.02, -0.15);
-  for (let k = 0; k < 6; k++) {
-    const a = (k / 6) * Math.PI * 2;
-    gb.cyl(M.black, 0.012, 0.012, 0.65, Math.cos(a) * 0.035, 0.02 + Math.sin(a) * 0.035, -0.7, 'z', 5);
-  }
-  gb.cyl(M.steelLt, 0.05, 0.05, 0.05, 0, 0.02, -0.55, 'z', 10);
-  gb.box(M.oliveDk, 0.16, 0.2, 0.18, -0.13, 0.0, -0.1); // the ammo can
-  gb.box(M.black, 0.03, 0.12, 0.04, 0, -0.06, 0.1); // the spade grips
-  gb.into(gunTilt);
   // Main rotor: the hub and four blades (with droop), and a faint blur disc for the speed.
   const rotor = new THREE.Group();
   rotor.position.set(0, 3.7, 0.15);

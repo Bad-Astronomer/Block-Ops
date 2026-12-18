@@ -69,12 +69,18 @@ On `main`, not yet on the playtest server.
   untouched). The ammo crate has one fixed spot on each front line (the middle, beside the middle comm trench, about
   as far from both corner barricades), with a soft baked light round it like the generator's lamp; the bunker's crate
   has the same.
-- **Zombies: the Major's second phase**: fewer ground slams (every 28 s, not 15), and a new move: every third blow is a
-  spin slash, one full turn with the machete out after a crouched wind-up, hitting all round him (Zombie Lab: Major 2:
-  spin slash).
+- **Zombies: the Major's second phase**: fewer ground slams (every 28 s, not 15), and a new move: every other blow is
+  a spin slash, a crouched wind-up, then one full, unmistakable turn with the machete held straight out, mud thrown
+  up in a ring, hitting all round him (Zombie Lab: Major 2: spin slash).
+- **Zombies: the helicopter keeps firing** out in the distance the whole time it's up: a few of the dead stand about out
+  in the deep mud on the flanks just to be cut down by the door gun when nothing's near you. Its gun isn't drawn any
+  more (the rounds come out of its dark doorway).
+- Zombies: after the call: CHOPPER INBOUND, "Shelling has stopped. Get up top for extraction"; the marker says
+  EXTRACTION. "Air support is here" (and the call, and the Major's death) stay up on screen longer.
 - Zombies: no crawlers from wave VI on (they were a pain from the machine guns); the Major's fight still has them.
 - Zombies: the bunker's crate stands against the north face of the rubble up through the collapse, facing the north
-  door (hard to miss on the way through), its light baked; no handrail round the collapse up top.
+  door (hard to miss on the way through), its light baked; no handrail drawn round the collapse up top (its edge still
+  keeps the Major out of the hole).
 - Zombies: the field telephone is bigger and off to the left of the lantern, with no chest or mug crowding it, its
   line flat along the table's back edge and down its leg; it rings like an army
   field set: a harsh call buzzer in short bursts, not a house phone's bells (in the sound lab: Field telephone).

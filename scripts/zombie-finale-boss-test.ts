@@ -30,7 +30,7 @@ const rippleAt: number[][] = [];
 // The second phase: the change ('zmajor' 3), then combo cuts (18), catching breath (19), the lunge (20) and its landing (21).
 const p2: Record<number, number> = {};
 let changed = false;
-room.onMessage('zev', (m: number[]) => { if (m[0] === 16) slams++; if (m[0] === 17) { ripples++; rippleAt.push(m.slice(2)); } if (m[0]! >= 18 && m[0]! <= 21) p2[m[0]!] = (p2[m[0]!] ?? 0) + 1; });
+room.onMessage('zev', (m: number[]) => { if (m[0] === 16) slams++; if (m[0] === 17) { ripples++; rippleAt.push(m.slice(2)); } if (m[0]! >= 18 && m[0]! <= 22) p2[m[0]!] = (p2[m[0]!] ?? 0) + 1; });
 room.onMessage('zmajor', (m: number[]) => { if (m[0] === 3) { changed = true; log('the Major changes to the machete'); } });
 room.onMessage('notice', (t: string) => log(`notice "${t}"`));
 room.onMessage('cmdres', (m: unknown) => log(`cmdres ${JSON.stringify(m)}`));
@@ -85,6 +85,7 @@ check(changed, 'at half his health: the second phase');
 await wait(25);
 check((p2[20] ?? 0) > 0 && (p2[21] ?? 0) > 0, `he lunges at us and lands cutting (${p2[20] ?? 0} lunges, ${p2[21] ?? 0} landings)`);
 check((p2[18] ?? 0) >= 2 && (p2[19] ?? 0) > 0, `the three-cut combo and catching his breath (${p2[18] ?? 0} cuts, ${p2[19] ?? 0} breathers)`);
+check((p2[22] ?? 0) > 0, `he spins, machete out (${p2[22] ?? 0} spins)`);
 const killedAt = Date.now();
 room.send('zclear');
 for (let i = 0; i < 60 && fin !== 5; i++) await wait(0.25);

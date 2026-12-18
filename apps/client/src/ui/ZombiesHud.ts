@@ -145,7 +145,7 @@ const OBJECTIVE_BANNERS: Record<number, string> = {
   1: 'START THE GENERATOR<small>IT OPENS THE BUNKER DOORS</small>',
   3: 'START THE GENERATOR<small>IT POWERS THE FIELD TELEPHONE</small>',
   4: 'CALL FOR EXTRACTION<small>CRANK THE FIELD TELEPHONE</small>',
-  5: 'COMMS SENT<small>EXTRACTION IS COMING</small>',
+  5: 'CHOPPER INBOUND<small>SHELLING HAS STOPPED. GET UP TOP FOR EXTRACTION</small>',
   6: 'THE MAJOR<small>KILL HIM</small>',
   7: 'EXTRACTION<small>GET TO THE HELICOPTER</small>',
 };
@@ -198,7 +198,7 @@ export class ZombiesHud {
       const card: Record<number, string> = {
         3: '<span class="obj">START THE GENERATOR<small>In the command dugout. It powers the field telephone</small></span>',
         4: '<span class="obj">CRANK THE FIELD TELEPHONE<small>In the command dugout. Call for extraction</small></span>',
-        5: `<span class="obj">EXTRACTION IN <b>${left}</b><small>Get up top by the crater</small></span>`,
+        5: `<span class="obj">CHOPPER INBOUND <b>${left}</b><small>The shelling has stopped. Get up top for extraction</small></span>`,
         6: '<span class="obj">KILL THE MAJOR<small>Air support is on its way</small></span>',
         7: '<span class="obj">GET TO THE HELICOPTER<small>Everyone standing has to be aboard</small></span>',
       };
