@@ -6,7 +6,7 @@ import { MAP_GROUPS, RAPIER, WIRE_GROUPS, createMapWorld } from '../physics/worl
 import { NAV_DROP, NAV_JUMP, NavGrid } from '../nav/NavGrid.ts';
 import type { Block, MapDef } from '../map.ts';
 import { MUDLINE_LIP_WIRE, MUDLINE_LIP_WIRE_BRIDGE } from './mudlineWire.ts';
-import { MUDLINE } from '../maps/mudline.ts';
+import { MUDLINE, fireRow, FRONT_BRIDGES } from '../maps/mudline.ts';
 import { PLAYER } from '../constants.ts';
 
 const PLAYER_EYE = PLAYER.standEye;
@@ -310,10 +310,10 @@ const mirrorNorth = (g: GateDef): GateDef => ({ ...g, id: g.id + '-north', done:
 export const MUDLINE_ZOMBIES: ZombiesLayout = {
   gates: [
     ...commGates,
-    exitWire(-22, 24, 1, false), exitWire(-9, 24, 2), exitWire(8, 25, 3), exitWire(21, 25, 4, false),
+    exitWire(-23, 25, 1, false), exitWire(-10, 25, 2), exitWire(8, 25, 3), exitWire(21, 25, 4, false), // (mirrored pairs since 2026-12-18)
     // Saps from the ends of the front line out to the MG nests, and the nests' own ways out.
     // (Owner, 2026-12-16: the ways on to the bunker cost 2,000: the saps lead there through the cross tunnel.)
-    { id: 'sap-west', kind: 'sandbags', prompt: 'Clear the sandbags', done: 'opened the west sap', cost: 2000, box: [-28, -2, 22.35, -26, 0, 22.65] },
+    { id: 'sap-west', kind: 'sandbags', prompt: 'Clear the sandbags', done: 'opened the west sap', cost: 2000, box: [-28, -2, 20.35, -26, 0, 20.65] },
     { id: 'sap-east', kind: 'sandbags', prompt: 'Clear the sandbags', done: 'opened the east sap', cost: 2000, box: [26, -2, 20.35, 28, 0, 20.65] },
     { id: 'nest-west', kind: 'wire', prompt: '', done: '', cost: 0, fixed: true, box: [-22.6, -1.4, 11, -21.4, 0.6, 13] },
     { id: 'nest-east', kind: 'wire', prompt: '', done: '', cost: 0, fixed: true, box: [21.4, -1.4, 11, 22.6, 0.6, 13] },
@@ -330,7 +330,7 @@ export const MUDLINE_ZOMBIES: ZombiesLayout = {
     // The north side (the mirror of the south), played after the Crossing (owner, 2026-12-16): the two middle exits
     // can be cut there too, dearer (1,500); the outer two stay wired shut.
     ...[1, 2, 3, 4].map((n) => {
-      const g = mirrorNorth(exitWire([-22, -9, 8, 21][n - 1]!, [24, 24, 25, 25][n - 1]!, n, n === 2 || n === 3));
+      const g = mirrorNorth(exitWire([-23, -10, 8, 21][n - 1]!, 25, n, n === 2 || n === 3));
       return g.kind === 'exit' ? { ...g, cost: 1500 } : g;
     }),
     mirrorNorth({ id: 'nest-west', kind: 'wire', prompt: '', done: '', cost: 0, fixed: true, box: [-22.6, -1.4, 11, -21.4, 0.6, 13] }),
@@ -346,38 +346,38 @@ export const MUDLINE_ZOMBIES: ZombiesLayout = {
     { x: 5, z: 41, y: 0, ground: 1 },
     // Front line: a fortress (owner, 2026-12-15): no barricades along its lip, only one at each end (west and east,
     // by the saps). The dead break in there and come along the line; the exit gates are the other ways in.
-    { x: -24.5, z: 24, y: 0, ground: -1 }, // (on the corner's solid ground: the map fills in a metre of fire step for it)
+    { x: -25, z: 23, y: 0, ground: -1 }, // (the east corner's mirror)
     { x: 25, z: 23, y: 0, ground: -1 },
     // The north side: the front line's two corners, mirrored (owner, 2026-12-16: after the Crossing the fight moves
     // there, and the dead only ever come in at a barricade). The north spawn trench has none (owner, 2026-12-17: the
     // dead come only from the south now, and NORTH_FLANKS keeps them off the ground behind the front line).
-    { x: -24.5, z: -24, y: 0, ground: 1 },
+    { x: -25, z: -23, y: 0, ground: 1 },
     { x: 25, z: -23, y: 0, ground: 1 },
   ],
   // Front line, against the back wall beside each comm trench's mouth: west, middle, east. One is picked per game.
   ammoCrates: [
-    { p: [-16.9, -2, 27.42], yaw: 0 },
-    { p: [-2.6, -2, 27.42], yaw: 0 },
+    { p: [-9.8, -2, 27.42], yaw: 0 }, // (the east one's mirror, beside the west comm trench's mouth)
+    { p: [-2.6, -2, 26.42], yaw: 0 }, // (the middle bay is a forward one since 2026-12-18: its back wall at 27)
     { p: [9.8, -2, 27.42], yaw: 0 },
     // The north front line (owner, 2026-12-16): the crate moves here when the south is sealed.
-    { p: [-16.9, -2, -27.42], yaw: Math.PI, north: true },
-    { p: [-2.6, -2, -27.42], yaw: Math.PI, north: true },
+    { p: [-9.8, -2, -27.42], yaw: Math.PI, north: true },
+    { p: [-2.6, -2, -26.42], yaw: Math.PI, north: true },
     { p: [9.8, -2, -27.42], yaw: Math.PI, north: true },
   ],
   wallBuys: [
     // The south (waves I to V; owner, 2026-12-18: out of the comm trenches and on to the front line, only two guns):
     // the BX Bullpup and the Breacher on the front line's back wall, in the bays either side of the middle comm trench.
     // Rifles 1,500, shotguns 2,000. (No Service: pistols never run dry, owner round 7.)
-    { weapon: 'bx', cost: 1500, p: [-9, -0.9, 26.98], yaw: 0 },
-    { weapon: 'breacher', cost: 2000, p: [3.5, -0.9, 26.98], yaw: 0 },
+    { weapon: 'bx', cost: 1500, p: [-4.5, -0.9, 26.98], yaw: 0 },
+    { weapon: 'breacher', cost: 2000, p: [4.5, -0.9, 26.98], yaw: 0 },
     // The Twins (owner, 2026-12-16): on the bunker's north wall beside the iron door, so the whole squad passes them
     // in the Crossing (and they're out of reach until the generator opens the bunker). Endless ammo, like every pistol.
     // Free from 2026-12-17 (owner): with the med pack under them, the reward for getting through wave V.
     { weapon: 'twins', cost: 0, p: [-3.2, -2.9, -5.98], yaw: Math.PI },
     // The north side (owner, 2026-12-18): the big guns on the north front line's back wall, the R4, the KV-47 and the
     // Auto-12, the one shotgun (the Major's fight is at mid range: get in close and his slams will have you).
-    { weapon: 'r4', cost: 1500, p: [-9, -0.9, -26.98], yaw: Math.PI },
-    { weapon: 'kv47', cost: 1500, p: [3.5, -0.9, -26.98], yaw: Math.PI },
+    { weapon: 'r4', cost: 1500, p: [-4.5, -0.9, -26.98], yaw: Math.PI },
+    { weapon: 'kv47', cost: 1500, p: [4.5, -0.9, -26.98], yaw: Math.PI },
     { weapon: 'auto12', cost: 2000, p: [20.5, -0.9, -27.98], yaw: Math.PI },
   ],
 };
@@ -479,7 +479,10 @@ export const MG_WIRE_GAP = 2.1;
 // (Owner, 2026-12-18: pushed forward till the steps are clear of the duckboards down the trench's middle: the stand on
 // the fire step's front half, the nest over the trench's edge into the parapet. `F`: the stand's front edge. The
 // gunner's body can't go further forward: the earth's edge is at fr + 1, and their feet are below it.)
-export const MG_POSTS: readonly MgPostDef[] = ([[-13, -25], [-2.35, -25], [12.7, -24]] as const).map(([x, fr]) => {
+// (Owner, 2026-12-18: two guns, not three: the middle one went (too strong, right by the tunnel), and the front line
+// was made symmetric, so the west gun is the east one's mirror: both in forward bays, as far out as the line goes,
+// each beside its comm trench's mouth.)
+export const MG_POSTS: readonly MgPostDef[] = ([[-12.7, -24], [12.7, -24]] as const).map(([x, fr]) => {
   const F = fr + 0.5;
   return {
     p: [x, MG_PLATFORM_TOP + PLAYER_EYE - 0.36, F + 1.15] as [number, number, number],
@@ -500,7 +503,7 @@ export const MG_POSTS: readonly MgPostDef[] = ([[-13, -25], [-2.35, -25], [12.7,
  * behind it (the comm trenches, the north spawn trench). Solid for everyone. Boxes [x0, y0, z0, x1, y1, z1].
  */
 export const NORTH_FLANKS: readonly (readonly [number, number, number, number, number, number])[] = [
-  [-36, -0.5, -27.4, -29.9, 1.5, -26.6],
+  [-36, -0.5, -25.9, -29.9, 1.5, -25.1], // (the east one's mirror since 2026-12-18)
   [29.9, -0.5, -25.9, 36, 1.5, -25.1],
 ];
 /**
@@ -508,8 +511,8 @@ export const NORTH_FLANKS: readonly (readonly [number, number, number, number, n
  * no-man's-land end over the fire step: the dead walked over the bridges (the lip wire only stops players). Mudline's
  * FRONT_BRIDGES (x) and the bay's fire-step row there.
  */
-export const NORTH_BRIDGE_BLOCKS: readonly (readonly [number, number, number, number, number, number])[] = [-15, -4.5, 4, 15].map((x) => {
-  const fr = Math.floor((x + 30) / 6) % 2 === 0 ? -25 : -24;
+export const NORTH_BRIDGE_BLOCKS: readonly (readonly [number, number, number, number, number, number])[] = FRONT_BRIDGES.map((x) => {
+  const fr = fireRow(x);
   return [x - 0.75, 0, fr + 0.5, x + 0.75, 1.5, fr + 1] as const;
 });
 

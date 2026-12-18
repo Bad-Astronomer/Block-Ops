@@ -1,7 +1,7 @@
 /**
  * Zombies: the end-of-wave barrage and the generator objective on a dev server (owner, 2026-12-16).
  * One scripted player in a private Zombies room (dev points; dev zclear ends a wave, zpower readies the generator):
- *   - in wave 1 exit 2 is cut (open); up top, the wave is cleared (barrage warning);
+ *   - in wave 1 exit 2 is cut (it goes in shut) and tapped open; up top, the wave is cleared (barrage warning);
  *   "down" (default): back down in the trench before it lands: alive, the gate shut after it and staying shut in the
  *     break; the generator made ready holds the break; the tunnel, the generator started: the next wave in 10 s.
  *   "up": stays up top: killed by the barrage (and, alone, the line falls).
@@ -72,12 +72,13 @@ await holdE('middle comm gate');
 await walk(0, 29.3);
 await holdE('middle front gate');
 await walk(0, 27);
-await walk(-8, 26.2);
-await walk(-8, 23.7);
+await walk(-9, 26.2);
+await walk(-9, 24.7);
 for (let i = 0; i < 40 && lastWave < 1; i++) await wait(0.5);
-await holdE('exit 2 in the wave (cut, open)');
-await walk(-8, 21.5);
-await walk(-8, 17);
+await holdE('exit 2 in the wave (cut: it goes in shut)');
+await tapE('exit 2: open it');
+await walk(-9, 21.5);
+await walk(-9, 17);
 log(`up top at y ${pos.y.toFixed(1)}`);
 room.send('zclear');
 await wait(1.5);
@@ -87,8 +88,8 @@ if (mode === 'up') {
   log('done');
   process.exit(0);
 }
-await walk(-8, 21.5);
-await walk(-8, 25.6);
+await walk(-9, 21.5);
+await walk(-9, 25.6);
 log(`back down at y ${pos.y.toFixed(1)}`);
 await wait(8);
 await tapE('exit 2 in the break (should stay shut)');
@@ -97,7 +98,7 @@ await wait(1);
 const held = breakLeft;
 await wait(5);
 log(`break clock ${held} s, 5 s later ${breakLeft} s (should be the same)`);
-await walk(-8, 26.2);
+await walk(-9, 26.2);
 await walk(0, 27);
 await walk(0, 22.3);
 await holdE('tunnel barricade');

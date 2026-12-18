@@ -178,8 +178,12 @@ for (const x of COMMS) {
 // Neighbouring bays step back / forward by only 1 m, so they overlap by 2 m and join directly (no dog-legs).
 /** Width of a bay's floor (not counting the fire step). */
 const LINE_W = 3;
-/** z of the fire-step row for the bay containing x. */
-const fireRow = (x: number) => (Math.floor((x + 30) / 6) % 2 === 0 ? -25 : -24);
+/**
+ * z of the fire-step row for the bay containing x. Symmetric about x = 0 (owner, 2026-12-18: the west half the mirror
+ * of the east, so the two machine guns sit alike): bays out from the middle, 6 m each, forward (−24) and back (−25) in
+ * turn, the two middle ones forward (one 12 m bay).
+ */
+export const fireRow = (x: number) => ((x >= 0 ? Math.floor(x / 6) : Math.floor((-x - 1e-6) / 6)) % 2 === 0 ? -24 : -25);
 for (let k = 0; k < 10; k++) {
   const x0 = -30 + 6 * k;
   const fr = fireRow(x0);
@@ -187,11 +191,9 @@ for (let k = 0; k < 10; k++) {
   carve(x0, x0 + 6, fr, fr + 1, { lo: STEP, hi: undefined, s: 'mud', c: C.mudDark });
 }
 // Exits over the top (2 m wide): from the trench floor up through the fire-step row into no-man's-land.
-const EXITS = [-22, -9, 8, 21];
+const EXITS = [-23, -10, 8, 21]; // (mirrored pairs: [−23, −21] / [21, 23], [−10, −8] / [8, 10])
 for (const x of EXITS) stairs(x, fireRow(x), 0, 1, FLOOR, 4);
-// Solid ground at the west corner (owner, 2026-12-16): the first metre of the second bay's fire step filled in, so the
-// lip between the sap and that bay is 3 m wide, room for the corner barricade (Zombies) to stand on it, like the east one.
-carve(-24, -23, fireRow(-24), fireRow(-24) + 1, { lo: 0, hi: undefined });
+// (The west corner is the east one's mirror since 2026-12-18: no filled-in fire step needed for its barricade.)
 
 // ── Saps + MG nests at both ends of the front line
 for (const sx of [-1, 1]) {
@@ -418,7 +420,7 @@ function lantern(x: number, y: number, z: number, intensity = 1.4, range = 5) {
  * underneath, so the trench below stays walkable. Bots and zombies find them on their own (the nav grid is built from
  * the colliders).
  */
-const FRONT_BRIDGES = [-15, -4.5, 4, 15]; // mid-bay, away from the exits, the tunnel landing, the traverses and the saps
+export const FRONT_BRIDGES = [-15, -4, 4, 15]; // mid-bay, away from the exits, the tunnel landing, the traverses and the saps
 const BRIDGE_W = 1.2;
 /** A bridge running along Z (across a trench that runs along X). */
 function bridgeZ(cx: number, z0: number, z1: number) {
@@ -484,8 +486,8 @@ mirrored(() => {
     const x0 = -30 + 6 * k;
     const fr = fireRow(x0);
     // Gaps: the exits, the tunnel landing, and the traverse ends (where the next bay's trench is)
-    // (also a gap at each far corner, where Zombies has its barricades: x −24.4 and 25)
-    const gaps = [[-28, -23.1], [23.8, 28], ...EXITS.map((e) => [e, e + 2]), ...FRONT_BRIDGES.map((b) => [b - BRIDGE_W / 2 - 0.1, b + BRIDGE_W / 2 + 0.1]), [-2, 2]].sort((p, q) => p[0]! - q[0]!);
+    // (also a gap at each far corner, where Zombies has its barricades: x −25 and 25)
+    const gaps = [[-28, -23.8], [23.8, 28], ...EXITS.map((e) => [e, e + 2]), ...FRONT_BRIDGES.map((b) => [b - BRIDGE_W / 2 - 0.1, b + BRIDGE_W / 2 + 0.1]), [-2, 2]].sort((p, q) => p[0]! - q[0]!);
     let a = x0;
     for (const [g0, g1] of gaps as [number, number][]) {
       if (g1 <= a || g0 >= x0 + 6) continue;

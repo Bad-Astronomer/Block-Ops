@@ -4,7 +4,7 @@
  * readies the generator in the first break):
  *   - opens the way to the generator (the tunnel barricade costs 2,000), starts it, goes through the bunker north;
  *   - the south is sealed: the ammo crate moves north (a north spot, free again);
- *   - repairs the middle machine gun on the north front line (750) from the trench floor behind it, gets on it (up on
+ *   - repairs the east machine gun on the north front line (750) from the trench floor behind it, gets on it (up on
  *     its platform), holds the trigger out over no-man's-land until it locks up too hot, waits for it to cool, gets off;
  *   - opens the middle north comm trench (1,500), the door on to the spawn trench (6,000) and the west comm trench
  *     (2,500: dearer each time);
@@ -89,7 +89,7 @@ async function walk(x: number, z: number, max = 15) {
 async function holdE(label: string, s = 0.8) { log(`hold E ${s}s: ${label}`); useUntil = Date.now() + s * 1000; await wait(s + 0.4); }
 const gun = (i: number) => ({ ok: mg[1 + i * 6], gunner: mg[2 + i * 6], heat: mg[3 + i * 6], over: mg[4 + i * 6] });
 const check = (what: string, ok: boolean) => log(`${ok ? 'PASS' : 'FAIL'}  ${what}`);
-// The middle gun: on the trench floor behind its step.
+// The east gun (gun 1): on the trench floor behind its steps.
 const G = MG_POSTS[1]!;
 const behindGun = { x: G.seat[0], z: G.steps[0]![2] - 0.6 }; // (on the trench floor behind its steps)
 
@@ -122,7 +122,7 @@ for (let i = 0; i < 40 && !sealed; i++) await wait(0.5);
 await wait(0.5);
 check('the crate moved north', !!MUDLINE_ZOMBIES.ammoCrates[crate]?.north);
 check('the guns can be fixed now', mg[0] === 1);
-// Up the north tunnel to the front line, then behind the middle gun.
+// Up the north tunnel to the front line, then behind the east gun.
 await walk(0, -19.5);
 await walk(0, -23.5);
 await walk(0, -26.5);

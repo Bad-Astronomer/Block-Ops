@@ -79,8 +79,8 @@ await walk(0, 27);
 for (let i = 0; i < 120 && !fighting; i++) await wait(0.5);
 log(`wave on: ${fighting}`);
 await walk(-5.2, 25.2); // (round the ammo box at x −6.6)
-await walk(-8, 25.0);
-await walk(-8, 23.2); // (up the stairs to the wire)
+await walk(-9, 25.6);
+await walk(-9, 24.2); // (up the stairs to the wire)
 yaw = 0; pitch = 0;
 await wait(0.2);
 await holdE('cut exit-2 and set its gate');
@@ -89,8 +89,8 @@ await holdE('open it', 0.15);
 await wait(0.3);
 check('a tap opens it', open());
 // Up the stairs and out.
-await walk(-8, 23.6);
-await walk(-8, 20.2);
+await walk(-9, 24.6);
+await walk(-9, 20.2);
 check(`up top (feet ${pos.y.toFixed(1)})`, pos.y > -0.6);
 // Shut it behind you from outside.
 yaw = Math.PI; pitch = -0.3;
@@ -113,8 +113,8 @@ check('it opens while the shells come', open());
 await wait(2.5);
 const held = new Map([...lastPos].filter(([k]) => (seenAt.get(k) ?? 0) >= barrageAt - 200).map(([k, p]) => [k, { ...p }]));
 // Back down the stairs into the trench.
-await walk(-8, 23.6);
-await walk(-8, 26.5);
+await walk(-9, 24.6);
+await walk(-9, 26.5);
 check(`back down in the trench (feet ${pos.y.toFixed(1)})`, pos.y < -1.5);
 // The shells land (8 s from the warning) and the gate shuts.
 for (let i = 0; i < 140 && open(); i++) await wait(0.1);

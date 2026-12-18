@@ -62,6 +62,11 @@ On `main`, not yet on the playtest server.
   there (the Major's fight is at mid range). The BX does a touch less to the dead than the KV-47 and the R4 (30 a round
   against 32 and 36). Whoever dies on the north side comes back with the next wave in the side room off the tunnel by
   the bunker's north door (a lantern on the ammo box there), keeping the Twins if they had them.
+- **Mudline: the front lines are symmetric** (both sides, so Team Deathmatch too): the west half of each front line
+  is now the mirror of the east, with its bays, exits, bridges and corner. Zombies: two machine guns, not three (the
+  middle one, by the tunnel, was too strong): the west one is the east one's mirror, in a forward bay by its comm
+  trench, as far out as the line goes. The crates and wall guns moved to match (Bullpup and Breacher either side of the
+  middle comm trench in the south; R4 and KV-47 in the north).
 - Zombies: a second ammo crate in the bunker by its south door, chained shut until the telephone gets through. Both
   crates are one baked mesh set (vertex colours, shared geometry): two draw calls and ~2k triangles for one in view.
 - Zombies: objectives always show: off screen, their marker sits on the edge of the screen with an arrow to turn to

@@ -896,6 +896,13 @@ Owner, 2026-12-16 (the break and the surface):
     the BX Bullpup and the Breacher. The north front line has the R4, the KV-47 and the Auto-12. No SMG buy anywhere.
     Rifles 1,500, shotguns 2,000. The BX hits the dead a touch softer than the KV-47 and the R4
     (`ZOMBIE_GUN_MUL_BY_ID.bx` 0.94: 30 a round against 32 and 36; TDM untouched).
+102. Owner, 2026-12-18 (the machine guns unbalanced: the east one perfect, the middle one "almost OP", the west one too
+    far back in its trench): **the front lines are symmetric about x = 0** (Mudline's `fireRow`, both lines, TDM too):
+    the east half kept as it was, the west half its mirror (bays, exits −23 / −10, bridges ±4 / ±15, the corner
+    barricade at x −25, the north flank). **Two guns**: the middle one is gone; the west one (−12.7) mirrors the east
+    one (12.7), each in a forward bay beside its comm trench's mouth. The west crate spot moved to −9.8 (the east one's
+    mirror) and the middle one to the forward middle bay's back wall; the wall guns sit at ±4.5 either side of the
+    middle comm trench (BX / Breacher south, R4 / KV-47 north). Mudline rebaked, wire regenerated.
 71. **No way up during the break.** An exit gate can't be opened between waves ("The way up stays shut between
     waves"); closing one still works. The surface is only ever reached during a wave, under the guns. (Setting a new
     gate in the break is allowed since decision 89.)

@@ -81,8 +81,8 @@ await tapE('Breacher (should do nothing)');
 await holdE('Breacher (should buy)');
 pitch = 0;
 await walk(0, 26);
-await walk(-8, 26.2);
-await walk(-8, 23.7);
+await walk(-9, 26.2);
+await walk(-9, 24.7);
 // A gate can be set between waves, and goes in shut; it only opens during a wave (owner, 2026-12-16 / 2026-12-17).
 const check = (what: string, ok: boolean) => log(`${ok ? 'PASS' : 'FAIL'}  ${what}`);
 // The break after wave 1 (the first one is too short to get here): clear the wave.
@@ -101,18 +101,18 @@ room.send('zready');
 for (let i = 0; i < 80 && !fighting; i++) await wait(0.5);
 await tapE('exit 2: open it (wave on)');
 check('open in the wave', exitsOpen !== 0);
-await walk(-8, 25.6); // a step back on the floor: the open gate swings back into the trench
+await walk(-8.4, 25.3); // a step back on the floor (clear of the west crate's reach): the open gate swings back into the trench
 await tapE('exit 2: close it (a tap, from the floor)');
 check('shut again', exitsOpen === 0);
 await tapE('exit 2: open it again');
-await walk(-8, 23.7);
+await walk(-9, 24.7);
 // Up through the gate and back down.
-await walk(-8, 21.5);
-await walk(-8, 17);
+await walk(-9, 21.5);
+await walk(-9, 17);
 log(`up top at y ${pos.y.toFixed(1)}`);
 await wait(1.5);
-await walk(-8, 21.5);
-await walk(-8, 25.5);
+await walk(-9, 21.5);
+await walk(-9, 25.5);
 log(`back down at y ${pos.y.toFixed(1)}`);
 await wait(1);
 log('done');
