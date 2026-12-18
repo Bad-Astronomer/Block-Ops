@@ -869,11 +869,13 @@ Owner, 2026-12-16 (the break and the surface):
     the Twins, at their height (was a chest on the floor under them): pressed steel painted pale, the door swung open
     with a red cross inside and out, shelves of bandages and brown bottles, a clip rack of stims (yours is the one that
     goes), tins and a field dressing.
-99. Owner, 2026-12-18: **the machine-gun nests, easier to get on and out of the way** (getting to the gun took too
-    many steps, and its crate step stood in the narrow trench): the crate step is gone and the gunner's stand is no
-    deeper than the fire step it stands on, so the trench floor is clear. Tap E anywhere on the trench floor behind the
-    gun (2.4 m from the seat) and you're on it; tap E again and you're back down on the floor behind it (`MG_POSTS.off`),
-    not left up on the stand. Downed on it, you drop to the floor behind it, where you can be picked up.
+99. Owner, 2026-12-18: **the machine-gun nests, easy to get on** (you had to jump onto the fire step and then
+    awkwardly again onto the gunner's stand: "no novice player is gonna be able to do that"): the gunner now stands on
+    the fire step itself (−1.2), up one walkable ammo-crate step (0.4 m) from the floor, so you just walk up, no
+    jumping (each under the 0.45 m step-up). The gun stays where it was; on it, your view and its rounds go from the
+    old stand's eye height (`MG_POSTS.eye`, "visual trickery"), so it sees over the wire and shoots as before. Tap E
+    anywhere on the trench floor behind the gun (2.4 m from the seat) and you're on it; tap E again and you're back down
+    on the floor behind it (`MG_POSTS.off`). Downed on it, you drop to the floor behind it, where you can be picked up.
 71. **No way up during the break.** An exit gate can't be opened between waves ("The way up stays shut between
     waves"); closing one still works. The surface is only ever reached during a wave, under the guns. (Setting a new
     gate in the break is allowed since decision 89.)

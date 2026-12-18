@@ -413,8 +413,8 @@ function buildGun(post: MgPostDef): MgParts {
 /**
  * The dug-in post round a gun (world space; the gun faces +z): the nest (sandbags filling the fire step's front edge up
  * to the parapet, under the tripod's back leg), low cheek walls of bags either side of the gun and a course under its
- * barrel, and behind it the gunner's timber firing stand on the fire step (corner posts, plank facing, a duckboard
- * deck; no step: you tap E from the trench floor to get on, owner 2026-12-18).
+ * barrel, and behind it the gunner's timber stand (the fire step's height: corner posts, plank facing, a duckboard
+ * deck) with two ammo crates in front to step up on (owner 2026-12-18: walk up, no jumping).
  */
 function buildEmplacement(post: MgPostDef): THREE.Group {
   const g = new THREE.Group();
@@ -481,9 +481,16 @@ function buildEmplacement(post: MgPostDef): THREE.Group {
   const deck = Math.max(1, Math.round((pz1 - pz0) / 0.16));
   for (let k = 0; k < deck; k++) b.box(k % 2 ? 'plank' : 'crate', px1 - px0 + 0.06, 0.035, (pz1 - pz0) / deck - 0.035, (px0 + px1) / 2, py1 + 0.017, pz0 + (k + 0.5) * ((pz1 - pz0) / deck));
   for (const cx of [px0 + 0.12, px1 - 0.12]) b.box('crateDk', 0.06, 0.03, pz1 - pz0, cx, py1 + 0.045, (pz0 + pz1) / 2); // the deck's battens
-  // A stencilled number on the stand's face (which gun this is, as the step's crate had).
-  b.box('stencil', 0.09, 0.07, 0.006, (px0 + px1) / 2 - 0.06, py0 + 0.9, pz0 - 0.03);
-  b.box('stencil', 0.05, 0.07, 0.006, (px0 + px1) / 2 + 0.06, py0 + 0.9, pz0 - 0.03);
+  // The step up to it: two ammo crates side by side (walkable: 0.4 m), battens, rope handles, stencilled numbers.
+  const [sx0, sy0, sz0, sx1, sy1, sz1] = post.step;
+  for (const [cx0, cx1] of [[sx0, (sx0 + sx1) / 2], [(sx0 + sx1) / 2, sx1]] as const) {
+    const cx = (cx0 + cx1) / 2, cy = (sy0 + sy1) / 2, cz = (sz0 + sz1) / 2;
+    b.box('crate', cx1 - cx0 - 0.03, sy1 - sy0 - 0.02, sz1 - sz0 - 0.03, cx, cy, cz, 0, (rnd() - 0.5) * 0.05, 0);
+    for (const ex of [cx0 + 0.035, cx1 - 0.035]) b.box('crateDk', 0.04, sy1 - sy0, sz1 - sz0, ex, cy, cz);
+    b.box('crateDk', cx1 - cx0, 0.035, sz1 - sz0, cx, sy1 - 0.017, cz); // lid
+    b.box('stencil', 0.07, 0.06, 0.006, cx - 0.04, cy + 0.04, sz0 - 0.003);
+    b.box('stencil', 0.04, 0.06, 0.006, cx + 0.05, cy + 0.04, sz0 - 0.003);
+  }
   b.into(g);
   return g;
 }

@@ -163,7 +163,7 @@ export const FIRE_STEPS: readonly (readonly [number, number, number, number, num
 /** Zombies-only solid map pieces (the fire steps) added to a physics world: the server's, the client's, the nav's. */
 export function addZombieMapPieces(world: RAPIER.World): RAPIER.RigidBody {
   const body = world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
-  for (const [x0, y0, z0, x1, y1, z1] of [...FIRE_STEPS, GENERATOR.box, FINALE.gen.box, ...MG_POSTS.flatMap((m) => [m.platform, m.nest]), ...NORTH_FLANKS, ...NORTH_BRIDGE_BLOCKS]) {
+  for (const [x0, y0, z0, x1, y1, z1] of [...FIRE_STEPS, GENERATOR.box, FINALE.gen.box, ...MG_POSTS.flatMap((m) => [m.platform, m.step, m.nest]), ...NORTH_FLANKS, ...NORTH_BRIDGE_BLOCKS]) {
     world.createCollider(
       RAPIER.ColliderDesc.cuboid((x1 - x0) / 2, (y1 - y0) / 2, (z1 - z0) / 2).setTranslation((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2).setFriction(0).setCollisionGroups(MAP_GROUPS),
       body,
@@ -418,10 +418,16 @@ export interface MgPostDef {
   feet: number;
   /** Where you land when you get off it (feet): the trench floor right behind it. */
   off: [number, number, number];
-  /** Solid boxes [x0, y0, z0, x1, y1, z1]: the gunner's platform (a timber stand on the fire step, no deeper than it:
-   *  nothing sticks out into the trench), and the nest (sandbags filling the fire step's front edge up to the
-   *  parapet's top, under the tripod's back leg). */
+  /**
+   * The gunner's eye height (y) on it: their view and the gun's line of fire (they stand lower than this, on the fire
+   * step; the camera and the rounds go from here: owner 2026-12-18, "visual trickery").
+   */
+  eye: number;
+  /** Solid boxes [x0, y0, z0, x1, y1, z1]: the gunner's stand (the fire step's height, filled in under the gun), the
+   *  low crate step in front of it (walkable: under STEP_HEIGHT), and the nest (sandbags filling the fire step's front
+   *  edge up to the parapet's top, under the tripod's back leg). */
   platform: Box6;
+  step: Box6;
   nest: Box6;
 }
 type Box6 = [number, number, number, number, number, number];
@@ -434,22 +440,30 @@ type Box6 = [number, number, number, number, number, number];
  * cut away round each gun, the client's wire drawing: MG_WIRE_GAP); the gun is 0.36 m under the eye, 1 m ahead, its
  * tripod's three feet all on one level sandbag top (the parapet's 0.3 m, and the nest filled up to it behind).
  */
+/** Where the gun's sights are as if the gunner stood this high (the old raised stand: the gun's height and view). */
 const MG_PLATFORM_TOP = -0.5;
+/** Where the gunner really stands: the fire step's top (−1.2), up one walkable crate step (−1.6) from the floor (−2). */
+const MG_STAND_TOP = -1.2;
+const MG_STEP_TOP = -1.6;
 const PARAPET_TOP = 0.3;
 /** Half the width (m) of the gap cut in the wire coils in front of each gun. */
 export const MG_WIRE_GAP = 2.1;
 /*
- * Getting on and off (owner, 2026-12-18: it took too many steps, and its crate step stood in the narrow trench): no
- * step any more and the stand no deeper than the fire step, so the trench floor is clear; tap E on the trench floor
- * behind it and you're on it (MG.reach), tap E again and you're back down on the floor behind it (`off`).
+ * Getting on and off (owner, 2026-12-18: you couldn't climb it without jumping twice, nobody new would manage it): the
+ * gunner stands on the fire step, one walkable crate step (0.4 m) up from the trench floor and the fire step another
+ * 0.4 (both under the step-up height: you just walk up). The gun stays where it was; on it, your view and its rounds
+ * go from the old stand's eye height (`eye`), so it sees and shoots as before. Tap E (from the floor behind it too)
+ * and you're on it; tap E again and you're back down on the floor behind it (`off`).
  */
 export const MG_POSTS: readonly MgPostDef[] = ([[-13, -25], [-2.35, -25], [12.7, -24]] as const).map(([x, fr]) => ({
   p: [x, MG_PLATFORM_TOP + PLAYER_EYE - 0.36, fr + 1.15] as [number, number, number],
   yaw: Math.PI,
-  seat: [x, MG_PLATFORM_TOP, fr + 0.15] as [number, number, number], // (as far forward as a body goes: the nest's bags start at +0.5)
-  off: [x, -2, fr - 0.9] as [number, number, number],
+  seat: [x, MG_STAND_TOP, fr + 0.15] as [number, number, number], // (as far forward as a body goes: the nest's bags start at +0.5)
+  off: [x, -2, fr - 1.0] as [number, number, number],
+  eye: MG_PLATFORM_TOP + PLAYER_EYE,
   feet: PARAPET_TOP,
-  platform: [x - 0.6, -2, fr, x + 0.6, MG_PLATFORM_TOP, fr + 0.5] as Box6,
+  platform: [x - 0.6, -2, fr, x + 0.6, MG_STAND_TOP, fr + 0.5] as Box6,
+  step: [x - 0.55, -2, fr - 0.45, x + 0.55, MG_STEP_TOP, fr] as Box6,
   nest: [x - 0.7, -2, fr + 0.5, x + 0.7, PARAPET_TOP, fr + 1] as Box6, // (down to the floor: the middle one stands half over the tunnel landing)
 }));
 

@@ -73,7 +73,7 @@ import { Acoustics } from '../audio/Acoustics.ts';
 import { MenuMusic } from '../audio/MenuMusic.ts';
 import { Viewmodel } from '../render/Viewmodel.ts';
 import { Finale } from './Finale.ts';
-import { FIN_QUIET, FIN_BOSS, FINALE, MAJOR_P2, type ZResults } from '@blockops/shared';
+import { FIN_QUIET, FIN_BOSS, FINALE, MAJOR_P2, MG_POSTS, type ZResults } from '@blockops/shared';
 /** After the Major's scream, this long (s) of nothing before his theme hits. */
 const BOSS_MUSIC_PAUSE = 0.6;
 import { FirstPersonArms } from '../render/character/FirstPersonArms.ts';
@@ -266,6 +266,8 @@ export class Game {
   private zMgMarks = Array.from({ length: 3 }, () => ({ x: 0, y: 0, z: 0, ready: false }));
   /** The machine gun you're on (−1: none), this frame. */
   private onMg = -1;
+  /** The camera's lift on a machine gun (eased: getting on and off isn't a jump cut). */
+  private mgLift = 0;
   /** Your arms on a machine gun (world camera) and its grips this frame. */
   private readonly mgArms = new FirstPersonArms(defaultSkinTexture('swat'));
   private readonly mgGripL = new THREE.Vector3();
@@ -2243,6 +2245,10 @@ export class Game {
     this.camera.position.y -= Math.sin(Math.min(1, this.landDip * 6) * Math.PI) * this.landDip;
     this.mudSink += ((this.inMud ? DEEP_MUD.sink : 0) - this.mudSink) * Math.min(1, frameDt * 4);
     this.camera.position.y -= this.mudSink;
+    // On a machine gun: your view from its sights (you stand lower, on the fire step: MG_POSTS.eye), eased up and down.
+    const mgLift = this.onMg >= 0 ? Math.max(0, MG_POSTS[this.onMg]!.eye - this.camera.position.y) : 0;
+    this.mgLift += (mgLift - this.mgLift) * Math.min(1, frameDt * 12);
+    this.camera.position.y += this.mgLift;
     const sliding = p.move.slideTime > 0;
     this.camRoll += ((sliding ? -0.05 : 0) - this.camRoll) * Math.min(1, frameDt * 10);
     // CS view punch (recoil kick) is part of the weapon state: the camera shows it, bullets follow it.

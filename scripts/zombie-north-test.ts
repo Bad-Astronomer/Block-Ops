@@ -139,7 +139,7 @@ check('gun 1 working', gun(1).ok === 1);
 await holdE('get on it (tap)', 0.15);
 await wait(0.3);
 check('on the gun', gun(1).gunner === myId && myId > 0);
-check(`up on its platform (feet ${pos.y.toFixed(2)})`, Math.abs(pos.y - G.seat[1]) < 0.1 && Math.hypot(pos.x - G.seat[0], pos.z - G.seat[2]) < 0.2);
+check(`on its stand (feet ${pos.y.toFixed(2)})`, Math.abs(pos.y - G.seat[1]) < 0.1 && Math.hypot(pos.x - G.seat[0], pos.z - G.seat[2]) < 0.2);
 yaw = Math.PI; pitch = -0.04;
 const h0 = hits;
 fire = true;
@@ -181,6 +181,11 @@ await holdE('get off (tap)', 0.15);
 await wait(0.3);
 check('off the gun', gun(1).gunner === 0);
 check(`back down on the trench floor behind it (feet ${pos.x.toFixed(1)}, ${pos.y.toFixed(2)}, ${pos.z.toFixed(1)})`, Math.abs(pos.y - G.off[1]) < 0.15 && Math.hypot(pos.x - G.off[0], pos.z - G.off[2]) < 0.3);
+// Walk up to where the gunner stands (no jumping: the crate step and the fire step are each under the step-up height).
+await walk(G.seat[0], G.step[2] - 0.4);
+await walk(G.seat[0], G.seat[2] - 0.05);
+check(`walked up onto the gunner's spot without a jump (feet ${pos.y.toFixed(2)})`, Math.abs(pos.y - G.seat[1]) < 0.12);
+await walk(G.seat[0], G.step[2] - 0.6);
 // Down off the platform and the doors: the middle comm trench, the spawn trench, the west comm trench.
 await walk(behindGun.x, -26.5);
 await walk(0, -26.5);
