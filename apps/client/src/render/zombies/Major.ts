@@ -30,6 +30,8 @@ export const MAJOR_SKINS = {
 export type MajorSkin = keyof typeof MAJOR_SKINS;
 /** The eyes' glow (× the material's warm emissive: a burning red-orange). */
 const EYE_GLOW = 0xff3418;
+/** The small eye deep in the skull's socket: a deeper, darker red. */
+const SOCKET_GLOW = 0xb00a06;
 
 /**
  * The ash skin's cracks, the same pixels for the colour and the glow (so the glow sits in them): short jagged runs
@@ -254,7 +256,7 @@ const headPaint = (torn: boolean, flesh: FacePaint): FacePaint => (p, f, w, h) =
       const half = Math.floor(w / 2);
       p.rect(0, 0, half, h, BONE_C, 0.12);
       p.rect(1, ly, 3, 3, 0x0e0807, 0.04);
-      p.rect(2, ly + 1, 1, 1, LENS, 0.03);
+      p.rect(2, ly + 1, 1, 1, 0x7a0c08, 0.03); // the eye in the bare socket: deep red (owner, 2026-12-18)
       p.rect(0, Math.floor(h * 0.72), half, 1, 0x0e0807, 0.04);
       for (let x = 0; x < half; x += 2) p.rect(x, Math.floor(h * 0.72), 1, 1, 0x948a6c, 0.04); // teeth
       for (let y = 0; y < h; y++) p.rect(half - 1 + (y % 3 === 0 ? 1 : 0), y, 1, 1, BLOOD_DARK, 0.1); // torn edge
@@ -274,7 +276,7 @@ const headGlow = (torn: boolean): FacePaint => (p, f, w, h) => {
   const ly = Math.floor(h * 0.32);
   p.rect(w - 4, ly + 1, 2, 2, EYE_GLOW, 0);
   p.rect(w - 2, ly + 1, 1, 2, 0x601408, 0);
-  if (torn) p.rect(2, ly + 1, 1, 1, EYE_GLOW, 0);
+  if (torn) p.rect(2, ly + 1, 1, 1, SOCKET_GLOW, 0);
   else {
     p.rect(2, ly + 1, 2, 2, EYE_GLOW, 0);
     p.rect(1, ly + 1, 1, 2, 0x606060, 0);
@@ -443,6 +445,11 @@ function boxes(look: MajorLook): BoxDef[] {
     list.push(
       box('torso', [-1.05, 2.2, -0.74], [1.05, 2.34, -0.62], chainPaint, undefined, [0, 0, 0.5]),
       box('torso', [-1.05, 2.2, -0.74], [1.05, 2.34, -0.62], chainPaint, undefined, [0, 0, -0.5]),
+      // ...and on round, crossed over his back too (owner, 2026-12-18), over the shoulders between the two.
+      box('torso', [-1.05, 2.2, 0.56], [1.05, 2.34, 0.68], chainPaint, undefined, [0, 0, 0.5]),
+      box('torso', [-1.05, 2.2, 0.56], [1.05, 2.34, 0.68], chainPaint, undefined, [0, 0, -0.5]),
+      box('torso', [-1.04, 2.62, -0.6], [-0.9, 2.76, 0.6], chainPaint),
+      box('torso', [0.9, 2.62, -0.6], [1.04, 2.76, 0.6], chainPaint),
       box('torso', [-0.76, 1.7, -0.56], [0.76, 1.84, 0.52], chainPaint),
       box('pelvis', [-0.8, 1.3, -0.5], [0.8, 1.42, 0.5], chainPaint),
       box('torso', [-0.12, 1.58, -0.64], [0.12, 1.84, -0.54], brass), // padlock
