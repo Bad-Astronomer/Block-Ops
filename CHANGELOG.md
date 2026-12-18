@@ -40,6 +40,9 @@ plus the unified tablet UI). **v1.5** is reserved for Zombies leaving beta.
 
 On `main`, not yet on the playtest server.
 
+- Zombies: the medical supplies are a proper field medical cabinet on the wall, right of the Twins (door open, shelves of
+  bandages, bottles and a rack of stims).
+
 ## v1.4.3: Boss theme and the results tablet
 
 2026-12-18 · `6095f2b`

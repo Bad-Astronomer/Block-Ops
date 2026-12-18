@@ -671,7 +671,9 @@ export const DOWNED = { speedMul: 0.35, slot: 1, bleedOut: 30, reviveTime: 3, se
  * Twins in the bunker (once a game), and one for whoever grabs an airdrop. No refills. Only for yourself (a teammate
  * is still picked up by hand). (Solo's one free self-revive is separate: the emergency stim.)
  */
-export const STIMS = { max: 2, hold: 1, hp: 0.5, med: { p: [-3.2, -4, -5.7] as const, reach: 1.5 } } as const;
+// (The medical supplies: a cabinet on the bunker's north wall just right of the Twins, owner 2026-12-18; `p` is the
+// floor under it, which is what's in reach.)
+export const STIMS = { max: 2, hold: 1, hp: 0.5, med: { p: [-2.05, -4, -5.7] as const, reach: 1.5 } } as const;
 /** Is someone at `feet` close enough to the medical supplies? */
 export function atMedPack(feet: { x: number; y: number; z: number }): boolean {
   const [x, y, z] = STIMS.med.p;

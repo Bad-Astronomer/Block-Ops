@@ -1743,67 +1743,114 @@ function isPistol(id: string): boolean {
 }
 
 /**
- * The medical supplies under the Twins (owner, 2026-12-17): a field medical chest on the bunker floor against its north
- * wall, the lid open and leaning on the wall: a pale panel with a red cross on the lid and the front, rope handles,
- * iron corners; inside, rolls of bandage, a tin and a rack of stim injectors (olive bodies, red caps). The one nearest
- * you is yours: it's gone once you've taken it (`mine`).
+ * The medical supplies (owner, 2026-12-17; rebuilt 2026-12-18: "move it to the right of the Twins and make it look a lot
+ * better"): a field medical cabinet on the bunker's north wall beside the Twins, at the same height. Pressed steel
+ * painted pale, on a mounting rail with bolts, a stencilled plate over it; the door swung open to the right with a red
+ * cross on it and a latch (and on its inside); inside, three shelves: bandage rolls and brown bottles, a clip rack of stim injectors (olive
+ * bodies, red caps, steel needles; the nearest one is yours and goes once you've taken it: `mine`), tins and a folded
+ * field dressing. The inside is a shade lighter so it reads from across the bunker. Merged per material.
  */
 function buildMedPack(): { g: THREE.Group; mine: THREE.Object3D } {
-  const [px, py, pz] = STIMS.med.p;
+  const [px, py] = STIMS.med.p;
   const g = new THREE.Group();
-  g.position.set(px, py, pz);
+  // On the wall (z −6), its middle 1.25 m up.
+  g.position.set(px, py + 1.25, -5.98);
   const M = {
-    wood: new THREE.MeshLambertMaterial({ color: 0x6a5a40 }),
-    woodDk: new THREE.MeshLambertMaterial({ color: 0x4a3e2c }),
-    pale: new THREE.MeshLambertMaterial({ color: 0xc9c2ac, emissive: 0x0c0b08 }),
-    red: new THREE.MeshLambertMaterial({ color: 0xa8231b, emissive: 0x1a0402 }),
+    shell: new THREE.MeshLambertMaterial({ color: 0xbfb8a2, emissive: 0x141310 }),
+    inner: new THREE.MeshLambertMaterial({ color: 0xd6d0bd, emissive: 0x24221d }),
+    edge: new THREE.MeshLambertMaterial({ color: 0x8e8875 }),
+    red: new THREE.MeshLambertMaterial({ color: 0xb0261d, emissive: 0x2a0503 }),
     iron: new THREE.MeshLambertMaterial({ color: 0x2c2e32 }),
-    rope: new THREE.MeshLambertMaterial({ color: 0x8a7a58 }),
-    cloth: new THREE.MeshLambertMaterial({ color: 0xd8d2c0, emissive: 0x0c0b09 }),
-    olive: new THREE.MeshLambertMaterial({ color: 0x55603f }),
-    tin: new THREE.MeshLambertMaterial({ color: 0x7a7d78 }),
+    steel: new THREE.MeshLambertMaterial({ color: 0x9aa0a4, emissive: 0x111314 }),
+    cloth: new THREE.MeshLambertMaterial({ color: 0xe2dccb, emissive: 0x16150f }),
+    glass: new THREE.MeshLambertMaterial({ color: 0x5a3416, emissive: 0x140802 }),
+    cork: new THREE.MeshLambertMaterial({ color: 0x8a6a44 }),
+    olive: new THREE.MeshLambertMaterial({ color: 0x5c6844, emissive: 0x0c0e08 }),
+    tin: new THREE.MeshLambertMaterial({ color: 0x7e817c }),
+    khaki: new THREE.MeshLambertMaterial({ color: 0x8c7d5a }),
+    plate: new THREE.MeshLambertMaterial({ color: 0x3a3c36 }),
   };
-  const W = 0.62, H = 0.34, D = 0.4;
+  const W = 0.56, H = 0.74, D = 0.2, T = 0.018;
   const b = new ModelBuilder();
-  // The chest: planked sides, iron corners, rope handles; a red cross on a pale panel at the front.
-  b.box(M.wood, W, H, D, 0, H / 2, 0);
-  for (let k = 1; k < 3; k++) b.box(M.woodDk, W + 0.004, 0.012, D + 0.004, 0, (H / 3) * k, 0);
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.box(M.iron, 0.035, H + 0.006, 0.035, sx * (W / 2 - 0.012), H / 2, sz * (D / 2 - 0.012));
-  for (const sx of [-1, 1]) b.torus(M.rope, 0.05, 0.008, sx * (W / 2 + 0.006), H * 0.62, 0, 0, Math.PI / 2, 0, 10, Math.PI);
-  const fz = D / 2 + 0.004;
-  b.box(M.pale, 0.2, 0.2, 0.006, 0, H / 2, fz);
-  b.box(M.red, 0.14, 0.04, 0.004, 0, H / 2, fz + 0.004);
-  b.box(M.red, 0.04, 0.14, 0.004, 0, H / 2, fz + 0.004);
-  // Inside: a dark floor, bandage rolls and a tin at the back, a wooden rack for the injectors.
-  b.box(M.woodDk, W - 0.04, 0.01, D - 0.04, 0, H - 0.1, 0);
-  for (let k = 0; k < 3; k++) b.cyl(M.cloth, 0.04, 0.04, 0.09, -0.2 + k * 0.085, H - 0.05, -0.1, 'x', 12);
-  b.cyl(M.tin, 0.05, 0.05, 0.08, 0.2, H - 0.055, -0.1, 'y', 12);
-  b.box(M.red, 0.06, 0.012, 0.004, 0.2, H - 0.05, -0.048);
-  b.box(M.wood, W - 0.08, 0.03, 0.1, 0, H - 0.08, 0.09);
-  // Injectors: an olive body, a red cap, a steel tip (the rack holds four; the nearest is yours).
+  // The mounting rail behind it, bolted to the wall.
+  b.box(M.iron, W + 0.16, 0.05, 0.02, 0, H / 2 - 0.08, 0.01);
+  b.box(M.iron, W + 0.16, 0.05, 0.02, 0, -H / 2 + 0.08, 0.01);
+  for (const sx of [-1, 1]) for (const y of [H / 2 - 0.08, -H / 2 + 0.08]) b.cyl(M.steel, 0.012, 0.012, 0.02, sx * (W / 2 + 0.05), y, 0.028, 'z', 8);
+  // The shell: back, sides, top and bottom (pressed steel, a rolled lip round the front), the inside lighter.
+  const z0 = 0.02;
+  b.box(M.shell, W, H, T, 0, 0, z0 + T / 2);
+  b.box(M.inner, W - 2 * T, H - 2 * T, 0.004, 0, 0, z0 + T + 0.002);
+  for (const sx of [-1, 1]) b.box(M.shell, T, H, D, sx * (W / 2 - T / 2), 0, z0 + D / 2);
+  for (const sy of [-1, 1]) b.box(M.shell, W, T, D, 0, sy * (H / 2 - T / 2), z0 + D / 2);
+  for (const sx of [-1, 1]) b.box(M.edge, 0.012, H + 0.008, 0.012, sx * (W / 2), 0, z0 + D);
+  for (const sy of [-1, 1]) b.box(M.edge, W + 0.008, 0.012, 0.012, 0, sy * (H / 2), z0 + D);
+  // A slanted cap on top (sheds the drips), and the stencilled plate over it.
+  b.box(M.shell, W + 0.03, 0.02, D + 0.03, 0, H / 2 + 0.012, z0 + D / 2, 0.12, 0, 0);
+  b.box(M.plate, 0.22, 0.08, 0.006, 0, H / 2 + 0.075, 0.015);
+  b.box(M.cloth, 0.2, 0.064, 0.002, 0, H / 2 + 0.075, 0.019);
+  b.box(M.red, 0.056, 0.016, 0.002, 0, H / 2 + 0.075, 0.021);
+  b.box(M.red, 0.016, 0.056, 0.002, 0, H / 2 + 0.075, 0.021);
+  // Shelves (two, each with a lip).
+  const sy = [H / 2 - 0.24, -H / 2 + 0.24];
+  for (const y of sy) {
+    b.box(M.shell, W - 2 * T, 0.012, D - 0.02, 0, y, z0 + D / 2);
+    b.box(M.edge, W - 2 * T, 0.03, 0.006, 0, y + 0.015, z0 + D - 0.012);
+  }
+  // Top shelf: bandage rolls stacked, two brown bottles with corks and paper labels.
+  const top = sy[0]! + 0.006;
+  for (let k = 0; k < 3; k++) b.cyl(M.cloth, 0.034, 0.034, 0.08, -0.18 + k * 0.075, top + 0.034, z0 + 0.09, 'x', 12);
+  b.cyl(M.cloth, 0.034, 0.034, 0.08, -0.14, top + 0.098, z0 + 0.09, 'x', 12);
+  for (const [x, h] of [[0.08, 0.13], [0.17, 0.1]] as const) {
+    b.cyl(M.glass, 0.032, 0.032, h, x, top + h / 2, z0 + 0.1, 'y', 12);
+    b.cyl(M.glass, 0.014, 0.018, 0.03, x, top + h + 0.015, z0 + 0.1, 'y', 8);
+    b.cyl(M.cork, 0.012, 0.012, 0.022, x, top + h + 0.04, z0 + 0.1, 'y', 8);
+    b.box(M.cloth, 0.04, h * 0.45, 0.003, x, top + h * 0.45, z0 + 0.133);
+  }
+  // Middle: the injector rack: a steel bar with spring clips, four stims standing in it.
+  const mid = sy[1]! + 0.006;
+  const rackY = mid + 0.13;
+  b.box(M.steel, W - 0.08, 0.02, 0.012, 0, rackY, z0 + 0.04);
+  b.box(M.steel, W - 0.08, 0.012, 0.03, 0, mid + 0.006, z0 + 0.07); // the cup rail they stand in
   const injector = (mb: ModelBuilder, x: number) => {
-    mb.cyl(M.olive, 0.016, 0.016, 0.13, x, H - 0.03, 0.09, 'y', 10);
-    mb.cyl(M.red, 0.018, 0.018, 0.03, x, H + 0.05, 0.09, 'y', 10);
-    mb.box(M.pale, 0.034, 0.05, 0.003, x, H - 0.03, 0.108);
+    const z = z0 + 0.075;
+    mb.cyl(M.olive, 0.017, 0.017, 0.15, x, mid + 0.09, z, 'y', 10);
+    mb.cyl(M.red, 0.02, 0.02, 0.035, x, mid + 0.18, z, 'y', 10);
+    mb.cyl(M.steel, 0.006, 0.006, 0.02, x, mid + 0.006, z, 'y', 6);
+    mb.box(M.cloth, 0.036, 0.06, 0.003, x, mid + 0.09, z + 0.018); // the label band
+    mb.box(M.steel, 0.04, 0.014, 0.03, x, rackY, z0 + 0.055); // its clip
   };
-  for (const x of [-0.09, 0.03, 0.15]) injector(b, x);
+  for (const x of [-0.06, 0.06, 0.18]) injector(b, x);
+  // Bottom: tins and a folded field dressing.
+  const bot = -H / 2 + T;
+  b.cyl(M.tin, 0.04, 0.04, 0.07, -0.16, bot + 0.035, z0 + 0.09, 'y', 12);
+  b.box(M.red, 0.05, 0.016, 0.002, -0.16, bot + 0.04, z0 + 0.131);
+  b.cyl(M.tin, 0.035, 0.035, 0.05, -0.07, bot + 0.025, z0 + 0.1, 'y', 12);
+  b.box(M.khaki, 0.16, 0.05, 0.12, 0.12, bot + 0.025, z0 + 0.09);
+  b.box(M.khaki, 0.15, 0.03, 0.11, 0.12, bot + 0.065, z0 + 0.09, 0, 0.1, 0);
   b.into(g);
   const mine = new THREE.Group();
   g.add(mine);
   const mb = new ModelBuilder();
-  injector(mb, -0.21);
+  injector(mb, -0.18);
   mb.into(mine);
-  // The lid: hinged at the back, open and leaning on the wall, a red cross on its pale panel.
-  const lid = new THREE.Group();
-  lid.position.set(0, H, -D / 2);
-  lid.rotation.x = -1.72;
-  g.add(lid);
-  const lb = new ModelBuilder();
-  lb.box(M.wood, W, 0.025, D, 0, 0.012, D / 2);
-  for (const sx of [-1, 1]) lb.box(M.iron, 0.035, 0.03, 0.035, sx * (W / 2 - 0.012), 0.012, D - 0.012);
-  lb.box(M.pale, 0.24, 0.006, 0.24, 0, 0.028, D / 2);
-  lb.box(M.red, 0.17, 0.004, 0.05, 0, 0.032, D / 2);
-  lb.box(M.red, 0.05, 0.004, 0.17, 0, 0.032, D / 2);
-  lb.into(lid);
+  // The door: hinged on the right, swung open about 110°, a red cross on its face, a latch, a bandage roll tucked in
+  // a strap on its inside.
+  const door = new THREE.Group();
+  door.position.set(W / 2, 0, z0 + D);
+  door.rotation.y = -1.9;
+  g.add(door);
+  const db = new ModelBuilder();
+  db.box(M.shell, W, H, 0.016, -W / 2, 0, 0.008);
+  db.box(M.edge, W - 0.04, H - 0.04, 0.004, -W / 2, 0, 0.018);
+  db.box(M.shell, W - 0.06, H - 0.06, 0.004, -W / 2, 0, 0.02);
+  db.box(M.red, 0.2, 0.06, 0.004, -W / 2, 0.04, 0.024);
+  db.box(M.red, 0.06, 0.2, 0.004, -W / 2, 0.04, 0.024);
+  db.box(M.iron, 0.03, 0.1, 0.02, -W + 0.04, -0.02, 0.03); // the latch
+  for (const y of [H / 2 - 0.1, -H / 2 + 0.1]) db.cyl(M.iron, 0.012, 0.012, 0.08, 0, y, 0.008, 'y', 8); // the hinges
+  // Its inside (what you see with it open): a pale panel and the red cross again.
+  db.box(M.inner, W - 0.06, H - 0.06, 0.004, -W / 2, 0, -0.002);
+  db.box(M.red, 0.2, 0.06, 0.004, -W / 2, 0.04, -0.006);
+  db.box(M.red, 0.06, 0.2, 0.004, -W / 2, 0.04, -0.006);
+  db.into(door);
   return { g, mine };
 }
