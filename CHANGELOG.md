@@ -15,7 +15,7 @@ plus the unified tablet UI). **v1.5** is reserved for Zombies leaving beta.
 | Version | Date | Commit | Headline |
 |---|---|---|---|
 | [Unreleased](#unreleased) | | `main` | |
-| [v1.4.2](#v142--no-shelling-warning-in-the-majors-fight) | 2026-12-18 | `RELEASE` | Zombies: no shelling warning in the Major's fight |
+| [v1.4.2](#v142--no-shelling-warning-in-the-majors-fight) | 2026-12-18 | `bd71776` | Zombies: no shelling warning in the Major's fight |
 | [v1.4.1](#v141--extraction-cutscene-and-the-majors-slam) | 2026-12-18 | `351e340` | Zombies: extraction cutscene, the Major's ripple slam |
 | [v1.4](#v14--the-finale) | 2026-12-18 | `4d1635c` | Zombies: the finale and extraction, stims, spectating |
 | [v1.3](#v13--the-north-and-the-twins) | 2026-12-17 | `564ea69` | Zombies: the north, machine guns, the Twins |
@@ -41,7 +41,7 @@ On `main`, not yet on the playtest server.
 
 ## v1.4.2: No shelling warning in the Major's fight
 
-2026-12-18 · `RELEASE`
+2026-12-18 · `bd71776`
 
 - Zombies: the "you're in the open" artillery warning no longer shows in the finale once the telephone's got through
   (the shelling has stopped).
