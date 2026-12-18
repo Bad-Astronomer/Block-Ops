@@ -426,11 +426,14 @@ export class Finale {
  * the line going out of the back, a magneto crank on the right, the handset on a forked cradle on top with its braided
  * cord, and a message pad, a pencil and a tin mug beside it on a map sheet.
  */
+/** The telephone's size (owner, 2026-12-19: it looked small next to the lantern). */
+const PHONE_SCALE = 1.45;
+
 function buildPhone(): PhoneParts {
   const [px, py, pz] = FINALE.phone.p;
   const g = new THREE.Group();
   g.position.set(px, py, pz);
-  g.scale.setScalar(1.45); // (owner, 2026-12-19: it looked small next to the lantern)
+  g.scale.setScalar(PHONE_SCALE); // (owner, 2026-12-19: it looked small next to the lantern)
   const M = {
     walnut: lam(C.walnut),
     walnutDk: lam(C.walnutDk),
@@ -495,13 +498,21 @@ function buildPhone(): PhoneParts {
   // Its cord: braided cloth, sagging from the earpiece end down over the case's side and in at the back.
   const cordPts = [new THREE.Vector3(-0.1, hy2 - 0.01, -0.02), new THREE.Vector3(-0.15, hy2 - 0.05, -0.05), new THREE.Vector3(-0.175, 0.12, -0.07), new THREE.Vector3(-0.18, 0.05, -0.04), new THREE.Vector3(-0.17, 0.03, 0.02), new THREE.Vector3(-0.163, 0.06, 0.06)];
   for (let k = 0; k + 1 < cordPts.length; k++) b.rod(M.cord, cordPts[k]!, cordPts[k + 1]!, 0.005, 5);
-  // The line: a twisted pair out of the back, along the table to its left edge (where the generator's cable comes up).
+  // The line: a twisted pair out of the back, flat on the table along its back edge to the back-left corner, where the
+  // generator's cable comes up the table's leg (owner, 2026-12-19: it stuck out into the air). Points in the world
+  // (the table's top), turned into the phone's own (scaled) space.
   const back = -D / 2 - 0.01;
-  const lineEnd = new THREE.Vector3(-1.05 - px, 0.006, -42.05 - pz);
+  const L = (x: number, z: number, y = 0.006) => new THREE.Vector3((x - px) / PHONE_SCALE, y, (z - pz) / PHONE_SCALE);
+  const edgeZ = -42.74, corner = L(-1.17, edgeZ);
   for (const off of [-0.006, 0.006]) {
-    b.rod(M.cord, new THREE.Vector3(0.1 + off, 0.05, back + 0.01), new THREE.Vector3(0.1 + off, 0.008, back - 0.05), 0.003, 4);
-    b.rod(M.cord, new THREE.Vector3(0.1 + off, 0.008, back - 0.05), new THREE.Vector3(lineEnd.x + 0.2, 0.006, back - 0.06 + off), 0.003, 4);
-    b.rod(M.cord, new THREE.Vector3(lineEnd.x + 0.2, 0.006, back - 0.06 + off), new THREE.Vector3(lineEnd.x, 0.006, lineEnd.z + off), 0.003, 4);
+    const o = off / PHONE_SCALE;
+    const out = new THREE.Vector3(0.1 + off, 0.006, back - 0.03);
+    b.rod(M.cord, new THREE.Vector3(0.1 + off, 0.05, back + 0.01), out, 0.003, 4);
+    const behind = L(px + 0.1 * PHONE_SCALE, edgeZ);
+    behind.x += off;
+    b.rod(M.cord, out, behind, 0.003, 4);
+    b.rod(M.cord, behind, new THREE.Vector3(corner.x, 0.006, corner.z + o), 0.003, 4);
+    b.rod(M.cord, new THREE.Vector3(corner.x, 0.006, corner.z + o), L(-1.24, -42.9, 0.004), 0.003, 4); // over the corner to the cable's top
   }
   // A message pad and a pencil (no mug: owner, 2026-12-19).
   b.box(M.paper, 0.1, 0.008, 0.14, 0.27, 0.008, 0.08, 0, -0.25, 0);

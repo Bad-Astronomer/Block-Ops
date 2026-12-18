@@ -68,7 +68,8 @@ On `main`, not yet on the playtest server.
   untouched). The ammo crate has one fixed spot on each front line (the middle, beside the middle comm trench, about
   as far from both corner barricades), with a soft baked light round it like the generator's lamp; the bunker's crate
   has the same.
-- Zombies: the field telephone is bigger, with no chest or mug crowding it on the table, and it rings like an army
+- Zombies: the field telephone is bigger and off to the left of the lantern, with no chest or mug crowding it, its
+  line flat along the table's back edge and down its leg; it rings like an army
   field set: a harsh call buzzer in short bursts, not a house phone's bells (in the sound lab: Field telephone).
 - Mudline: the front lines decluttered (both sides, TDM too): no supply boxes or shovel in the bays (one stood in the
   middle of a bay's floor).

@@ -93,7 +93,7 @@ await holdE('the second generator', 5.6);
 check(fin === 2, 'the generator runs: the telephone has power');
 await walk(-1.5, -40.6);
 await walk(0, -40.6);
-await walk(0.05, -41.7);
+await walk(-0.5, -41.7);
 await holdE('the field telephone', 5.6);
 check(fin === 3, 'got through on the telephone: the quiet');
 check(fog === 3, 'the gas clears');
