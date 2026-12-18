@@ -2,13 +2,15 @@
 
 Owner decisions, 2026-12-16.
 
-- **HOST A GAME → Cheats: Off / Allowed.** Off by default. Matchmade rooms never have it. The room list and the Tab
-  scoreboard show a **CHEATS** tag on such rooms.
+- **HOST A GAME → Cheats: Off / Host only / Everyone** (owner, 2026-12-18; was Off / Allowed). Off by default.
+  Matchmade rooms never have it. The room list and the Tab scoreboard tag such rooms **CHEATS**, or **HOST CHEATS**.
+- **Host only**: nobody but the host may use any command ("Only the host can use commands in this game"); everyone
+  still sees in the event log what the host used. If the host leaves, the next host gets them.
 - **A chat line starting with `/` is a command.** The chat box lists the matching commands as you type: Tab fills
   one in, Up / Down picks one (with no list, they bring back earlier lines).
 - **The server runs them** (`apps/server/src/rooms/Cheats.ts`; the table is `packages/shared/src/commands.ts`).
 - **Everyone sees when someone uses one** ("Name /fly on" in the event log).
-- **Who can use them.** Commands on yourself: anyone in the room. Match, bot and Zombies commands: host only.
+- **Who can use them (Everyone).** Commands on yourself: anyone in the room. Match, bot and Zombies commands: host only.
 - **No awards** at the end of a match in a cheats room.
 - **The old dev-only "Infinite" health option is gone.** `/god` replaces it.
 - **Practice (offline)** runs `/help /creative /fly /ammo /nades /speed /give /kill` locally. It has no switch.

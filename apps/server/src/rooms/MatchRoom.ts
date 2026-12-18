@@ -341,6 +341,8 @@ export class MatchRoom extends Room {
   private maxHp = MATCH.defaultHp;
   /** Hosted with ALLOW CHEATS: chat commands work (Cheats.ts), and no awards. */
   private cheatsOn = false;
+  /** ...for the host only (everyone else gets told so; everyone still sees what the host used). */
+  private cheatsHostOnly = false;
   private cheats!: Cheats;
   /** /freeze: bots stand still and hold fire. */
   private botsFrozen = false;
@@ -493,7 +495,8 @@ export class MatchRoom extends Room {
     this.timeLimit = pick(MATCH.timeLimits, options?.timeLimit, MATCH.defaultTimeLimit);
     this.killLimit = pick(MATCH.killLimits, options?.killLimit, MATCH.defaultKillLimit);
     this.maxHp = pick(MATCH.hpOptions, options?.maxHp, MATCH.defaultHp);
-    this.cheatsOn = options?.hosted === true && options?.cheats === true;
+    this.cheatsOn = options?.hosted === true && (options?.cheats === true || options?.cheats === 'all' || options?.cheats === 'host');
+    this.cheatsHostOnly = this.cheatsOn && options?.cheats === 'host';
     this.cheats = this.makeCheats(zmode);
     this.botSkill = !zmode && BOT_SKILL_IDS.includes(options?.bots as BotSkillId) ? (options!.bots as BotSkillId) : null;
     if (this.botSkill) this.setupBots();
@@ -510,6 +513,7 @@ export class MatchRoom extends Room {
     if (this.botSkill) meta.bots = this.botSkill;
     if (options?.hosted) meta.hosted = true; // a hosted (custom) game: matchmaking never drops people into it
     if (this.cheatsOn) meta.cheats = true;
+    if (this.cheatsHostOnly) meta.cheatsHost = true;
     meta.mapId = this.mapId;
     meta.maxPlayers = this.maxPlayers;
     meta.watchers = 0;
@@ -993,6 +997,7 @@ export class MatchRoom extends Room {
     return new Cheats({
       mode: zmode ? 'zombies' : 'tdm',
       enabled: () => this.cheatsOn,
+      hostOnly: () => this.cheatsHostOnly,
       isHost: (p) => p.id === this.hostId,
       players: () => [...this.players.values()],
       playing: () => this.phase === 'playing',
@@ -1914,6 +1919,7 @@ export class MatchRoom extends Room {
       hostId: this.hostId,
     };
     if (this.cheatsOn) msg.cheats = true;
+    if (this.cheatsHostOnly) msg.cheatsHost = true;
     if (!this.allowWatch) msg.noWatch = true;
     if (this.phase === 'results') {
       msg.winner = this.winner;

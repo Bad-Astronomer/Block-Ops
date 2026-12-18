@@ -1,7 +1,7 @@
 /**
  * Chat commands end-to-end on the dev server (owner 2026-12-16): private hosted rooms only.
  *   npx tsx scripts/cheats-test.ts [port=2568]
- * 1. A room without cheats refuses /fly.
+ * 1. A room without cheats refuses /fly. 1b. Host-only cheats: the guest is refused, the host isn't, everyone sees it.
  * 2. A TDM room with cheats: /help, /fly (double-tap jump takes off, rises, flies at Minecraft speeds, lands), /speed,
  *    /give, /ammo (the magazine never drops), /god, /time, bots (/bots, /addbot, /freeze, /tp, /team, /kick,
  *    /kickbots), /kill, /end (no awards), /restart.
@@ -84,6 +84,26 @@ const vel = (p: ReturnType<typeof player>) => p.st.ack![1];
   await wait(400);
   check(p.st.res.some((r) => r[0] === 0 && /off/i.test(r[1])) && !p.st.cheat, 'no cheats: /fly refused');
   p.stop();
+  await room.leave();
+}
+
+// ---- 1b. cheats for the host only
+{
+  const room = await client.create('match', { ...base, cheats: 'host' });
+  const host = player(room);
+  const other = await client.joinById(room.roomId, { playerName: 'Guest' });
+  const guest = player(other);
+  await wait(800);
+  check(host.st.match?.cheats === true && host.st.match?.cheatsHost === true, 'match says cheats on, host only');
+  guest.cmd('/fly');
+  await wait(400);
+  check(guest.st.res.some((r) => r[0] === 0 && /only the host/i.test(r[1])) && !guest.st.cheat, 'host-only: the guest is refused');
+  host.cmd('/fly');
+  await wait(400);
+  check(!!host.st.cheat?.fly && guest.st.logs.some((l) => /\/fly on/.test(l[1])), 'host-only: the host flies, and the guest sees it in the log');
+  host.stop();
+  guest.stop();
+  await other.leave();
   await room.leave();
 }
 

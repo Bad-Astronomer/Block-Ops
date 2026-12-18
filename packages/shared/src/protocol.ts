@@ -392,8 +392,11 @@ export interface CreateRoomOptions extends JoinRoomOptions {
   matchSeconds?: number;
   /** Made with HOST A GAME (custom rules, shared by code): matchmaking leaves it alone. */
   hosted?: boolean;
-  /** Hosted only: chat commands allowed (commands.ts). No awards in such a room. */
-  cheats?: boolean;
+  /**
+   * Hosted only: chat commands (commands.ts). 'all' (or true) = everyone may use them; 'host' = only the host (owner,
+   * 2026-12-18; everyone still sees each one used). No awards in such a room.
+   */
+  cheats?: boolean | 'host' | 'all';
   /** Hosted only: false = nobody may watch (docs/design/SPECTATOR.md). Default: watching allowed. */
   spectators?: boolean;
 }
@@ -430,6 +433,8 @@ export interface RoomMetadata {
   mapId?: string;
   /** Chat commands allowed (the room list shows CHEATS). */
   cheats?: boolean;
+  /** ...for the host only (HOST CHEATS). */
+  cheatsHost?: boolean;
   /** Player slots (the room's maxClients also has MAX_WATCHERS seats for spectators). */
   maxPlayers?: number;
   /** How many of the clients are watching, not playing. */
@@ -467,8 +472,10 @@ export interface MatchMsg {
   /** Health per player in this room. */
   maxHp: number;
   hostId: number;
-  /** Chat commands allowed in this room. */
+  /** Chat commands allowed in this room... */
   cheats?: boolean;
+  /** ...but only the host may use them. */
+  cheatsHost?: boolean;
   /** The host turned watching off (no SPECTATE button). */
   noWatch?: boolean;
   /** Results only: winning team id, or -1 for a draw. */

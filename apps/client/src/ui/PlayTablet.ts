@@ -27,7 +27,7 @@ export interface HostOptions {
   maxHp: number;
   bots?: 'easy' | 'normal' | 'hard';
   /** Chat commands allowed (/fly, /give ...): shared/commands.ts. */
-  cheats?: boolean;
+  cheats?: 'host' | 'all';
   /** People may watch (docs/design/SPECTATOR.md). On by default. */
   spectators?: boolean;
 }
@@ -409,7 +409,7 @@ export class PlayTablet {
       if (md?.maxHp && md.maxHp !== MATCH.defaultHp) rules.push(`${md.maxHp} HP`);
       const rulesEl = card.querySelector<HTMLElement>('.pt-hroom-rules')!;
       rulesEl.textContent = rules.join(' · ');
-      if (md?.cheats) rulesEl.insertAdjacentHTML('beforeend', `${rules.length ? ' ' : ''}<i class="pt-cheats">CHEATS</i>`);
+      if (md?.cheats) rulesEl.insertAdjacentHTML('beforeend', `${rules.length ? ' ' : ''}<i class="pt-cheats">${md.cheatsHost ? 'HOST CHEATS' : 'CHEATS'}</i>`);
       const acts = card.querySelector<HTMLElement>('.pt-hroom-acts')!;
       const join = document.createElement('button');
       join.type = 'button';
@@ -472,7 +472,7 @@ export class PlayTablet {
       ${zombies ? '' : `<label>Time limit<select name="time">${opt(MATCH.timeLimits.map((t) => [String(t), `${t} min`]), String(MATCH.defaultTimeLimit))}</select></label>
       <label>First to<select name="kills">${opt(MATCH.killLimits.map((k) => [String(k), `${k} kills`]), String(MATCH.defaultKillLimit))}</select></label>
       <label class="wide" title="Bots fill the empty slots up to the player count; each person who joins takes a bot's place">Bots<select name="bots">${opt([['', 'Off'], ['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']], '')}</select></label>`}
-      <label class="wide" title="Chat commands for everyone in the game: /fly, /god, /give and more (type /help in chat). No awards.">Cheats<select name="cheats">${opt([['', 'Off'], ['on', 'Allowed']], '')}</select></label>
+      <label class="wide" title="Chat commands: /fly, /god, /give and more (type /help in chat). Everyone sees when one is used. No awards.">Cheats<select name="cheats">${opt([['', 'Off'], ['host', 'Host only'], ['all', 'Everyone']], '')}</select></label>
       <label class="wide" title="People can watch the game without playing (up to ${MAX_WATCHERS} at a time), and players can switch to watching from the menu">Spectators<select name="watch">${opt([['on', 'Allowed'], ['off', 'Off']], 'on')}</select></label>`;
     left.append(form);
     const nameIn = form.querySelector<HTMLInputElement>('input[name=name]')!;
@@ -490,7 +490,7 @@ export class PlayTablet {
         killLimit: Number(val('kills')) || MATCH.defaultKillLimit,
         maxHp: Number(val('hp')) || MATCH.defaultHp,
         bots,
-        cheats: val('cheats') === 'on',
+        cheats: val('cheats') === 'host' ? 'host' : val('cheats') === 'all' ? 'all' : undefined,
         spectators: val('watch') !== 'off',
       });
     }, !this.host.connected());

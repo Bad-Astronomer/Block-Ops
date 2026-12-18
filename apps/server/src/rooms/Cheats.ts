@@ -32,6 +32,8 @@ export interface CheatPlayer {
 export interface CheatHost {
   mode: 'tdm' | 'zombies';
   enabled(): boolean;
+  /** Cheats for the host only: nobody else may use any command (owner, 2026-12-18). */
+  hostOnly(): boolean;
   isHost(p: CheatPlayer): boolean;
   players(): CheatPlayer[];
   playing(): boolean;
@@ -87,6 +89,7 @@ export class Cheats {
     const cmd = parseCommand(raw);
     if (!cmd) return;
     if (!this.host.enabled()) return this.reply(p, false, 'Cheats are off in this game. Host a game with cheats on to use commands.');
+    if (this.host.hostOnly() && !this.host.isHost(p)) return this.reply(p, false, 'Only the host can use commands in this game');
     const def = findCommand(cmd.name);
     if (!def || (def.mode && def.mode !== this.host.mode)) return this.reply(p, false, `There's no /${cmd.name} here. Try /help`);
     if (def.scope === 'host' && !this.host.isHost(p)) return this.reply(p, false, `Only the host can use /${def.name}`);

@@ -514,7 +514,7 @@ export class Game {
       clock: zombies ? (wave ? `WAVE ${wave}` : 'GET READY') : m?.phase === 'results' ? 'END' : `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`,
       goal: zombies ? `${rows.length} IN THE SQUAD` : m ? `FIRST TO ${m.killLimit}` : '',
       rows,
-      cheats: !!m?.cheats,
+      cheats: m?.cheats ? (m.cheatsHost ? 'host' : 'all') : undefined,
       watching,
     };
   }
@@ -2298,7 +2298,9 @@ export class Game {
   private openChat(s: Session) {
     this.announcer ??= new Announcer(this.hud, this.sfx);
     this.input.setTyping(true);
-    const cheats = !s.net || !!s.net.match?.cheats;
+    // (Host-only cheats: only the host gets the command hints.)
+    const m = s.net?.match;
+    const cheats = !s.net || (!!m?.cheats && (!m.cheatsHost || s.net.isHost));
     this.hud.openChat(
       (text) => {
         if (text.startsWith('/')) {
