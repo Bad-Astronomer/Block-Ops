@@ -1000,8 +1000,8 @@ export function applyDowned(move: MoveInput, weapon: WeaponInput) {
 
 /**
  * Zombies' own lamps (owner, 2026-12-18: the glowing things should light what's round them, faintly, so you can see
- * them without your torch; baked, so they cost nothing): the lanterns on the wall guns' racks, on the exit gates'
- * posts, on the generators and in the north respawn room, the medical cabinet and the bunker's crate. Baked into
+ * them without your torch; baked, so they cost nothing; no extra lantern models, "lamp spam"): a faint glow round the
+ * wall guns, the medical cabinet and the bunker's crate, and the lanterns on the exit gates' posts and the generators. Baked into
  * Zombies' own Mudline lightmap (`MUDLINE_ZOMBIES_LIT`), so Team Deathmatch's lighting is untouched. (The ammo crate's
  * spot is picked each game: it gets a live light instead, ZombiesWorld.)
  */
@@ -1010,7 +1010,7 @@ export const ZOMBIE_LAMPS: readonly LightDef[] = (() => {
   const out: LightDef[] = [];
   for (const w of MUDLINE_ZOMBIES.wallBuys) {
     const fx = -Math.sin(w.yaw), fz = -Math.cos(w.yaw); // into the trench
-    out.push({ p: [w.p[0] + fx * 0.35, w.p[1] + 0.55, w.p[2] + fz * 0.35], color: warm, intensity: 0.75, range: 4 });
+    out.push({ p: [w.p[0] + fx * 0.4, w.p[1], w.p[2] + fz * 0.4], color: warm, intensity: 0.3, range: 2.6 }); // (faint: a glow on the wall round it)
   }
   for (const g of MUDLINE_ZOMBIES.gates) {
     if (g.kind !== 'exit') continue;
@@ -1018,16 +1018,15 @@ export const ZOMBIE_LAMPS: readonly LightDef[] = (() => {
   }
   const gens = [GENERATOR.box, FINALE.gen.box];
   for (const b of gens) out.push({ p: [(b[0] + b[3]) / 2, b[4] + 0.45, (b[2] + b[5]) / 2], color: warm, intensity: 0.7, range: 4 });
-  out.push({ p: [STIMS.med.p[0], STIMS.med.p[1] + 1.3, -5.55], color: 0xffd9b0, intensity: 0.6, range: 3.5 });
-  out.push({ p: [BUNKER_CRATE.p[0], BUNKER_CRATE.p[1] + 1.0, BUNKER_CRATE.p[2] - 0.7], color: warm, intensity: 0.6, range: 3.5 });
-  out.push({ p: [3.45, -3.1, -10.5], color: warm, intensity: 0.9, range: 4.5 }); // the north respawn room's lantern
+  out.push({ p: [STIMS.med.p[0], STIMS.med.p[1] + 1.25, -5.55], color: warm, intensity: 0.3, range: 2.6 });
+  out.push({ p: [BUNKER_CRATE.p[0], BUNKER_CRATE.p[1] + 0.8, BUNKER_CRATE.p[2] - 0.7], color: warm, intensity: 0.35, range: 3 });
   return out;
 })();
 
 /** Mudline as Zombies draws it: the same map with Zombies' lamps baked in (its own lightmap file). */
 export const MUDLINE_ZOMBIES_LIT: MapDef = {
   ...MUDLINE,
-  lights: [...(MUDLINE.lights ?? []), ...ZOMBIE_LAMPS],
+  lights: [...(MUDLINE.lights ?? []), ...ZOMBIE_LAMPS.map((l) => ({ ...l, noHalo: true }))], // (the light only: the objects and their lanterns draw their own glow)
   lightmap: { file: 'mudline-zombies', density: MUDLINE.lightmap!.density },
 };
 

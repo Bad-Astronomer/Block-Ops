@@ -904,13 +904,16 @@ Owner, 2026-12-16 (the break and the surface):
     mirror) and the middle one to the forward middle bay's back wall; the wall guns sit at ±4.5 either side of the
     middle comm trench (BX / Breacher south, R4 / KV-47 north). Mudline rebaked, wire regenerated.
 103. Owner, 2026-12-18: **the Buzz-5 is back** (the early game needs it), on the Home Trench's front wall right in front
-    of where you start, over the fire step; every gun rack has a lantern on top. **The north has two guns**: the
+    of where you start, over the fire step; **The north has two guns**: the
     KV-47 and the Auto-12, either side of the middle comm trench. **Zombies' lighting** (`ZOMBIE_LAMPS`): the
     lanterns on the racks, exit gates, generators and in the north respawn room, the medical cabinet and the bunker's
     crate are faint warm lamps baked into Zombies' own lightmap (`mudline-zombies`, `MUDLINE_ZOMBIES_LIT`; the server
     tells the client it's a Zombies room in its welcome), so TDM is untouched; this game's ammo crate (its spot is
     random) gets a live point light near you. Those objects are also lit a little by themselves (a share of their
     own colour as emission), so they read without a torch.
+    (Later the same day, owner: "remove the lamp spam": no lanterns on the gun racks or in the respawn room; the wall
+    guns and the cabinet get a fainter copy of the ammo crate's glow, their baked lamps are faint and low, and baked
+    Zombies lamps draw no halo (`LightDef.noHalo`).)
 71. **No way up during the break.** An exit gate can't be opened between waves ("The way up stays shut between
     waves"); closing one still works. The surface is only ever reached during a wave, under the guns. (Setting a new
     gate in the break is allowed since decision 89.)

@@ -57,15 +57,14 @@ On `main`, not yet on the playtest server.
 - Zombies: the medical supplies are a proper field medical cabinet on the wall, right of the Twins (door open, shelves of
   bandages, bottles and a rack of stims).
 - **Zombies: the guns, reshuffled.** The Buzz-5 (1,000) is back for the early game, on the Home Trench's front wall
-  right where you start, its rack lit by a lantern. On the south front line: the BX Bullpup (1,500) and the Breacher
+  right where you start. On the south front line: the BX Bullpup (1,500) and the Breacher
   (2,000). On the north front line, just two: the KV-47 (1,500) and the Auto-12 (2,000). The BX does a touch less to
   the dead than the KV-47 (30 a round against 36). Whoever dies on the north side comes back with the next wave in the
-  side room off the tunnel by the bunker's north door (a lantern there), keeping the Twins if they had them.
-- **Zombies: the glowing things light what's round them.** The lanterns on the gun racks, the exit gates and the
-  generators, the respawn room's, the medical cabinet and the bunker's crate cast a faint warm light, baked into
-  Zombies' own Mudline lightmap (no cost; Team Deathmatch's lighting is untouched); this game's ammo crate gets a
-  faint live light. They and the guns, crates, cabinet and generators are lit a little by themselves too, so you see
-  them without your torch.
+  side room off the tunnel by the bunker's north door, keeping the Twins if they had them.
+- **Zombies: the glowing things light what's round them.** The wall guns, the medical cabinet and the bunker's crate
+  glow like the ammo crate, fainter, with a faint warm light on the wall round them; the lanterns on the exit gates
+  and generators light their surroundings a little too. Baked into Zombies' own Mudline lightmap (no cost; Team
+  Deathmatch's lighting is untouched); this game's ammo crate gets a faint live light. You see them without your torch.
 - **Mudline: the front lines are symmetric** (both sides, so Team Deathmatch too): the west half of each front line
   is now the mirror of the east, with its bays, exits, bridges and corner. Zombies: two machine guns, not three (the
   middle one, by the tunnel, was too strong): the west one is the east one's mirror, in a forward bay by its comm

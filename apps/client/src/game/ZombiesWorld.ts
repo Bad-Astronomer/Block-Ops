@@ -248,13 +248,6 @@ export class ZombiesWorld {
     bc.g.rotation.y = BUNKER_CRATE.yaw;
     this.group.add(bc.g);
     this.bunkerCrate = bc;
-    // A lantern in the side room off the tunnel where the dead come back on the north side (owner, 2026-12-18), on the
-    // ammo box in its corner.
-    addLantern(this.group, 3.45, -3.42, -10.5, 1.0);
-    const roomGlow = new THREE.Sprite(lampGlowMaterial());
-    roomGlow.scale.setScalar(1.2);
-    roomGlow.position.set(3.45, -3.2, -10.5);
-    this.group.add(roomGlow);
     // Wall-buys: the gun itself hanging on two pegs, clear of the boards and posts on the wall.
     for (const w of this.layout.wallBuys) {
       const g = hangGun(w, dark);
@@ -1021,14 +1014,9 @@ function hangGun(w: WallBuyDef, wood: THREE.Material): WallGun {
     rail.position.set(0, y, -0.035 - d / 2);
     holder.add(rail);
   }
-  // The rack's lantern (owner, 2026-12-18: the map's chunky one), on a little shelf on top of its right upright: what
-  // lights it (baked: ZOMBIE_LAMPS).
-  const shelf = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.03, 0.2), rackDark());
-  shelf.position.set(len * 0.5, 0.405, -0.1);
-  holder.add(shelf);
-  addLantern(holder, len * 0.5, 0.42, -0.1, 0.8);
-  // A soft warm glow on the board behind it (drawn, no light: cheap), so it shows up in the dark.
-  const glow = new THREE.Mesh(new THREE.PlaneGeometry(len * 1.3, Math.max(0.6, len * 0.45)), glowMaterial());
+  // A soft warm glow on the board behind it, like the ammo crate's but fainter (owner, 2026-12-18), so it shows up in
+  // the dark (a faint baked light on the wall too: ZOMBIE_LAMPS).
+  const glow = new THREE.Mesh(new THREE.PlaneGeometry(len * 1.3, Math.max(0.6, len * 0.45)), faintGlowMaterial());
   glow.rotation.y = Math.PI; // face the trench (local −Z)
   glow.position.set(0, 0, -0.037);
   holder.add(glow);
@@ -1698,6 +1686,14 @@ const OUTLINE_MATERIAL = (() => {
 
 let GLOW: THREE.MeshBasicMaterial | null = null;
 /** A warm radial glow, additive, drawn once. */
+let FAINT_GLOW: THREE.MeshBasicMaterial | null = null;
+/** The ammo crate's glow, fainter (the wall guns, the medical cabinet: owner, 2026-12-18). */
+function faintGlowMaterial(): THREE.MeshBasicMaterial {
+  if (FAINT_GLOW) return FAINT_GLOW;
+  FAINT_GLOW = glowMaterial().clone();
+  FAINT_GLOW.opacity = 0.55;
+  return FAINT_GLOW;
+}
 function glowMaterial(): THREE.MeshBasicMaterial {
   if (GLOW) return GLOW;
   const c = document.createElement('canvas');
@@ -1858,6 +1854,10 @@ function buildMedPack(): { g: THREE.Group; mine: THREE.Object3D } {
   db.box(M.red, 0.2, 0.06, 0.004, -W / 2, 0.04, -0.006);
   db.box(M.red, 0.06, 0.2, 0.004, -W / 2, 0.04, -0.006);
   db.into(door);
+  // A faint glow on the wall behind it, like the ammo crate's (owner, 2026-12-18).
+  const glow = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 1.4), faintGlowMaterial());
+  glow.position.set(0, 0, 0.004);
+  g.add(glow);
   return { g, mine };
 }
 
