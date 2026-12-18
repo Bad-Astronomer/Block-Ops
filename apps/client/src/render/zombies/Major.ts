@@ -45,7 +45,11 @@ const COATS = [
   { base: 0x30312a, dark: 0x22231d, edge: 0x3c3c2e, band: 0x3a1a16 },
   { base: 0x3b3424, dark: 0x2a2519, edge: 0x494030, band: 0x2c2a1e },
   { base: 0x222120, dark: 0x171615, edge: 0x2e2c29, band: 0x3c3a34 },
+  // Deep charcoal grey, cold (owner, 2026-12-18: for the ash skin; the finale's Major wears it): MAJOR_ASH_COAT.
+  { base: 0x2a2b2d, dark: 0x1a1b1d, edge: 0x3a3c3f, band: 0x4a1c14 },
 ];
+/** The deep grey greatcoat (COATS index) that goes with the ash skin. */
+export const MAJOR_ASH_COAT = 3;
 type Coat = (typeof COATS)[number];
 
 /**
@@ -70,7 +74,7 @@ export function rollMajorLook(seed: number): MajorLook {
   const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
   r(); r();
   const pick = <T,>(a: readonly T[]) => a[Math.floor(r() * a.length)]!;
-  const look: MajorLook = { coat: Math.floor(r() * COATS.length), weapon: pick(['club', 'spade', 'cleaver'] as const), head: pick(['cap', 'helmet', 'torn'] as const), back: pick(['flag', 'rifles', 'wire'] as const), body: 'greatcoat', skin: 'rot' };
+  const look: MajorLook = { coat: Math.floor(r() * 3), weapon: pick(['club', 'spade', 'cleaver'] as const), head: pick(['cap', 'helmet', 'torn'] as const), back: pick(['flag', 'rifles', 'wire'] as const), body: 'greatcoat', skin: 'rot' };
   look.body = pick(MAJOR_BODIES);
   return look;
 }

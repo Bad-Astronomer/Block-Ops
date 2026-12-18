@@ -44,8 +44,8 @@ On `main`, not yet on the playtest server.
   machete and roars ("HE'S DONE PLAYING"); then he's faster, attacks twice as often, swings wide slashes and three-cut
   combos (and stops to catch his breath after), and leaps at anyone keeping their distance. The boss theme comes back
   harder. In the Zombie Lab's parade: every new move.
-- Zombies: the Major comes out different every game (he was always the same one), with five bodies: the torn
-  greatcoat, trench armour, a butcher's apron, chains, bandoliers. Zombie Lab: Major line-up.
+- Zombies: the Major's new look: ash-grey skin with ember-red cracks, a deep charcoal greatcoat, wrapped in chains, half
+  his face torn away, his back spiked with rifles and bayonets. Zombie Lab: Major line-up and skins.
 - Zombies: the medical supplies are a proper field medical cabinet on the wall, right of the Twins (door open, shelves of
   bandages, bottles and a rack of stims).
 

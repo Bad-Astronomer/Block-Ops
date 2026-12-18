@@ -13,7 +13,7 @@ import { createSky } from '../render/Sky.ts';
 import { Effects } from '../render/Effects.ts';
 import { enableFlashlights, pointLights, setFlashlight } from '../render/Flashlights.ts';
 import { ZOMBIE_KINDS, Zombie, type ZombieKind } from '../render/zombies/Zombie.ts';
-import { MAJOR_BODIES, MAJOR_SKINS, Major, type MajorSkin } from '../render/zombies/Major.ts';
+import { MAJOR_ASH_COAT, MAJOR_BODIES, MAJOR_SKINS, Major, type MajorSkin } from '../render/zombies/Major.ts';
 import { MenuMusic } from '../audio/MenuMusic.ts';
 
 const map = mapAt(MUDLINE, 'night');
@@ -254,7 +254,7 @@ const showMajors = (skins: MajorSkin[], dist: number, gap: number) => {
   scene.add(lineupLight);
   const f = me.feet, fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
   skins.forEach((skin, k) => {
-    const m = new Major(777, { body: 'chains', head: 'torn', back: 'rifles', weapon: 'club', coat: 0, skin });
+    const m = new Major(777, { body: 'chains', head: 'torn', back: 'rifles', weapon: 'club', coat: skin === 'ash' ? MAJOR_ASH_COAT : 0, skin });
     const off = (k - (skins.length - 1) / 2) * gap;
     m.root.position.set(f.x + fx * dist + rx * off, f.y, f.z + fz * dist + rz * off);
     m.root.rotation.y = yaw + Math.PI + (skins.length === 1 ? 0.35 : 0);
