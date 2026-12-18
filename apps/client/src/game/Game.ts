@@ -216,7 +216,6 @@ export class Game {
   private sky: THREE.Mesh;
   private sun: THREE.DirectionalLight;
   /** Lit lamps of the current map (night): real point lights for players, plus a flat list for lighting the gun. */
-  private lampLights = new THREE.Group();
   private lamps: { x: number; y: number; z: number; range: number; r: number; g: number; b: number }[] = [];
   private readonly vmSky = new THREE.Color();
   private readonly vmGround = new THREE.Color();
@@ -812,22 +811,16 @@ export class Game {
   }
 
   /**
-   * The map's baked lighting never reaches players or the gun (they are lit live), so:
-   *  - each lit lamp also gets a real point light, which only the players and their weapons respond to
-   *    (the map itself is unlit × lightmap, so this costs nothing on walls and floors);
-   *  - the gun's own little light rig is set from the map's time of day, and `lightViewmodel` adds nearby lamps.
+   * The map's lamps are baked into its lightmap (none is a live light: owner, 2026-12-18). The gun in your hands has
+   * its own little light rig, set from the map's time of day; `lightViewmodel` warms it near a lamp (CPU only).
    */
   private setupLamps(map: MapDef) {
-    for (const l of [...this.lampLights.children]) (l as THREE.PointLight).dispose();
-    this.lampLights.clear();
     this.lamps = [];
-    if (!this.lampLights.parent) this.scene.add(this.lampLights);
     const c = new THREE.Color();
+    // (No THREE.PointLight per lamp any more, owner 2026-12-18: every fixed lamp is baked, none is a live light; the
+    // gun in your hands still warms up near one: `lamps`, a few distance checks on the CPU, not a light.)
     for (const l of map.lampsOn ? (map.lights ?? []) : []) {
-      if (l.bakedOnly) continue; // (Zombies' glows behind its objects: the lightmap only)
-      const pl = new THREE.PointLight(l.color, l.intensity * 1.6, l.range, 2);
-      pl.position.set(...l.p);
-      this.lampLights.add(pl);
+      if (l.bakedOnly) continue; // (Zombies' baked glows: the lightmap only)
       c.setHex(l.color).multiplyScalar(l.intensity);
       this.lamps.push({ x: l.p[0], y: l.p[1], z: l.p[2], range: l.range, r: c.r, g: c.g, b: c.b });
     }

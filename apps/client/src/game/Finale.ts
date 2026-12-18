@@ -275,9 +275,8 @@ export class Finale {
     return true;
   }
 
-  update(dt: number, cam: THREE.Vector3) {
+  update(dt: number, _cam: THREE.Vector3) {
     this.t += dt;
-    const near = Math.hypot(cam.x - FINALE.gen.lamp[0], cam.z - FINALE.gen.lamp[2]) < 30;
     // The second generator: its lamp, its bulb blinking while it can be started, running once it is.
     const g = this.gen;
     g.t += dt;
@@ -288,7 +287,7 @@ export class Finale {
     }
     const blink = this.stage === FIN_GEN ? (Math.sin(g.t * 6) > 0 ? 1 : 0.25) : 1;
     g.bulb.color.setHex(running ? 0x7fe08a : this.stage === FIN_GEN ? 0xffb340 : 0x3a2a20).multiplyScalar(blink);
-    if (near && this.stage >= FIN_GEN) pointLights.steady('generator2', FINALE.gen.lamp[0], FINALE.gen.lamp[1], FINALE.gen.lamp[2], 0xffc27a, 1.5, 7);
+    // (Its lamp is baked: ZOMBIE_LAMPS. No live light for things that stay put, owner 2026-12-18.)
     // The telephone: its lamp (blinking while it waits to be cranked), the crank under your hand, the bells.
     const p = this.phone;
     p.t += dt;

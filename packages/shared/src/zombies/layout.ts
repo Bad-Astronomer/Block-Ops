@@ -1016,7 +1016,7 @@ export const ZOMBIE_LAMPS: readonly LightDef[] = (() => {
   }
   const gens = [GENERATOR.box, FINALE.gen.box];
   for (const b of gens) out.push({ p: [(b[0] + b[3]) / 2, b[4] + 0.45, (b[2] + b[5]) / 2], color: warm, intensity: 0.7, range: 4 });
-  out.push({ p: [BUNKER_CRATE.p[0], BUNKER_CRATE.p[1] + 0.9, BUNKER_CRATE.p[2] + 0.5], color: warm, intensity: 0.4, range: 2.6 }); // (behind it, on the wall)
+  out.push({ p: [BUNKER_CRATE.p[0], BUNKER_CRATE.p[1] + 0.9, BUNKER_CRATE.p[2] + 0.5], color: warm, intensity: 0.18, range: 2 }); // (behind it, on the wall; faint: owner, 2026-12-18)
   return out;
 })();
 

@@ -584,20 +584,9 @@ export class ZombiesWorld {
     this.updateAir(dt);
     this.updateFog(dt, cam);
     gasFx.update(dt);
-    // This game's ammo crate (its spot is picked each game, so not baked: ZOMBIE_LAMPS): a faint live light on it and
-    // round it while you're near (owner, 2026-12-18: visible without your torch).
-    const cs = this.layout.ammoCrates[this.crateSpot];
-    if (cs && cam && Math.hypot(cam.x - cs.p[0], cam.z - cs.p[2]) < 18) {
-      const fx = -Math.sin(cs.yaw), fz = -Math.cos(cs.yaw);
-      pointLights.steady('ammo-crate', cs.p[0] + fx * 0.8, cs.p[1] + 1.3, cs.p[2] + fz * 0.8, 0xffa04a, 0.7, 4);
-    }
-    // The generator's work lamp: always on, so you find the side room by the bunker door (lit only while you're near
-    // enough to see it: the shader takes six point lights).
-    const [lx, ly, lz] = GENERATOR.lamp;
-    const near = !cam || Math.hypot(cam.x - lx, cam.z - lz) < 30;
-    if (near) pointLights.steady('generator', lx, ly, lz, 0xffc27a, 1.6, 7);
+    // (No live lights for things that stay put, owner 2026-12-18: the generator's lamp and the bunker's lights are
+    // baked (ZOMBIE_LAMPS / the map's lanterns); the ammo crate has its glow and a little light of its own.)
     const on = this.power === POWER_ON;
-    if (near && on) pointLights.steady('bunker', 0, -2.1, 2.2, 0xffd9a0, 1.5, 9); // the bunker's lights, on the generator
     const gen = this.gen;
     if (gen) {
       gen.t += dt;
@@ -2048,9 +2037,10 @@ function buildAmmoCrate(locked: boolean): AmmoCrate {
   open.visible = !locked;
   shut.visible = locked;
   // The soft glow behind it so it reads in the dark.
-  const glow = new THREE.Mesh((CRATE_GLOW ??= new THREE.PlaneGeometry(1.6, 1.1)), glowMaterial());
+  // (Smaller than it was: owner, 2026-12-18, it threw too much light on the walls round it.)
+  const glow = new THREE.Mesh((CRATE_GLOW ??= new THREE.PlaneGeometry(1.15, 0.8)), glowMaterial());
   glow.rotation.y = Math.PI;
-  glow.position.set(-0.1, 0.5, 0.2);
+  glow.position.set(-0.1, 0.45, 0.2);
   g.add(glow);
   return { g, open, shut };
 }
