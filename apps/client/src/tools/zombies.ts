@@ -14,6 +14,7 @@ import { Effects } from '../render/Effects.ts';
 import { enableFlashlights, pointLights, setFlashlight } from '../render/Flashlights.ts';
 import { ZOMBIE_KINDS, Zombie, type ZombieKind } from '../render/zombies/Zombie.ts';
 import { Major } from '../render/zombies/Major.ts';
+import { MenuMusic } from '../audio/MenuMusic.ts';
 
 const map = mapAt(MUDLINE, 'night');
 const canvas = document.getElementById('c') as HTMLCanvasElement;
@@ -213,6 +214,58 @@ hordeBtn.onclick = () => {
   }
 };
 document.getElementById('stress')!.after(hordeBtn);
+
+// The finale's boss theme (audio/MenuMusic.ts 'boss'), and a boss fight to play it over (owner, 2026-12-18): the Major
+// out in front of you and the finale's kind of horde (mostly Shamblers and crawlers) coming at you with him.
+let audioCtx: AudioContext | null = null;
+let musicOut: GainNode | null = null;
+const bossMusic = new MenuMusic(() => {
+  if (!audioCtx) {
+    audioCtx = new AudioContext();
+    musicOut = audioCtx.createGain();
+    musicOut.gain.value = 1;
+    musicOut.connect(audioCtx.destination);
+  }
+  return { ctx: audioCtx, dest: musicOut! };
+}, 'boss');
+bossMusic.setVolume(0.6);
+let musicOn = false;
+const musicRow = document.createElement('div');
+musicRow.className = 'row';
+const musicBtn = document.createElement('button');
+const fightBtn = document.createElement('button');
+fightBtn.textContent = 'Boss fight';
+const musicVol = document.createElement('input');
+musicVol.type = 'range';
+musicVol.min = '0'; musicVol.max = '1'; musicVol.step = '0.05'; musicVol.value = '0.6';
+musicVol.style.width = '70px';
+musicVol.title = 'Music volume';
+const setMusic = (on: boolean, fromStart = false) => {
+  musicOn = on;
+  if (on) void audioCtx?.resume();
+  if (on && fromStart) bossMusic.restart();
+  bossMusic.setPlaying(on);
+  if (on) void audioCtx?.resume();
+  musicBtn.textContent = on ? 'Stop the music' : 'Boss theme';
+};
+setMusic(false);
+musicBtn.onclick = () => { setMusic(!musicOn, !musicOn); musicBtn.blur(); };
+musicVol.oninput = () => bossMusic.setVolume(Number(musicVol.value));
+fightBtn.onclick = () => {
+  // The Major 14 m ahead, his horde all round, and the theme from its opening.
+  const f = me.feet;
+  const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
+  if (!actorsList.some((a) => a.kind === 'major' && a.dead < 0)) spawn('major', [f.x + fx * 14, f.z + fz * 14]);
+  const kinds: ZombieKind[] = ['shambler', 'shambler', 'crawler', 'shambler', 'shambler', 'crawler', 'shambler', 'lunger'];
+  for (let i = 0; i < 24; i++) {
+    const a = Math.random() * Math.PI * 2, r = 12 + Math.random() * 16;
+    spawn(kinds[i % kinds.length]!, [f.x + Math.sin(a) * r, f.z + Math.cos(a) * r]);
+  }
+  setMusic(true, true);
+  fightBtn.blur();
+};
+musicRow.append(fightBtn, musicBtn, musicVol);
+document.getElementById('clear')!.parentElement!.after(musicRow);
 document.getElementById('clear')!.onclick = clearAll;
 document.getElementById('respawn')!.onclick = toStart;
 const modeSel = document.getElementById('mode') as HTMLSelectElement;

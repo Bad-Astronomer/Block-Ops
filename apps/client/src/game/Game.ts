@@ -73,7 +73,7 @@ import { Acoustics } from '../audio/Acoustics.ts';
 import { MenuMusic } from '../audio/MenuMusic.ts';
 import { Viewmodel } from '../render/Viewmodel.ts';
 import { Finale } from './Finale.ts';
-import { FIN_QUIET } from '@blockops/shared';
+import { FIN_QUIET, FIN_BOSS, FIN_EXTRACT } from '@blockops/shared';
 import { FirstPersonArms } from '../render/character/FirstPersonArms.ts';
 import { defaultSkinTexture } from '../render/character/DefaultSkins.ts';
 import { OPTIC_BODY_LAYER, captureScene, lensActive } from '../render/Optics.ts';
@@ -205,6 +205,8 @@ export class Game {
   /** Results-screen music (original 8-bit pieces in audio/MenuMusic.ts): a fanfare or a lament, then a quiet loop. */
   private victoryMusic = new MenuMusic(() => this.sfx.musicOut(), 'victory');
   private defeatMusic = new MenuMusic(() => this.sfx.musicOut(), 'defeat');
+  /** Zombies: the Major's fight (from the crater shaking until the helicopter takes off). */
+  private bossMusic = new MenuMusic(() => this.sfx.musicOut(), 'boss');
   private occRay = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 });
   readonly hud = new Hud();
   private scene = new THREE.Scene();
@@ -698,6 +700,7 @@ export class Game {
     this.sfx.setVolume(s.volume);
     this.victoryMusic.setVolume(s.musicVolume);
     this.defeatMusic.setVolume(s.musicVolume);
+    this.bossMusic.setVolume(s.musicVolume);
     this.showStats = s.showStats;
     this.hud.showDebug(s.showStats);
   }
@@ -997,7 +1000,10 @@ export class Game {
     net.onZRevive = (m) => this.zhud.onRevive(m, net.roster.get(m[0]!)?.name ?? 'them');
     net.onZDownedList = (m) => (this.zDownedIds = Array.isArray(m) ? m : []);
     net.onZOver = (m) => this.zhud.onOver(m);
-    net.onZFin = (m) => this.zfinale?.onFin(m);
+    net.onZFin = (m) => {
+      this.zfinale?.onFin(m);
+      this.bossFight(m[0] === FIN_BOSS || m[0] === FIN_EXTRACT);
+    };
     net.onZHeli = (m) => this.zfinale?.onHeliMsg(m);
     net.onZWin = (m) => {
       const show = () => this.zhud.onWin(m, (id) => net.roster.get(id)?.name ?? 'Someone');
@@ -1377,6 +1383,18 @@ export class Game {
     return this.losFn;
   }
 
+  /** The Major's theme on (from its opening) or off. Respects the music level. */
+  private bossFight(on: boolean) {
+    on = on && this.settings.musicVolume > 0;
+    if (on && !this.bossOn) {
+      this.bossMusic.setVolume(this.settings.musicVolume);
+      this.bossMusic.restart();
+    }
+    this.bossOn = on;
+    this.bossMusic.setPlaying(on);
+  }
+  private bossOn = false;
+
   /** Start the victory / defeat music from its opening (or stop both: null). Respects the Menu music level. */
   private playResultsMusic(which: 'victory' | 'defeat' | null) {
     for (const [id, mus] of [['victory', this.victoryMusic], ['defeat', this.defeatMusic]] as const) {
@@ -1456,6 +1474,7 @@ export class Game {
     this.killedBy.clear();
     this.killedWho.clear();
     this.playResultsMusic(null);
+    this.bossFight(false);
     if (s.targets) this.scene.remove(s.targets.group);
     s.nades.clear();
     this.scene.remove(s.nades.group);

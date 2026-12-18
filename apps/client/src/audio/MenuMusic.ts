@@ -14,7 +14,7 @@
  *            doubled lead an octave down, dark wind underneath. Still distinctly 8-bit.
  */
 
-export type ThemeId = 'dawn' | 'dread' | 'victory' | 'defeat';
+export type ThemeId = 'dawn' | 'dread' | 'victory' | 'defeat' | 'boss';
 /** Which theme the menu plays. */
 export const MENU_THEME: ThemeId = 'dread';
 
@@ -26,7 +26,7 @@ interface Chord { arp: number[]; root: number; dominant?: boolean }
 type Phrase = [number, number, number][];
 interface Section { prog: Chord[]; lead: Phrase | null; drums: 'soft' | 'full' }
 /** `style`: which voices / drums (warm = 'dawn', dark = 'dread'). `intro`: played once, then `sections` loop. */
-interface Theme { bpm: number; style: 'warm' | 'dark'; intro?: Section[]; sections: Section[] }
+interface Theme { bpm: number; style: 'warm' | 'dark' | 'boss'; intro?: Section[]; sections: Section[] }
 
 // ───────────────────────────── The melody (shared) ─────────────────────────────
 // Written for 'dawn' in D major; 'dread' turns it minor (toMinor) and plays it an octave down, doubled.
@@ -94,7 +94,51 @@ const FALL: Phrase = [
   [48, 62, 16], // Dm: down to D, low, held
 ];
 
+// ───────────────────────────── 'boss': the Major ─────────────────────────────
+// The finale's fight (owner, 2026-12-18: "a cool dark boss theme, the same 8-bit tone, epic chords"). D minor like the
+// rest, 132 BPM. It opens while the crater shakes (4 bars: drone, heartbeat, a tom roll building), then the riff: the
+// i ♭VI ♭III ♭VII climb (Dm B♭ F C) with power-chord stabs on the off-beats, a galloping gritty bass in 16ths, a held
+// chord pad under it like a choir, and a heroic minor melody high on top; then the dark answer through the ♭II
+// (Gm E♭ B♭ A7♭9, the dominant that hangs) and a break with no melody where only the stabs and drums drive.
+const B: Record<string, Chord> = {
+  Dm: { arp: [62, 65, 69, 74, 77], root: 38 },
+  Bb: { arp: [58, 62, 65, 70, 74], root: 46 },
+  F: { arp: [60, 65, 69, 72, 77], root: 41 },
+  C: { arp: [60, 64, 67, 72, 76], root: 48 },
+  Gm: { arp: [55, 58, 62, 67, 70], root: 43 },
+  Eb: { arp: [58, 63, 67, 70, 75], root: 39 },
+  A7b9: { arp: [57, 61, 64, 67, 70], root: 45, dominant: true },
+};
+const BOSS_A = [B.Dm!, B.Bb!, B.F!, B.C!];
+const BOSS_B = [B.Gm!, B.Eb!, B.Bb!, B.A7b9!];
+const BOSS_C = [B.Dm!, B.Bb!, B.Gm!, B.A7b9!];
+/** The call: up the D minor chord, a leap to B♭, falling back through F to C. */
+const BOSS_CALL: Phrase = [
+  [0, 74, 4], [4, 77, 4], [8, 81, 6], [14, 79, 2],
+  [16, 77, 4], [20, 74, 4], [24, 82, 8],
+  [32, 81, 6], [38, 79, 2], [40, 77, 4], [44, 72, 4],
+  [48, 76, 8], [56, 79, 4], [60, 76, 4],
+];
+/** The answer: down through the dark chords, up again, and left hanging on A. */
+const BOSS_ANSWER: Phrase = [
+  [0, 79, 6], [6, 77, 2], [8, 74, 8],
+  [16, 75, 6], [22, 74, 2], [24, 70, 8],
+  [32, 74, 4], [36, 77, 4], [40, 82, 8],
+  [48, 81, 12], [60, 73, 4],
+];
+
 const THEMES: Record<ThemeId, Theme> = {
+  boss: {
+    bpm: 132,
+    style: 'boss',
+    intro: [{ prog: [B.Dm!, B.Dm!, B.Bb!, B.A7b9!], lead: null, drums: 'soft' }],
+    sections: [
+      { prog: BOSS_A, lead: BOSS_CALL, drums: 'full' },
+      { prog: BOSS_B, lead: BOSS_ANSWER, drums: 'full' },
+      { prog: BOSS_A, lead: BOSS_CALL, drums: 'full' },
+      { prog: BOSS_C, lead: null, drums: 'full' }, // the break: stabs and drums
+    ],
+  },
   victory: {
     bpm: 112,
     style: 'warm',
@@ -210,7 +254,7 @@ export class MenuMusic {
     const a = this.audio();
     if (!a) return false;
     const c = (this.ctx = a.ctx);
-    const dark = this.theme.style === 'dark';
+    const dark = this.theme.style !== 'warm';
     // Output: everything → low-pass (no harsh highs) → gain; plus an echo that darkens as it repeats
     this.out = c.createGain();
     this.out.gain.value = 0;
@@ -286,7 +330,8 @@ export class MenuMusic {
   private schedule() {
     const c = this.ctx!;
     while (this.nextTime < c.currentTime + 0.25) {
-      if (this.theme.style === 'dark') this.dreadStep(this.step, this.nextTime);
+      if (this.theme.style === 'boss') this.bossStep(this.step, this.nextTime);
+      else if (this.theme.style === 'dark') this.dreadStep(this.step, this.nextTime);
       else this.dawnStep(this.step, this.nextTime);
       this.nextTime += this.stepDur;
       this.step = this.step + 1 >= this.songSteps ? this.introSteps : this.step + 1;
@@ -345,6 +390,49 @@ export class MenuMusic {
       // Tom fill down into each new section
       if (bar === 3 && s >= 12) this.tom(t, [190, 160, 135, 110][s - 12]!);
     }
+  }
+
+  /** The Major's theme. */
+  private bossStep(step: number, t: number) {
+    const { sec, inSec, bar, s, chord } = this.at(step);
+    const T = this.stepDur;
+    const intro = step < this.introSteps;
+    // Drone: the root, low, held under each bar.
+    if (s === 0) this.note('triangle', midiHz(chord.root), t, T * 15.5, 0.14);
+    if (intro) {
+      // The crater shaking: a heartbeat speeding up, the chord rising out of the dark, a roll into the riff.
+      if (s === 0 || s === 3 || (bar >= 2 && (s === 8 || s === 11))) this.kick(t, s === 0 || s === 8 ? 0.4 : 0.26);
+      if (s === 0) for (const k of [1, 2, 3]) this.note(this.pulse25!, midiHz(chord.arp[k]!), t, T * 15, 0.02 + bar * 0.006);
+      if (bar === 3 && s >= 8) this.tom(t, [220, 200, 180, 165, 150, 135, 120, 105][s - 8]!);
+      if (bar === 3 && s === 15) this.hit(t + T * 0.9, 5200, 0.9, 0.06, 'highpass'); // the crash into it
+      return;
+    }
+    // Gritty bass: a gallop in 16ths on the root, the octave jumping on the off-beats.
+    const oct = s % 4 === 2 ? 12 : 0;
+    this.note(this.pulse25!, midiHz(chord.root + 12 + oct), t, T * 0.8, s % 4 === 0 ? 0.12 : 0.085, false, this.grit!);
+    // Power-chord stabs on the beat and the off-beats (root, fifth, octave): the epic weight.
+    if (s === 0 || s === 6 || s === 10 || s === 12) {
+      const r = chord.root + 24;
+      for (const [iv, g] of [[0, 0.05], [7, 0.04], [12, 0.035]] as const) this.note(this.pulse50!, midiHz(r + iv), t, T * (s === 0 ? 3.5 : 1.6), g);
+    }
+    // The pad: the chord held through the bar, quiet, like a choir behind it.
+    if (s === 0) for (const k of [1, 2, 3, 4]) this.note(this.pulse25!, midiHz(chord.arp[k]!), t, T * 15.5, 0.018);
+    // A fast arpeggio high up, only under the break (no melody to carry it).
+    if (!sec.lead) this.note(this.pulse25!, midiHz(chord.arp[ARP[s]!]! + 12), t, T * 0.8, 0.03);
+    // Lead: high and proud, doubled an octave down for weight.
+    if (sec.lead)
+      for (const [at, m, len] of sec.lead)
+        if (at === inSec) {
+          this.note(this.pulse50!, midiHz(m), t, T * len * 0.95, 0.085, true);
+          this.note(this.pulse25!, midiHz(m - 12), t, T * len * 0.95, 0.04, true);
+        }
+    // Drums: a driving kick, snare on 2 and 4, 16th hats, a crash at each section.
+    if (s === 0 || s === 3 || s === 6 || s === 8 || s === 10 || s === 11) this.kick(t, s === 0 || s === 8 ? 0.42 : 0.3);
+    if (s === 4 || s === 12) this.snare(t);
+    this.hit(t, 7000, 0.02, s % 2 ? 0.008 : 0.014, 'highpass');
+    if (inSec === 0) this.hit(t, 5200, 0.9, 0.05, 'highpass');
+    // A snare fill into each new section.
+    if (bar === 3 && s >= 13) this.snare(t);
   }
 
   private note(wave: PeriodicWave | OscillatorType, hz: number, t: number, dur: number, gain: number, vibrato = false, dest?: AudioNode) {

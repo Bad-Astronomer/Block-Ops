@@ -39,6 +39,10 @@ plus the unified tablet UI). **v1.5** is reserved for Zombies leaving beta.
 
 On `main`, not yet on the playtest server.
 
+- **Zombies: a boss theme for the Major's fight.** Original 8-bit, D minor, 132 BPM: it builds while the crater shakes,
+  then power-chord stabs, a galloping bass and a heroic minor melody until the helicopter takes off. In the Zombie Lab:
+  Boss fight (the Major and his horde, with the theme) and Boss theme on its own.
+
 ## v1.4.2: No shelling warning in the Major's fight
 
 2026-12-18 · `bd71776`
