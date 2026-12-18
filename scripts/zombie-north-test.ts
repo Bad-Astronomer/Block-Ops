@@ -91,7 +91,7 @@ const gun = (i: number) => ({ ok: mg[1 + i * 6], gunner: mg[2 + i * 6], heat: mg
 const check = (what: string, ok: boolean) => log(`${ok ? 'PASS' : 'FAIL'}  ${what}`);
 // The middle gun: on the trench floor behind its step.
 const G = MG_POSTS[1]!;
-const behindGun = { x: G.seat[0], z: G.platform[2] - 1.2 }; // (on the trench floor, 1.2 m behind its stand: no step to climb since 2026-12-18)
+const behindGun = { x: G.seat[0], z: G.steps[0]![2] - 0.6 }; // (on the trench floor behind its steps)
 
 await wait(3);
 room.send('cmd', '/god'); // (so the wave can't end the game mid-test)
@@ -182,10 +182,10 @@ await wait(0.3);
 check('off the gun', gun(1).gunner === 0);
 check(`back down on the trench floor behind it (feet ${pos.x.toFixed(1)}, ${pos.y.toFixed(2)}, ${pos.z.toFixed(1)})`, Math.abs(pos.y - G.off[1]) < 0.15 && Math.hypot(pos.x - G.off[0], pos.z - G.off[2]) < 0.3);
 // Walk up to where the gunner stands (no jumping: the crate step and the fire step are each under the step-up height).
-await walk(G.seat[0], G.step[2] - 0.4);
+await walk(G.seat[0], G.steps[0]![2] - 0.4);
 await walk(G.seat[0], G.seat[2] - 0.05);
 check(`walked up onto the gunner's spot without a jump (feet ${pos.y.toFixed(2)})`, Math.abs(pos.y - G.seat[1]) < 0.12);
-await walk(G.seat[0], G.step[2] - 0.6);
+await walk(G.seat[0], G.steps[0]![2] - 0.6);
 // Down off the platform and the doors: the middle comm trench, the spawn trench, the west comm trench.
 await walk(behindGun.x, -26.5);
 await walk(0, -26.5);

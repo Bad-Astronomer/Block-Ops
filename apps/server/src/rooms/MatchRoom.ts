@@ -111,7 +111,6 @@ import {
   type MatchAwards,
   type MatchMsg,
   type ZResults,
-  MG_POSTS,
   type MatchPhase,
   type MapDef,
   type RosterEntry,
@@ -1453,9 +1452,7 @@ export class MatchRoom extends Room {
         p.protectedUntil = 0;
         p.firedSinceSpawn = true;
         const [yaw, pitch] = this.zombies.mgAim(onMg);
-        // (From the gun's sight height: the gunner stands lower, on the fire step: MG_POSTS.eye.)
-        const mgEye = { x: eye.x, y: MG_POSTS[onMg]!.eye, z: eye.z };
-        for (let k = 0; k < n; k++) this.fireMg(p, onMg, mgEye, aimDir(yaw, pitch, (Math.random() * 2 - 1) * MG.spread, (Math.random() * 2 - 1) * MG.spread));
+        for (let k = 0; k < n; k++) this.fireMg(p, onMg, eye, aimDir(yaw, pitch, (Math.random() * 2 - 1) * MG.spread, (Math.random() * 2 - 1) * MG.spread));
       }
     }
     const def = p.loadout[p.weapon.slot]!;

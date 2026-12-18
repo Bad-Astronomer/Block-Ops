@@ -871,9 +871,10 @@ Owner, 2026-12-16 (the break and the surface):
     goes), tins and a field dressing.
 99. Owner, 2026-12-18: **the machine-gun nests, easy to get on** (you had to jump onto the fire step and then
     awkwardly again onto the gunner's stand: "no novice player is gonna be able to do that"): the gunner now stands on
-    the fire step itself (−1.2), up one walkable ammo-crate step (0.4 m) from the floor, so you just walk up, no
-    jumping (each under the 0.45 m step-up). The gun stays where it was; on it, your view and its rounds go from the
-    old stand's eye height (`MG_POSTS.eye`, "visual trickery"), so it sees over the wire and shoots as before. Tap E
+    its stand (−0.5, where it always was) up a stair of ammo crates: −1.6, −1.2, −0.85, then the stand, every rise under
+    the 0.45 m step-up, so you just walk up. The trench is dug a metre wider behind each gun (mudline `MG_ALCOVES`) so
+    the stair doesn't narrow the way along it. (A first go stood the gunner lower and lifted the camera instead: it
+    looked wrong to everyone else and to spectators, so the gunner really stands at the gun now.) Tap E
     anywhere on the trench floor behind the gun (2.4 m from the seat) and you're on it; tap E again and you're back down
     on the floor behind it (`MG_POSTS.off`). Downed on it, you drop to the floor behind it, where you can be picked up.
 71. **No way up during the break.** An exit gate can't be opened between waves ("The way up stays shut between

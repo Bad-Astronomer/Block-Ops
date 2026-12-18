@@ -48,9 +48,10 @@ On `main`, not yet on the playtest server.
   near-black greatcoat, wrapped in chains, half his face torn away to stained bone, red-hot eyes, and huge iron nails
   driven out through his hump, back, shoulders, arms and thighs. He twitches and jerks, and freezes like stop-motion,
   more so when he moves or attacks. Zombie Lab: Major line-up and skins.
-- Zombies: the machine guns are easy to get to: walk up two low steps (an ammo crate, then the fire step) to stand behind
-  the gun, no jumping; or tap E from the trench floor behind it. Tap E to get off and you're back down behind it. On
-  the gun your view is still from its sights, high over the wire.
+- Zombies: the machine guns are easy to get to: a stair of ammo crates up to the gunner's stand, every step walkable (no
+  jumping), the trench dug a metre wider behind each gun so the stair doesn't block it; or tap E from the trench floor
+  behind it. Tap E to get off and you're back down behind it. The gunner really stands at the gun (it looks right to
+  everyone else and to spectators).
 - Zombies: the medical supplies are a proper field medical cabinet on the wall, right of the Twins (door open, shelves of
   bandages, bottles and a rack of stims).
 
