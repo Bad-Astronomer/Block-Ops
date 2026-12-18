@@ -917,6 +917,9 @@ Owner, 2026-12-16 (the break and the surface):
     good no matter what we do; the ammo crates with glow were looking good": no baked lights behind the wall guns or
     the cabinet (they drew circles on the walls); they get the crate's glow plane, and the objects' own light is shaded
     as if from over your shoulder (view space), not flat, so they keep their form.)
+    (2026-12-19, owner: no live lights for anything that stays put. The ammo crate has **one fixed spot each side**,
+    the middle of the front line by the middle comm trench, so its light (about the generator lamp's) is baked; both
+    crates always stand there, the one in use is this game's.)
 71. **No way up during the break.** An exit gate can't be opened between waves ("The way up stays shut between
     waves"); closing one still works. The surface is only ever reached during a wave, under the guns. (Setting a new
     gate in the break is allowed since decision 89.)

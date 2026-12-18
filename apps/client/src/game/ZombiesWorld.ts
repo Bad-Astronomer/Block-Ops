@@ -233,12 +233,12 @@ export class ZombiesWorld {
     this.group.add(gasFx.group);
     // The fortress front line: a second wire belt out in front of the parapet (solid for players, like the lip wire).
     for (const m of buildWire(FRONT_BELT, new Set(), new Set(), wood, [], MG_GAPS)) this.group.add(m);
-    // The ammo crate (buildAmmoCrate): built at every spot; only this game's spot is shown (setCrateSpot).
+    // The ammo crates (buildAmmoCrate): one fixed spot on each front line, both always there (their light is baked);
+    // the one in use is this game's spot (setCrateSpot).
     for (const c of this.layout.ammoCrates) {
       const { g } = buildAmmoCrate(false);
       g.position.set(c.p[0], c.p[1], c.p[2]);
       g.rotation.y = c.yaw;
-      g.visible = this.crateMeshes.length === this.crateSpot;
       this.crateMeshes.push(g);
       this.group.add(g);
     }
@@ -272,7 +272,6 @@ export class ZombiesWorld {
   setCrateSpot(i: number) {
     if (i === this.crateSpot || !this.crateMeshes[i]) return;
     this.crateSpot = i;
-    this.crateMeshes.forEach((g, k) => { g.visible = k === i; });
   }
 
   /** The client's own physics world (movement prediction): closed gates get the same colliders as on the server. */
@@ -2037,21 +2036,14 @@ function buildAmmoCrate(locked: boolean): AmmoCrate {
   open.visible = !locked;
   shut.visible = locked;
   // The soft glow behind it so it reads in the dark.
-  // (Owner, 2026-12-19: a little more light round it, about as much as the bunker generator's lamp gives. Its spot
-  // changes each game, so it can't be baked: a pool of warm light drawn on the wall behind it and on the floor in
-  // front, part of the crate, no live light.)
-  const glow = new THREE.Mesh((CRATE_GLOW ??= new THREE.PlaneGeometry(1.7, 1.2)), glowMaterial());
+  // (The light round it is baked: ZOMBIE_LAMPS, owner 2026-12-19. This is just its soft glow on the wall.)
+  const glow = new THREE.Mesh((CRATE_GLOW ??= new THREE.PlaneGeometry(1.15, 0.8)), glowMaterial());
   glow.rotation.y = Math.PI;
-  glow.position.set(-0.1, 0.5, 0.2);
+  glow.position.set(-0.1, 0.45, 0.2);
   g.add(glow);
-  const pool = new THREE.Mesh((CRATE_POOL ??= new THREE.PlaneGeometry(2.2, 1.5)), glowMaterial());
-  pool.rotation.x = -Math.PI / 2;
-  pool.position.set(-0.1, 0.012, -0.35);
-  g.add(pool);
   return { g, open, shut };
 }
 let CRATE_GLOW: THREE.PlaneGeometry | null = null;
-let CRATE_POOL: THREE.PlaneGeometry | null = null;
 /** The baked crate's triangles (body, open, shut), for checking its cost. */
 export function crateTriangles(): number[] {
   const k = bakedCrate();

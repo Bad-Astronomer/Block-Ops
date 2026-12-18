@@ -354,15 +354,12 @@ export const MUDLINE_ZOMBIES: ZombiesLayout = {
     { x: -25, z: -23, y: 0, ground: 1 },
     { x: 25, z: -23, y: 0, ground: 1 },
   ],
-  // Front line, against the back wall beside each comm trench's mouth: west, middle, east. One is picked per game.
+  // One fixed spot on each front line (owner, 2026-12-19: its light is baked, so it can't move about): the middle of
+  // the line, about as far from both corner barricades, against the back wall beside the middle comm trench's mouth.
   ammoCrates: [
-    { p: [-9.8, -2, 27.42], yaw: 0 }, // (the east one's mirror, beside the west comm trench's mouth)
-    { p: [-2.6, -2, 26.42], yaw: 0 }, // (the middle bay is a forward one since 2026-12-18: its back wall at 27)
-    { p: [9.8, -2, 27.42], yaw: 0 },
-    // The north front line (owner, 2026-12-16): the crate moves here when the south is sealed.
-    { p: [-9.8, -2, -27.42], yaw: Math.PI, north: true },
+    { p: [-2.6, -2, 26.42], yaw: 0 },
+    // The north front line: the crate moves here when the south is sealed.
     { p: [-2.6, -2, -26.42], yaw: Math.PI, north: true },
-    { p: [9.8, -2, -27.42], yaw: Math.PI, north: true },
   ],
   wallBuys: [
     // The Buzz-5 (owner, 2026-12-18: back, the early game needs it): on the Home Trench's front wall, right in front of
@@ -1017,6 +1014,11 @@ export const ZOMBIE_LAMPS: readonly LightDef[] = (() => {
   const gens = [GENERATOR.box, FINALE.gen.box];
   for (const b of gens) out.push({ p: [(b[0] + b[3]) / 2, b[4] + 0.45, (b[2] + b[5]) / 2], color: warm, intensity: 0.7, range: 4 });
   out.push({ p: [BUNKER_CRATE.p[0], BUNKER_CRATE.p[1] + 0.9, BUNKER_CRATE.p[2] + 0.5], color: warm, intensity: 0.18, range: 2 }); // (behind it, on the wall; faint: owner, 2026-12-18)
+  // The ammo crates (one fixed spot each side, owner 2026-12-19): about the generator lamp's light, over the crate's front.
+  for (const c of MUDLINE_ZOMBIES.ammoCrates) {
+    const fx = -Math.sin(c.yaw), fz = -Math.cos(c.yaw);
+    out.push({ p: [c.p[0] + fx * 0.45, c.p[1] + 1.25, c.p[2] + fz * 0.45], color: warm, intensity: 0.7, range: 4 });
+  }
   return out;
 })();
 
