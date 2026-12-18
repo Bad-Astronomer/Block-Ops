@@ -1,6 +1,6 @@
 import { Shelling } from './Shelling.ts';
 import { GunDrops, PICKUP_R, type GunItem } from './GunDrops.ts';
-import { NORTH_SPAWN, MG, MG_POSTS, atMg, mgAt, mgStep, mgCool, mgClampAim, gateCost, type MgHeat, upTopAt, CROSSING, gasFront, SHELL_WHISTLE, atGenerator, GENERATOR, POWER_DEAD, POWER_READY, POWER_ON, FINALE, FIN_NONE, FIN_GEN, FIN_PHONE, FIN_QUIET, FIN_BOSS, FIN_EXTRACT, FIN_WON, atFinaleGen, atPhone, groundHeight, STIMS, atMedPack, MAJOR_RIPPLE,
+import { NORTH_SPAWN, MG, MG_POSTS, atMg, mgAt, mgStep, mgCool, mgClampAim, gateCost, type MgHeat, upTopAt, CROSSING, gasFront, SHELL_WHISTLE, atGenerator, GENERATOR, POWER_DEAD, POWER_READY, POWER_ON, FINALE, FIN_NONE, FIN_GEN, FIN_PHONE, FIN_QUIET, FIN_BOSS, FIN_EXTRACT, FIN_WON, atFinaleGen, atPhone, groundHeight, STIMS, atMedPack, MAJOR_RIPPLE, MAJOR_P2, HORDE_GRAVITY,
   Horde,
   PLAYER_MOVE_FILTER,
   RAPIER,
@@ -301,8 +301,20 @@ export class ZombieTest {
   private fin = FIN_NONE;
   private finT = 0;
   private finMajor = -1;
-  /** The finale Major's entrance (FINALE.entrance): 0 the crater stirring, 1 climbing out, 2 screaming, 3 on his way. */
+  /**
+   * The finale Major's entrance and phases: 0 the crater stirring, 1 climbing out, 2 screaming, 3 on his way, 4 changing
+   * to the machete (MAJOR_P2), 5 the second phase.
+   */
   private majorIn = 0;
+  /** His health when he came up (the second phase starts at MAJOR_P2.at of it). */
+  private finMajorMax = 1;
+  /** Second phase: blows so far (odd: a wide slash, even: the combo), the combo's cuts still to come, the lunge. */
+  private majorBlows = 0;
+  private comboQ: { t: number; k: number }[] = [];
+  private lungeCd = 0;
+  private lungeTell = -1;
+  private lungeTo = { x: 0, z: 0 };
+  private lunging = false;
   private finSpawned = 0;
   /** When the helicopter got here (finT), and whether the churn has started (FIN_CHURN). */
   private heliSince = 0;
@@ -477,6 +489,10 @@ export class ZombieTest {
     this.finT = 0;
     this.finMajor = -1;
     this.majorIn = 0;
+    this.majorBlows = 0;
+    this.comboQ.length = 0;
+    this.lungeTell = -1;
+    this.lunging = false;
     this.northShut = false;
     this.bunkerShut = false;
     this.bunkerWarned.clear();
@@ -681,8 +697,10 @@ export class ZombieTest {
       else if (type === ZEvent.Hit) {
         const t = this.tgt[h.evArg[e]!];
         const kind = ZOMBIE_STATS[h.kind[i]!]!.id;
-        if (t) this.host.hurt(t.id, SWIPE_DAMAGE[kind] ?? 35, h.x[i]!, h.z[i]!, true);
-        if (kind === 'major') this.majorSlam(i, t?.id ?? -1);
+        const p2 = i === this.finMajor && this.majorIn === 5;
+        if (t && !p2) this.host.hurt(t.id, SWIPE_DAMAGE[kind] ?? 35, h.x[i]!, h.z[i]!, true);
+        if (p2) this.majorSlash(i);
+        else if (kind === 'major') this.majorSlam(i, t?.id ?? -1);
       } else if (type === ZEvent.Tear) this.tear(h.evArg[e]!, ZOMBIE_STATS[h.kind[i]!]!.id);
       else if (type === ZEvent.Charge) this.host.broadcast('zev', [11, i]);
       else if (type === ZEvent.Ram) {
@@ -691,6 +709,7 @@ export class ZombieTest {
         this.host.broadcast('zev', [12, i]);
       } else if (type === ZEvent.Burrow) this.host.broadcast('zev', [13, i]);
       else if (type === ZEvent.Emerge) this.host.broadcast('zev', [14, i]);
+      else if (type === ZEvent.Landed && i === this.finMajor && this.lunging) this.lungeLanded(i);
     }
     this.tickGas(dt);
     this.tickRipples(dt);
@@ -1928,7 +1947,7 @@ export class ZombieTest {
   damage(i: number, amount: number, head: boolean, fromYaw: number, at: Vec3, by?: { id: number; knife: boolean }): boolean {
     const h = this.horde;
     if (h.state[i] === ZState.Free || h.state[i] === ZState.Dead || h.underground(i)) return false;
-    if (i === this.finMajor && this.majorIn < 2) return false; // still down in the crater, climbing out
+    if (i === this.finMajor && (this.majorIn < 2 || this.majorIn === 4)) return false; // climbing out, or changing weapons
     const dealt = Math.min(amount, Math.max(0, h.hp[i]!));
     h.hp[i]! -= amount;
     this.host.broadcast('zev', [10, i, round(at.x), round(at.y), round(at.z), head ? 1 : 0]);
@@ -2059,7 +2078,8 @@ export class ZombieTest {
     this.waveT += dt;
     if (this.fin === FIN_BOSS) {
       this.majorEntrance();
-      if (this.majorIn === 3) this.tickMajorReach(dt);
+      if (this.majorIn === 3 || this.majorIn === 5) this.tickMajorReach(dt);
+      this.tickMajorPhase(dt);
       if (this.majorIn === 0) { /* not up yet */ }
       else if (this.finMajor < 0) this.spawnFinMajor();
       else if (h.state[this.finMajor] === ZState.Dead || h.state[this.finMajor] === ZState.Free) {
@@ -2156,6 +2176,7 @@ export class ZombieTest {
     const i = this.lastSpawn;
     this.finMajor = i;
     this.horde.hp[i] = this.horde.hp[i]! * FINALE.majorHp;
+    this.finMajorMax = this.horde.hp[i]!;
     if (this.majorIn < 2) this.horde.stand(i, FINALE.entrance.rise);
   }
 
@@ -2275,6 +2296,11 @@ export class ZombieTest {
       for (const p of this.host.humans()) if (p.alive) this.host.placeAt(p.id, 6 + Math.random() * 3, groundHeight(7, -12) + 0.1, -12 + Math.random() * 2);
       return;
     }
+    // ('zfinale' "p2": the Major down to half his health: his second phase, for testing it.)
+    if (to === 'p2') {
+      if (this.finMajor >= 0 && this.majorIn === 3) this.horde.hp[this.finMajor] = this.finMajorMax * MAJOR_P2.at - 1;
+      return;
+    }
     // ('zfinale' "heli": everyone to the landing spot, for testing the extraction.)
     if (to === 'med') { // (and 'zfinale med': in front of the medical supplies, for testing stims)
       for (const p of this.host.humans()) if (p.alive) this.host.placeAt(p.id, STIMS.med.p[0], STIMS.med.p[1], STIMS.med.p[2] + 0.8);
@@ -2336,6 +2362,12 @@ export class ZombieTest {
     for (const p of this.tgt) {
       if (p.id !== targetId && Math.hypot(p.x - h.x[i]!, p.z - h.z[i]!) < MAJOR.splash) this.host.hurt(p.id, MAJOR.splashDmg, h.x[i]!, h.z[i]!, true);
     }
+    this.majorCall(i);
+  }
+
+  /** Now and then (MAJOR.every) his blow calls the dead up out of the mud round him. */
+  private majorCall(i: number) {
+    const h = this.horde;
     if (this.majorCallT > 0 || (this.phase !== 'wave' && this.fin !== FIN_BOSS)) return;
     this.majorCallT = MAJOR.every;
     this.host.broadcast('zev', [15, i]);
@@ -2351,14 +2383,119 @@ export class ZombieTest {
    */
   private tickMajorReach(dt: number) {
     this.rippleCd -= dt;
+    this.lungeCd -= dt;
     const i = this.finMajor, h = this.horde;
-    if (this.rippleCd > 0 || i < 0 || h.state[i] !== ZState.Chase) return;
-    let near = Infinity;
-    for (const t of this.tgt) if (Math.abs(t.y - h.y[i]!) < MAJOR_RIPPLE.below) near = Math.min(near, Math.hypot(t.x - h.x[i]!, t.z - h.z[i]!));
+    if (i < 0 || h.state[i] !== ZState.Chase || this.lungeTell >= 0) return;
+    let near = Infinity, nt: { x: number; z: number } | null = null;
+    for (const t of this.tgt) {
+      if (Math.abs(t.y - h.y[i]!) >= MAJOR_RIPPLE.below) continue;
+      const d = Math.hypot(t.x - h.x[i]!, t.z - h.z[i]!);
+      if (d < near) { near = d; nt = t; }
+    }
+    // The second phase: he leaps at whoever's keeping their distance (a coil first: the tell).
+    const L = MAJOR_P2.lunge;
+    if (this.majorIn === 5 && nt && this.lungeCd <= 0 && near >= L.min && near <= L.max) {
+      this.lungeCd = L.every;
+      this.lungeTell = L.tell;
+      this.lungeTo = { x: nt.x, z: nt.z };
+      h.stand(i, L.tell + 0.1);
+      this.host.broadcast('zev', [20, i]);
+      return;
+    }
+    if (this.rippleCd > 0) return;
     if (near < MAJOR_RIPPLE.minReach || near > MAJOR_RIPPLE.reach) return;
     h.stand(i, 1.7);
     this.host.broadcast('zev', [16, i]);
     this.startRipple(i, -MAJOR_RIPPLE.windup);
+    if (this.majorIn === 5) this.rippleCd = MAJOR_P2.rippleEvery;
+  }
+
+  /**
+   * The finale Major's second phase (MAJOR_P2; owner, 2026-12-18): at half his health he changes to the machete, then
+   * fights faster; his combo's later cuts and his lunge are timed here.
+   */
+  private tickMajorPhase(dt: number) {
+    const i = this.finMajor, h = this.horde, P = MAJOR_P2;
+    if (i < 0 || h.state[i] === ZState.Dead || h.state[i] === ZState.Free) return; // (killed outright: no change)
+    if (this.majorIn === 3 && h.hp[i]! <= this.finMajorMax * P.at) {
+      this.majorIn = 4;
+      this.comboQ.length = 0;
+      h.stand(i, P.change);
+      this.host.broadcast('zmajor', [3, i]);
+      this.finSpawnT = Math.max(this.finSpawnT, P.change + P.hordePause);
+      return;
+    }
+    if (this.majorIn === 4) {
+      if (h.state[i] === ZState.Rise) return;
+      this.majorIn = 5;
+      h.pace(i, P.speed, P.cool);
+      this.rippleCd = 4;
+      this.lungeCd = 2;
+      return;
+    }
+    if (this.majorIn !== 5) return;
+    // The combo's next cuts.
+    for (let k = this.comboQ.length - 1; k >= 0; k--) {
+      const c = this.comboQ[k]!;
+      c.t -= dt;
+      if (c.t > 0) continue;
+      this.comboQ.splice(k, 1);
+      this.host.broadcast('zev', [18, i, c.k]);
+      this.arcHit(i, P.combo.range, P.combo.half, P.combo.dmg, false);
+      if (c.k === 3) {
+        h.stand(i, P.combo.breath); // spent: catching his breath (the time to hit back)
+        this.host.broadcast('zev', [19, i]);
+      }
+    }
+    // The lunge: coiled; now he goes.
+    if (this.lungeTell >= 0) {
+      this.lungeTell -= dt;
+      if (this.lungeTell < 0) {
+        const dx = this.lungeTo.x - h.x[i]!, dz = this.lungeTo.z - h.z[i]!, d = Math.hypot(dx, dz);
+        const flight = (2 * P.lunge.vy) / HORDE_GRAVITY;
+        const v = Math.min(14, d / flight);
+        if (d > 0.1) {
+          h.yaw[i] = Math.atan2(-dx, -dz);
+          h.leap(i, (dx / d) * v, P.lunge.vy, (dz / d) * v);
+          this.lunging = true;
+        }
+      }
+    }
+  }
+
+  /** The second phase's blow: a wide slash, or (every other time) the first cut of three. */
+  private majorSlash(i: number) {
+    const P = MAJOR_P2;
+    this.majorBlows++;
+    if (this.majorBlows % 2 === 1) this.arcHit(i, P.slash.range, P.slash.half, P.slash.dmg, true);
+    else {
+      this.arcHit(i, P.combo.range, P.combo.half, P.combo.dmg, true);
+      this.comboQ.push({ t: P.combo.gap, k: 2 }, { t: P.combo.gap * 2, k: 3 });
+      this.horde.stand(i, P.combo.gap * 2 + 0.05); // (stood his ground through the cuts)
+    }
+    this.majorCall(i);
+  }
+
+  /** Down from the lunge: the cut as he lands, all round him. */
+  private lungeLanded(i: number) {
+    this.lunging = false;
+    this.host.broadcast('zev', [21, i]);
+    this.arcHit(i, MAJOR_P2.lunge.range, Math.PI, MAJOR_P2.lunge.dmg, true);
+  }
+
+  /** Everyone standing within `range` m of the Major and `half` rad either side of where he's facing takes `dmg`. */
+  private arcHit(i: number, range: number, half: number, dmg: number, melee: boolean) {
+    const h = this.horde, yaw = h.yaw[i]!;
+    for (const p of this.host.humans()) {
+      if (!p.alive || p.zDowned) continue;
+      const f = p.body.feet;
+      const dx = f.x - h.x[i]!, dz = f.z - h.z[i]!;
+      const d = Math.hypot(dx, dz);
+      if (d > range || Math.abs(f.y - h.y[i]!) > 2) continue;
+      const a = Math.atan2(-dx, -dz) - yaw;
+      if (d > 1 && Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) > half) continue;
+      this.host.hurt(p.id, dmg, h.x[i]!, h.z[i]!, melee);
+    }
   }
 
   /** A ripple from where the Major's club lands (in front of him), `t0` s from now (negative: once the club comes down). */

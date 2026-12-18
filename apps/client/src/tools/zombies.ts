@@ -424,13 +424,24 @@ function tickActor(a: Actor, dt: number) {
     horde.yaw[i] = a.yaw;
     if (a.z) { a.z.airborne = false; a.z.tearing = mode === 'parade' && anim === 'tear'; }
     if (mode === 'parade') {
-      if (animClock > (anim === 'die' || anim === 'head' ? 4 : anim === 'rise' || anim === 'roar' ? 2.6 : 2)) {
+      if (animClock > (anim === 'die' || anim === 'head' || anim === 'shed' ? 4 : anim === 'rise' || anim === 'roar' || anim === 'combo' || anim === 'coil' ? 2.6 : 2)) {
         if (a.z) {
           if (anim === 'die' || anim === 'head') { a.z.reset(); a.z.die(anim === 'head'); }
           else if (anim === 'swipe' || anim === 'lunge' || anim === 'scream' || anim === 'rise' || anim === 'stagger') a.z.act(anim);
         }
         if (a.boss) {
           if (anim === 'slam' || anim === 'swing' || anim === 'roar') a.boss.act(anim);
+          // The second phase's moves (on the machete; 'shed' starts from the mace each time).
+          if (anim === 'shed') { a.boss.setWeapon('club'); a.boss.act('shed'); }
+          else if (anim === 'slash' || anim === 'combo' || anim === 'pant' || anim === 'coil') a.boss.setWeapon('machete');
+          if (anim === 'slash' || anim === 'pant') a.boss.act(anim);
+          if (anim === 'combo') { const b = a.boss; b.act('slash'); setTimeout(() => b.act('cut'), 1250); setTimeout(() => b.act('cut'), 1700); }
+          if (anim === 'coil') {
+            const b = a.boss;
+            b.act('coil');
+            setTimeout(() => (b.airborne = true), 600);
+            setTimeout(() => { b.airborne = false; b.act('chop'); }, 1350);
+          }
           if (anim === 'die' || anim === 'head') { a.boss.reset(); a.boss.die(); }
         }
       }
@@ -494,6 +505,8 @@ function frame(now: number) {
     if (a.z) a.z.update(paused ? 0 : dt, dist, studio ? 200 : map.fog.far + 2);
     if (a.boss) {
       a.boss.update(paused ? 0 : dt);
+      if (a.boss.shedThrow) a.boss.setWeapon('none');
+      if (a.boss.shedDraw) a.boss.setWeapon('machete');
       a.boss.lanternWorld(lantern);
       if (!a.boss.dead) pointLights.steady(`major${a.slot}`, lantern.x, lantern.y, lantern.z, 0xffb060, 2.2, 8);
       if (a.boss.slamImpact) {

@@ -44,7 +44,7 @@ type Coat = (typeof COATS)[number];
  */
 export interface MajorLook {
   coat: number;
-  weapon: 'club' | 'spade' | 'cleaver';
+  weapon: 'club' | 'spade' | 'cleaver' | 'machete' | 'none';
   head: 'cap' | 'helmet' | 'torn';
   back: 'flag' | 'rifles' | 'wire';
 }
@@ -291,6 +291,20 @@ function boxes(look: MajorLook): BoxDef[] {
       box('foreR', [0.82, -0.75, -0.06], [1.42, -0.08, 0.02], edge), // blade
       box('foreR', [0.86, -0.1, -0.1], [1.38, -0.02, 0.06], metal), // socket
     );
+  } else if (look.weapon === 'machete') {
+    // The second phase (owner, 2026-12-18): a long machete in his fist, wire-bound grip, a guard, the blade running
+    // down past the fist and curving to its tip, a dark spine along its back.
+    list.push(
+      box('foreR', [0.86, 0.62, -0.34], [1.38, 0.9, 0.3], iron), // wire-bound fist
+      box('foreR', [1.04, 0.52, -0.42], [1.2, 0.62, 0.14], metal), // guard
+      box('foreR', [1.09, -0.5, -0.36], [1.15, 0.54, 0.04], edge),
+      box('foreR', [1.09, -1.25, -0.42], [1.15, -0.48, -0.02], edge, undefined, [0.1, 0, 0]),
+      box('foreR', [1.09, -1.75, -0.4], [1.15, -1.22, -0.1], edge, undefined, [0.24, 0, 0]),
+      box('foreR', [1.08, -1.25, 0.0], [1.16, 0.54, 0.07], metal), // the spine
+    );
+  } else if (look.weapon === 'none') {
+    // Empty-handed (between throwing the mace and drawing the machete): a bare fist.
+    list.push(box('foreR', [0.86, 0.66, -0.34], [1.38, 0.88, 0.3], flesh));
   } else {
     // A cleaver blade fused along the forearm and out past the fist.
     list.push(
@@ -333,7 +347,9 @@ function model(look: MajorLook): BoxModel {
   return m;
 }
 
-export type MajorAction = 'slam' | 'swing' | 'roar' | 'rise';
+export type MajorAction = 'slam' | 'swing' | 'roar' | 'rise' | 'shed' | 'slash' | 'cut' | 'pant' | 'coil' | 'chop';
+/** The change to the machete (the second phase; ZombiesClient keeps it in step with the server's MAJOR_P2.change). */
+const SHED_TIME = 3.2;
 const SLAM_TIME = 1.7;
 const SLAM_HIT = 1.0;
 const SWING_TIME = 1.15;
@@ -347,8 +363,8 @@ const bump = (t: number, a: number, b: number, c: number) => (t < a ? smooth(t /
 
 export class Major {
   readonly root = new THREE.Group();
-  readonly mesh: THREE.SkinnedMesh;
-  readonly material: THREE.MeshLambertMaterial;
+  mesh: THREE.SkinnedMesh;
+  material: THREE.MeshLambertMaterial;
   private tilt = new THREE.Group();
   private bones: Record<string, THREE.Bone>;
   private rest: Record<string, THREE.Vector3>;
@@ -370,12 +386,27 @@ export class Major {
   private slamFired = false;
   /** Set for one update when the club hits the ground (camera shake, dust, damage in the real game). */
   slamImpact = false;
+  /** The change (act 'shed'): set for one update each as he throws the mace, draws the machete, and roars. */
+  shedThrow = false;
+  shedDraw = false;
+  shedRoar = false;
+  /** In the air (his lunge): legs tucked, the machete up. Set by the caller each frame. */
+  airborne = false;
+  private shedT = 99;
+  private slashT = 99;
+  private slashDir = 1;
+  private slashQuick = false;
+  private pantT = 99;
+  private coilT = 99;
+  private chopT = 99;
+  private airK = 0;
 
-  readonly look: MajorLook;
+  look: MajorLook;
 
-  /** `seed`: the server's (every client builds the same Major); default random. */
-  constructor(seed = Math.random() * 1e9) {
+  /** `seed`: the server's (every client builds the same Major); default random. `weapon`: his weapon whatever the seed. */
+  constructor(seed = Math.random() * 1e9, weapon?: MajorLook['weapon']) {
     this.look = rollMajorLook(seed);
+    if (weapon) this.look = { ...this.look, weapon };
     const m = model(this.look);
     this.material = new THREE.MeshLambertMaterial({ map: m.map, emissiveMap: m.glow, emissive: new THREE.Color(0xffc488), emissiveIntensity: 1.6, alphaTest: 0.5, side: THREE.DoubleSide });
     const sk = skinBoxModel(m, this.material);
@@ -392,12 +423,42 @@ export class Major {
     return this.deathT >= 0;
   }
 
+  /** Change what's in his right hand (rebuilds his body: the change to the machete, twice in a fight at most). */
+  setWeapon(weapon: MajorLook['weapon']) {
+    if (weapon === this.look.weapon) return;
+    this.look = { ...this.look, weapon };
+    const m = model(this.look);
+    const mat = new THREE.MeshLambertMaterial({ map: m.map, emissiveMap: m.glow, emissive: new THREE.Color(0xffc488), emissiveIntensity: this.material.emissiveIntensity, alphaTest: 0.5, side: THREE.DoubleSide });
+    const sk = skinBoxModel(m, mat);
+    this.tilt.remove(this.mesh);
+    this.material.dispose();
+    this.material = mat;
+    this.mesh = sk.mesh;
+    this.mesh.castShadow = true;
+    this.bones = sk.bones;
+    this.rest = sk.rest;
+    this.tilt.add(this.mesh);
+  }
+
+  /** The second phase's moves: `dir` which way a slash goes (±1). */
+  act2(a: 'slash' | 'cut', dir: number) {
+    if (this.dead) return;
+    this.slashT = 0;
+    this.slashDir = dir;
+    this.slashQuick = a === 'cut';
+  }
+
   /** `dur`: how long a roar or a rise lasts (s; the finale's scripted scream is longer than his usual roar). */
   act(a: MajorAction, dur?: number) {
     if (this.dead) return;
     if (a === 'slam') { this.slamT = 0; this.slamFired = false; }
     else if (a === 'swing') this.swingT = 0;
     else if (a === 'rise') { this.riseT = 0; this.riseFor = dur ?? 4; this.tilt.position.y = -RISE_DEPTH; }
+    else if (a === 'shed') this.shedT = 0;
+    else if (a === 'slash' || a === 'cut') this.act2(a, this.slashDir * -1);
+    else if (a === 'pant') this.pantT = 0;
+    else if (a === 'coil') this.coilT = 0;
+    else if (a === 'chop') this.chopT = 0;
     else { this.roarT = 0; this.roarFor = dur ?? ROAR_TIME; }
   }
 
@@ -424,6 +485,13 @@ export class Major {
     this.t += dt;
     this.slamT += dt; this.swingT += dt; this.roarT += dt; this.riseT += dt;
     this.slamImpact = false;
+    this.shedThrow = this.shedDraw = this.shedRoar = false;
+    const shedWas = this.shedT;
+    this.shedT += dt; this.slashT += dt; this.pantT += dt; this.coilT += dt; this.chopT += dt;
+    this.airK += ((this.airborne ? 1 : 0) - this.airK) * Math.min(1, dt * 12);
+    if (shedWas < 1.1 && this.shedT >= 1.1) this.shedThrow = true;
+    if (shedWas < 1.8 && this.shedT >= 1.8) this.shedDraw = true;
+    if (shedWas < 2.3 && this.shedT >= 2.3) this.shedRoar = true;
     const B = this.bones;
     for (const k in B) {
       B[k]!.rotation.set(0, 0, 0);
@@ -520,6 +588,75 @@ export class Major {
       const st = smooth((this.riseT - this.riseFor) / 0.6);
       if (p >= 1) this.tilt.rotation.x = Math.sin(this.t * 31) * 0.02 * (1 - st);
     } else if (this.riseT < this.riseFor + 1.5) { this.tilt.position.y = 0; this.tilt.rotation.x = 0; }
+    // ---- The second phase (owner, 2026-12-18) ----
+    // The change: down on a knee, the mace flung away, the machete drawn from his hip, up again and roaring.
+    if (this.shedT < SHED_TIME) {
+      const t = this.shedT;
+      const kneel = t < 0.5 ? smooth(t / 0.5) : t < 1.9 ? 1 : 1 - smooth((t - 1.9) / 0.5);
+      B.pelvis!.position.y -= 0.55 * kneel;
+      r('legR', 1.25 * kneel); r('shinR', -2.1 * kneel);
+      r('legL', 0.25 * kneel); r('shinL', -1.0 * kneel);
+      r('torso', -0.55 * kneel);
+      const wind = bump(clamp01((t - 0.45) / 0.7), 0.5, 0.6, 1);
+      const fling = t < 0.85 ? 0 : t < 1.15 ? smooth((t - 0.85) / 0.3) : 1 - smooth((t - 1.15) / 0.4);
+      r('armR', -1.1 * wind + 1.3 * fling, 0, 0.3 * wind + 1.5 * fling);
+      r('torso', 0, 0.5 * wind - 0.7 * fling);
+      const draw = t < 1.3 ? 0 : t < 1.75 ? smooth((t - 1.3) / 0.45) : 1 - smooth((t - 1.75) / 0.3);
+      r('armR', 0.5 * draw, -0.9 * draw, -0.7 * draw);
+      r('foreR', 1.1 * draw);
+      const up = t < 1.9 ? 0 : bump((t - 1.9) / (SHED_TIME - 1.9), 0.25, 0.85, 1);
+      const sh = Math.sin(this.t * 37) * 0.05 * up;
+      r('armR', 2.7 * up + sh, 0, 0.5 * up);
+      r('head', 0.9 * up + sh * 2);
+      r('torso', 0.4 * up + sh);
+      r('armL', 0.6 * up, 0, -1.1 * up);
+      this.lanternV += sh * 20;
+    }
+    // A wide slash (or a quicker cut of the combo): wound back across his body, then swept right round in front.
+    const SL = this.slashQuick ? 0.5 : 1.25, hitAt = this.slashQuick ? 0.16 : 0.78;
+    if (this.slashT < SL) {
+      const t = this.slashT, d = this.slashDir;
+      const wind = t < hitAt ? smooth(t / hitAt) : 0;
+      const sweep = t < hitAt ? 0 : t < hitAt + 0.14 ? smooth((t - hitAt) / 0.14) : 1 - smooth((t - hitAt - 0.14) / (SL - hitAt - 0.14));
+      r('armR', 1.35 * (wind + sweep), d * (0.9 * wind - 1.3 * sweep), 0.9 * wind + 0.3 * sweep);
+      r('foreR', 0.3 * wind);
+      r('torso', -0.15 * (wind + sweep), d * (0.6 * wind - 0.8 * sweep));
+      r('pelvis', 0, d * (0.2 * wind - 0.3 * sweep));
+      r('head', 0, d * (-0.3 * wind + 0.3 * sweep));
+    }
+    // Catching his breath after the combo: hunched, heaving, the blade hanging (the time to punish him).
+    if (this.pantT < 2) {
+      const w = bump(this.pantT / 2, 0.15, 0.85, 1);
+      const heave = Math.sin(this.t * 7) * 0.08 * w;
+      r('torso', -0.55 * w + heave);
+      r('head', 0.45 * w - heave);
+      r('armR', -0.35 * w, 0, 0.1 * w);
+      r('armL', -0.2 * w);
+      B.pelvis!.position.y -= 0.15 * w;
+    }
+    // Coiling for the lunge (the tell): low, the machete drawn back.
+    if (this.coilT < 0.7) {
+      const w = bump(this.coilT / 0.7, 0.4, 0.9, 1);
+      B.pelvis!.position.y -= 0.4 * w;
+      r('legR', 0.7 * w); r('shinR', -1.2 * w); r('legL', 0.7 * w); r('shinL', -1.2 * w);
+      r('torso', -0.5 * w);
+      r('armR', -1.3 * w, 0, 0.6 * w);
+    }
+    // In the air: legs tucked, the machete up over his head.
+    if (this.airK > 0.01) {
+      const w = this.airK;
+      r('legR', 1.0 * w); r('shinR', -1.5 * w); r('legL', 0.8 * w); r('shinL', -1.3 * w);
+      r('armR', 2.8 * w, 0, 0.2 * w);
+      r('torso', 0.2 * w);
+    }
+    // Landing: the machete down hard in front of him.
+    if (this.chopT < 0.7) {
+      const t = this.chopT;
+      const down = t < 0.12 ? smooth(t / 0.12) : 1 - smooth((t - 0.3) / 0.4);
+      r('armR', 2.8 * (1 - smooth(t / 0.12)) * (t < 0.12 ? 1 : 0) - 0.2 * down);
+      r('torso', -0.6 * down);
+      B.pelvis!.position.y -= 0.3 * down;
+    }
     // Head twitches.
     if (this.t > this.twitchT) {
       this.twitch = { x: (Math.random() - 0.5) * 0.8, y: (Math.random() - 0.5) * 1.2, z: (Math.random() - 0.5) * 0.8, t: 0 };

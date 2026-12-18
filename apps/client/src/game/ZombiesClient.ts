@@ -21,6 +21,8 @@ export interface ZombieSounds {
   majorStir(x: number, y: number, z: number, dist: number, dur: number): void;
   majorClimb(x: number, y: number, z: number, dist: number): void;
   majorScream(x: number, y: number, z: number, dist: number): void;
+  /** The second phase: the machete's swish through the air (`big`: the wide slash, not a quick cut). */
+  majorSlash(x: number, y: number, z: number, dist: number, big: boolean): void;
 }
 
 /**
@@ -171,7 +173,7 @@ export class ZombiesClient {
     const vt = VOICE_TYPES[kind] ?? VOICE_TYPES.shambler!;
     const v: View = { slot, seed, kind, z: null, boss: null, root: new THREE.Group(), x, y, zz: z, yaw, tx: x, ty: y, tz: z, tyaw: yaw, speed: 0, state, seen: 0, dead: false, vt: 0.5 + Math.random() * vt.every[1], st: Math.random(), bt: 1 + Math.random() * 3, rt: Math.random(), scream: null, spotted: false };
     if (kind === 'major') {
-      v.boss = new Major(hashSeed(seed));
+      v.boss = new Major(hashSeed(seed), this.phase2.has(slot) ? 'machete' : 'club'); // (his mace: he throws it away for the machete)
       v.root = v.boss.root;
       // The finale's Major climbs out of the crater (his entrance); any other one roars as he comes.
       if (state === ZState.Rise && this.quake && this.quake.part <= 1) {
@@ -217,10 +219,28 @@ export class ZombiesClient {
     }
   }
 
-  /** 'zmajor': the finale Major's entrance: [0, x, y, z] the crater stirs, [1, slot] he climbs out, [2, slot] he screams. */
+  /** Majors in their second phase (by slot): the machete, the new moves. */
+  private phase2 = new Set<number>();
+  /** The mace he threw away (it flies, lands, and lies there for the rest of the fight). */
+  private thrown: { g: THREE.Group; vx: number; vy: number; vz: number; spin: number; landed: boolean } | null = null;
+
+  /**
+   * 'zmajor': the finale Major's entrance: [0, x, y, z] the crater stirs, [1, slot] he climbs out, [2, slot] he screams;
+   * [3, slot] his second phase: he changes to the machete (MAJOR_P2).
+   */
   onMajor(m: number[]) {
     if (!Array.isArray(m)) return;
     const e = FINALE.entrance;
+    if (m[0] === 3) {
+      this.phase2.add(m[1]!);
+      const v = this.views.get(m[1]!);
+      v?.boss?.act('shed');
+      if (v) {
+        this.ripplePeak = Math.max(this.ripplePeak, 0.05 / (1 + this.distTo(v.x, v.y, v.zz) / 15));
+        this.say(v, 'growl', null, 120, 0.7);
+      }
+      return;
+    }
     if (m[0] === 0) {
       const [, x = 0, y = 0, z = 0] = m;
       this.quake = { x, y, z, part: 0, t: 0, mud: 0, heaves: 0, slot: -1 };
@@ -243,6 +263,51 @@ export class ZombiesClient {
         const a = (k / 8) * Math.PI * 2;
         this.effects.cubeBurst(this.tmp.set(x + Math.sin(a) * 3, y + 0.3, z + Math.cos(a) * 3), MUD, 1.2);
       }
+    }
+  }
+
+  /** The Major flings his mace away (the change to the machete): it flies off to his right and lands with a thud. */
+  private throwMace(v: View) {
+    if (this.thrown) this.group.remove(this.thrown.g);
+    const g = new THREE.Group();
+    const iron = new THREE.MeshLambertMaterial({ color: 0x2e2a26 });
+    const metal = new THREE.MeshLambertMaterial({ color: 0x55544f });
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.9, 1.15), iron);
+    head.position.y = 0.5;
+    g.add(head);
+    for (const [x, y, z] of [[0.5, 0.6, 0], [-0.5, 0.4, 0.1], [0, 1.0, 0.3], [0.1, 0.3, 0.6], [0, 0.5, -0.6]] as const) {
+      const stud = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 0.16), metal);
+      stud.position.set(x, y, z);
+      g.add(stud);
+    }
+    const haft = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.1, 0.16), iron);
+    haft.position.y = -0.45;
+    g.add(haft);
+    g.scale.setScalar(1.15);
+    // From his right hand, out to his right and a little forward.
+    const rx = Math.cos(v.yaw), rz = -Math.sin(v.yaw), fx = -Math.sin(v.yaw), fz = -Math.cos(v.yaw);
+    g.position.set(v.x + rx * 1.6, v.y + 2.2, v.zz + rz * 1.6);
+    this.group.add(enableFlashlights(g));
+    this.thrown = { g, vx: rx * 7 + fx * 2, vy: 4.5, vz: rz * 7 + fz * 2, spin: 6 + Math.random() * 3, landed: false };
+  }
+
+  private thrownTick(dt: number) {
+    const t = this.thrown;
+    if (!t || t.landed) return;
+    t.vy -= 20 * dt;
+    t.g.position.x += t.vx * dt;
+    t.g.position.y += t.vy * dt;
+    t.g.position.z += t.vz * dt;
+    t.g.rotation.z += t.spin * dt;
+    t.g.rotation.x += t.spin * 0.4 * dt;
+    const ground = groundHeight(t.g.position.x, t.g.position.z) + 0.45;
+    if (t.g.position.y <= ground && t.vy < 0) {
+      t.landed = true;
+      t.g.position.y = ground;
+      t.g.rotation.set(0, t.g.rotation.y, Math.PI / 2 - 0.15);
+      const d = this.distTo(t.g.position.x, ground, t.g.position.z);
+      this.sounds?.step(t.g.position.x, ground, t.g.position.z, d, 2);
+      this.effects.cubeBurst(this.tmp.copy(t.g.position), MUD, 1);
     }
   }
 
@@ -373,7 +438,10 @@ export class ZombiesClient {
     if (!v || v.dead) return;
     if (type === 1) {
       if (v.z) v.z.act('swipe');
-      else v.boss?.act(Math.random() < 0.55 ? 'slam' : 'swing');
+      else if (this.phase2.has(slot)) {
+        v.boss?.act('slash');
+        this.sounds?.majorSlash(v.x, v.y + 2.5, v.zz, this.distTo(v.x, v.y, v.zz), true);
+      } else v.boss?.act(Math.random() < 0.55 ? 'slam' : 'swing');
       this.say(v, VOICE_TYPES[v.kind]?.near ?? 'growl', null, 20);
     } else if (type === 3) {
       v.z?.act('lunge');
@@ -411,6 +479,26 @@ export class ZombiesClient {
       v.boss?.act('slam');
       this.say(v, 'growl', null, 90, 0.85);
     } else if (type === 17) this.startRipple(e[2]!, e[3]!, e[4]!);
+    else if (type === 18) {
+      // The combo's next cut.
+      v.boss?.act('cut');
+      this.sounds?.majorSlash(v.x, v.y + 2.5, v.zz, this.distTo(v.x, v.y, v.zz), false);
+    } else if (type === 19) {
+      // Spent after the combo: catching his breath.
+      v.boss?.act('pant');
+      this.say(v, 'drone', null, 60, 1.1);
+    } else if (type === 20) {
+      // Coiling for the lunge (the tell): a snarl.
+      v.boss?.act('coil');
+      this.say(v, 'growl', null, 90, 0.8);
+    } else if (type === 21) {
+      // Down from the lunge: the machete into the mud.
+      v.boss?.act('chop');
+      this.sounds?.step(v.x, v.y, v.zz, this.distTo(v.x, v.y, v.zz), 3);
+      this.effects.cubeBurst(this.tmp.set(v.x - Math.sin(v.yaw) * 1.5, v.y + 0.2, v.zz - Math.cos(v.yaw) * 1.5), MUD, 1.2);
+      this.effects.burst(this.tmp.set(v.x, v.y + 0.3, v.zz), 'smoke');
+      this.ripplePeak = Math.max(this.ripplePeak, 0.06 / (1 + this.distTo(v.x, v.y, v.zz) / 10));
+    }
     else if (type === 9) this.kill(v, e[2] === 1, e[3] ?? 1);
   }
 
@@ -513,6 +601,7 @@ export class ZombiesClient {
     this.clock += dt;
     this.quakeTick(dt);
     this.rippleTick(dt);
+    this.thrownTick(dt);
     this.quakeShake = Math.max(this.quakeShake, this.ripplePeak);
     let crowd = 0;
     for (const v of this.views.values()) {
@@ -547,7 +636,19 @@ export class ZombiesClient {
         v.z.update(dt, dist, 46);
       } else if (v.boss) {
         v.boss.speed = v.dead ? 0 : v.speed;
+        v.boss.airborne = v.state === ZState.Air;
         v.boss.update(dt);
+        // The change to the machete: the mace thrown, the machete drawn, the roar.
+        if (v.boss.shedThrow) {
+          v.boss.setWeapon('none');
+          this.throwMace(v);
+        }
+        if (v.boss.shedDraw) v.boss.setWeapon('machete');
+        if (v.boss.shedRoar) {
+          this.sounds?.majorScream(v.x, v.y + 3.2, v.zz, dist);
+          this.ripplePeak = Math.max(this.ripplePeak, 0.06 / (1 + dist / 15));
+          pointLights.flash(v.x, v.y + 2, v.zz, EMBER, 3, 14, 1);
+        }
         if (!v.boss.dead) {
           v.boss.lanternWorld(this.lantern);
           pointLights.steady(`major${v.slot}`, this.lantern.x, this.lantern.y, this.lantern.z, 0xffb060, 2.2, 8);
@@ -573,6 +674,8 @@ export class ZombiesClient {
 
   clear() {
     this.trail.clear();
+    this.phase2.clear();
+    if (this.thrown) { this.group.remove(this.thrown.g); this.thrown = null; }
     this.quake = null;
     this.quakeShake = 0;
     for (const v of [...this.views.values()]) this.drop(v);

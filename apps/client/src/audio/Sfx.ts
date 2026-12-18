@@ -1375,6 +1375,32 @@ export class Sfx {
     this.noise(1.6, 150, 0.6, 0.9, 'lowpass', 0.05, bus);
   }
 
+  /**
+   * The Major's machete through the air (his second phase): a falling whoosh of air, heavy and fast; `big` (the wide
+   * slash) longer and deeper than a quick cut of the combo.
+   */
+  majorSlash(x: number, y: number, z: number, dist: number, big: boolean) {
+    if (!this.ok) return;
+    const c = this.ctx!;
+    const dest = this.spatial(x, y, z, Math.min(0.7, dist / 60), 14, 0.7);
+    const t = c.currentTime + (big ? 0.55 : 0.08); // (with the blow: the wind-up first)
+    const dur = big ? 0.42 : 0.26;
+    const src = c.createBufferSource();
+    src.buffer = this.noiseBuf;
+    const bp = c.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.Q.value = 1.6;
+    bp.frequency.setValueAtTime(big ? 1800 : 2400, t);
+    bp.frequency.exponentialRampToValueAtTime(big ? 260 : 420, t + dur);
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(big ? 1.1 : 0.8, t + dur * 0.35);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    src.connect(bp).connect(g).connect(dest);
+    src.start(t, Math.random() * 1.5, dur + 0.05);
+    this.tone(big ? 110 : 150, dur, big ? 0.5 : 0.3, 'sine', big ? 55 : 80, t - c.currentTime, dest);
+  }
+
   /** The Major heaving himself out of the mud: a deep wet tearing and a thud. */
   majorClimb(x: number, y: number, z: number, dist: number) {
     if (!this.ok) return;

@@ -873,6 +873,21 @@ export const FINALE = {
  * Server: ZombieTest (zev 16 the slam begins, zev 17 [slot, x, y, z] the ripple starts); client: ZombiesClient.
  */
 export const MAJOR_RIPPLE = { speed: 8, width: 1.6, range: 11, dmg: 30, below: 1.5, reach: 10, minReach: 3.5, every: 7, windup: 1.0 } as const;
+/**
+ * The finale Major's second phase (owner, 2026-12-18: the fight went flat once air support came): at `at` of his health
+ * he goes down on a knee, throws his mace away and draws a machete (`change` s, can't be hurt), then he's faster
+ * (`speed`) and attacks twice as often (`cool`). His blows become a wide `slash` (an arc in front of him) and, every
+ * other time, a three-cut `combo` (`gap` s apart) that leaves him catching his breath (`breath` s: the time to punish
+ * him). From `lunge.min`-`lunge.max` m away he coils (`tell` s) and leaps at you, cutting down as he lands. The ripple
+ * slam stays, rarer (`rippleEvery`). The horde holds off `hordePause` s after the change. Damage per [range m, half arc
+ * (rad), hurt]. ('zmajor' [3, slot]: the change; 'zev' 18 combo cut, 19 catching breath, 20 coiling, 21 the landing cut.)
+ */
+export const MAJOR_P2 = {
+  at: 0.5, change: 3.2, speed: 1.3, cool: 0.5, hordePause: 5, rippleEvery: 15,
+  slash: { range: 4.8, half: 1.4, dmg: 55 },
+  combo: { gap: 0.45, range: 4.4, half: 1.1, dmg: 25, breath: 2 },
+  lunge: { min: 4, max: 9, tell: 0.6, every: 6, range: 3.4, dmg: 50, vy: 5 },
+} as const;
 export const FIN_NONE = 0, FIN_GEN = 1, FIN_PHONE = 2, FIN_QUIET = 3, FIN_BOSS = 4, FIN_EXTRACT = 5, FIN_WON = 6;
 /** Is someone at `feet` close enough to the second generator to work it? */
 export function atFinaleGen(feet: { x: number; y: number; z: number }): boolean {

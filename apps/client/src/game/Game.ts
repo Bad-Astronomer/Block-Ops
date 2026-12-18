@@ -73,7 +73,7 @@ import { Acoustics } from '../audio/Acoustics.ts';
 import { MenuMusic } from '../audio/MenuMusic.ts';
 import { Viewmodel } from '../render/Viewmodel.ts';
 import { Finale } from './Finale.ts';
-import { FIN_QUIET, FIN_BOSS, FINALE, type ZResults } from '@blockops/shared';
+import { FIN_QUIET, FIN_BOSS, FINALE, MAJOR_P2, type ZResults } from '@blockops/shared';
 /** After the Major's scream, this long (s) of nothing before his theme hits. */
 const BOSS_MUSIC_PAUSE = 0.6;
 import { FirstPersonArms } from '../render/character/FirstPersonArms.ts';
@@ -703,6 +703,7 @@ export class Game {
     this.victoryMusic.setVolume(s.musicVolume);
     this.defeatMusic.setVolume(s.musicVolume);
     this.bossMusic.setVolume(s.musicVolume);
+    this.boss2Music.setVolume(s.musicVolume);
     this.showStats = s.showStats;
     this.hud.showDebug(s.showStats);
   }
@@ -905,10 +906,12 @@ export class Game {
       majorStir: (x, y, z, dist, dur) => sfx.majorStir(x, y, z, dist, dur),
       majorClimb: (x, y, z, dist) => sfx.majorClimb(x, y, z, dist),
       majorScream: (x, y, z, dist) => sfx.majorScream(x, y, z, dist),
+      majorSlash: (x, y, z, dist, big) => sfx.majorSlash(x, y, z, dist, big),
     };
     net.onZMajor = (m) => {
       zombies.onMajor(m);
       if (m[0] === 2) this.bossCue();
+      if (m[0] === 3) this.bossPhase2();
     };
     this.zhud.onWave = (start) => sfx.waveHorn(!start);
     net.onZSnap = (m) => zombies.onSnap(m);
@@ -1388,7 +1391,11 @@ export class Game {
   /** The Major's theme on (from its opening) or off (a slow fade). Respects the music level. */
   private bossFight(on: boolean, hit = false) {
     on = on && this.settings.musicVolume > 0;
-    if (!on) clearTimeout(this.bossTimer);
+    if (!on) {
+      clearTimeout(this.bossTimer);
+      if (this.boss2On) this.boss2Music.setPlaying(false, 4);
+      this.boss2On = false;
+    }
     if (on && !this.bossOn) {
       this.bossMusic.setVolume(this.settings.musicVolume);
       this.bossMusic.restart(hit);
@@ -1397,6 +1404,26 @@ export class Game {
     this.bossMusic.setPlaying(on, 4, hit ? 0.02 : 0.6);
   }
   private bossOn = false;
+  /** The Major's second phase: its own, harder take on the theme. */
+  private boss2Music = new MenuMusic(() => this.sfx.musicOut(), 'boss2');
+  private boss2On = false;
+  /**
+   * The Major's second phase (owner, 2026-12-18): the music cuts out as he goes down on a knee, the title comes up, and
+   * the harder theme hits a beat after his roar.
+   */
+  private bossPhase2() {
+    clearTimeout(this.bossTimer);
+    this.bossMusic.setPlaying(false, 0.3);
+    this.bossOn = false;
+    this.zhud.title("THE MAJOR<small>HE'S DONE PLAYING</small>");
+    this.bossTimer = setTimeout(() => {
+      if (this.s?.net?.lastZFin?.[0] !== FIN_BOSS || this.settings.musicVolume <= 0) return;
+      this.boss2Music.setVolume(this.settings.musicVolume);
+      this.boss2Music.restart(true);
+      this.boss2Music.setPlaying(true, 4, 0.02);
+      this.boss2On = true;
+    }, (MAJOR_P2.change + BOSS_MUSIC_PAUSE) * 1000);
+  }
   private bossTimer: ReturnType<typeof setTimeout> | undefined;
   /**
    * The Major screams (owner, 2026-12-18): the theme comes in as he starts to move, a beat after the scream has died

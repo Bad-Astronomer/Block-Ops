@@ -216,6 +216,11 @@ export class ZombiesHud {
     this.lastWave = wave;
   }
 
+  /** A key moment's title from outside (the Major's second phase): big, with a line under it, up a while. */
+  title(html: string) {
+    this.showBanner(html, true);
+  }
+
   /** The big title in the middle of the screen (a wave, a key moment). */
   private showBanner(html: string, long = false) {
     this.banner.innerHTML = html;

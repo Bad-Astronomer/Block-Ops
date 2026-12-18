@@ -856,6 +856,19 @@ Owner, 2026-12-16 (the break and the surface):
     kills, times downed, deaths and pick-ups; the game's and the squad's totals (`ZResults`, MatchMsg.zres).
     **The boss theme comes in a beat (0.6 s) after the Major's scream**, as he starts to move, straight into the riff
     (its build-up skipped: his entrance was that), and fades out over about 4 s when he dies.
+97. Owner, 2026-12-18 ("the boss gets a little boring once the heli support arrives"): **the Major's second phase**
+    (`MAJOR_P2`), for the second half of the same health (no extra). At half his health: down on a knee, the mace flung
+    away (it lies where it lands), a machete drawn from his hip, up and roaring (3.2 s, can't be hurt); the music cuts
+    out, the title THE MAJOR / HE'S DONE PLAYING, the horde holds off 5 s, then the theme comes back harder (150 BPM,
+    the melody up an octave, the kick on every 8th) a beat after his roar. Then: 30% faster, attacks twice as often;
+    each blow is a wide slash (55 in a 160° arc, 4.8 m) or, every other time, a three-cut combo (25 a cut, 0.45 s
+    apart) after which he stands catching his breath for 2 s (the time to hit back); from 4-9 m he coils (0.6 s, the
+    tell) and leaps, cutting down as he lands (50 within 3.4 m); the ripple slam stays, every 15 s. The finale's Major
+    always starts with the mace (club). Every move has a wind-up you can read; the Zombie Lab's parade shows each one.
+98. Owner, 2026-12-18: **the medical supplies are a field medical cabinet** on the bunker's north wall just right of
+    the Twins, at their height (was a chest on the floor under them): pressed steel painted pale, the door swung open
+    with a red cross inside and out, shelves of bandages and brown bottles, a clip rack of stims (yours is the one that
+    goes), tins and a field dressing.
 71. **No way up during the break.** An exit gate can't be opened between waves ("The way up stays shut between
     waves"); closing one still works. The surface is only ever reached during a wave, under the guns. (Setting a new
     gate in the break is allowed since decision 89.)

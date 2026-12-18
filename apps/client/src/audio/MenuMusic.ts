@@ -14,7 +14,7 @@
  *            doubled lead an octave down, dark wind underneath. Still distinctly 8-bit.
  */
 
-export type ThemeId = 'dawn' | 'dread' | 'victory' | 'defeat' | 'boss';
+export type ThemeId = 'dawn' | 'dread' | 'victory' | 'defeat' | 'boss' | 'boss2';
 /** Which theme the menu plays. */
 export const MENU_THEME: ThemeId = 'dread';
 
@@ -26,7 +26,8 @@ interface Chord { arp: number[]; root: number; dominant?: boolean }
 type Phrase = [number, number, number][];
 interface Section { prog: Chord[]; lead: Phrase | null; drums: 'soft' | 'full' }
 /** `style`: which voices / drums (warm = 'dawn', dark = 'dread'). `intro`: played once, then `sections` loop. */
-interface Theme { bpm: number; style: 'warm' | 'dark' | 'boss'; intro?: Section[]; sections: Section[] }
+/** `hard`: the boss theme's second-phase take (faster, the melody up an octave, driving 8th-note kicks, more hats). */
+interface Theme { bpm: number; style: 'warm' | 'dark' | 'boss'; hard?: boolean; intro?: Section[]; sections: Section[] }
 
 // ───────────────────────────── The melody (shared) ─────────────────────────────
 // Written for 'dawn' in D major; 'dread' turns it minor (toMinor) and plays it an octave down, doubled.
@@ -128,6 +129,19 @@ const BOSS_ANSWER: Phrase = [
 ];
 
 const THEMES: Record<ThemeId, Theme> = {
+  // The Major's second phase (owner, 2026-12-18): the same piece, harder: faster, higher, the kick driving 8ths.
+  boss2: {
+    bpm: 150,
+    style: 'boss',
+    hard: true,
+    intro: [{ prog: [B.Dm!, B.Dm!, B.Bb!, B.A7b9!], lead: null, drums: 'soft' }],
+    sections: [
+      { prog: BOSS_A, lead: BOSS_CALL, drums: 'full' },
+      { prog: BOSS_B, lead: BOSS_ANSWER, drums: 'full' },
+      { prog: BOSS_C, lead: null, drums: 'full' },
+      { prog: BOSS_A, lead: BOSS_CALL, drums: 'full' },
+    ],
+  },
   boss: {
     bpm: 132,
     style: 'boss',
@@ -419,15 +433,17 @@ export class MenuMusic {
     if (s === 0) for (const k of [1, 2, 3, 4]) this.note(this.pulse25!, midiHz(chord.arp[k]!), t, T * 15.5, 0.018);
     // A fast arpeggio high up, only under the break (no melody to carry it).
     if (!sec.lead) this.note(this.pulse25!, midiHz(chord.arp[ARP[s]!]! + 12), t, T * 0.8, 0.03);
-    // Lead: high and proud, doubled an octave down for weight.
+    // Lead: high and proud, doubled an octave down for weight (the second phase: up an octave, doubled at pitch).
+    const hard = !!this.theme.hard;
     if (sec.lead)
       for (const [at, m, len] of sec.lead)
         if (at === inSec) {
-          this.note(this.pulse50!, midiHz(m), t, T * len * 0.95, 0.085, true);
-          this.note(this.pulse25!, midiHz(m - 12), t, T * len * 0.95, 0.04, true);
+          this.note(this.pulse50!, midiHz(m + (hard ? 12 : 0)), t, T * len * 0.95, hard ? 0.06 : 0.085, true);
+          this.note(this.pulse25!, midiHz(hard ? m : m - 12), t, T * len * 0.95, hard ? 0.06 : 0.04, true);
         }
-    // Drums: a driving kick, snare on 2 and 4, 16th hats, a crash at each section.
-    if (s === 0 || s === 3 || s === 6 || s === 8 || s === 10 || s === 11) this.kick(t, s === 0 || s === 8 ? 0.42 : 0.3);
+    // Drums: a driving kick, snare on 2 and 4, 16th hats, a crash at each section (harder: the kick on every 8th).
+    if (hard ? s % 2 === 0 || s === 3 || s === 11 : s === 0 || s === 3 || s === 6 || s === 8 || s === 10 || s === 11) this.kick(t, s === 0 || s === 8 ? 0.42 : 0.3);
+    if (hard && s % 4 === 2) this.hit(t, 9000, 0.03, 0.02, 'highpass');
     if (s === 4 || s === 12) this.snare(t);
     this.hit(t, 7000, 0.02, s % 2 ? 0.008 : 0.014, 'highpass');
     if (inSec === 0) this.hit(t, 5200, 0.9, 0.05, 'highpass');

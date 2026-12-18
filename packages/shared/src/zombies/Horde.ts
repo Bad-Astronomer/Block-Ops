@@ -97,7 +97,8 @@ export interface HordeTarget {
 /** Line of sight between two points (map only). Supplied by the host (Rapier ray); optional. */
 export type LosFn = (ax: number, ay: number, az: number, bx: number, by: number, bz: number) => boolean;
 
-const GRAVITY = 22;
+export const HORDE_GRAVITY = 22;
+const GRAVITY = HORDE_GRAVITY;
 const RISE_TIME = 1.6;
 const COIL_TIME = 0.38;
 /**
@@ -152,6 +153,8 @@ export class Horde {
   private timer: Float32Array;
   private cool: Float32Array;
   private lungeCd: Float32Array;
+  /** Its attacks' cooldown, times this (pace(): the Major's second phase). */
+  private coolMul: Float32Array;
   private target: Int8Array;
   private sight: Uint8Array;
   private sightT: Float32Array;
@@ -204,7 +207,7 @@ export class Horde {
     this.node = new Int32Array(cap).fill(-1);
     this.vx = f32(); this.vy = f32(); this.vz = f32();
     this.dropTo = new Int32Array(cap).fill(-1);
-    this.baseSpeed = f32(); this.timer = f32(); this.cool = f32(); this.lungeCd = f32();
+    this.baseSpeed = f32(); this.timer = f32(); this.cool = f32(); this.lungeCd = f32(); this.coolMul = f32();
     this.target = new Int8Array(cap);
     this.sight = new Uint8Array(cap);
     this.sightT = f32();
@@ -234,6 +237,19 @@ export class Horde {
    */
   readonly hold: Uint8Array;
 
+  /** Zombie i moves `speedMul` times as fast and attacks again `coolMul` times as soon (the Major's second phase). */
+  pace(i: number, speedMul: number, coolMul: number) {
+    this.baseSpeed[i]! *= speedMul;
+    this.coolMul[i] = coolMul;
+  }
+
+  /** Throw zombie i through the air (a scripted leap: the Major's lunge); it lands as a Lunger does (ZEvent.Landed). */
+  leap(i: number, vx: number, vy: number, vz: number) {
+    this.vx[i] = vx; this.vy[i] = vy; this.vz[i] = vz;
+    this.dropTo[i] = -1;
+    this.state[i] = ZState.Air;
+  }
+
   /** Hold zombie i where it is for `secs` (as if climbing out: it only turns to face someone): the Major's entrance. */
   stand(i: number, secs: number) {
     this.state[i] = ZState.Rise;
@@ -255,6 +271,7 @@ export class Horde {
     this.hp[i] = st.hp;
     this.baseSpeed[i] = st.speed[0] + (st.speed[1] - st.speed[0]) * this.rnd();
     this.cool[i] = 0.5;
+    this.coolMul[i] = 1;
     this.lungeCd[i] = 1 + this.rnd() * 2;
     this.speed[i] = 0;
     this.sightT[i] = this.rnd() * 0.25;
@@ -488,7 +505,7 @@ export class Horde {
         if (this.timer[i]! <= 0) {
           if (tg && Math.hypot(tg.x - px, tg.z - pz) < st.reach + 0.5 && tg.y - this.y[i]! > -1.6 && tg.y - this.y[i]! < REACH_UP + 0.3) this.emit(ZEvent.Hit, i, t);
           this.state[i] = ZState.Chase;
-          this.cool[i] = st.cooldown;
+          this.cool[i] = st.cooldown * this.coolMul[i]!;
         }
         return;
       case ZState.Coil:

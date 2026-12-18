@@ -40,6 +40,10 @@ plus the unified tablet UI). **v1.5** is reserved for Zombies leaving beta.
 
 On `main`, not yet on the playtest server.
 
+- **Zombies: the Major's second phase.** At half his health he goes down on a knee, throws his mace away, draws a
+  machete and roars ("HE'S DONE PLAYING"); then he's faster, attacks twice as often, swings wide slashes and three-cut
+  combos (and stops to catch his breath after), and leaps at anyone keeping their distance. The boss theme comes back
+  harder. In the Zombie Lab's parade: every new move.
 - Zombies: the medical supplies are a proper field medical cabinet on the wall, right of the Twins (door open, shelves of
   bandages, bottles and a rack of stims).
 
