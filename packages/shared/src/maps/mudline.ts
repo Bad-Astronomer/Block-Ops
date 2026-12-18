@@ -503,11 +503,8 @@ mirrored(() => {
   for (const nx0 of [-30, 24]) sandbags(nx0, nx0 + 6, -10, -9.3, 0.45);
   ammo(-29.3, -12.3, FLOOR);
   ammo(29.3, -12.3, FLOOR, 90);
-  // Kit lying about in the trenches
-  // (a shovel stuck in its pile of dirt: the loose tools stood up on end, owner 2026-12-16)
-  prop('graveyard/shovel-dirt', -18.4, FLOOR, fireRow(-18.4) - LINE_W + 0.5, 80, 1.6);
-  ammo(-6.6, -26.5, FLOOR, 90);
-  ammo(18.6, fireRow(18.6) - LINE_W + 0.45, FLOOR); // against the back wall (in the bay it made a step to shoot from)
+  // (No kit lying about in the front line any more, owner 2026-12-19: it zig-zags and there's little room; a supply
+  // box stood in the middle of a bay's floor.)
 
   // ── No-man's-land: wire belts (gaps at the exits, so each exit has a way through)
   // (Broken over the saps, owner 2026-12-16: on top of the wire the dead could drop into the sap.)

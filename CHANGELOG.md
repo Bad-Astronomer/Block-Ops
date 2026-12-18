@@ -65,7 +65,10 @@ On `main`, not yet on the playtest server.
   warm glow behind them, and they, the crates and the generators catch a soft light of their own from over your
   shoulder (shaded, so they keep their form). The lanterns on the exit gates and generators and the bunker's crate
   light their surroundings a little, baked into Zombies' own Mudline lightmap (no cost; Team Deathmatch's lighting is
-  untouched). The ammo crate's glow is smaller (less light on the walls round it).
+  untouched). The ammo crate sits in a soft pool of warm light on the wall and floor round it (drawn with the crate:
+  its spot changes each game).
+- Mudline: the front lines decluttered (both sides, TDM too): no supply boxes or shovel in the bays (one stood in the
+  middle of a bay's floor).
 - **Every fixed lamp is baked, none is a live light** (all maps): no live lights for the map's lanterns and street
   lamps, the generators or the bunker (the bunker's generator lamp used to shine up through the ground). Live lights
   are left only for things that move or flash: muzzle flashes, explosions, fires, torches, the helicopter, the
