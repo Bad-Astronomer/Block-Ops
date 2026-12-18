@@ -863,6 +863,14 @@ export const FINALE = {
   board: 5,
 } as const;
 /** The finale's stages (server 'zfin' [stage, ...]). */
+/**
+ * The Major's slam ripples out through the ground (owner, 2026-12-18: like a Minecraft slam, the blocks jump up and fall
+ * back): a ring going out from where the club lands at `speed` m/s, `width` m deep, out to `range` m. Anyone standing
+ * on the ground in the ring as it passes takes `dmg` (jump it); not those down in a trench (more than `below` m under
+ * where it landed). He slams from up to `reach` m away (not just in your face), at most every `every` s.
+ * Server: ZombieTest (zev 16 the slam begins, zev 17 [slot, x, y, z] the ripple starts); client: ZombiesClient.
+ */
+export const MAJOR_RIPPLE = { speed: 8, width: 1.6, range: 11, dmg: 30, below: 1.5, reach: 10, minReach: 3.5, every: 7, windup: 1.0 } as const;
 export const FIN_NONE = 0, FIN_GEN = 1, FIN_PHONE = 2, FIN_QUIET = 3, FIN_BOSS = 4, FIN_EXTRACT = 5, FIN_WON = 6;
 /** Is someone at `feet` close enough to the second generator to work it? */
 export function atFinaleGen(feet: { x: number; y: number; z: number }): boolean {

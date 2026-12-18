@@ -37,6 +37,10 @@ plus the unified tablet UI). **v1.5** is reserved for Zombies leaving beta.
 
 On `main`, not yet on the playtest server.
 
+- **Zombies: extraction cutscene.** The helicopter lifts off and flies away, the camera following it from the ground.
+- Zombies: the Major climbs out of a mud crater; his slam ripples out through the ground (blocks jump up, jump it);
+  after air support thins the horde a steady churn keeps it coming; the key moments' titles stay up three times as long.
+
 ## v1.4: The finale
 
 2026-12-18 · `4d1635c`

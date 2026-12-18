@@ -1,6 +1,6 @@
 import { Shelling } from './Shelling.ts';
 import { GunDrops, PICKUP_R, type GunItem } from './GunDrops.ts';
-import { NORTH_SPAWN, MG, MG_POSTS, atMg, mgAt, mgStep, mgCool, mgClampAim, gateCost, type MgHeat, upTopAt, CROSSING, gasFront, SHELL_WHISTLE, atGenerator, GENERATOR, POWER_DEAD, POWER_READY, POWER_ON, FINALE, FIN_NONE, FIN_GEN, FIN_PHONE, FIN_QUIET, FIN_BOSS, FIN_EXTRACT, FIN_WON, atFinaleGen, atPhone, groundHeight, STIMS, atMedPack,
+import { NORTH_SPAWN, MG, MG_POSTS, atMg, mgAt, mgStep, mgCool, mgClampAim, gateCost, type MgHeat, upTopAt, CROSSING, gasFront, SHELL_WHISTLE, atGenerator, GENERATOR, POWER_DEAD, POWER_READY, POWER_ON, FINALE, FIN_NONE, FIN_GEN, FIN_PHONE, FIN_QUIET, FIN_BOSS, FIN_EXTRACT, FIN_WON, atFinaleGen, atPhone, groundHeight, STIMS, atMedPack, MAJOR_RIPPLE,
   Horde,
   PLAYER_MOVE_FILTER,
   RAPIER,
@@ -105,6 +105,12 @@ const LATE_STEP = 2;
 const HELI = { speed: 16, r: 17, h: 15, turn: 0.22, burst: 3.5, pause: 5, rate: 9, dmg: 70, near: 10, far: 30, reach: 55, descend: 7 } as const;
 /** The finale's horde: spawned this many a second until FINALE.horde have come, then this many a second for good. */
 const FIN_RATE = 2.5, FIN_TRICKLE = 0.6;
+/**
+ * Once air support has had its way (owner, 2026-12-18: it thinned the horde too much), a steady churn: `after` s from
+ * when it got here, or sooner if the dead are down to `low` of the cap; then they keep coming at `rate` a second up to
+ * `fill` of the cap.
+ */
+const FIN_CHURN = { after: 20, low: 0.4, rate: 1.6, fill: 0.75 } as const;
 /** The quiet's countdown drops to this once everyone is up top (s). */
 const FIN_ALL_UP = 3;
 /** The finale's dead alive at once: this many solo, more per extra player (owner, 2026-12-18: far fewer than a wave). */
@@ -178,9 +184,10 @@ export const GAS_CLOUD = { r: 3.2, time: 6, dps: 8, blur: 4, tick: 0.5 } as cons
 /**
  * The Major (ZOMBIES.md: "He slams the ground and calls up Shamblers"): at most every `every` s, one of his slams
  * calls `n` Shamblers up out of the mud `rMin`–`rMax` m round him. Anyone else within `splash` m of him when a blow lands
- * takes `splashDmg` (the shockwave). He climbs out of the central crater, at `from`.
+ * takes `splashDmg` (the shockwave). He climbs out of the big crater east of the landing spot, at `from` (owner,
+ * 2026-12-18: out of the mud, not the bunker's concrete roof).
  */
-export const MAJOR = { every: 14, n: 5, rMin: 3, rMax: 6.5, splash: 4.5, splashDmg: 30, from: [0, -0.5, 3.5] } as const;
+export const MAJOR = { every: 14, n: 5, rMin: 3, rMax: 6.5, splash: 4.5, splashDmg: 30, from: [13, -0.9, -11] } as const;
 
 /** A player standing above ground (not down in a trench, dugout or tunnel) is exposed (ZOMBIES.md). */
 const EXPOSED_Y = -0.6;
@@ -285,6 +292,13 @@ export class ZombieTest {
   /** The finale Major's entrance (FINALE.entrance): 0 the crater stirring, 1 climbing out, 2 screaming, 3 on his way. */
   private majorIn = 0;
   private finSpawned = 0;
+  /** When the helicopter got here (finT), and whether the churn has started (FIN_CHURN). */
+  private heliSince = 0;
+  private finChurn = false;
+  /** The Major's next ripple slam may come once this is ≤ 0 (MAJOR_RIPPLE.every). */
+  private rippleCd = 0;
+  /** Ripples going out through the ground: where, how long since the club landed (negative: still winding up), who it hit. */
+  private ripples: { x: number; y: number; z: number; t: number; hit: Set<number>; i: number }[] = [];
   private finSpawnT = 0;
   /** The surface the finale's horde climbs out of: no-man's-land, both halves (the gas is gone). */
   private finSurface: Int32Array;
@@ -426,6 +440,8 @@ export class ZombieTest {
     this.finMajor = -1;
     this.majorIn = 0;
     this.northShut = false;
+    this.finChurn = false;
+    this.ripples.length = 0;
     this.finSpawned = 0;
     this.gameT = 0;
     if (this.heli) this.host.broadcast('zheli', [2]);
@@ -594,7 +610,7 @@ export class ZombieTest {
       if (n > 0) { this.award(id, n); this.hitPts.set(id, v - n); }
     }
     // Targets: standing players.
-    this.tgt = this.host.targets();
+    this.tgt = this.fin === FIN_WON ? [] : this.host.targets(); // (aboard: the dead lose interest)
     h.targets.length = 0;
     for (const t of this.tgt) h.targets.push({ x: t.x, y: t.y, z: t.z, alive: true });
     for (const t of this.tgt) if (!this.welcomed.has(t.id)) { this.welcomed.add(t.id); this.welcome(t.id); }
@@ -636,6 +652,7 @@ export class ZombieTest {
       else if (type === ZEvent.Emerge) this.host.broadcast('zev', [14, i]);
     }
     this.tickGas(dt);
+    this.tickRipples(dt);
     this.tickAirdrop(dt);
     this.tickBarrage(dt);
     this.tickCrossing(dt);
@@ -1989,6 +2006,7 @@ export class ZombieTest {
     this.waveT += dt;
     if (this.fin === FIN_BOSS) {
       this.majorEntrance();
+      if (this.majorIn === 3) this.tickMajorReach(dt);
       if (this.majorIn === 0) { /* not up yet */ }
       else if (this.finMajor < 0) this.spawnFinMajor();
       else if (h.state[this.finMajor] === ZState.Dead || h.state[this.finMajor] === ZState.Free) {
@@ -2012,9 +2030,11 @@ export class ZombieTest {
     // The horde: FINALE.horde of them climb out fast, then a steady trickle until it's over.
     this.finSpawnT -= dt;
     const cap = Math.min(this.cap(), FIN_CAP + FIN_CAP_PER * Math.max(0, this.tgt.length - 1));
+    if (!this.finChurn && this.heli && this.finT - this.heliSince > 3 && (this.finT - this.heliSince > FIN_CHURN.after || h.alive < cap * FIN_CHURN.low)) this.finChurn = true;
+    const upTo = this.finChurn ? Math.round(cap * FIN_CHURN.fill) : cap;
     let n = 0;
-    while (this.finSpawnT <= 0 && h.alive < cap && this.tgt.length && n++ < 4) {
-      this.finSpawnT += this.finSpawned < FINALE.horde ? 1 / FIN_RATE : 1 / FIN_TRICKLE;
+    while (this.finSpawnT <= 0 && h.alive < upTo && this.tgt.length && n++ < 4) {
+      this.finSpawnT += this.finChurn ? 1 / FIN_CHURN.rate : this.finSpawned < FINALE.horde ? 1 / FIN_RATE : 1 / FIN_TRICKLE;
       const t = this.tgt[Math.floor(Math.random() * this.tgt.length)]!;
       if (this.spawnAround(t, finKind(), 14, 34)) this.finSpawned++;
     }
@@ -2058,6 +2078,7 @@ export class ZombieTest {
   /** The helicopter comes in from the north, high. */
   private heliArrives(near = false) {
     // (near: the Major went down before it got here: it was close, so it doesn't keep you waiting.)
+    this.heliSince = this.finT;
     this.heli = { stage: 'in', x: 0, y: near ? 20 : 34, z: near ? -45 : -95, yaw: 0, a: -Math.PI / 2, burst: HELI.pause, shot: 0, sendT: 0, tx: 0, ty: 0, tz: 0 };
     this.host.notice('Air support is here');
   }
@@ -2148,7 +2169,7 @@ export class ZombieTest {
   /** Everyone standing is aboard: EXTRACTED ('zwin' [waves, kills, seconds, id, points, ...]); a new game after. */
   private extracted() {
     this.fin = FIN_WON;
-    this.over = 20;
+    this.over = 28; // (the helicopter flying off, about 8 s, then the end screen)
     this.plan = [];
     this.host.broadcast('zfin', this.finMsg());
     const ps = this.host.humans();
@@ -2226,6 +2247,7 @@ export class ZombieTest {
    */
   private majorSlam(i: number, targetId: number) {
     const h = this.horde;
+    if (this.rippleCd <= 0) this.startRipple(i, 0); // (not every blow: MAJOR_RIPPLE.every)
     for (const p of this.tgt) {
       if (p.id !== targetId && Math.hypot(p.x - h.x[i]!, p.z - h.z[i]!) < MAJOR.splash) this.host.hurt(p.id, MAJOR.splashDmg, h.x[i]!, h.z[i]!, true);
     }
@@ -2235,6 +2257,56 @@ export class ZombieTest {
     for (let n = 0; n < MAJOR.n; n++) {
       const a = Math.random() * Math.PI * 2, r = MAJOR.rMin + Math.random() * (MAJOR.rMax - MAJOR.rMin);
       this.spawnAt('shambler', h.x[i]! + Math.sin(a) * r, h.y[i]!, h.z[i]! + Math.cos(a) * r);
+    }
+  }
+
+  /**
+   * The Major slams the ground at someone who's keeping their distance (MAJOR_RIPPLE.minReach–reach m): he stops, the
+   * club goes up, and when it lands the ripple goes out (owner, 2026-12-18).
+   */
+  private tickMajorReach(dt: number) {
+    this.rippleCd -= dt;
+    const i = this.finMajor, h = this.horde;
+    if (this.rippleCd > 0 || i < 0 || h.state[i] !== ZState.Chase) return;
+    let near = Infinity;
+    for (const t of this.tgt) if (Math.abs(t.y - h.y[i]!) < MAJOR_RIPPLE.below) near = Math.min(near, Math.hypot(t.x - h.x[i]!, t.z - h.z[i]!));
+    if (near < MAJOR_RIPPLE.minReach || near > MAJOR_RIPPLE.reach) return;
+    h.stand(i, 1.7);
+    this.host.broadcast('zev', [16, i]);
+    this.startRipple(i, -MAJOR_RIPPLE.windup);
+  }
+
+  /** A ripple from where the Major's club lands (in front of him), `t0` s from now (negative: once the club comes down). */
+  private startRipple(i: number, t0: number) {
+    const h = this.horde;
+    this.rippleCd = MAJOR_RIPPLE.every;
+    const yaw = h.yaw[i]!;
+    const x = h.x[i]! - Math.sin(yaw) * 2.2, z = h.z[i]! - Math.cos(yaw) * 2.2;
+    this.ripples.push({ x, y: h.y[i]!, z, t: t0, hit: new Set(), i });
+    if (t0 >= 0) this.host.broadcast('zev', [17, i, round(x), round(h.y[i]!), round(z)]);
+  }
+
+  /** The ripples going out: anyone on the ground in the ring as it passes is hurt (once a ripple). */
+  private tickRipples(dt: number) {
+    const R = MAJOR_RIPPLE;
+    for (let k = this.ripples.length - 1; k >= 0; k--) {
+      const rp = this.ripples[k]!;
+      const was = rp.t;
+      rp.t += dt;
+      if (was < 0 && rp.t >= 0) this.host.broadcast('zev', [17, rp.i, round(rp.x), round(rp.y), round(rp.z)]);
+      if (rp.t < 0) continue;
+      const r = R.speed * rp.t;
+      if (r - R.width > R.range) { this.ripples.splice(k, 1); continue; }
+      for (const p of this.host.humans()) {
+        if (!p.alive || rp.hit.has(p.id)) continue;
+        const f = p.body.feet;
+        if (f.y < rp.y - R.below) continue; // down in a trench: it goes over them
+        const d = Math.hypot(f.x - rp.x, f.z - rp.z);
+        if (d > R.range || Math.abs(d - r) > R.width / 2) continue;
+        if (f.y - groundHeight(f.x, f.z) > 0.45) continue; // in the air: jumped it
+        rp.hit.add(p.id);
+        this.host.hurt(p.id, R.dmg, rp.x, rp.z, true);
+      }
     }
   }
 

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { FINALE, ZOMBIE_STATS, ZState, readZSnap, type ZRec } from '@blockops/shared';
+import { FINALE, MAJOR_RIPPLE, ZOMBIE_STATS, ZState, groundHeight, readZSnap, type ZRec } from '@blockops/shared';
 import { Zombie, type ZombieKind } from '../render/zombies/Zombie.ts';
 import { Major } from '../render/zombies/Major.ts';
 import type { Effects } from '../render/Effects.ts';
@@ -29,6 +29,26 @@ export interface ZombieSounds {
  */
 const QUAKE = { stir: 0.022, rise: 0.035, heave: 0.07, scream: 0.06, falloff: 22 } as const;
 const EMBER = 0xff5a2a;
+
+/**
+ * The Major's slam ripple (MAJOR_RIPPLE; owner, 2026-12-18: like a Minecraft slam): mud blocks laid out in rings round
+ * where the club landed, sunk just under the ground; as the ring goes out through them each jumps up and falls back.
+ * One instanced mesh per ripple (two in the pool), only updated while it runs.
+ */
+const RIPPLE_STEP = 0.62, RIPPLE_CUBE = 0.56, RIPPLE_LIFT = 0.62;
+const RIPPLE_SPOTS: [number, number, number][] = (() => {
+  const out: [number, number, number][] = [];
+  for (let r = 1.2; r <= MAJOR_RIPPLE.range; r += RIPPLE_STEP) {
+    const n = Math.ceil((2 * Math.PI * r) / RIPPLE_STEP);
+    const off = Math.random() * Math.PI * 2;
+    for (let k = 0; k < n; k++) {
+      const a = off + (k / n) * Math.PI * 2;
+      out.push([Math.sin(a) * r, Math.cos(a) * r, r]);
+    }
+  }
+  return out;
+})();
+interface Ripple { mesh: THREE.InstancedMesh; base: Float32Array; x: number; z: number; t: number; on: boolean; spin: Float32Array }
 
 /** Stride per footstep (m) by kind; heavy ones (Brute 1, Major 2) thump. */
 const STRIDE: Record<string, number> = { sprinter: 1.1, crawler: 0.5, brute: 1.3, major: 2.1 };
@@ -115,6 +135,11 @@ export class ZombiesClient {
   private quake: { x: number; y: number; z: number; part: number; t: number; mud: number; heaves: number; slot: number } | null = null;
   /** This frame's ground shake for the camera (Game takes the larger of this and its own). */
   quakeShake = 0;
+  private ripples: Ripple[] = [];
+  private rmat = new THREE.Matrix4();
+  private rq = new THREE.Quaternion();
+  private re = new THREE.Euler();
+  private rs = new THREE.Vector3(1, 1, 1);
 
   constructor(private effects: Effects) {}
 
@@ -221,6 +246,67 @@ export class ZombiesClient {
     }
   }
 
+  /** The ripple from the Major's slam (zev 17): blocks of mud start jumping in a ring going out from (x, y, z). */
+  private startRipple(x: number, y: number, z: number) {
+    let rp = this.ripples.find((r) => !r.on);
+    if (!rp) {
+      if (this.ripples.length >= 2) rp = this.ripples[0]!;
+      else {
+        const geo = new THREE.BoxGeometry(RIPPLE_CUBE, RIPPLE_CUBE, RIPPLE_CUBE);
+        const mesh = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ color: 0xffffff }), RIPPLE_SPOTS.length);
+        mesh.frustumCulled = false;
+        const c = new THREE.Color();
+        for (let k = 0; k < RIPPLE_SPOTS.length; k++) mesh.setColorAt(k, c.setHex(MUD[k % MUD.length]!));
+        enableFlashlights(mesh);
+        rp = { mesh, base: new Float32Array(RIPPLE_SPOTS.length), x: 0, z: 0, t: 0, on: false, spin: new Float32Array(RIPPLE_SPOTS.length * 2) };
+        for (let k = 0; k < rp.spin.length; k++) rp.spin[k] = (Math.random() - 0.5) * 0.9;
+        this.ripples.push(rp);
+      }
+    }
+    rp.x = x; rp.z = z; rp.t = 0; rp.on = true;
+    // Each block's ground: only the surface round him (a trench under the ring stays still).
+    for (let k = 0; k < RIPPLE_SPOTS.length; k++) {
+      const [dx, dz] = RIPPLE_SPOTS[k]!;
+      const g = groundHeight(x + dx, z + dz);
+      rp.base[k] = Math.abs(g - y) < MAJOR_RIPPLE.below ? g : NaN;
+    }
+    if (!rp.mesh.parent) this.group.add(rp.mesh);
+    rp.mesh.visible = true;
+    const d = this.distTo(x, y, z);
+    this.quakeShake = Math.max(this.quakeShake, 0.07 / (1 + d / 10));
+    this.ripplePeak = Math.max(this.ripplePeak, 0.07 / (1 + d / 10));
+    this.sounds?.majorClimb(x, y, z, d);
+    this.effects.burst(this.tmp.set(x, y + 0.3, z), 'smoke');
+  }
+  private ripplePeak = 0;
+
+  /** Per frame: the ripples' blocks (a bump that passes through each as the ring goes by). */
+  private rippleTick(dt: number) {
+    const W = MAJOR_RIPPLE.width;
+    for (const rp of this.ripples) {
+      if (!rp.on) continue;
+      rp.t += dt;
+      const R = MAJOR_RIPPLE.speed * rp.t;
+      if (R - W * 1.5 > MAJOR_RIPPLE.range) { rp.on = false; rp.mesh.visible = false; continue; }
+      for (let k = 0; k < RIPPLE_SPOTS.length; k++) {
+        const [dx, dz, r] = RIPPLE_SPOTS[k]!;
+        const g = rp.base[k]!;
+        // Behind the ring the block falls back (a little slower than it jumped), ahead of it it waits under the mud.
+        const ph = (R - r) / (W * 1.4);
+        const lift = Number.isNaN(g) || ph <= 0 || ph >= 1 ? 0 : Math.sin(ph * Math.PI) ** 0.8 * RIPPLE_LIFT * (1 - (0.45 * r) / MAJOR_RIPPLE.range);
+        const y = Number.isNaN(g) ? -200 : g - RIPPLE_CUBE * 0.52 + lift;
+        this.re.set(rp.spin[k * 2]! * lift, 0, rp.spin[k * 2 + 1]! * lift);
+        this.rmat.compose(this.tmp.set(rp.x + dx, y, rp.z + dz), this.rq.setFromEuler(this.re), this.rs);
+        rp.mesh.setMatrixAt(k, this.rmat);
+      }
+      rp.mesh.instanceMatrix.needsUpdate = true;
+      // The ring passing under you: a jolt.
+      const d = Math.hypot(this.cam.x - rp.x, this.cam.z - rp.z);
+      if (Math.abs(d - R) < W && d < MAJOR_RIPPLE.range) this.ripplePeak = Math.max(this.ripplePeak, 0.05);
+    }
+    this.ripplePeak = Math.max(0, this.ripplePeak - dt * 0.3);
+  }
+
   /** Per frame while the Major makes his entrance: the shake, the glow from the crater, the mud. */
   private quakeTick(dt: number) {
     const q = this.quake;
@@ -320,6 +406,11 @@ export class ZombiesClient {
       }
       this.say(v, 'drone', null, 120, 0.9);
     }
+    else if (type === 16) {
+      // The Major raises his club at someone keeping their distance: a slam that ripples out.
+      v.boss?.act('slam');
+      this.say(v, 'growl', null, 90, 0.85);
+    } else if (type === 17) this.startRipple(e[2]!, e[3]!, e[4]!);
     else if (type === 9) this.kill(v, e[2] === 1, e[3] ?? 1);
   }
 
@@ -421,6 +512,8 @@ export class ZombiesClient {
     this.cam.copy(cam);
     this.clock += dt;
     this.quakeTick(dt);
+    this.rippleTick(dt);
+    this.quakeShake = Math.max(this.quakeShake, this.ripplePeak);
     let crowd = 0;
     for (const v of this.views.values()) {
       if (!v.dead) {

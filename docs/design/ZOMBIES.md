@@ -825,6 +825,21 @@ Owner, 2026-12-16 (the break and the surface):
     - **The key moments get a title on everyone's screen, like a wave's:** START THE GENERATOR (it opens the bunker
       doors) once wave 5 and its barrage are over, START THE GENERATOR (it powers the field telephone) once wave 10's
       are, CALL FOR EXTRACTION once it's running, then COMMS SENT, THE MAJOR and EXTRACTION as before.
+94. Owner, 2026-12-18, after v1.4:
+    - **Extraction has a cutscene** (about 9 s, then the end screen): the helicopter spools up, lifts off turning north,
+      noses down and flies away climbing; the camera stands on the ground nearby looking up and follows it, the lens
+      closing in as it goes. No HUD, no gun, nobody standing about while it plays; the dead stop chasing anyone aboard.
+    - **The Major climbs out of the big crater east of the landing spot** (13, -11), in the mud, not out of the bunker's
+      concrete roof.
+    - **His slam ripples out through the ground** (`MAJOR_RIPPLE`), like a Minecraft slam: blocks of mud jump up and fall
+      back in a ring going out 8 m/s to 11 m from where the club lands. Anyone on the ground in the ring as it passes
+      takes 30 (jump it; it goes over a trench). He slams at someone keeping 3.5-10 m away (he stops, the club goes up,
+      1 s later it lands), at most every 7 s; his blows up close ripple too, on the same clock.
+    - **Air support no longer leaves the field empty:** the door gun thins the horde when it gets there (that's when
+      it's needed), then 20 s on (or sooner if they're down to 40% of the cap) a steady churn keeps them coming, 1.6 a
+      second up to 75% of the cap (`FIN_CHURN`). The door gun has never aimed at the Major or hurt him.
+    - **The key moments' titles stay up three times as long** (7.8 s, not 2.6): they have a line under them to read.
+      Waves' titles are as before.
 71. **No way up during the break.** An exit gate can't be opened between waves ("The way up stays shut between
     waves"); closing one still works. The surface is only ever reached during a wave, under the guns. (Setting a new
     gate in the break is allowed since decision 89.)

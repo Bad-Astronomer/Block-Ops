@@ -30,6 +30,8 @@ const CSS = `
   letter-spacing: .08em; text-shadow: 0 3px 6px rgba(0,0,0,.8); opacity: 0; white-space: nowrap; }
 #zm-banner small { display: block; text-align: center; font-size: 13px; letter-spacing: .3em; color: #c9c7c2; }
 #zm-banner.show { animation: zm-banner 2.6s ease-out forwards; }
+/* The key moments' titles stay three times as long (owner, 2026-12-18: there's a line under them to read). */
+#zm-banner.show.long { animation-duration: 7.8s; }
 @keyframes zm-banner { 0% { opacity: 0; transform: translateX(-50%) scale(1.15); } 12% { opacity: 1; transform: translateX(-50%) scale(1); }
   75% { opacity: 1; } 100% { opacity: 0; } }
 #zm-prompt { position: absolute; left: 50%; bottom: 24%; transform: translateX(-50%); font-size: 15px; font-weight: 700; color: #ecebe8;
@@ -176,7 +178,7 @@ export class ZombiesHud {
     // (after the wave and its barrage), the call for extraction, then the finale's.
     if (objective !== this.lastObjective) {
       const banner = OBJECTIVE_BANNERS[objective];
-      if (banner) this.showBanner(banner);
+      if (banner) this.showBanner(banner, true);
       this.lastObjective = objective;
     }
     if (objective >= 3) {
@@ -215,8 +217,9 @@ export class ZombiesHud {
   }
 
   /** The big title in the middle of the screen (a wave, a key moment). */
-  private showBanner(html: string) {
+  private showBanner(html: string, long = false) {
     this.banner.innerHTML = html;
+    this.banner.classList.toggle('long', long);
     this.banner.classList.remove('show');
     void this.banner.offsetWidth; // restart the animation
     this.banner.classList.add('show');

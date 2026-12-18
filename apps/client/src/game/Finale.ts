@@ -100,6 +100,11 @@ export class Finale {
   private shown = { x: 0, y: 0, z: 0, yaw: 0, vx: 0, vz: 0, pitch: 0, roll: 0, tx: 0, ty: 0, tz: 0 };
   private dustT = 0;
   private t = 0;
+  /**
+   * The extraction cutscene (owner, 2026-12-18): the helicopter lifts off and flies away north, the camera on the ground
+   * nearby looking up and following it. `t` s in, where it started, where the camera stands and what it looks at.
+   */
+  private cut: { t: number; x0: number; y0: number; z0: number; yaw0: number; cam: THREE.Vector3; look: THREE.Vector3; fov: number; done: () => void } | null = null;
   /** Which hold you're on (Game sets it each frame from the prompt): the crank turns while you hold it. */
   cranking = false;
   /** The sirens (stage FIN_QUIET starts), the telephone getting through (it rings). */
@@ -145,7 +150,7 @@ export class Finale {
 
   /** 'zheli' [0, x, y, z, yaw, tx, ty, tz, stage] · [1, x, y, z] a door-gun round · [2] gone. */
   onHeliMsg(m: number[]) {
-    if (m[0] === 2) return this.gone();
+    if (m[0] === 2) { if (this.cut) { const d = this.cut.done; this.cut = null; d(); } return this.gone(); }
     if (m[0] === 1) {
       if (!this.heli) return;
       this.shotTo.set(m[1] ?? 0, m[2] ?? 0, m[3] ?? 0);
@@ -156,6 +161,7 @@ export class Finale {
       this.onDoorGun(this.muzzle, this.shotTo);
       return;
     }
+    if (this.cut) return; // (it's flying the cutscene's way now)
     const [, x = 0, y = 0, z = 0, yaw = 0, tx = 0, ty = 0, tz = 0, st = 0] = m;
     const first = !this.hs.has;
     Object.assign(this.hs, { has: true, x, y, z, yaw, tx, ty, tz, st });
@@ -178,6 +184,64 @@ export class Finale {
     }
     if (this.hs.has) this.onHeli(false);
     this.hs.has = false;
+  }
+
+  /** Start the extraction cutscene (`done` once it's over); false if there's no helicopter to watch. */
+  startCutscene(done: () => void): boolean {
+    const h = this.heli;
+    if (!h || !this.hs.has || this.cut) return false;
+    const s = this.shown;
+    const cx = s.x + 8, cz = s.z + 7;
+    const cam = new THREE.Vector3(cx, groundHeight(cx, cz) + 1.6, cz);
+    this.cut = { t: 0, x0: s.x, y0: s.y, z0: s.z, yaw0: s.yaw, cam, look: new THREE.Vector3(s.x, s.y + 1.5, s.z), fov: 62, done };
+    return true;
+  }
+
+  get inCutscene(): boolean {
+    return this.cut !== null;
+  }
+
+  /** During the cutscene: put the camera on its spot, looking up at the helicopter (true while it runs). */
+  cutCamera(camera: THREE.PerspectiveCamera, dt: number): boolean {
+    const c = this.cut;
+    if (!c || !this.heli) return false;
+    const s = this.shown;
+    // Follow it a touch late (a person's head turning to follow it), the lens closing in as it goes.
+    const k = 1 - Math.exp(-dt * 3.2);
+    c.look.x += (s.x - c.look.x) * k; c.look.y += (s.y + 1.4 - c.look.y) * k; c.look.z += (s.z - c.look.z) * k;
+    const d = c.cam.distanceTo(this.tmp.set(s.x, s.y, s.z));
+    c.fov += (Math.max(34, 66 - d * 0.42) - c.fov) * k;
+    camera.position.copy(c.cam);
+    camera.lookAt(c.look);
+    if (Math.abs(camera.fov - c.fov) > 0.01) { camera.fov = c.fov; camera.updateProjectionMatrix(); }
+    return true;
+  }
+
+  /** The cutscene's flight: spool up on the ground, lift off turning north, nose down and away, climbing. */
+  private cutPath(dt: number) {
+    const c = this.cut!, s = this.shown;
+    c.t += dt;
+    const t = c.t;
+    const sm = (x: number) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
+    const turn = sm((t - 1.0) / 2.6);
+    const dyaw = Math.atan2(Math.sin(0 - c.yaw0), Math.cos(0 - c.yaw0));
+    s.yaw = c.yaw0 + dyaw * turn;
+    const fwd = t > 3.2 ? 0.5 * 7 * (t - 3.2) ** 2 : 0;
+    s.x = c.x0;
+    s.z = c.z0 - fwd;
+    s.y = c.y0 + 9 * sm((t - 1.0) / 3.0) + (t > 3.6 ? 0.9 * (t - 3.6) ** 2 : 0);
+    s.pitch = -0.26 * sm((t - 2.9) / 0.8) + 0.08 * sm((t - 5) / 2);
+    s.roll = Math.sin(turn * Math.PI) * -0.12;
+    s.tx = s.x; s.ty = groundHeight(s.x, s.z - 8); s.tz = s.z - 8;
+    // Lit up for the camera: the cabin's light spilling out of the open doors, and its landing light under the nose.
+    pointLights.steady('heli-cut', s.x, s.y + 1.2, s.z + 0.5, 0xb8c2d6, 3.2, 9);
+    pointLights.steady('heli-cut2', s.x, s.y - 1.5, s.z - 3, 0xe8eeff, 2.2, 8);
+    if (t > 9) {
+      const done = c.done;
+      this.cut = null;
+      this.gone();
+      done();
+    }
   }
 
   /** The helicopter's spot (for its sound), or null. */
@@ -235,24 +299,31 @@ export class Finale {
     const h = this.heli;
     if (!h || !this.hs.has) return;
     const s = this.shown, hs = this.hs;
-    // Ease to the server's spot (10 Hz) and measure how fast it goes (for the tilt).
+    if (this.cut) {
+      this.cutPath(dt);
+      if (!this.heli) return; // (it's over)
+    }
     const k = 1 - Math.exp(-dt * 5);
-    const ox = s.x, oz = s.z;
-    s.x += (hs.x - s.x) * k; s.y += (hs.y - s.y) * k; s.z += (hs.z - s.z) * k;
-    const kt = 1 - Math.exp(-dt * 4);
-    s.tx += (hs.tx - s.tx) * kt; s.ty += (hs.ty - s.ty) * kt; s.tz += (hs.tz - s.tz) * kt;
-    const dy = Math.atan2(Math.sin(hs.yaw - s.yaw), Math.cos(hs.yaw - s.yaw));
-    s.yaw += dy * k;
-    const vx = (s.x - ox) / Math.max(dt, 1e-3), vz = (s.z - oz) / Math.max(dt, 1e-3);
-    const kv = 1 - Math.exp(-dt * 3);
-    s.vx += (vx - s.vx) * kv; s.vz += (vz - s.vz) * kv;
-    // Nose down with forward speed, bank into the turn.
-    const fwd = -Math.sin(s.yaw) * s.vx + -Math.cos(s.yaw) * s.vz;
-    const landed = hs.st === 2;
-    const wantPitch = landed ? 0 : -Math.max(-0.12, Math.min(0.22, fwd * 0.016));
-    const wantRoll = landed ? 0 : Math.max(-0.3, Math.min(0.3, dy * 2.2 + (hs.st === 0 ? -0.12 : 0)));
-    s.pitch += (wantPitch - s.pitch) * kv;
-    s.roll += (wantRoll - s.roll) * kv;
+    let landed = !!this.cut && this.cut.t < 1; // (still sat on the ground, spooling up)
+    if (!this.cut) {
+      // Ease to the server's spot (10 Hz) and measure how fast it goes (for the tilt).
+      const ox = s.x, oz = s.z;
+      s.x += (hs.x - s.x) * k; s.y += (hs.y - s.y) * k; s.z += (hs.z - s.z) * k;
+      const kt = 1 - Math.exp(-dt * 4);
+      s.tx += (hs.tx - s.tx) * kt; s.ty += (hs.ty - s.ty) * kt; s.tz += (hs.tz - s.tz) * kt;
+      const dy = Math.atan2(Math.sin(hs.yaw - s.yaw), Math.cos(hs.yaw - s.yaw));
+      s.yaw += dy * k;
+      const vx = (s.x - ox) / Math.max(dt, 1e-3), vz = (s.z - oz) / Math.max(dt, 1e-3);
+      const kv = 1 - Math.exp(-dt * 3);
+      s.vx += (vx - s.vx) * kv; s.vz += (vz - s.vz) * kv;
+      // Nose down with forward speed, bank into the turn.
+      const fwd = -Math.sin(s.yaw) * s.vx + -Math.cos(s.yaw) * s.vz;
+      landed = hs.st === 2;
+      const wantPitch = landed ? 0 : -Math.max(-0.12, Math.min(0.22, fwd * 0.016));
+      const wantRoll = landed ? 0 : Math.max(-0.3, Math.min(0.3, dy * 2.2 + (hs.st === 0 ? -0.12 : 0)));
+      s.pitch += (wantPitch - s.pitch) * kv;
+      s.roll += (wantRoll - s.roll) * kv;
+    }
     const bob = landed ? 0 : Math.sin(this.t * 1.3) * 0.12;
     h.g.position.set(s.x, s.y + bob, s.z);
     h.g.rotation.set(0, s.yaw, 0);

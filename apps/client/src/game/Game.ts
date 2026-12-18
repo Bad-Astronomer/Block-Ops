@@ -999,7 +999,22 @@ export class Game {
     net.onZOver = (m) => this.zhud.onOver(m);
     net.onZFin = (m) => this.zfinale?.onFin(m);
     net.onZHeli = (m) => this.zfinale?.onHeliMsg(m);
-    net.onZWin = (m) => this.zhud.onWin(m, (id) => net.roster.get(id)?.name ?? 'Someone');
+    net.onZWin = (m) => {
+      const show = () => this.zhud.onWin(m, (id) => net.roster.get(id)?.name ?? 'Someone');
+      // Extracted (owner, 2026-12-18): first the helicopter lifting off and flying away, seen from the ground, then the
+      // end screen. No HUD, no gun in hand, nobody standing about at the landing spot while it plays.
+      const hud = document.getElementById('hud');
+      const started = this.zfinale?.startCutscene(() => {
+        if (hud) hud.style.visibility = '';
+        this.viewmodel.setHidden(false);
+        if (this.s?.remotes) this.s.remotes.group.visible = true;
+        show();
+      });
+      if (!started) return show();
+      if (hud) hud.style.visibility = 'hidden';
+      this.viewmodel.setHidden(true);
+      if (this.s?.remotes) this.s.remotes.group.visible = false;
+    };
     net.onZStim = (m) => {
       const before = this.zworld?.stims ?? 0;
       this.zworld?.onStims(m);
@@ -2087,6 +2102,7 @@ export class Game {
 
   private updateCamera(s: Session, alpha: number, frameDt: number) {
     const p = s.player;
+    if (this.zfinale?.cutCamera(this.camera, frameDt)) { this.fovCurrent = this.camera.fov; return; } // the extraction
     if (this.watchingNow(s)) return this.specCamera(s, frameDt);
     if (this.specOn) this.specOff(s);
     if (!s.alive && s.death) {
