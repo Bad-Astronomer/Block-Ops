@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { MG, MG_POSTS, mgStep, type MgHeat, type MgPostDef } from '@blockops/shared';
+import { MG, MG_POSTS, groundHeight, mgStep, type MgHeat, type MgPostDef } from '@blockops/shared';
 
 /**
  * The north's mounted machine guns on the client (owner, 2026-12-16; shared MG / MG_POSTS): a water-cooled gun dug in
@@ -59,6 +59,9 @@ const MAT = {
   rubber: new THREE.MeshLambertMaterial({ color: 0x1c1c1b }),
   rope: new THREE.MeshLambertMaterial({ color: 0x86744f }),
   iron: new THREE.MeshLambertMaterial({ color: 0x1f2023 }),
+  // The map's own earth and revetment timber (Mudline's mudDark / plankDark), for the steps.
+  mud: new THREE.MeshLambertMaterial({ color: 0x4a3c2f }),
+  revet: new THREE.MeshLambertMaterial({ color: 0x56463a }),
 };
 type MatKey = keyof typeof MAT;
 
@@ -514,8 +517,8 @@ function buildGun(post: MgPostDef): MgParts {
 /**
  * The dug-in post round a gun (world space; the gun faces +z): the nest (sandbags filling the fire step's front edge up
  * to the parapet, under the tripod's back leg), low cheek walls of bags either side of the gun and a course under its
- * barrel, and behind it the gunner's timber stand (corner posts, plank facing, a duckboard deck) with a stair of ammo
- * crates up to it (owner 2026-12-18: walk up, no jumping; the trench dug wider behind it for them).
+ * barrel, and behind it the gunner's timber stand (corner posts, plank facing, a duckboard deck) with steps up to it
+ * cut in the earth and revetted like the fire steps (owner 2026-12-18 / 19: walk up, no jumping).
  */
 function buildEmplacement(post: MgPostDef): THREE.Group {
   const g = new THREE.Group();
@@ -558,17 +561,39 @@ function buildEmplacement(post: MgPostDef): THREE.Group {
   const courses = Math.round((ny1 - ny0) / 0.15);
   const ch = (ny1 - ny0) / courses;
   for (let r = 0; r < courses; r++) course(nx0, nx1, ny0 + r * ch, nz0, nz1, ch, false, r % 2 === 1);
-  // Cheek walls on the bags either side of the gun: three low courses stepping in (the barrel swings over them), and a
-  // course under the barrel at the front.
+  // Cheek walls either side of the gun (owner, 2026-12-19: much beefier, and standing on the ground, not floating):
+  // big bags, two deep, built up from whatever is under each one (the parapet, the fire step, the trench floor) to well
+  // over the parapet; and two courses under the barrel at the front. Few, big pieces: less detail.
   const x = post.p[0], zf = post.p[2], top = post.feet;
+  const BAG_L = 0.5, BAG_H = 0.2, CHEEK_TOP = top + 0.6;
+  const bag = (cx: number, y: number, cz: number, l: number, d: number, alongZ: boolean) => {
+    const mat = rnd() < 0.5 ? 'bag' : 'bagDk';
+    const ry = (alongZ ? Math.PI / 2 : 0) + (rnd() - 0.5) * 0.08;
+    b.box(mat, l, BAG_H * 0.82, d, cx, y + BAG_H * 0.41, cz, 0, ry, (rnd() - 0.5) * 0.03);
+    b.box(mat, l * 0.9, BAG_H * 0.22, d * 0.84, cx, y + BAG_H * 0.88, cz, 0, ry, 0);
+  };
   for (const sgn of [-1, 1]) {
-    for (let r = 0; r < 3; r++) {
-      const inset = r * 0.04;
-      const xi = x + sgn * 0.84, xo = x + sgn * 1.12;
-      course(Math.min(xi, xo) + inset, Math.max(xi, xo) - inset, top + r * 0.12, zf - 0.6 + inset * 2, zf + 0.55 - inset * 2, 0.12, true, r % 2 === 1);
+    const z0 = zf - 1.0, z1 = zf + 0.75;
+    const n = Math.max(1, Math.round((z1 - z0) / BAG_L));
+    const l = (z1 - z0) / n;
+    for (const [xi, xo] of [[0.8, 1.08], [1.08, 1.36]] as const) {
+      const cx = x + sgn * (xi + xo) / 2, d = xo - xi - 0.02;
+      for (let k = 0; k < n; k++) {
+        const cz = z0 + (k + 0.5) * l;
+        // The lowest ground under this bag (so none of it hangs in the air).
+        let g = Infinity;
+        for (const dz of [-l / 2 + 0.03, 0, l / 2 - 0.03]) for (const dx of [-d / 2, d / 2]) g = Math.min(g, groundHeight(cx + dx, cz + dz));
+        g = Math.max(g, -2);
+        const rows = Math.max(1, Math.round((CHEEK_TOP - g) / BAG_H));
+        const h = (CHEEK_TOP - g) / rows;
+        for (let r = 0; r < rows; r++) {
+          const stagger = r % 2 ? l * 0.25 : 0;
+          bag(cx, g + r * h, cz + stagger, l - 0.03, d, true);
+        }
+      }
     }
   }
-  course(x - 0.7, x + 0.7, top, zf + 0.5, zf + 0.78, 0.12, false, false);
+  for (let r = 0; r < 2; r++) course(x - 0.8, x + 0.8, top + r * 0.2, zf + 0.5, zf + 0.85, 0.2, false, r % 2 === 1);
   // The gunner's firing stand: four corner posts, plank facing on the three open sides, a duckboard deck.
   const [px0, py0, pz0, px1, py1, pz1] = post.platform;
   for (const cx of [px0 + 0.05, px1 - 0.05]) for (const cz of [pz0 + 0.05, pz1 - 0.05]) b.box('wood', 0.1, py1 - py0, 0.1, cx, (py0 + py1) / 2, cz);
@@ -582,20 +607,15 @@ function buildEmplacement(post: MgPostDef): THREE.Group {
   const deck = Math.max(1, Math.round((pz1 - pz0) / 0.16));
   for (let k = 0; k < deck; k++) b.box(k % 2 ? 'plank' : 'crate', px1 - px0 + 0.06, 0.035, (pz1 - pz0) / deck - 0.035, (px0 + px1) / 2, py1 + 0.017, pz0 + (k + 0.5) * ((pz1 - pz0) / deck));
   for (const cx of [px0 + 0.12, px1 - 0.12]) b.box('crateDk', 0.06, 0.03, pz1 - pz0, cx, py1 + 0.045, (pz0 + pz1) / 2); // the deck's battens
-  // The steps up to it: ammo crates stacked in a stair, two side by side on each step (battens, lids, stencils).
+  // The steps up to it (owner, 2026-12-19: like the rest of the trench, not a stack of crates): cut in the earth, each
+  // riser faced with a revetment plank and pegged, the way the map's fire steps are.
   for (const [sx0, sy0, sz0, sx1, sy1, sz1] of post.steps) {
-    for (const [cx0, cx1] of [[sx0, (sx0 + sx1) / 2], [(sx0 + sx1) / 2, sx1]] as const) {
-      const cx = (cx0 + cx1) / 2, cy = (sy0 + sy1) / 2, cz = (sz0 + sz1) / 2;
-      b.box(rnd() < 0.5 ? 'crate' : 'plank', cx1 - cx0 - 0.03, sy1 - sy0 - 0.02, sz1 - sz0 - 0.03, cx, cy, cz, 0, (rnd() - 0.5) * 0.04, 0);
-      for (const ex of [cx0 + 0.035, cx1 - 0.035]) b.box('crateDk', 0.04, sy1 - sy0, sz1 - sz0, ex, cy, cz);
-      b.box('crateDk', cx1 - cx0, 0.035, sz1 - sz0, cx, sy1 - 0.017, cz); // lid
-      b.box('pale', cx1 - cx0 - 0.14, 0.07, 0.004, cx, sy1 - 0.12, sz0 - 0.004); // a stencilled band…
-      b.box('stencil', 0.07, 0.045, 0.006, cx - 0.04, sy1 - 0.12, sz0 - 0.006); // …with its numbers
-      b.box('stencil', 0.04, 0.045, 0.006, cx + 0.05, sy1 - 0.12, sz0 - 0.006);
-      b.box('iron', 0.03, 0.04, 0.012, cx, sy1 - 0.04, sz0 - 0.006); // the hasp
-    }
-    // Rope handles on the stack's outer ends.
-    for (const ex of [sx0 - 0.012, sx1 + 0.012]) b.tube('rope', 0.012, 0.012, Math.min(0.2, sz1 - sz0 - 0.1), ex, sy1 - 0.1, (sz0 + sz1) / 2, 'z', 6);
+    const cx = (sx0 + sx1) / 2, cz = (sz0 + sz1) / 2;
+    b.box('mud', sx1 - sx0, sy1 - sy0, sz1 - sz0, cx, (sy0 + sy1) / 2, cz);
+    const rise = Math.min(0.42, sy1 - sy0);
+    b.box('revet', sx1 - sx0 + 0.02, rise, 0.04, cx, sy1 - rise / 2, sz0 - 0.015); // the riser's plank
+    b.box('revet', sx1 - sx0 + 0.02, 0.03, 0.06, cx, sy1 - 0.012, sz0 + 0.01); // its top edge
+    for (const ex of [sx0 + 0.06, sx1 - 0.06]) b.box('wood', 0.05, rise + 0.06, 0.05, ex, sy1 - rise / 2 + 0.02, sz0 - 0.04); // pegs
   }
   b.into(g);
   return g;
