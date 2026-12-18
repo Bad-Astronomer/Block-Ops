@@ -849,6 +849,13 @@ Owner, 2026-12-16 (the break and the surface):
       anyone down there takes 12 a second (and the blur) and is told to get up top.
     - **No gas left on the field during the fight:** once the telephone clears it, it rolls back south at 6.5 m/s (was
       2.2), gone in about 6 s, before the Major can be out even when the quiet's cut to 3.
+96. Owner, 2026-12-18: **the end of a game is a results tablet**, like TDM's: after the extraction cutscene (or a moment
+    after the squad is overrun) the room goes to its results phase (20 s, the map vote, then a new game), the game
+    hidden behind it and the main menu's slow orbit of the map instead. EXTRACTED / OVERRUN, the wave, the time, every
+    zombie killed; awards (top scorer, most kills, lifesaver or headhunter); each player's points, kills, headshot
+    kills, times downed, deaths and pick-ups; the game's and the squad's totals (`ZResults`, MatchMsg.zres).
+    **The boss theme comes in a beat (0.6 s) after the Major's scream**, as he starts to move, straight into the riff
+    (its build-up skipped: his entrance was that), and fades out over about 4 s when he dies.
 71. **No way up during the break.** An exit gate can't be opened between waves ("The way up stays shut between
     waves"); closing one still works. The surface is only ever reached during a wave, under the guns. (Setting a new
     gate in the break is allowed since decision 89.)

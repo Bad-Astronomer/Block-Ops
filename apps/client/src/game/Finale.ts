@@ -134,6 +134,7 @@ export class Finale {
     const st = m[0] ?? FIN_NONE;
     const was = this.stage;
     this.stage = st;
+    if (st === FIN_NONE) this.cut = null; // (a new game)
     if (st === FIN_QUIET && was === FIN_PHONE) {
       this.phone.ring = 2.4;
       this.onRing(FINALE.phone.p[0], FINALE.phone.p[1] + 0.1, FINALE.phone.p[2]);
@@ -204,7 +205,15 @@ export class Finale {
   /** During the cutscene: put the camera on its spot, looking up at the helicopter (true while it runs). */
   cutCamera(camera: THREE.PerspectiveCamera, dt: number): boolean {
     const c = this.cut;
-    if (!c || !this.heli) return false;
+    if (!c) return false;
+    if (!this.heli) {
+      // Flown off: hold the last shot a while (the results come up over it), then let go.
+      c.t += dt;
+      if (c.t > 16) { this.cut = null; return false; }
+      camera.position.copy(c.cam);
+      camera.lookAt(c.look);
+      return true;
+    }
     const s = this.shown;
     // Follow it a touch late (a person's head turning to follow it), the lens closing in as it goes.
     const k = 1 - Math.exp(-dt * 3.2);
@@ -237,10 +246,9 @@ export class Finale {
     pointLights.steady('heli-cut', s.x, s.y + 1.2, s.z + 0.5, 0xb8c2d6, 3.2, 9);
     pointLights.steady('heli-cut2', s.x, s.y - 1.5, s.z - 3, 0xe8eeff, 2.2, 8);
     if (t > 9) {
-      const done = c.done;
-      this.cut = null;
+      // It's gone. The camera holds on the empty sky (cutCamera) until the results take over.
       this.gone();
-      done();
+      c.done();
     }
   }
 

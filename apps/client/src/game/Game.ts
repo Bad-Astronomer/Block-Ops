@@ -73,7 +73,9 @@ import { Acoustics } from '../audio/Acoustics.ts';
 import { MenuMusic } from '../audio/MenuMusic.ts';
 import { Viewmodel } from '../render/Viewmodel.ts';
 import { Finale } from './Finale.ts';
-import { FIN_QUIET, FIN_BOSS } from '@blockops/shared';
+import { FIN_QUIET, FIN_BOSS, FINALE, type ZResults } from '@blockops/shared';
+/** After the Major's scream, this long (s) of nothing before his theme hits. */
+const BOSS_MUSIC_PAUSE = 0.6;
 import { FirstPersonArms } from '../render/character/FirstPersonArms.ts';
 import { defaultSkinTexture } from '../render/character/DefaultSkins.ts';
 import { OPTIC_BODY_LAYER, captureScene, lensActive } from '../render/Optics.ts';
@@ -904,7 +906,10 @@ export class Game {
       majorClimb: (x, y, z, dist) => sfx.majorClimb(x, y, z, dist),
       majorScream: (x, y, z, dist) => sfx.majorScream(x, y, z, dist),
     };
-    net.onZMajor = (m) => zombies.onMajor(m);
+    net.onZMajor = (m) => {
+      zombies.onMajor(m);
+      if (m[0] === 2) this.bossCue();
+    };
     this.zhud.onWave = (start) => sfx.waveHorn(!start);
     net.onZSnap = (m) => zombies.onSnap(m);
     net.onZEvent = (m) => zombies.onEvent(m);
@@ -1002,8 +1007,8 @@ export class Game {
     net.onZOver = (m) => this.zhud.onOver(m);
     net.onZFin = (m) => {
       this.zfinale?.onFin(m);
-      // (Fades out when the Major dies: owner, 2026-12-18.)
-      this.bossFight(m[0] === FIN_BOSS);
+      // (Starts once the Major's done screaming: bossCue. Fades out when he dies: owner, 2026-12-18.)
+      if (m[0] !== FIN_BOSS) this.bossFight(false);
     };
     net.onZHeli = (m) => this.zfinale?.onHeliMsg(m);
     net.onZWin = (m) => {
@@ -1011,12 +1016,8 @@ export class Game {
       // Extracted (owner, 2026-12-18): first the helicopter lifting off and flying away, seen from the ground, then the
       // end screen. No HUD, no gun in hand, nobody standing about at the landing spot while it plays.
       const hud = document.getElementById('hud');
-      const started = this.zfinale?.startCutscene(() => {
-        if (hud) hud.style.visibility = '';
-        this.viewmodel.setHidden(false);
-        if (this.s?.remotes) this.s.remotes.group.visible = true;
-        show();
-      });
+      // (Then the results tablet: the server ends the game about when the helicopter's gone. The game stays hidden.)
+      const started = this.zfinale?.startCutscene(() => {});
       if (!started) return show();
       if (hud) hud.style.visibility = 'hidden';
       this.viewmodel.setHidden(true);
@@ -1242,7 +1243,7 @@ export class Game {
     net.onClosed = (code: number) => {
       if (this.s === s) {
         void this.leave();
-        if (!net.migrating) this.onDisconnected(code === 1000 ? '' : code === KICKED_CODE ? 'The host removed you from the game.' : `Disconnected from server (code ${code}).`);
+        if (!net.migrating) this.onDisconnected(code === 1000 ? '' : code === KICKED_CODE ? 'The host removed you from the game.' : code === 4003 ? "Lost the connection to the game and couldn't get back in." : `Disconnected from server (code ${code}).`);
       }
     };
     this.hud.setMode('online');
@@ -1385,16 +1386,28 @@ export class Game {
   }
 
   /** The Major's theme on (from its opening) or off (a slow fade). Respects the music level. */
-  private bossFight(on: boolean) {
+  private bossFight(on: boolean, hit = false) {
     on = on && this.settings.musicVolume > 0;
+    if (!on) clearTimeout(this.bossTimer);
     if (on && !this.bossOn) {
       this.bossMusic.setVolume(this.settings.musicVolume);
-      this.bossMusic.restart();
+      this.bossMusic.restart(hit);
     }
     this.bossOn = on;
-    this.bossMusic.setPlaying(on, 4);
+    this.bossMusic.setPlaying(on, 4, hit ? 0.02 : 0.6);
   }
   private bossOn = false;
+  private bossTimer: ReturnType<typeof setTimeout> | undefined;
+  /**
+   * The Major screams (owner, 2026-12-18): the theme comes in as he starts to move, a beat after the scream has died
+   * away, straight into the riff (its build-up is skipped: his entrance was that).
+   */
+  private bossCue() {
+    clearTimeout(this.bossTimer);
+    this.bossTimer = setTimeout(() => {
+      if (this.s?.net?.lastZFin?.[0] === FIN_BOSS) this.bossFight(true, true);
+    }, (FINALE.entrance.scream + BOSS_MUSIC_PAUSE) * 1000);
+  }
 
   /** Start the victory / defeat music from its opening (or stop both: null). Respects the Menu music level. */
   private playResultsMusic(which: 'victory' | 'defeat' | null) {
@@ -1417,7 +1430,9 @@ export class Game {
   private onMatch(s: Session, m: MatchMsg, nameOf: (id: number) => string) {
     const prev = this.matchPhase;
     this.matchPhase = m.phase;
-    if (m.phase === 'results' && prev !== 'results') {
+    if (m.phase === 'results' && prev !== 'results' && m.zres) {
+      this.zombiesResults(s, m.zres, nameOf);
+    } else if (m.phase === 'results' && prev !== 'results') {
       const myTeam = s.net!.roster.get(s.net!.myId)?.team ?? 0;
       const a = m.awards;
       const awards: { label: string; name: string; value: string }[] = [];
@@ -1450,6 +1465,7 @@ export class Game {
       // Victory or defeat music while everyone waits for the next match (a draw is a defeat)
       this.playResultsMusic(m.winner === myTeam ? 'victory' : 'defeat');
     } else if (m.phase === 'playing' && prev === 'results') {
+      if (this.zResults) this.zombiesResultsOff(s);
       this.playResultsMusic(null);
       this.endFinale(s);
       this.hud.hideResults();
@@ -1460,6 +1476,48 @@ export class Game {
       s.lastKiller = 0;
       this.hud.flashToast('NEW MATCH');
     }
+  }
+
+  /**
+   * Zombies is over (owner, 2026-12-18): the results tablet (everyone's points, kills, downs, deaths, pick-ups; the map
+   * vote) over the main menu's slow orbit of the map, the game itself hidden: no HUD, no gun, no zombies, nobody.
+   */
+  private zResults = false;
+  private zombiesResults(s: Session, z: ZResults, nameOf: (id: number) => string) {
+    const net = s.net!;
+    const head = (id: number, team: number) => headUrl(skinStore.look(id, team).tex);
+    const ids = z.rows.map((r) => r[0]);
+    this.zResults = true;
+    this.setGameHidden(s, true);
+    this.hud.showResults({
+      winner: z.extracted ? 0 : 1,
+      myTeam: 0,
+      myId: net.myId,
+      scores: [0, 0],
+      map: this.map.name,
+      rows: [],
+      awards: [],
+      killedBy: [],
+      killed: [],
+      current: mapVariantId(this.mapId, this.map.time ?? 'day', this.map.weather ?? 'clear'),
+      heads: new Map([...net.roster.values()].map((r) => [r.id, head(r.id, r.team)])),
+      z,
+      names: new Map(ids.map((id) => [id, net.roster.get(id)?.name ?? nameOf(id)])),
+    });
+    this.onResultsPhase(true);
+    this.playResultsMusic(z.extracted ? 'victory' : 'defeat');
+  }
+  private zombiesResultsOff(s: Session) {
+    this.zResults = false;
+    this.setGameHidden(s, false);
+  }
+  /** Hide (or bring back) the game behind the results: the HUD, your gun, the horde, everyone, the finale's pieces. */
+  private setGameHidden(s: Session, hidden: boolean) {
+    const hud = document.getElementById('hud');
+    if (hud) hud.style.visibility = hidden ? 'hidden' : '';
+    this.viewmodel.setHidden(hidden);
+    if (s.remotes) s.remotes.group.visible = !hidden;
+    if (this.zombies) this.zombies.group.visible = !hidden;
   }
 
   /** Leave the session. `keepResults`: a map-vote move keeps the results tablet up while it reconnects. */
@@ -1476,6 +1534,7 @@ export class Game {
     this.killedWho.clear();
     this.playResultsMusic(null);
     this.bossFight(false);
+    if (this.zResults) this.zombiesResultsOff(s);
     if (s.targets) this.scene.remove(s.targets.group);
     s.nades.clear();
     this.scene.remove(s.nades.group);
@@ -2122,6 +2181,7 @@ export class Game {
 
   private updateCamera(s: Session, alpha: number, frameDt: number) {
     const p = s.player;
+    if (this.zResults) return this.updateMenuCamera(frameDt); // (Zombies' results: the menu's view of the map)
     if (this.zfinale?.cutCamera(this.camera, frameDt)) { this.fovCurrent = this.camera.fov; return; } // the extraction
     if (this.watchingNow(s)) return this.specCamera(s, frameDt);
     if (this.specOn) this.specOff(s);

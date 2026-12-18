@@ -110,6 +110,7 @@ import {
   type WeaponDef,
   type MatchAwards,
   type MatchMsg,
+  type ZResults,
   type MatchPhase,
   type MapDef,
   type RosterEntry,
@@ -463,6 +464,7 @@ export class MatchRoom extends Room {
         respawnDead: () => {
           for (const p of this.players.values()) if (!p.bot && !p.spec && !p.alive) this.respawn(p);
         },
+        endGame: (res) => this.endZombies(res),
         takePrimary: (id) => {
           const p = this.playerById(id);
           if (!p || WEAPONS[p.loadoutIds[0]]?.kind !== 'gun') return null;
@@ -1838,6 +1840,25 @@ export class MatchRoom extends Room {
     console.log(`[room ${this.roomId}] match over: Orange ${o} - ${t} Teal`);
   }
 
+  /**
+   * Zombies is over (extracted or overrun; owner, 2026-12-18): the same results phase as TDM, with the Zombies stats
+   * (MatchMsg.zres): the results tablet over the menu's view of the map, the map vote, then a new game.
+   */
+  private endZombies(res: ZResults) {
+    if (this.phase !== 'playing') return;
+    this.phase = 'results';
+    this.votes.clear();
+    this.sendVotes();
+    this.phaseEndsTick = this.serverTick + MATCH.resultsTime * TICK_RATE;
+    this.winner = res.extracted ? 0 : 1; // (the squad is team 0: won or not)
+    this.awards = null;
+    this.zres = res;
+    this.sendMatch();
+    console.log(`[room ${this.roomId}] zombies over: ${res.extracted ? 'extracted' : 'overrun'} at wave ${res.wave}, ${res.kills} killed, ${res.secs} s`);
+  }
+  /** The last Zombies game's results (sent with the results phase). */
+  private zres: ZResults | null = null;
+
   /** The vote tally to everyone: variant id → voter ids. */
   private sendVotes(client?: Client) {
     const tally: VotesMsg = {};
@@ -1876,6 +1897,7 @@ export class MatchRoom extends Room {
   /** New match: reset scores and stats, respawn everyone. */
   private startMatch() {
     this.zombies?.reset();
+    this.zres = null;
     this.nades.clear();
     this.areas.clear();
     this.phase = 'playing';
@@ -1924,6 +1946,7 @@ export class MatchRoom extends Room {
     if (this.phase === 'results') {
       msg.winner = this.winner;
       if (this.awards) msg.awards = this.awards;
+      if (this.zres) msg.zres = this.zres;
     }
     if (to) to.send('match', msg);
     else this.broadcast('match', msg);

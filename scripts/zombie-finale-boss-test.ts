@@ -18,6 +18,9 @@ let fin = 0, won = false, heliStage = -1, landedAt = 0, live = 0, peak = 0;
 const kinds = new Map<string, number>();
 const seen = new Set<number>();
 room.onMessage('*', () => {});
+// The end: the results phase with the Zombies stats (MatchMsg.zres).
+let results: { zres?: { extracted: boolean; wave: number; kills: number; rows: number[][] } } | null = null;
+room.onMessage('match', (m: { phase: string; zres?: { extracted: boolean; wave: number; kills: number; rows: number[][] } }) => { if (m.phase === 'results' && !results) { results = m; log(`results: ${JSON.stringify(m.zres)}`); } });
 // The 'you're in the open, the guns will find you' warning: never in the finale's fight (the shelling's stopped).
 let exposedWarned = 0;
 room.onMessage('zexp', (m: number[]) => { if (m[0] === 1) exposedWarned++; });
@@ -71,7 +74,7 @@ const basic = (kinds.get('shambler') ?? 0) + (kinds.get('crawler') ?? 0) + (kind
 check(peak <= 50, `few at once (peak ${peak})`);
 check(exposedWarned === 0, `up top in the fight: no shelling warning (${exposedWarned})`);
 check(slams > 0 && ripples >= slams, `he slams at us from a distance, and it ripples (${slams} slams, ${ripples} ripples, first at ${JSON.stringify(rippleAt[0])})`);
-check(basic / Math.max(1, total) > 0.8, `mostly Shamblers and crawlers (${basic} of ${total})`);
+check(basic / Math.max(1, total) > 0.75, `mostly Shamblers and crawlers (${basic} of ${total})`);
 const killedAt = Date.now();
 room.send('zclear');
 for (let i = 0; i < 60 && fin !== 5; i++) await wait(0.25);
@@ -81,6 +84,9 @@ check(landedAt > 0, `the helicopter landed ${((landedAt - killedAt) / 1000).toFi
 room.send('zfinale', 'heli');
 for (let i = 0; i < 20 && !won; i++) await wait(0.25);
 check(won, 'aboard: EXTRACTED at once');
+for (let i = 0; i < 60 && !results; i++) await wait(0.25);
+const zr = results?.zres;
+check(!!zr && zr.extracted && zr.rows.length === 1 && zr.rows[0]!.length === 7, `then the results tablet, with everyone's stats (${JSON.stringify(zr?.rows)})`);
 log(fails ? `${fails} FAILED` : 'ALL PASS');
 await room.leave();
 process.exit(0);

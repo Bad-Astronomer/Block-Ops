@@ -988,6 +988,12 @@ select.dd-native { position: absolute; width: 1px; height: 1px; opacity: 0; poin
 .res-duel .bar i { display: block; height: 100%; }
 .res-duel b { text-align: right; font-variant-numeric: tabular-nums; }
 .res-empty { margin: 0; font-size: 12px; color: var(--dim); }
+/* Zombies' results: the game's and the squad's totals down the right (owner, 2026-12-18). */
+.res-zline { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; font-weight: 600; padding: 3px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.05); }
+.res-zline span { color: var(--dim); }
+.res-zline b { font-variant-numeric: tabular-nums; }
+.res-zsum h3 + .res-zline { margin-top: 2px; }
+.res-zsum .res-zline + h3 { margin-top: 12px; }
 @media (max-width: 820px) { .res-body { grid-template-columns: 1fr; } .res-head { flex-wrap: wrap; } .res-awards { margin-left: 0; } }
 
 /* ---------- One tablet for Esc, B and settings (owner): tabs in the title bar ---------- */

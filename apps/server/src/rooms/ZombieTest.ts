@@ -13,7 +13,7 @@ import { NORTH_SPAWN, MG, MG_POSTS, atMg, mgAt, mgStep, mgCool, mgClampAim, gate
   type ZombiesLayout,
   zombieKindIndex,
   type MapDef,
-  type Vec3, WEAPONS, crateCost, wallGunCentre, aimedWallBuy, PLAYER, ZSNAP_FULL_EVERY, ZSNAP_REC, writeZRec, zsnapWants, MUDLINE_LIP_WIRE, addLipWire, gateGroups, BREACH, ZOMBIES_SOLO, addZombieMapPieces, breachToRepair, zombieNavFor, inFire, type GrenadeArea, AIRDROP, BUY_HOLD, exitGates, useDistance, DEEP_MUD, FRONT_BELT } from '@blockops/shared';
+  type Vec3, WEAPONS, crateCost, wallGunCentre, aimedWallBuy, PLAYER, ZSNAP_FULL_EVERY, ZSNAP_REC, writeZRec, zsnapWants, MUDLINE_LIP_WIRE, addLipWire, gateGroups, BREACH, ZOMBIES_SOLO, addZombieMapPieces, breachToRepair, zombieNavFor, inFire, type GrenadeArea, AIRDROP, BUY_HOLD, exitGates, useDistance, DEEP_MUD, FRONT_BELT, type ZResults } from '@blockops/shared';
 
 /**
  * Zombies **test mode** (dev server only, TRD-006): the shared horde engine running for real in a room — waves on
@@ -74,6 +74,8 @@ export interface ZombieHost {
   bleedOut(id: number): void;
   /** The next wave starts: everyone who died comes back. */
   respawnDead(): void;
+  /** The game's over (extracted or overrun): the results tablet and the vote, then a new game (MatchRoom). */
+  endGame(res: ZResults): void;
   /** Take the gun out of their first slot (thrown): back to the knife. Null if there's no gun there. */
   takePrimary(id: number): GunItem | null;
   /** Put a gun (with its ammo) in their first slot; returns the gun they had there, or null. */
@@ -406,8 +408,34 @@ export class ZombieTest {
     return !this.world.castRay(r, l, true, undefined, PLAYER_MOVE_FILTER);
   }
 
+  /** Each player's game, for the results tablet: kills, headshot kills, times downed, deaths, teammates picked up. */
+  private stats = new Map<number, { kills: number; heads: number; downs: number; deaths: number; revives: number }>();
+  private stat(id: number) {
+    let s = this.stats.get(id);
+    if (!s) this.stats.set(id, (s = { kills: 0, heads: 0, downs: 0, deaths: 0, revives: 0 }));
+    return s;
+  }
+  /** Bled out (counted for the results). */
+  private bleed(id: number) {
+    this.stat(id).deaths++;
+    this.host.bleedOut(id);
+  }
+  /** The game's over: everyone's stats to MatchRoom (the results tablet). It waits for the next game from here on. */
+  private finish(extracted: boolean) {
+    const rows: ZResults['rows'] = [];
+    for (const p of this.host.humans()) {
+      const s = this.stat(p.id);
+      rows.push([p.id, this.pointsOf(p.id), s.kills, s.heads, s.downs, s.deaths, s.revives]);
+    }
+    this.over = Infinity;
+    this.host.endGame({ extracted, wave: this.wave, secs: Math.round(this.gameT), kills: this.kills, rows });
+  }
+  private extractedWon = false;
+
   /** New game: clear the horde, back to the first break. */
   reset() {
+    this.stats.clear();
+    this.extractedWon = false;
     this.shells.reset();
     for (let i = 0; i < this.horde.cap; i++) this.horde.remove(i);
     this.wave = 0;
@@ -628,8 +656,9 @@ export class ZombieTest {
     for (const t of this.tgt) if (!this.welcomed.has(t.id)) { this.welcomed.add(t.id); this.welcome(t.id); }
 
     if (this.over >= 0) {
+      // The end screen's moment (the helicopter flying off, or the squad down), then the results tablet.
       this.over -= dt;
-      if (this.over < 0) this.host.restart();
+      if (this.over < 0) this.finish(this.extractedWon);
     } else if (this.fin >= FIN_QUIET) this.tickFinale(dt);
     else if (this.phase === 'break') this.tickBreak(dt);
     else this.tickWave(dt);
@@ -819,6 +848,7 @@ export class ZombieTest {
 
   /** A player went down (their health hit zero from a zombie). */
   down(p: ZPlayer) {
+    this.stat(p.id).downs++;
     p.zDowned = true;
     p.zBleed = DOWNED.bleedOut;
     p.zDownT = 0;
@@ -883,6 +913,7 @@ export class ZombieTest {
           this.host.revive(d.id);
           d.zDowned = false;
           this.award(r.id, PTS.revive);
+          this.stat(r.id).revives++;
           this.host.sendTo(r.id, 'zrev', [d.id, -1]);
           this.host.notice(`${r.name} picked up ${d.name}`);
           continue;
@@ -921,7 +952,7 @@ export class ZombieTest {
       }
       if (d.zBleed <= 0) {
         d.zDowned = false;
-        this.host.bleedOut(d.id);
+        this.bleed(d.id);
         continue;
       }
       if (report) this.host.sendTo(d.id, 'zdown', [1, Math.ceil(d.zBleed), Math.min(1, d.zRevive / DOWNED.reviveTime), Math.min(1, (this.stimHold.get(d.id) ?? 0) / STIMS.hold)]);
@@ -937,7 +968,8 @@ export class ZombieTest {
     // (A solo player who still has their self-revive isn't out yet.)
     // (Nor is anyone down with a stim left.)
     if (ps.length && ps.every((p) => !p.alive || (p.zDowned && !(solo && !p.zSelfRevived) && !(this.stims.get(p.id) ?? 0))) && this.over < 0) {
-      this.over = 12;
+      this.over = 5; // (the "the line fell" card a moment, then the results)
+      this.extractedWon = false;
       this.phase = 'break';
       this.plan = [];
       this.host.broadcast('zover', [this.wave, this.kills, ...ps.flatMap((p) => [p.id, this.pointsOf(p.id)])]);
@@ -1157,7 +1189,7 @@ export class ZombieTest {
     if (i >= 0) this.closeGate(i);
     for (const p of this.host.humans()) {
       if (!p.alive || p.body.feet.z < CROSSING.through) continue;
-      this.host.bleedOut(p.id);
+      this.bleed(p.id);
       this.host.notice(`${p.name} didn't make it out of the gas`);
     }
     // Every one of the dead goes down with it (owner, 2026-12-17): until now they all came from the south, and the
@@ -1492,7 +1524,7 @@ export class ZombieTest {
     for (const p of this.host.humans()) {
       if (!p.alive || !upTopAt(p.body.feet.x, p.body.feet.y, p.body.feet.z)) continue;
       this.host.broadcast('boom', [-1, 0, 0, round(p.body.feet.x), round(p.body.feet.y), round(p.body.feet.z), 0]);
-      this.host.bleedOut(p.id);
+      this.bleed(p.id);
       this.host.notice(`${p.name} was caught in the barrage`);
     }
     // The stuck ones down in the trenches, well away from everyone, go quietly (nobody sees it; no points).
@@ -1902,7 +1934,12 @@ export class ZombieTest {
     this.host.broadcast('zev', [10, i, round(at.x), round(at.y), round(at.z), head ? 1 : 0]);
     if (by) this.hitPts.set(by.id, (this.hitPts.get(by.id) ?? 0) + dealt / HP_PER_POINT);
     if (h.hp[i]! > 0) return false;
-    if (by) this.award(by.id, by.knife ? PTS.knife : PTS.kill);
+    if (by) {
+      this.award(by.id, by.knife ? PTS.knife : PTS.kill);
+      const s = this.stat(by.id);
+      s.kills++;
+      if (head) s.heads++;
+    }
     h.kill(i);
     this.deadT[i] = 0;
     this.kills++;
@@ -2216,7 +2253,8 @@ export class ZombieTest {
   /** Everyone standing is aboard: EXTRACTED ('zwin' [waves, kills, seconds, id, points, ...]); a new game after. */
   private extracted() {
     this.fin = FIN_WON;
-    this.over = 28; // (the helicopter flying off, about 8 s, then the end screen)
+    this.over = 9.5; // (the helicopter flying off, about 9 s, then the results tablet)
+    this.extractedWon = true;
     this.plan = [];
     this.host.broadcast('zfin', this.finMsg());
     const ps = this.host.humans();

@@ -1,4 +1,4 @@
-import type { RosterEntry, VotesMsg } from '@blockops/shared';
+import type { RosterEntry, VotesMsg, ZResults } from '@blockops/shared';
 import { glyph } from './HudIcons.ts';
 import { mapVariants, pickIcons, type MapVariant } from './MapPicker.ts';
 import { ENEMY_CSS, MATE_CSS } from './teamColors.ts';
@@ -33,6 +33,9 @@ export interface ResultsData {
   /** Map vote: the variant being played now, and everyone's head (voter pips). */
   current: string;
   heads: Map<number, string>;
+  /** Zombies (owner, 2026-12-18): the squad's game instead of the two teams' (names by player id). */
+  z?: ZResults;
+  names?: Map<number, string>;
 }
 
 const ESC: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -76,6 +79,7 @@ export class ResultsTablet {
   }
 
   show(d: ResultsData) {
+    if (d.z) return this.showZombies(d, d.z);
     const won = d.winner === d.myTeam, draw = d.winner < 0;
     const title = draw ? 'DRAW' : won ? 'VICTORY' : 'DEFEAT';
     const mine = d.scores[d.myTeam as 0 | 1], theirs = d.scores[(1 - d.myTeam) as 0 | 1];
@@ -133,6 +137,68 @@ export class ResultsTablet {
     this.onChange();
   }
 
+  /**
+   * Zombies' results: EXTRACTED or OVERRUN, the wave reached, the time and the dead; awards (top scorer, most kills,
+   * lifesaver / headhunter); everyone's points, kills, headshot kills, times downed, deaths and teammates picked up;
+   * and the squad's totals.
+   */
+  private showZombies(d: ResultsData, z: ZResults) {
+    const name = (id: number) => d.names?.get(id) ?? 'Someone';
+    const head = (id: number) => d.heads.get(id) ?? '';
+    const mins = Math.floor(z.secs / 60), secs = z.secs % 60;
+    const time = `${mins}:${String(secs).padStart(2, '0')}`;
+    type Row = { id: number; pts: number; kills: number; hs: number; downs: number; deaths: number; revives: number };
+    const rows: Row[] = z.rows.map(([id, pts, kills, hs, downs, deaths, revives]) => ({ id, pts, kills, hs, downs, deaths, revives }));
+    rows.sort((a, b) => b.pts - a.pts || b.kills - a.kills);
+    const best = (f: (r: Row) => number) => rows.reduce<Row | null>((t, r) => (f(r) > 0 && (!t || f(r) > f(t)) ? r : t), null);
+    const awards: { label: string; name: string; value: string }[] = [];
+    const n = (v: number, one: string, many: string) => `${v.toLocaleString('en-US')} ${v === 1 ? one : many}`;
+    const top = best((r) => r.pts), killer = best((r) => r.kills), medic = best((r) => r.revives), hh = best((r) => r.hs);
+    if (top) awards.push({ label: 'TOP SCORER', name: name(top.id), value: n(top.pts, 'point', 'points') });
+    if (killer) awards.push({ label: 'MOST KILLS', name: name(killer.id), value: n(killer.kills, 'kill', 'kills') });
+    if (medic) awards.push({ label: 'LIFESAVER', name: name(medic.id), value: n(medic.revives, 'pick-up', 'pick-ups') });
+    else if (hh) awards.push({ label: 'HEADHUNTER', name: name(hh.id), value: n(hh.hs, 'headshot', 'headshots') });
+    const awardsHtml = awards
+      .map((a) => `<div class="res-award">${glyph('crown')}<div><small>${esc(a.label)}</small><b>${esc(a.name)}</b><span>${esc(a.value)}</span></div></div>`)
+      .join('');
+    const body = rows
+      .map(
+        (r) =>
+          `<tr class="${r.id === d.myId ? 'me' : ''}"><td class="p"><img src="${head(r.id)}" alt="" style="box-shadow:0 0 0 1px ${MATE_CSS}"><span>${esc(name(r.id))}</span></td>` +
+          `<td>${r.pts.toLocaleString('en-US')}</td><td>${r.kills}</td><td>${r.hs}</td><td>${r.downs}</td><td>${r.deaths}</td><td>${r.revives}</td></tr>`,
+      )
+      .join('');
+    const sum = (f: (r: Row) => number) => rows.reduce((t, r) => t + f(r), 0);
+    const line = (label: string, value: string) => `<div class="res-zline"><span>${label}</span><b>${value}</b></div>`;
+    this.info.innerHTML = `<span class="res-map">${esc(d.map)}</span><span class="tab-chip res-next"></span>`;
+    this.vote.querySelector('.res-vote-hint')!.textContent = 'Vote for the next map. Same room, same settings; ties keep this map.';
+    this.main.innerHTML =
+      `<div class="res-head"><div><h2 class="res-title ${z.extracted ? 'won' : 'lost'}">${z.extracted ? 'EXTRACTED' : 'OVERRUN'}</h2>` +
+      `<div class="res-score"><span class="me">WAVE ${z.wave}</span><i>·</i><span>${time}</span><i>·</i><span class="foe">${z.kills.toLocaleString('en-US')} KILLED</span></div></div>` +
+      `<div class="res-awards">${awardsHtml}</div></div>` +
+      `<div class="res-body"><div class="res-table"><table><thead><tr><th>PLAYER</th><th>POINTS</th><th>KILLS</th><th>HS</th><th>DOWNED</th><th>DIED</th><th>PICK-UPS</th></tr></thead><tbody>` +
+      `<tr class="res-grp"><th colspan="7" style="color:${MATE_CSS}">THE SQUAD<span>${rows.length}</span></th></tr>${body}` +
+      `</tbody></table></div>` +
+      `<div class="res-duels res-zsum"><h3>THE GAME</h3>` +
+      line(z.extracted ? 'Extracted' : 'Overrun at', z.extracted ? `after ${z.wave} waves` : `wave ${z.wave}`) +
+      line('Time', time) +
+      line('Zombies put down', z.kills.toLocaleString('en-US')) +
+      `<h3>THE SQUAD</h3>` +
+      line('Points', sum((r) => r.pts).toLocaleString('en-US')) +
+      line('Headshot kills', String(sum((r) => r.hs))) +
+      line('Times downed', String(sum((r) => r.downs))) +
+      line('Picked each other up', String(sum((r) => r.revives))) +
+      `</div></div>`;
+    this.next = this.info.querySelector('.res-next');
+    this.data = d;
+    this.tally = {};
+    this.renderVotes();
+    this.shownSecs = -1;
+    this.info.hidden = false;
+    this.active = true;
+    this.onChange();
+  }
+
   /** The server's tally: variant id → voter player ids. */
   setVotes(tally: VotesMsg, myId: number) {
     this.tally = tally;
@@ -175,7 +241,7 @@ export class ResultsTablet {
     const s = Math.max(0, Math.ceil(seconds));
     if (s === this.shownSecs || !this.next) return;
     this.shownSecs = s;
-    this.next.textContent = `NEXT MATCH ${s}`;
+    this.next.textContent = `${this.data?.z ? 'NEXT GAME' : 'NEXT MATCH'} ${s}`;
   }
 
   hide() {

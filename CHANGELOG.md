@@ -40,8 +40,12 @@ plus the unified tablet UI). **v1.5** is reserved for Zombies leaving beta.
 On `main`, not yet on the playtest server.
 
 - **Zombies: a boss theme for the Major's fight.** Original 8-bit, D minor, 132 BPM: it builds while the crater shakes,
-  then power-chord stabs, a galloping bass and a heroic minor melody; it fades out when the Major dies. In the Zombie Lab:
+  then power-chord stabs, a galloping bass and a heroic minor melody. It hits a beat after the Major's scream, as he
+  starts to move, and fades out when he dies. In the Zombie Lab:
   Boss fight (the Major and his horde, with the theme) and Boss theme on its own.
+- **Zombies: a results tablet** at the end (extracted or overrun), like TDM's, over the menu's view of the map: everyone's
+  points, kills, headshots, times downed, deaths and pick-ups, awards, the game's and the squad's totals, and the map vote.
+- Losing the connection no longer says the host removed you (the kick code clashed with Colyseus' own).
 
 ## v1.4.2: No shelling warning in the Major's fight
 

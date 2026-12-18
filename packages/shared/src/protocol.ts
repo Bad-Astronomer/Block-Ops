@@ -266,8 +266,11 @@ export type PingsMsg = Record<number, number>;
 export type CmdResMsg = [number, string];
 /** 'cmdlog': [player id, what they did, e.g. "/fly on"]. */
 export type CmdLogMsg = [number, string];
-/** Close code when the host removes you (/kick). */
-export const KICKED_CODE = 4003;
+/**
+ * Close code when the host removes you (/kick). (Was 4003, which Colyseus also uses for "failed to reconnect": a dropped
+ * connection told people the host had removed them. 2026-12-18.)
+ */
+export const KICKED_CODE = 4303;
 export interface MigrateMsg {
   code: string;
   map: string;
@@ -481,6 +484,21 @@ export interface MatchMsg {
   /** Results only: winning team id, or -1 for a draw. */
   winner?: number;
   awards?: MatchAwards;
+  /** Results only, Zombies: how the game went (the results tablet's Zombies page). */
+  zres?: ZResults;
+}
+
+/**
+ * Zombies' results (owner, 2026-12-18: a results tablet like TDM's, with the stats that matter): extracted or overrun,
+ * the wave reached, the game's length (s), every zombie killed, and a row per player: [id, points, kills, headshot
+ * kills, times downed, deaths (bled out), teammates picked up].
+ */
+export interface ZResults {
+  extracted: boolean;
+  wave: number;
+  secs: number;
+  kills: number;
+  rows: [number, number, number, number, number, number, number][];
 }
 
 /** Player colours handed out in join order (blocky, readable, distinct). */
