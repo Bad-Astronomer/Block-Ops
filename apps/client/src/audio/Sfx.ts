@@ -1622,6 +1622,83 @@ export class Sfx {
    * The helicopter (the finale): the rotor's beat (air chopped about 19 times a second: a thudding band of noise), the
    * turbine's whine over it, and the low rumble of the downwash. Runs until stop(); move() puts it where it is.
    */
+  /**
+   * A generator running (owner, 2026-12-19): a low-revving petrol engine at (x, y, z), its slow chug (about 13 firings a
+   * second), the alternator's hum under it and a loose-panel rattle. Fades in; runs until stop() (fades out). Heard
+   * only close by (a few metres to a room's length).
+   */
+  generatorHum(x: number, y: number, z: number): { stop(): void } {
+    const none = { stop() {} };
+    if (!this.ok) return none;
+    const c = this.ctx!;
+    const t = c.currentTime;
+    const p = c.createPanner();
+    p.panningModel = 'equalpower';
+    p.distanceModel = 'inverse';
+    p.refDistance = 2.5;
+    p.rolloffFactor = 1.8;
+    if (p.positionX) { p.positionX.value = x; p.positionY.value = y; p.positionZ.value = z; }
+    else p.setPosition(x, y, z);
+    const out = c.createGain();
+    out.gain.setValueAtTime(0.0001, t);
+    out.gain.exponentialRampToValueAtTime(0.5, t + 1.5);
+    out.connect(p).connect(this.master!);
+    const wet = c.createGain();
+    wet.gain.value = 0.25;
+    out.connect(wet).connect(this.reverbs[0]!);
+    // The engine: a low sawtooth chugged by its firing pulse, through a dull low-pass.
+    const eng = c.createOscillator();
+    eng.type = 'sawtooth';
+    eng.frequency.value = 26;
+    const chug = c.createGain();
+    chug.gain.value = 0.45;
+    const fire = c.createOscillator();
+    fire.type = 'square';
+    fire.frequency.value = 13;
+    const fireAmt = c.createGain();
+    fireAmt.gain.value = 0.4;
+    fire.connect(fireAmt).connect(chug.gain);
+    const low = c.createBiquadFilter();
+    low.type = 'lowpass';
+    low.frequency.value = 170;
+    low.Q.value = 0.8;
+    eng.connect(chug).connect(low).connect(out);
+    // The alternator's hum.
+    const hum = c.createOscillator();
+    hum.frequency.value = 50;
+    const hg = c.createGain();
+    hg.gain.value = 0.12;
+    hum.connect(hg).connect(out);
+    // The rattle: noise through a mid band, beaten by the same firing pulse.
+    const src = c.createBufferSource();
+    src.buffer = this.noiseBuf;
+    src.loop = true;
+    const band = c.createBiquadFilter();
+    band.type = 'bandpass';
+    band.frequency.value = 340;
+    band.Q.value = 1.4;
+    const rat = c.createGain();
+    rat.gain.value = 0.05;
+    const ratAmt = c.createGain();
+    ratAmt.gain.value = 0.05;
+    fire.connect(ratAmt).connect(rat.gain);
+    src.connect(band).connect(rat).connect(out);
+    for (const o of [eng, fire, hum]) o.start(t);
+    src.start(t);
+    let stopped = false;
+    return {
+      stop: () => {
+        if (stopped) return;
+        stopped = true;
+        const now = c.currentTime;
+        out.gain.cancelScheduledValues(now);
+        out.gain.setValueAtTime(Math.max(0.0001, out.gain.value), now);
+        out.gain.exponentialRampToValueAtTime(0.0001, now + 1.2);
+        for (const o of [eng, fire, hum, src]) o.stop(now + 1.3);
+      },
+    };
+  }
+
   helicopter(): { move(x: number, y: number, z: number): void; stop(): void } {
     const none = { move() {}, stop() {} };
     if (!this.ok) return none;

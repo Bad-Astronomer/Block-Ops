@@ -81,6 +81,8 @@ On `main`, not yet on the playtest server.
 - Zombies: the bunker's crate stands against the north face of the rubble up through the collapse, facing the north
   door (hard to miss on the way through), its light baked; no handrail drawn round the collapse up top (its edge still
   keeps the Major out of the hole).
+- Zombies: the generators rumble while they run: a low-revving engine's chug and hum, heard close by (sound lab:
+  Generator running).
 - Zombies: the field telephone is bigger and off to the left of the lantern, with no chest or mug crowding it, its
   line flat along the table's back edge and down its leg; it rings like an army
   field set: a harsh call buzzer in short bursts, not a house phone's bells (in the sound lab: Field telephone).

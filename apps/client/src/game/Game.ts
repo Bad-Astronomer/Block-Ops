@@ -73,7 +73,7 @@ import { Acoustics } from '../audio/Acoustics.ts';
 import { MenuMusic } from '../audio/MenuMusic.ts';
 import { Viewmodel } from '../render/Viewmodel.ts';
 import { Finale } from './Finale.ts';
-import { FIN_QUIET, FIN_BOSS, FINALE, MAJOR_P2, zombiesMapDef, type ZResults } from '@blockops/shared';
+import { FIN_QUIET, FIN_BOSS, FIN_PHONE, FIN_WON, FINALE, GENERATOR, MAJOR_P2, zombiesMapDef, type ZResults } from '@blockops/shared';
 /** After the Major's scream, this long (s) of nothing before his theme hits. */
 const BOSS_MUSIC_PAUSE = 0.6;
 import { FirstPersonArms } from '../render/character/FirstPersonArms.ts';
@@ -239,6 +239,8 @@ export class Game {
   /** The finale's pieces (second generator, field telephone, helicopter). */
   private zfinale: Finale | null = null;
   private heliSound: { move(x: number, y: number, z: number): void; stop(): void } | null = null;
+  /** The two generators' hum while they run (owner, 2026-12-19). */
+  private genHums: ({ stop(): void } | null)[] = [null, null];
   private spotFrom = new THREE.Vector3();
   private spotDir = new THREE.Vector3();
   private doorFrom = new THREE.Vector3();
@@ -1762,6 +1764,18 @@ export class Game {
     if (this.zombies && this.zombies.quakeShake > 0) this.shake = Math.max(this.shake, this.zombies.quakeShake); // the Major's entrance
     this.shellArcs?.update(frameDt, this.zhud.inWave, this.mapMid);
     this.zworld?.updateDrops(frameDt, this.camera.position);
+    // The generators hum while they run: the bunker's once it's started, the command dugout's from the telephone on.
+    const genOn = [!!this.zworld?.powerOn, (this.zfinale?.stage ?? 0) >= FIN_PHONE && (this.zfinale?.stage ?? 0) < FIN_WON];
+    genOn.forEach((on, k) => {
+      if (on === !!this.genHums[k]) return;
+      if (on) {
+        const b = k === 0 ? GENERATOR.box : FINALE.gen.box;
+        this.genHums[k] = this.sfx.generatorHum((b[0] + b[3]) / 2, (b[1] + b[4]) / 2, (b[2] + b[5]) / 2);
+      } else {
+        this.genHums[k]!.stop();
+        this.genHums[k] = null;
+      }
+    });
     if (this.zfinale) {
       this.zfinale.update(frameDt, this.camera.position);
       const at = this.zfinale.heliAt;

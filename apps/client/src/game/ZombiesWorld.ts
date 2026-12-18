@@ -45,6 +45,10 @@ export class ZombiesWorld {
   private knifeRests: KnifeRest[] = [];
   /** The generator (owner, 2026-12-16): dead / ready / running ('zstate'), its moving parts, and the iron doors. */
   private power = POWER_DEAD;
+  /** The bunker's generator is running. */
+  get powerOn(): boolean {
+    return this.power === POWER_ON;
+  }
   private gen: GeneratorParts | null = null;
   private ironDoors = new Map<number, IronDoor>();
   /**
