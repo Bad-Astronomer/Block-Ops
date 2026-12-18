@@ -122,6 +122,15 @@ export interface MovingVoice {
 }
 /** Runners screaming at once (on top of the ambient voices). */
 const RUN_SCREAMS = 3;
+/**
+ * Event voices at once (swipes, lunges, deaths, a Brute's roar). Each is the full dark chain (shaper, four filters,
+ * rattle and creak layers): uncapped, a pile of zombies swiping at you started a dozen a second and the audio thread
+ * fell behind and stuttered, even on a fast PC (owner, 2026-12-19). The Major's always play.
+ */
+const EVENT_VOICES = 4;
+/** Cap groups for zombie voices: ambient moans, runners' screams, events. null plays regardless (the Major). */
+export type ZGroup = 'amb' | 'run' | 'evt';
+const GROUP_CAP: Record<ZGroup, number> = { amb: ZOMBIE_VOICES, run: RUN_SCREAMS, evt: EVENT_VOICES };
 /** Horde murmur fragments at once (round 11): enough for a crowd, cheap (one source + filter + gain each). */
 const HORDE_GRAINS = 10;
 // Mix pass (owner 2026-12-15: "peak zombie volume as loud as guns", nothing drowned by them): measured on the master,
@@ -1168,7 +1177,7 @@ export class Sfx {
 
   private zkit: ZombieVoiceKit | null = null;
   /** Zombie voices playing now, per cap group: ambient moans (ZOMBIE_VOICES) and runners' screams (RUN_SCREAMS). */
-  private zActive = { amb: 0, run: 0 };
+  private zActive: Record<ZGroup, number> = { amb: 0, run: 0, evt: 0 };
 
   private zLoad: Promise<void> | null = null;
   /** Load the zombie recordings (only in a Zombies game: ~0.9 MB). Safe to call often; resolves once decoded. */
@@ -1185,10 +1194,10 @@ export class Sfx {
    * ones win because the caller only asks for far ones now and then); events (swipes, deaths, a sprinter's scream)
    * always play.
    */
-  zombieVoice(pool: ZPool, style: DarkStyle, x: number, y: number, z: number, dist: number, rate: number, gain: number, group: 'amb' | 'run' | null): MovingVoice | null {
+  zombieVoice(pool: ZPool, style: DarkStyle, x: number, y: number, z: number, dist: number, rate: number, gain: number, group: ZGroup | null): MovingVoice | null {
     const k = this.zkit;
     if (!this.ok || !k?.bank.ready) return null;
-    if (group && this.zActive[group] >= (group === 'amb' ? ZOMBIE_VOICES : RUN_SCREAMS)) return null;
+    if (group && this.zActive[group] >= GROUP_CAP[group]) return null;
     if (this.overBudget(group === 'amb')) return null;
     // Screams carry further than moans (they must be heard from behind and far off).
     const run = group === 'run';

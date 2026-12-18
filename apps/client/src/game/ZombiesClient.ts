@@ -5,12 +5,12 @@ import { MAJOR_ASH_COAT, Major, type MajorSkin } from '../render/zombies/Major.t
 import type { Effects } from '../render/Effects.ts';
 import { enableFlashlights, pointLights } from '../render/Flashlights.ts';
 import { VOICE_TYPES, rollRate, type DarkStyle, type ZPool } from '../audio/ZombieVoice.ts';
-import type { MovingVoice } from '../audio/Sfx.ts';
+import type { MovingVoice, ZGroup } from '../audio/Sfx.ts';
 
 /** What the horde sounds like (audio/Sfx.ts zombie section); set by Game. Positions are world, `dist` from you. */
 export interface ZombieSounds {
   /** Returns a handle that moves the sound with its zombie (null if it didn't play). */
-  voice(pool: ZPool, style: DarkStyle, x: number, y: number, z: number, dist: number, rate: number, gain: number, group: 'amb' | 'run' | null): MovingVoice | null;
+  voice(pool: ZPool, style: DarkStyle, x: number, y: number, z: number, dist: number, rate: number, gain: number, group: ZGroup | null): MovingVoice | null;
   breath(x: number, y: number, z: number): void;
   step(x: number, y: number, z: number, dist: number, heavy: number): void;
   /** A Gasser bursting. */
@@ -512,9 +512,11 @@ export class ZombiesClient {
   }
 
   /** A voice from this zombie (its kind's pitch and level), if it's within `range` m of you. */
-  private say(v: View, pool: ZPool, group: 'amb' | 'run' | null, range = 45, rateMul = 1): MovingVoice | null {
+  private say(v: View, pool: ZPool, group: ZGroup | null, range = 45, rateMul = 1): MovingVoice | null {
     const s = this.sounds, t = VOICE_TYPES[v.kind];
     if (!s || !t) return null;
+    // Events (swipes, deaths, roars) share a small cap, or a pile swiping at you floods the audio thread; the Major's always play.
+    if (group === null && v.kind !== 'major') group = 'evt';
     const y = v.y + 1.4 * v.root.scale.x;
     const d = this.distTo(v.x, y, v.zz);
     if (d > range) return null;
