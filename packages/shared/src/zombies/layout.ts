@@ -851,9 +851,10 @@ export const FRONT_BELT: readonly number[] = (() => {
     if (x1 - a > 0.4) out.push(a, y0, z0 + dz, x1, y1, z1 + dz);
   }
   // Not over the craters in front of the line (owner: nothing floating).
-  // A stray coil out right of the west machine gun, past its bridge's knife rest (owner, 2026-12-18: with the coil in
-  // front of the gun it funnelled the dead in on the gunner). [x0, x1, z0, z1]: pieces inside are dropped.
-  const CUT: [number, number, number, number][] = [[-17.8, -16.85, -21.3, -20.8]];
+  // The stray coils out beside each machine gun, past its bridge's knife rest (owner, 2026-12-18 west, 2026-12-19
+  // east: with the coil in front of the gun they funnelled the dead in on the gunner). [x0, x1, z0, z1]: pieces
+  // inside are dropped.
+  const CUT: [number, number, number, number][] = [[-17.8, -16.85, -21.3, -20.8], [16.0, 17.8, -21.3, -20.8], [13.2, 14.0, -21.3, -20.8]];
   const grounded: number[] = [];
   for (let i = 0; i + 6 <= out.length; i += 6) wireOnGround(out.slice(i, i + 6), grounded);
   const kept: number[] = [];
