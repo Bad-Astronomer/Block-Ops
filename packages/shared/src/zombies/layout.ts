@@ -398,7 +398,7 @@ export const NORTH_RESPAWN: readonly { p: [number, number, number]; yaw: number 
  * shut when you first come through, open once the telephone has got through (the way up for the Major's fight). It
  * works like the other crate (the same free fill a wave).
  */
-export const BUNKER_CRATE = { p: [-1.5, -4, -1.36] as [number, number, number], yaw: 0 } as const; // (backed against the north face of the rubble up through the collapse, facing the north door: hard to miss, owner 2026-12-19)
+export const BUNKER_CRATE = { p: [1.6, -4, -1.5] as [number, number, number], yaw: 0 } as const; // (backed against the north face of the rubble up through the collapse, facing the north door: hard to miss, owner 2026-12-19)
 
 // 'zstate' sends the open gates as a 32-bit mask.
 if (MUDLINE_ZOMBIES.gates.length > 31) throw new Error(`${MUDLINE_ZOMBIES.gates.length} gates: the 'zstate' mask holds 31`);
