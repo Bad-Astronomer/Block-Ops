@@ -125,7 +125,7 @@ export class ZombieBank {
   /** The take the last pick() chose (the lab shows it). */
   lastName = '';
 
-  constructor(private ctx: AudioContext, private base = '/audio/zombies/') {}
+  constructor(readonly ctx: AudioContext, private base = '/audio/zombies/') {}
 
   load(): Promise<void> {
     this.loading ??= Promise.all(
@@ -192,15 +192,142 @@ export class ZombieBank {
 }
 
 /** Shared bits a voice needs: the context, white noise, and the saturation curves (made once). */
+/**
+ * Pre-mixed voices (owner, 2026-12-19: a pile of zombies made the audio stutter even on a fast PC). Every live voice
+ * is the whole dark chain (saturation, four filters, rattle and creak layers), built and run per voice on the audio
+ * thread. Instead, PREMIX_TAKES takes per kind and sound are rendered through that same chain ahead of time (an
+ * OfflineAudioContext, off the audio thread, in the background once the recordings are in), and a voice in the game
+ * is one buffer played at its own pitch. The live chain stays as the fallback until a sound's takes are ready, and for
+ * the Major (rare, and he should never repeat).
+ */
+const PREMIX_TAKES = 6;
+/** Sample rate of the pre-mixed takes: the voices are dark (cut at 1–5 kHz, the screams' hiss at ~4), so 24 kHz holds
+ *  all of it at half the memory (~20 MB for the lot). */
+const PREMIX_RATE = 24000;
+/** Longest a take can run (s): a slice plus a splice, or a scream with its throat snarl. Trailing silence is cut. */
+const PREMIX_LEN = 7;
+/** Renders at once while the takes are being made. */
+const PREMIX_PARALLEL = 2;
+/** The key a breath is filed under (it has no style or pool). */
+const BREATH = 'breath';
+interface Premix { bufs: AudioBuffer[]; last: number }
+
 export class ZombieVoiceKit {
   readonly noise: AudioBuffer;
   private curves = new Map<number, Float32Array<ArrayBuffer>>();
 
-  constructor(readonly ctx: AudioContext, readonly bank: ZombieBank) {
+  constructor(readonly ctx: BaseAudioContext, readonly bank: ZombieBank) {
     const len = ctx.sampleRate * 2;
     this.noise = ctx.createBuffer(1, len, ctx.sampleRate);
     const d = this.noise.getChannelData(0);
     for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+  }
+
+  /** Pre-mixed takes per style, per pool (or BREATH under null). */
+  private premix = new Map<DarkStyle | null, Map<string, Premix>>();
+  /** Sounds waiting for takes, in the order they were asked for. */
+  private wanted: { style: DarkStyle | null; key: string; busy: number }[] = [];
+  private renders = 0;
+
+  /**
+   * Start pre-mixing every kind's sounds (all but the Major's), in passes so each gets a take or two quickly. Call once
+   * the bank is loaded. Sounds not listed here are added the first time they're asked for.
+   */
+  premixAll() {
+    for (const [kind, t] of Object.entries(VOICE_TYPES)) {
+      if (kind === 'major') continue;
+      for (const p of new Set<ZPool>([t.idle, t.near, 'growl', 'death', ...(kind === 'lunger' ? ['shriek' as const] : [])])) this.want(t.style, p);
+    }
+    this.want(null, BREATH);
+  }
+
+  private slot(style: DarkStyle | null, key: string): Premix {
+    let m = this.premix.get(style);
+    if (!m) this.premix.set(style, (m = new Map()));
+    let e = m.get(key);
+    if (!e) m.set(key, (e = { bufs: [], last: -1 }));
+    return e;
+  }
+
+  private want(style: DarkStyle | null, key: string) {
+    if (this.wanted.some((w) => w.style === style && w.key === key)) return;
+    this.wanted.push({ style, key, busy: 0 });
+    this.pump();
+  }
+
+  /** Keep up to PREMIX_PARALLEL renders going: the sound with the fewest takes next, until each has PREMIX_TAKES. */
+  private pump() {
+    while (this.renders < PREMIX_PARALLEL) {
+      let w: (typeof this.wanted)[number] | null = null, n = PREMIX_TAKES;
+      for (const x of this.wanted) {
+        const have = this.slot(x.style, x.key).bufs.length + x.busy;
+        if (have < n) { n = have; w = x; }
+      }
+      if (!w) return;
+      const job = w;
+      job.busy++;
+      this.renders++;
+      this.renderTake(job.style, job.key)
+        .then((buf) => { if (buf) this.slot(job.style, job.key).bufs.push(buf); })
+        .catch(() => {})
+        .finally(() => {
+          job.busy--;
+          this.renders--;
+          // One that can't be made (nothing loaded for it) is dropped, or it would be tried forever.
+          if (!this.slot(job.style, job.key).bufs.length && !job.busy) this.wanted.splice(this.wanted.indexOf(job), 1);
+          else this.pump();
+        });
+    }
+  }
+
+  /** One take of a sound, rendered through the live chain at rate 1 and level 1, trailing silence cut. */
+  private async renderTake(style: DarkStyle | null, key: string): Promise<AudioBuffer | null> {
+    const oc = new OfflineAudioContext(1, PREMIX_RATE * PREMIX_LEN, PREMIX_RATE);
+    const kit = new ZombieVoiceKit(oc, this.bank);
+    kit.curves = this.curves;
+    const dur = style ? kit.voice(key as ZPool, style, oc.destination, 1, 1) : kit.breath(oc.destination, 1);
+    if (dur <= 0) return null;
+    const out = (await oc.startRendering()).getChannelData(0);
+    let end = out.length;
+    while (end > 0 && Math.abs(out[end - 1]!) < 1e-4) end--;
+    if (end < PREMIX_RATE * 0.1) return null;
+    end = Math.min(out.length, end + 64);
+    const buf = this.bank.ctx.createBuffer(1, end, PREMIX_RATE);
+    buf.copyToChannel(out.subarray(0, end), 0);
+    return buf;
+  }
+
+  /** Play one pre-made take (never the one before it) into `dest`. Returns its length (s), 0 if none is ready. */
+  private playPremix(style: DarkStyle | null, key: string, dest: AudioNode, rate: number, gain: number, delay: number): number {
+    const e = this.premix.get(style)?.get(key);
+    if (!e?.bufs.length) {
+      if (style !== VOICE_TYPES.major?.style) this.want(style, key);
+      return 0;
+    }
+    const n = e.bufs.length;
+    let i = Math.floor(Math.random() * n);
+    if (n > 1 && i === e.last) i = (i + 1 + Math.floor(Math.random() * (n - 1))) % n;
+    e.last = i;
+    const c = this.ctx, t = c.currentTime + delay;
+    const src = c.createBufferSource();
+    src.buffer = e.bufs[i]!;
+    src.playbackRate.value = rate;
+    src.detune.value = (Math.random() - 0.5) * 80; // a little more apart than the takes already are
+    const g = c.createGain();
+    g.gain.value = gain;
+    src.connect(g).connect(dest);
+    src.start(t);
+    return e.bufs[i]!.duration / rate;
+  }
+
+  /** A voice: a pre-mixed take if there is one, else the live chain (voice()). */
+  say(pool: ZPool, style: DarkStyle, dest: AudioNode, rate = 1, gain = 1, delay = 0): number {
+    return this.playPremix(style, pool, dest, rate, gain, delay) || this.voice(pool, style, dest, rate, gain, delay);
+  }
+
+  /** Breathing: a pre-mixed take if there is one, else made live (breath()). */
+  breathe(dest: AudioNode, gain: number): number {
+    return this.playPremix(null, BREATH, dest, 1, gain, 0) || this.breath(dest, gain);
   }
 
   /** tanh saturation, k from drive (rounded so the curve is reused). */
@@ -285,7 +412,7 @@ export class ZombieVoiceKit {
     }
     if (style.rattle > 0.01) this.rattle(dest, Math.min(dur, 2.4), gain * style.rattle, delay);
     if (style.creak > 0.01) this.creak(dest, Math.min(dur * 0.9, 2.6), gain * style.creak, delay + Math.random() * 0.15);
-    if (style.wheeze) this.breath(dest, gain * style.wheeze, delay + dur * 0.6);
+    if (style.wheeze) dur = Math.max(dur, dur * 0.6 + this.breath(dest, gain * style.wheeze, delay + dur * 0.6));
     return dur;
   }
 

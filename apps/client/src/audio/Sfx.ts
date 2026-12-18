@@ -1180,13 +1180,16 @@ export class Sfx {
   private zActive: Record<ZGroup, number> = { amb: 0, run: 0, evt: 0 };
 
   private zLoad: Promise<void> | null = null;
-  /** Load the zombie recordings (only in a Zombies game: ~0.9 MB). Safe to call often; resolves once decoded. */
+  /**
+   * Load the zombie recordings (only in a Zombies game: ~0.9 MB). Safe to call often; resolves once decoded. Then the
+   * voices are pre-mixed in the background (ZombieVoiceKit.premixAll: a few seconds; live voices until then).
+   */
   zombiesOn(): Promise<void> {
     if (!this.ctx) return Promise.resolve();
     if (this.zLoad) return this.zLoad;
     const bank = new ZombieBank(this.ctx);
-    this.zkit = new ZombieVoiceKit(this.ctx, bank);
-    return (this.zLoad = bank.load());
+    const kit = (this.zkit = new ZombieVoiceKit(this.ctx, bank));
+    return (this.zLoad = bank.load().then(() => kit.premixAll()));
   }
 
   /**
@@ -1204,7 +1207,7 @@ export class Sfx {
     const reach = run ? 80 : 45;
     const dest = this.spatial(x, y, z, Math.min(1, dist / reach), run ? 5 : 4, run ? 1.25 : 1);
     const p = this.lastPanner!, air = this.lastAir!;
-    const dur = k.voice(pool, style, dest, rate, gain * ZOMBIE_GAIN);
+    const dur = k.say(pool, style, dest, rate, gain * ZOMBIE_GAIN);
     if (dur <= 0) return null;
     if (group) {
       this.zActive[group]++;
@@ -1246,7 +1249,7 @@ export class Sfx {
   /** Ragged breathing from one that's right next to you. */
   zombieBreath(x: number, y: number, z: number) {
     if (!this.ok || !this.zkit || this.overBudget(true)) return;
-    this.zkit.breath(this.spatial(x, y, z, 0, 2, 1.4), 0.5 * ZOMBIE_GAIN);
+    this.zkit.breathe(this.spatial(x, y, z, 0, 2, 1.4), 0.5 * ZOMBIE_GAIN);
   }
 
   /** A zombie's footstep: mud, quiet; `heavy` (Brute 1, the Major 2) adds weight and a thump you feel. */
