@@ -18,6 +18,9 @@ let fin = 0, won = false, heliStage = -1, landedAt = 0, live = 0, peak = 0;
 const kinds = new Map<string, number>();
 const seen = new Set<number>();
 room.onMessage('*', () => {});
+// The 'you're in the open, the guns will find you' warning: never in the finale's fight (the shelling's stopped).
+let exposedWarned = 0;
+room.onMessage('zexp', (m: number[]) => { if (m[0] === 1) exposedWarned++; });
 // The Major's ripple slams (zev 16 he raises the club at someone keeping their distance, 17 the ripple goes out).
 let slams = 0, ripples = 0;
 const rippleAt: number[][] = [];
@@ -66,6 +69,7 @@ log(`20 s in: ${live} alive (peak ${peak}); seen so far: ${JSON.stringify(Object
 const total = [...kinds.values()].reduce((a, b) => a + b, 0);
 const basic = (kinds.get('shambler') ?? 0) + (kinds.get('crawler') ?? 0) + (kinds.get('major') ?? 0);
 check(peak <= 50, `few at once (peak ${peak})`);
+check(exposedWarned === 0, `up top in the fight: no shelling warning (${exposedWarned})`);
 check(slams > 0 && ripples >= slams, `he slams at us from a distance, and it ripples (${slams} slams, ${ripples} ripples, first at ${JSON.stringify(rippleAt[0])})`);
 check(basic / Math.max(1, total) > 0.8, `mostly Shamblers and crawlers (${basic} of ${total})`);
 const killedAt = Date.now();

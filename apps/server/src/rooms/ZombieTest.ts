@@ -856,9 +856,10 @@ export class ZombieTest {
       h.t += dt;
       if (h.t >= act.hold) { act.run(); h.latch = true; }
     }
-    // Out in the open during a wave: warn them the guns will find them (owner, 2026-12-15).
+    // Out in the open during a wave: warn them the guns will find them (owner, 2026-12-15). Not in the finale once the
+    // telephone's got through: the shelling's stopped and the fight is up top (it counts as a wave).
     for (const p of ps) {
-      const on = p.alive && !p.zDowned && this.phase === 'wave' && this.over < 0 && p.body.feet.y > EXPOSED_Y;
+      const on = p.alive && !p.zDowned && this.phase === 'wave' && this.over < 0 && this.fin < FIN_QUIET && p.body.feet.y > EXPOSED_Y;
       if (on === this.exposedNow.has(p.id)) continue;
       if (on) this.exposedNow.add(p.id);
       else this.exposedNow.delete(p.id);
