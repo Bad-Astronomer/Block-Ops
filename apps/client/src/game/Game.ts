@@ -484,7 +484,7 @@ export class Game {
     const s = this.s;
     const net = s?.net;
     if (!s || !net) return null;
-    const myTeam = net.roster.get(net.myId)?.team ?? 0;
+    const myTeam = this.viewTeam(s);
     const m = net.match;
     const zombies = net.lastZHud !== null; // (the horde client exists in every online game; only Zombies sends 'zhud')
     const wave = net.lastZHud?.[0] ?? 0;
@@ -1096,7 +1096,7 @@ export class Game {
     this.announcer.reset();
     net.onRoster = () => {
       this.announcer.onRoster(net.roster, net.myId);
-      remotes.myTeam = net.roster.get(net.myId)?.team ?? 0;
+      remotes.myTeam = this.viewTeam(s);
       remotes.onRoster(net.roster);
       this.teamHeadsKey = ''; // line-up changed: rebuild the heads beside the score
     };
@@ -1762,7 +1762,13 @@ export class Game {
       }
       // Minimap: from the camera (follows the killcam too); teammates + enemies who just fired; smoke / fire.
       const cam = this.camera.position;
-      const myTeam = s.net?.roster.get(s.net.myId)?.team ?? 0;
+      const myTeam = this.viewTeam(s);
+      if (s.remotes && s.net && s.remotes.myTeam !== myTeam) {
+        // Spectating (owner, 2026-12-18): colours from the watched player's side (their mates off-white, their enemies red).
+        s.remotes.myTeam = myTeam;
+        s.remotes.onRoster(s.net.roster);
+        this.teamHeadsKey = '';
+      }
       this.hud.minimap?.update(cam.x, cam.z, this.camera.rotation.y, myTeam, s.remotes ? s.remotes.forEachMarker : null, s.nades.areas);
       this.hud.setSpread(
         s.weapon.currentSpread({ speed: p.horizontalSpeed, grounded: p.move.grounded, crouched: p.move.crouched }),
@@ -1779,7 +1785,7 @@ export class Game {
         const m = s.net.match;
         if (m) {
           const results = m.phase === 'results';
-          this.hud.setMatch(m.scores, s.net.remaining, m.killLimit, s.net.roster.get(s.net.myId)?.team ?? 0, results);
+          this.hud.setMatch(m.scores, s.net.remaining, m.killLimit, myTeam, results);
           if (results) this.hud.setResultsTimer(s.net.remaining);
         }
       }
@@ -1910,6 +1916,17 @@ export class Game {
     const dist = hit ? Math.max(0.15, Math.min(len, hit.timeOfImpact - 0.25)) : len;
     this.camera.position.set(px + dx * dist, py + dy * dist, pz + dz * dist);
     this.camera.rotation.set(pitch, yaw, 0, 'YXZ');
+  }
+
+  /**
+   * The side the screen is coloured from: yours, or while you watch someone, theirs (owner, 2026-12-18: their mates
+   * off-white, their enemies red, the score from their side, as if you were them).
+   */
+  private viewTeam(s: Session): number {
+    const net = s.net;
+    if (!net) return 0;
+    const watched = this.specOn && this.specId ? net.roster.get(this.specId) : undefined;
+    return watched && !watched.spec ? watched.team : (net.roster.get(net.myId)?.team ?? 0);
   }
 
   /** The arms (and HUD head) on screen: yours, or the watched player's in first person. */
@@ -2196,15 +2213,16 @@ export class Game {
     const net = s.net!;
     // Rebuild only when the roster changed (onRoster clears the key) or a skin finished loading.
     if (!this.teamHeadsKey || this.teamHeadsSkins !== skinStore.version) {
-      const key = `${net.myId}|${skinStore.version}|${[...net.roster.values()].map((r) => `${r.id}:${r.spec ? 's' : r.team}`).join(',')}`;
+      const myTeam = this.viewTeam(s);
+      const me = this.specOn && this.specId ? this.specId : net.myId;
+      const key = `${me}|${myTeam}|${skinStore.version}|${[...net.roster.values()].map((r) => `${r.id}:${r.spec ? 's' : r.team}`).join(',')}`;
       this.teamHeadsKey = key;
       this.teamHeadsSkins = skinStore.version;
-      const myTeam = net.roster.get(net.myId)?.team ?? 0;
       const left: { id: number; url: string; me: boolean }[] = [], right: { id: number; url: string }[] = [];
       for (const r of net.roster.values()) {
         if (r.spec) continue; // spectators are on neither side
         const url = headUrl(skinStore.look(r.id, r.team).tex);
-        if (r.team === myTeam) left.push({ id: r.id, url, me: r.id === net.myId });
+        if (r.team === myTeam) left.push({ id: r.id, url, me: r.id === me });
         else right.push({ id: r.id, url });
       }
       this.hud.setTeamHeads(key, left, right);
