@@ -7,7 +7,7 @@
  *   npx tsx scripts/zombie-finale-test.ts [port=2568]
  */
 import { Client } from '@colyseus/sdk';
-import { encodeInput, readZSnap, type AckMsg, type WelcomeMsg } from '@blockops/shared';
+import { encodeInput, readZSnap, MUDLINE_ZOMBIES, type AckMsg, type WelcomeMsg } from '@blockops/shared';
 
 const [port = '2568'] = process.argv.slice(2);
 const t0 = Date.now();
@@ -43,11 +43,17 @@ room.onMessage('zsnap', (b: Uint8Array) => {
   if (readZSnap(new Uint8Array(b), (r) => { if (r.state !== 0 && r.state !== 7) { n++; if (r.kind === 7) mj++; } })) { live = n; major = mj; }
 });
 let lastHud = '';
+// The bunker's north door: shut behind the squad once they're all out north, open again with the telephone.
+const northDoor = MUDLINE_ZOMBIES.gates.findIndex((g) => g.id === 'bunker-north');
+let northOpen = true;
+room.onMessage('zstate', (m: number[]) => { northOpen = !!(m[0]! & (1 << northDoor)); });
+let hudLeft = 0;
 room.onMessage('zhud', (m: number[]) => {
+  hudLeft = m[2] ?? 0;
   const k = `wave ${m[0]} phase ${m[1]} obj ${m[5]}`;
   if (k !== lastHud) { lastHud = k; log(`${k} (left ${m[2]})`); }
 });
-for (const t of ['snap', 'shot', 'hit', 'killcam', 'boom', 'flash', 'match', 'nades', 'mods', 'tune', 'pong', 'chat', 'skin', 'skins', 'strike', 'roster', 'votes', 'migrate', 'zev', 'zrev', 'zdl', 'zshell', 'zdown', 'zammo', 'zcrate', 'zgun', 'zair', 'znades', 'zgas', 'zpts', 'loadout', 'zexp', 'zbar', 'zstate', 'spawn', 'dmg', 'zboard', 'zmg', 'zgc']) room.onMessage(t, () => {});
+for (const t of ['snap', 'shot', 'hit', 'killcam', 'boom', 'flash', 'match', 'nades', 'mods', 'tune', 'pong', 'chat', 'skin', 'skins', 'strike', 'roster', 'votes', 'migrate', 'zev', 'zrev', 'zdl', 'zshell', 'zdown', 'zammo', 'zcrate', 'zgun', 'zair', 'znades', 'zgas', 'zpts', 'loadout', 'zexp', 'zbar', 'spawn', 'dmg', 'zboard', 'zmg', 'zgc']) room.onMessage(t, () => {});
 
 setInterval(() => {
   let forward = 0;
@@ -78,26 +84,34 @@ room.send('zfinale');
 await wait(1.5);
 log(`at ${pos.x.toFixed(1)}, ${pos.y.toFixed(1)}, ${pos.z.toFixed(1)}`);
 check(fin === 1, 'the second generator is ready');
-await walk(-3.6, -39.2);
-await walk(-4.4, -40.3);
+check(!northOpen, "everyone's out north: the bunker's north door is shut");
+// (In the command dugout since 2026-12-18: its panel faces the doorway.)
+await walk(-3.15, -40.2);
+await walk(-3.15, -41.3);
 await holdE('the second generator', 5.6);
 check(fin === 2, 'the generator runs: the telephone has power');
-await walk(-3.6, -39.2);
+await walk(-1.5, -40.6);
 await walk(0, -40.6);
 await walk(0.05, -41.7);
 await holdE('the field telephone', 5.6);
 check(fin === 3, 'got through on the telephone: the quiet');
 check(fog === 3, 'the gas clears');
+check(northOpen, "the bunker's north door opens again (the way to the collapse)");
 await wait(3);
 check(live === 0, `the quiet is quiet (${live} alive)`);
+check(hudLeft > 30, `still in the dugout: the quiet counts down in full (${hudLeft} s left)`);
+// Everyone up top: it cuts to 3, 2, 1 (owner, 2026-12-18).
+room.send('zfinale', 'heli');
 for (let i = 0; i < 50 && fin === 3; i++) await wait(1);
-check(fin === 4, 'the Major comes');
-await wait(4);
+check(fin === 4, `the Major comes (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
+room.send('zfinale', 'med'); // (back down in the bunker: up there the god-mode player has the whole horde round him)
+await wait(6); // (his entrance: the crater stirs first)
 check(major === 1, `the Major is up (${major})`);
 log(`${live} dead alive 4 s in`);
-for (let i = 0; i < 32 && !heliMsgs; i++) await wait(1);
+for (let i = 0; i < 45 && !heliMsgs; i++) await wait(1);
 check(heliMsgs > 0, `the helicopter came (${heliAt})`);
-await wait(14);
+// (Up by the crater the horde crowds round you, and it only shoots at those 10-30 m out: give it a while.)
+for (let i = 0; i < 28 && !rounds; i++) await wait(1);
 log(`${live} alive; door gun rounds so far: ${rounds}; heli at ${heliAt}`);
 check(rounds > 0, 'the door gun fired');
 room.send('zclear');

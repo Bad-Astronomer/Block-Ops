@@ -42,14 +42,18 @@ const C = {
 };
 const lam = (color: number, emissive = 0) => new THREE.MeshLambertMaterial({ color, emissive });
 
-/** The second generator's cable: from its panel (facing +x, the dugout) along the floor into the dugout, to the table. */
+/**
+ * The second generator, in the command dugout beside the map table (its panel facing out of the doorway, +z), its lamp
+ * hanging from the dugout's roof (1.9 m up), its cable along the back wall to the table's leg and up to the telephone.
+ */
 const GEN2_SPEC = {
   box: FINALE.gen.box,
   lamp: FINALE.gen.lamp,
-  yaw: Math.PI,
-  cable: [[FINALE.gen.box[3] + 0.06, -40.0], [-3.75, -40.0], [-3.75, -41.75], [-1.05, -41.75], [-1.05, -42.05]] as [number, number][],
-  riser: [-1.05, -42.05, 0.8] as [number, number, number],
-  hang: 'post' as const,
+  yaw: Math.PI / 2,
+  cable: [[FINALE.gen.box[3] + 0.04, -42.9], [-1.24, -42.9]] as [number, number][],
+  riser: [-1.24, -42.9, 0.8] as [number, number, number],
+  hang: 'roof' as const,
+  roof: 1.9,
 };
 
 interface PhoneParts {
@@ -307,7 +311,7 @@ export class Finale {
     }
     if (atPhone(feet)) {
       if (this.stage === FIN_PHONE) return { key: 'Hold E', text: 'Crank the field telephone', ok: true, hold: true, holdTime: FINALE.phone.hold, kind: 'power', tag: 'CALL FOR EXTRACTION' };
-      if (this.stage < FIN_PHONE) return { key: '', text: 'The field telephone is dead', ok: false, kind: 'use', sub: this.stage === FIN_GEN ? 'Start the generator outside' : `Hold out until wave ${FINALE.wave} is over` };
+      if (this.stage < FIN_PHONE) return { key: '', text: 'The field telephone is dead', ok: false, kind: 'use', sub: this.stage === FIN_GEN ? 'Start the generator beside it' : `Hold out until wave ${FINALE.wave} is over` };
       return { key: '', text: 'Extraction is on its way', ok: true, kind: 'use', sub: 'Get up top by the crater' };
     }
     return null;
@@ -516,6 +520,49 @@ function buildHeli(): HeliParts {
   }
   // Seats inside (two rows of webbing, for the depth through the doors).
   for (const z of [0.4, -0.45]) b.box(M.oliveDk, 1.8, 0.5, 0.1, 0, 1.4, z);
+  // The body (owner, 2026-12-18: the cabin was just a block): a rounded aft fairing that tapers the cabin into the tail
+  // boom, fuel sponsons low on each side, the door frames, panel seams and rivet lines, stencils, a rescue hoist over
+  // the gunner's door, steps and grab handles, and the belly's hook, light and blade antennas.
+  b.geo(M.olive, new THREE.CylinderGeometry(0.55, 1, 1.9, 12).rotateX(Math.PI / 2), 0, 2.0, 2.55, 0, 0, 0, 1.12, 0.82, 1);
+  b.geo(M.oliveDk, new THREE.CylinderGeometry(0.62, 1.03, 0.06, 12).rotateX(Math.PI / 2), 0, 2.0, 2.0, 0, 0, 0, 1.12, 0.82, 1); // its seam
+  b.rbox(M.oliveDk, 1.95, 0.5, 1.3, 0.2, 0, 1.15, 2.2); // the belly under it
+  for (const sx of [-1, 1]) {
+    // Sponsons: a rounded tank along the lower side, behind the door, with its strap and filler.
+    b.rbox(M.oliveLt, 0.42, 0.42, 1.55, 0.18, sx * 1.27, 1.0, 1.0);
+    b.box(M.oliveDk, 0.46, 0.46, 0.05, sx * 1.27, 1.0, 0.55);
+    b.box(M.oliveDk, 0.46, 0.46, 0.05, sx * 1.27, 1.0, 1.45);
+    b.cyl(M.black, 0.05, 0.05, 0.05, sx * 1.45, 1.18, 1.25, 'y', 8);
+    // The doorway's frame (the opening the doors slid back from).
+    b.box(M.oliveDk, 0.06, 0.08, 1.85, sx * 1.16, 2.42, -0.12);
+    b.box(M.oliveDk, 0.06, 0.08, 1.85, sx * 1.16, 1.02, -0.12);
+    for (const z of [-1.02, 0.78]) b.box(M.oliveDk, 0.06, 1.45, 0.08, sx * 1.16, 1.72, z);
+    // Seams and a rivet line along the side ahead of the door, under the windows.
+    b.box(M.oliveDk, 0.02, 0.02, 0.55, sx * 1.155, 1.3, -1.4);
+    for (let k = 0; k < 6; k++) b.box(M.steelLt, 0.02, 0.025, 0.025, sx * 1.16, 2.3, -1.6 + k * 0.1);
+    // Stencils on the slid-back door: a block of pale lines (serial, "NO STEP", weights).
+    for (let k = 0; k < 3; k++) b.box(M.pale, 0.012, 0.035, 0.42 - k * 0.12, sx * 1.237, 1.55 - k * 0.07, 1.2 - k * 0.06);
+    // A grab handle by the door and a step bar under the cockpit.
+    b.box(M.steelLt, 0.05, 0.4, 0.04, sx * 1.19, 1.75, -1.15);
+    b.strut(M.steelLt, V(sx * 1.05, 1.0, -1.45), V(sx * 1.2, 1.0, -1.45), 0.04);
+    // Seams round the cowl's access panels.
+    b.box(M.oliveDk, 0.02, 0.55, 0.02, sx * 0.735, 2.95, 0.1);
+    b.box(M.oliveDk, 0.02, 0.55, 0.02, sx * 0.735, 2.95, 1.1);
+    b.box(M.oliveDk, 0.02, 0.02, 1.0, sx * 0.735, 2.72, 0.6);
+    // Bands round the tail boom where its sections join.
+    b.box(M.pale, 0.012, 0.16, 0.6, sx * 0.44, 2.28, 4.0); // the tail number's stencil
+  }
+  for (const z of [3.4, 4.6, 6.1]) b.rod(M.oliveDk, V(0, 2.05 + (z - 1.6) * 0.07, z), V(0, 2.05 + (z - 1.6) * 0.07, z + 0.05), 0.595 - (z - 1.6) * 0.067, 14, 0.595 - (z - 1.6) * 0.067);
+  // The rescue hoist over the gunner's (right) door: its arm off the roof and the drum.
+  b.strut(M.steel, V(0.95, 2.7, -0.75), V(1.55, 2.78, -0.75), 0.07);
+  b.cyl(M.oliveDk, 0.13, 0.13, 0.3, 1.6, 2.72, -0.75, 'z', 12);
+  b.rod(M.black, V(1.6, 2.6, -0.75), V(1.6, 2.2, -0.75), 0.008, 4);
+  // A pitot tube off the nose, the roof's handrails, the belly's cargo hook, its light and blade antennas.
+  b.rod(M.steelLt, V(0.35, 1.6, -3.2), V(0.35, 1.6, -3.75), 0.015, 5);
+  for (const sx of [-1, 1]) b.rod(M.steelLt, V(sx * 0.95, 2.72, -1.35), V(sx * 0.95, 2.72, -0.6), 0.02, 5);
+  b.box(M.black, 0.12, 0.16, 0.2, 0, 0.72, 0.2);
+  b.box(M.red, 0.14, 0.04, 0.14, 0, 0.73, -0.8);
+  b.box(M.black, 0.02, 0.22, 0.3, 0, 0.7, 1.6, 0.25, 0, 0);
+  b.box(M.black, 0.02, 0.16, 0.24, 0, 3.38, 1.4, -0.3, 0, 0);
   // The nose: lower body, the tinted canopy over it with its frame, chin windows, the pilots' helmets.
   b.sphere(M.olive, 1, 0, 1.45, -1.85, 1.13, 0.72, 1.65, 18);
   b.sphere(M.glass, 1, 0, 1.92, -2.05, 1.05, 0.72, 1.55, 18);

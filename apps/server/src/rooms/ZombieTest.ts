@@ -105,6 +105,8 @@ const LATE_STEP = 2;
 const HELI = { speed: 16, r: 17, h: 15, turn: 0.22, burst: 3.5, pause: 5, rate: 9, dmg: 70, near: 10, far: 30, reach: 55, descend: 7 } as const;
 /** The finale's horde: spawned this many a second until FINALE.horde have come, then this many a second for good. */
 const FIN_RATE = 2.5, FIN_TRICKLE = 0.6;
+/** The quiet's countdown drops to this once everyone is up top (s). */
+const FIN_ALL_UP = 3;
 /** The finale's dead alive at once: this many solo, more per extra player (owner, 2026-12-18: far fewer than a wave). */
 const FIN_CAP = 45, FIN_CAP_PER = 15;
 /**
@@ -231,6 +233,8 @@ export class ZombieTest {
   private boardKey = '';
   /** The Crossing (owner, 2026-12-16): 0 not yet, 1 the gas is rolling in, 2 the south is sealed (we're north). */
   private cross = 0;
+  /** After the Crossing, the bunker's north door shut behind the squad once they're all out of it (owner, 2026-12-18). */
+  private northShut = false;
   private gasT = 0;
   private fogSendT = 0;
   private fogHurtT = 0;
@@ -421,6 +425,7 @@ export class ZombieTest {
     this.finT = 0;
     this.finMajor = -1;
     this.majorIn = 0;
+    this.northShut = false;
     this.finSpawned = 0;
     this.gameT = 0;
     if (this.heli) this.host.broadcast('zheli', [2]);
@@ -634,6 +639,7 @@ export class ZombieTest {
     this.tickAirdrop(dt);
     this.tickBarrage(dt);
     this.tickCrossing(dt);
+    this.tickNorthDoor();
     this.tickMgs(dt);
     // Everyone's points for the Tab board (owner, 2026-12-16), about once a second while they change.
     if ((this.boardT -= dt) <= 0) {
@@ -1095,6 +1101,23 @@ export class ZombieTest {
     // Everyone through the south door (or time's up): seal it.
     const ps = this.host.humans().filter((p) => p.alive);
     if ((ps.length && ps.every((p) => p.body.feet.z < CROSSING.through)) || this.gasT >= CROSSING.sealAfter) this.sealSouth();
+  }
+
+  /**
+   * Once the south is sealed and everyone is out of the bunker on the north side, its north door shuts behind them
+   * (owner, 2026-12-18): nothing follows them through it and nobody wanders back in. The telephone opens it again
+   * (the way up through the collapse).
+   */
+  private tickNorthDoor() {
+    if (this.cross !== 2 || this.northShut || this.fin >= FIN_QUIET || this.over >= 0) return;
+    const i = this.layout.gates.findIndex((g) => g.id === 'bunker-north');
+    if (i < 0) return;
+    const g = this.layout.gates[i]!;
+    const ps = this.host.humans().filter((p) => p.alive);
+    if (!ps.length || !ps.every((p) => p.body.feet.z < g.box[2] - 0.6) || this.someoneIn(g.box)) return;
+    this.northShut = true;
+    this.closeGate(i);
+    this.host.broadcast('zstate', this.stateMsg());
   }
 
   /** The south door shuts for good: whoever's still south is lost to the gas, and so are the dead there. */
@@ -1925,6 +1948,8 @@ export class ZombieTest {
     // The way up: the collapse in the bunker's roof (the north exits work too, open or shut).
     const c = this.layout.gates.findIndex((g) => g.id === 'collapse');
     if (c >= 0) this.openGate(c);
+    const nd = this.layout.gates.findIndex((g) => g.id === 'bunker-north');
+    if (nd >= 0 && this.northShut) this.openGate(nd); // (and the bunker's north door again, to get to it)
     this.host.broadcast('zfin', this.finMsg());
     this.host.broadcast('zfog', [3]); // the gas clears
     this.host.notice(`${p ? p.name + ' got through' : 'Got through'} on the telephone. Extraction is coming. Get up top by the crater`);
@@ -1934,6 +1959,14 @@ export class ZombieTest {
     const h = this.horde;
     if (this.fin === FIN_QUIET) {
       this.finT -= dt;
+      // Everyone's up top already (out of the bunker and the trenches): no more waiting, 3, 2, 1 (owner, 2026-12-18).
+      if (this.finT > FIN_ALL_UP) {
+        const ps = this.host.humans().filter((p) => p.alive);
+        if (ps.length && ps.every((p) => upTopAt(p.body.feet.x, p.body.feet.y, p.body.feet.z))) {
+          this.finT = FIN_ALL_UP;
+          this.host.broadcast('zfin', this.finMsg());
+        }
+      }
       if (this.finT > 0) return;
       this.fin = FIN_BOSS;
       this.finT = 0;

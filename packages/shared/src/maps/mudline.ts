@@ -460,16 +460,16 @@ mirrored(() => {
   // Duckboards down the middle of the spawn trench and the communication trenches
   for (let x = -15.5; x < 16; x += 1) prop('survival/floor-old', x, FLOOR, -38.5, rand(x, 1) < 0.5 ? 0 : 90, 2);
   for (let z = -35.5; z < -26; z += 1) for (const x of COMMS) prop('survival/floor-old', x + 1, FLOOR, z, 0, 2);
-  // Dugout fronts: timber lintel over each door (no cloth team mark: owner, round 8, it blocked the view in)
+  // Dugout fronts (no cloth team mark: owner, round 8, it blocked the view in; no timber lintel hanging across the top
+  // of the doorway either: owner, 2026-12-18)
   for (const [x0, x1] of [[-4, 4], [-14, -10], [10, 14]] as const) {
-    ext(x0, x1, -0.4, -0.1, -41.12, -41.0, 'wood', C.plankDark, { noCollide: true });
     sandbags(x0 + 0.1, x1 - 0.1, -42.9, -41.1, 0.35, 0.4); // sandbags on the dugout roofs (on the roof, not over its edge)
   }
   // Command dugout: map table, crates, the one lantern
   ext(-1.2, 1.2, FLOOR, FLOOR + 0.8, -42.8, -42.0, 'wood', C.plank);
   lantern(0.6, FLOOR + 0.8, -42.4);
   prop('survival/chest', -0.6, FLOOR + 0.8, -42.4, 0, 2);
-  ammo(-3.2, -42.3, FLOOR);
+  ammo(-1.83, -42.35, FLOOR); // (by the table: the finale's generator stands at the west end, Zombies)
   ammo(3.2, -42.3, FLOOR, 90);
   prop('survival/bedroll', -12, FLOOR, -42, 90, 2.4);
   prop('survival/bedroll', 12, FLOOR, -42, 90, 2.4);

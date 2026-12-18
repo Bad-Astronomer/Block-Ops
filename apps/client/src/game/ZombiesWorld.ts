@@ -1126,13 +1126,28 @@ function buildExitFrame(gate: GateDef, m: Mats): THREE.Group {
   const backing = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.6, 0.05), m.dark);
   backing.position.set(0, top - 0.48, 0);
   g.add(backing);
+  // The lamp (owner, 2026-12-18: it floated over the post): an iron bracket off the post, out over the trench side,
+  // the caged lamp hanging from it.
+  const px = -(len / 2 + 0.12), tz = alongX ? side : -side, armY = top - 0.22;
+  const iron = workLampIron();
+  const arm = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.42), iron);
+  arm.position.set(px, armY, tz * 0.21);
+  g.add(arm);
+  const brace = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, 0.34), iron);
+  brace.position.set(px, armY - 0.12, tz * 0.13);
+  brace.rotation.x = tz * 0.75;
+  g.add(brace);
+  const lampAt = new THREE.Vector3(px, armY - 0.24, tz * 0.36);
+  const hook = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.06, 0.012), iron);
+  hook.position.set(px, armY - 0.04, tz * 0.36);
+  g.add(hook);
+  const lamp = buildWorkLamp(0.85);
+  lamp.position.copy(lampAt);
+  g.add(lamp);
   const glow = new THREE.Sprite(lampGlowMaterial());
   glow.scale.setScalar(1.1);
-  glow.position.set(-(len / 2 + 0.12), top + 0.15, 0);
+  glow.position.copy(lampAt);
   g.add(glow);
-  const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.16, 0.12), new THREE.MeshBasicMaterial({ color: 0xffc27a }));
-  lamp.position.copy(glow.position);
-  g.add(lamp);
   return g;
 }
 
@@ -1154,6 +1169,43 @@ function exitBoardMaterial(): THREE.MeshBasicMaterial {
   x.fill();
   EXIT_BOARD = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), color: 0x8a8478 }); // dimmed: a board, not a screen
   return EXIT_BOARD;
+}
+
+let LAMP_IRON: THREE.MeshLambertMaterial | null = null;
+let LAMP_BULB: THREE.MeshBasicMaterial | null = null;
+let LAMP_SHADE: THREE.MeshLambertMaterial | null = null;
+function workLampIron(): THREE.MeshLambertMaterial {
+  return (LAMP_IRON ??= new THREE.MeshLambertMaterial({ color: 0x2a2c30 }));
+}
+
+/**
+ * A caged work lamp (owner, 2026-12-18: the old one looked half done): a hook on top, a cap and an enamel shade with a
+ * rolled rim, the bulb, a cage of six bars bowed out round it on two rings, and a foot cap. Origin at the bulb; about
+ * 0.35 m tall at `s` 1. Merged: 3 draw calls.
+ */
+function buildWorkLamp(s = 1): THREE.Group {
+  const g = new THREE.Group();
+  const iron = workLampIron();
+  const bulb = (LAMP_BULB ??= new THREE.MeshBasicMaterial({ color: 0xffd9a0 }));
+  const shade = (LAMP_SHADE ??= new THREE.MeshLambertMaterial({ color: 0x33352f, side: THREE.DoubleSide }));
+  const b = new ModelBuilder();
+  b.torus(iron, 0.022, 0.006, 0, 0.175, 0, 0, 0, 0, 10); // the hook's ring
+  b.cyl(iron, 0.045, 0.03, 0.05, 0, 0.13, 0, 'y', 10); // the cap
+  b.cyl(shade, 0.135, 0.05, 0.07, 0, 0.075, 0, 'y', 14, true); // the shade
+  b.torus(iron, 0.135, 0.008, 0, 0.04, 0, Math.PI / 2, 0, 0, 16); // its rolled rim
+  b.cyl(iron, 0.022, 0.022, 0.04, 0, 0.05, 0, 'y', 8); // the socket
+  b.torus(iron, 0.085, 0.006, 0, -0.04, 0, Math.PI / 2, 0, 0, 14); // the cage's middle ring
+  b.torus(iron, 0.05, 0.006, 0, -0.115, 0, Math.PI / 2, 0, 0, 12); // …and its bottom ring
+  for (let k = 0; k < 6; k++) {
+    const a = (k / 6) * Math.PI * 2, c = Math.cos(a), sn = Math.sin(a);
+    b.strut(iron, new THREE.Vector3(c * 0.12, 0.04, sn * 0.12), new THREE.Vector3(c * 0.085, -0.04, sn * 0.085), 0.008);
+    b.strut(iron, new THREE.Vector3(c * 0.085, -0.04, sn * 0.085), new THREE.Vector3(c * 0.05, -0.115, sn * 0.05), 0.008);
+  }
+  b.cyl(iron, 0.03, 0.02, 0.025, 0, -0.125, 0, 'y', 10); // the foot cap
+  b.sphere(bulb, 0.05, 0, -0.01, 0, 1, 1.25, 1, 10);
+  b.into(g);
+  g.scale.setScalar(s);
+  return g;
 }
 
 let LAMP_GLOW: THREE.SpriteMaterial | null = null;
@@ -1187,6 +1239,8 @@ export interface GeneratorSpec {
   cable: [number, number][];
   riser: [number, number, number];
   hang: 'roof' | 'post';
+  /** 'roof': how high the roof is above the floor (m; default the bunker side room's 2.4). */
+  roof?: number;
 }
 const GEN1: GeneratorSpec = { box: GENERATOR.box, lamp: GENERATOR.lamp, cable: [], riser: [0.78, 6.85, 1.9], hang: 'roof' };
 
@@ -1261,7 +1315,11 @@ export function buildGenerator(spec: GeneratorSpec = GEN1): GeneratorParts {
   // The work lamp: a cord from the roof, a shade, a caged bulb (the light itself is GENERATOR.lamp, lit per frame).
   const [lx, ly, lz] = spec.lamp as [number, number, number];
   const lp = new THREE.Vector3(lx - cx, ly - y0, lz - cz);
-  if (spec.hang === 'roof') box(g, 0.015, 2.4 - lp.y - 0.12, 0.015, steel, lp.x, (2.4 + lp.y + 0.12) / 2, lp.z);
+  const roof = spec.roof ?? 2.4;
+  if (spec.hang === 'roof') {
+    box(g, 0.015, roof - lp.y - 0.17, 0.015, steel, lp.x, (roof + lp.y + 0.17) / 2, lp.z);
+    box(g, 0.12, 0.03, 0.06, steel, lp.x, roof - 0.015, lp.z); // its hook plate on the roof timbers
+  }
   else {
     // A timber gallows against the trench's back wall (−z): a post, a jib out over the lamp and a brace, a short cord.
     const wood = new THREE.MeshLambertMaterial({ color: 0x4a3a2a });
@@ -1270,17 +1328,11 @@ export function buildGenerator(spec: GeneratorSpec = GEN1): GeneratorParts {
     box(g, 0.08, 0.08, lp.z - postZ + 0.1, wood, lp.x, top - 0.04, (postZ + lp.z) / 2 + 0.03);
     const brace = box(g, 0.06, 0.62, 0.06, wood, lp.x, top - 0.3, postZ + 0.2);
     brace.rotation.x = 0.72;
-    box(g, 0.015, top - 0.08 - lp.y - 0.12, 0.015, steel, lp.x, (top - 0.08 + lp.y + 0.12) / 2, lp.z);
+    box(g, 0.015, top - 0.08 - lp.y - 0.17, 0.015, steel, lp.x, (top - 0.08 + lp.y + 0.17) / 2, lp.z);
   }
-  const shade = new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.12, 10, 1, true), new THREE.MeshLambertMaterial({ color: 0x2a2c30, side: THREE.DoubleSide }));
-  shade.position.set(lp.x, lp.y + 0.1, lp.z);
-  g.add(shade);
-  const lampBulb = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffd9a0 }));
-  lampBulb.position.copy(lp);
-  g.add(lampBulb);
-  const cage = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.16, 0.15), new THREE.MeshLambertMaterial({ color: 0x2a2c30, wireframe: true }));
-  cage.position.set(lp.x, lp.y - 0.02, lp.z);
-  g.add(cage);
+  const lampModel = buildWorkLamp();
+  lampModel.position.copy(lp);
+  g.add(lampModel);
   const glow = new THREE.Sprite(lampGlowMaterial());
   glow.scale.setScalar(0.9);
   glow.position.copy(lp);

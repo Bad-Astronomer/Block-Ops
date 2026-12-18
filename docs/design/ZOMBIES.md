@@ -807,6 +807,21 @@ Owner, 2026-12-16 (the break and the surface):
     - **The horde comes 12 s after that** (was 2 s after he appeared): about 25 s of just him. The helicopter now
       comes 40 s into the fight (was 30), so it's still about 27 s after he's up. `FINALE.entrance`, 'zmajor'.
     - **Zombie voices about 40% quieter** (the murmur and breathing too), all but the Major's, who's as loud as before.
+93. Owner, 2026-12-18, more from the playthrough:
+    - **The second generator stands in the command dugout** with the telephone (west end, beside the map table), its
+      panel facing out of the doorway; it stood side-on out in the trench before. Its lamp hangs from the dugout roof
+      and its cable runs along the back wall to the table. (The ammo crate there moved next to the table.)
+    - **The work lamps are finished** (both generators, and the exits'): a hook, cap and enamel shade with a rolled
+      rim, the bulb in a cage of six bars on two rings. The exits' lamp hangs off an iron bracket on the post (it used to
+      float over it).
+    - **No timber strip across the top of the dugout doorways** (all of them, both sides).
+    - **The helicopter's body has some shape:** the cabin tapers into the tail boom, fuel sponsons, door frames, seams,
+      stencils, a rescue hoist, grab handles, belly details.
+    - **The bunker's north door shuts behind the squad** once the south is sealed and everyone is out of the bunker on
+      the north side (nothing follows them through it, nobody wanders back). The telephone opens it again, the way to
+      the collapse.
+    - **The quiet cuts to 3, 2, 1 once everyone is up top** (out of the bunker and the trenches): no waiting out 45 s
+      by the crater. (`FIN_ALL_UP`, `scripts/zombie-finale-test.ts`)
 71. **No way up during the break.** An exit gate can't be opened between waves ("The way up stays shut between
     waves"); closing one still works. The surface is only ever reached during a wave, under the guns. (Setting a new
     gate in the break is allowed since decision 89.)

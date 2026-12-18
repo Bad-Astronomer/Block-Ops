@@ -49,6 +49,9 @@ On `main`, not yet on the playtest server.
   a barricade fall back off it.
 - Zombies: the finale's Major makes an entrance (the crater shakes and glows, he climbs out, then screams) and the horde
   waits for him; zombie voices about 40% quieter (not his).
+- Zombies: the second generator stands in the command dugout facing out; finished work lamps (and the exits' lamp on a
+  bracket); no strip across the top of the dugout doorways; a more detailed helicopter body; the bunker's north door
+  shuts behind the squad; the quiet before the Major cuts to 3, 2, 1 once everyone is up top.
 - Cheats: `/give stim`, `/finale` and `/finale boss`.
 
 ## v1.3: The north and the Twins

@@ -832,7 +832,7 @@ export function gasFront(t: number): number {
 
 /**
  * The finale (owner, 2026-12-15 → ZOMBIES.md "The finale"; built 2026-12-17). After wave `wave`:
- *   - the **second generator** (in the north spawn trench by the command dugout's door) can be started (hold E `gen.hold` s);
+ *   - the **second generator** (in the command dugout, beside the map table) can be started (hold E `gen.hold` s);
  *   - it powers the **field telephone** on the command dugout's map table: crank it (hold E `phone.hold` s) and the
  *     sirens go, the gas over the south clears, the shelling stops, and the collapse in the bunker's roof opens;
  *   - `quiet` s of quiet, then the Major climbs out of the central crater with about `horde` of the dead;
@@ -841,7 +841,9 @@ export function gasFront(t: number): number {
  */
 export const FINALE = {
   wave: 10,
-  gen: { box: [-6.0, -2, -41, -5.0, -0.9, -39.6] as const, lamp: [-4.75, -0.95, -40.3] as const, hold: 5, reach: 1.5 },
+  // (Owner, 2026-12-18: inside the command dugout with the telephone, its panel facing out of the doorway; it stood
+  // side-on out in the trench before.)
+  gen: { box: [-3.85, -2, -42.85, -2.45, -0.9, -41.95] as const, lamp: [-3.35, -0.55, -41.75] as const, hold: 5, reach: 1.5 },
   phone: { p: [0.05, -1.2, -42.4] as const, hold: 5, reach: 1.7 },
   quiet: 45,
   /** (Owner, after playing it 2026-12-18: 200 with plenty of runners was too much; mostly Shamblers and crawlers now.) */
