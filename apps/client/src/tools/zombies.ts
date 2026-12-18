@@ -13,7 +13,7 @@ import { createSky } from '../render/Sky.ts';
 import { Effects } from '../render/Effects.ts';
 import { enableFlashlights, pointLights, setFlashlight } from '../render/Flashlights.ts';
 import { ZOMBIE_KINDS, Zombie, type ZombieKind } from '../render/zombies/Zombie.ts';
-import { Major } from '../render/zombies/Major.ts';
+import { MAJOR_BODIES, Major } from '../render/zombies/Major.ts';
 import { MenuMusic } from '../audio/MenuMusic.ts';
 
 const map = mapAt(MUDLINE, 'night');
@@ -214,6 +214,52 @@ hordeBtn.onclick = () => {
   }
 };
 document.getElementById('stress')!.after(hordeBtn);
+
+// The Majors' bodies side by side (owner, 2026-12-18: compare the variations): one of each, in a row 9 m ahead.
+const lineupBtn = document.createElement('button');
+lineupBtn.textContent = 'Major line-up';
+const lineup: Major[] = [];
+// Lit like a studio while it's up (so the parts read; the night hides them).
+const lineupLight = new THREE.Group();
+lineupLight.add(new THREE.HemisphereLight(0xdfe6ff, 0x3a3328, 1.4));
+const lineupSun = new THREE.DirectionalLight(0xffffff, 1.5);
+lineupSun.position.set(4, 10, 6);
+lineupLight.add(lineupSun);
+lineupBtn.onclick = () => {
+  for (const m of lineup) actors.remove(m.root);
+  lineup.length = 0;
+  scene.add(lineupLight);
+  const f = me.feet;
+  const fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
+  const heads = ['torn', 'helmet', 'cap', 'helmet', 'torn'] as const;
+  const backs = ['flag', 'rifles', 'wire', 'flag', 'rifles'] as const;
+  MAJOR_BODIES.forEach((body, k) => {
+    const m = new Major(1000 + k * 7919, { body, head: heads[k], back: backs[k], weapon: 'club', coat: k });
+    const off = (k - (MAJOR_BODIES.length - 1) / 2) * 3.6;
+    m.root.position.set(f.x + fx * 9 + rx * off, f.y, f.z + fz * 9 + rz * off);
+    m.root.rotation.y = yaw + Math.PI; // (facing you)
+    m.update(0.016);
+    actors.add(m.root);
+    lineup.push(m);
+  });
+  lineupBtn.blur();
+};
+hordeBtn.after(lineupBtn);
+// (Console: __majorOne(k) puts body k alone 5.5 m ahead, for a close look.)
+(window as unknown as { __majorOne: (k: number) => void }).__majorOne = (k: number) => {
+  for (const m of lineup) actors.remove(m.root);
+  lineup.length = 0;
+  scene.add(lineupLight);
+  const f = me.feet, fx = -Math.sin(yaw), fz = -Math.cos(yaw);
+  const heads = ['torn', 'helmet', 'cap', 'helmet', 'torn'] as const;
+  const backs = ['flag', 'rifles', 'wire', 'flag', 'rifles'] as const;
+  const m = new Major(1000 + k * 7919, { body: MAJOR_BODIES[k], head: heads[k], back: backs[k], weapon: 'club', coat: k });
+  m.root.position.set(f.x + fx * 5.5, f.y, f.z + fz * 5.5);
+  m.root.rotation.y = yaw + Math.PI + 0.35;
+  m.update(0.016);
+  actors.add(m.root);
+  lineup.push(m);
+};
 
 // The finale's boss theme (audio/MenuMusic.ts 'boss'), and a boss fight to play it over (owner, 2026-12-18): the Major
 // out in front of you and the finale's kind of horde (mostly Shamblers and crawlers) coming at you with him.

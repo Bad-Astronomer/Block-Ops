@@ -47,13 +47,21 @@ export interface MajorLook {
   weapon: 'club' | 'spade' | 'cleaver' | 'machete' | 'none';
   head: 'cap' | 'helmet' | 'torn';
   back: 'flag' | 'rifles' | 'wire';
+  /**
+   * What's over his body (owner, 2026-12-18: the body looked generic): the greatcoat torn open over his ribs, trench
+   * armour (riveted steel plates down his front), a butcher's apron, chains wrapped round him, or ammo bandoliers.
+   */
+  body: 'greatcoat' | 'armour' | 'apron' | 'chains' | 'bandolier';
 }
+export const MAJOR_BODIES: MajorLook['body'][] = ['greatcoat', 'armour', 'apron', 'chains', 'bandolier'];
 export function rollMajorLook(seed: number): MajorLook {
   let s = (Math.floor(Math.abs(seed)) % 2147483646) + 1;
   const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
   r(); r();
   const pick = <T,>(a: readonly T[]) => a[Math.floor(r() * a.length)]!;
-  return { coat: Math.floor(r() * COATS.length), weapon: pick(['club', 'spade', 'cleaver'] as const), head: pick(['cap', 'helmet', 'torn', 'torn'] as const), back: pick(['flag', 'rifles', 'wire'] as const) };
+  const look: MajorLook = { coat: Math.floor(r() * COATS.length), weapon: pick(['club', 'spade', 'cleaver'] as const), head: pick(['cap', 'helmet', 'torn'] as const), back: pick(['flag', 'rifles', 'wire'] as const), body: 'greatcoat' };
+  look.body = pick(MAJOR_BODIES);
+  return look;
 }
 
 // ---- paints ------------------------------------------------------------------------------------------------------
@@ -108,6 +116,41 @@ const wireCoil: FacePaint = (p, _f, w, h) => {
   // Barbed-wire coil: sparse strands with barbs, the rest see-through.
   p.fill(WIRE, 0.12);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if ((x + y * 2) % 4 !== 0 && (x * 3 + y) % 5 !== 0) p.clear(x, y);
+};
+
+/** Trench armour: a dull steel plate, riveted round its edge, dented and rusted, splashed with blood. */
+const platePaint: FacePaint = (p, f, w, h) => {
+  p.fill(0x4c4e4a, 0.1);
+  p.blots(Math.floor((w * h) / 20) + 1, RUST, 2, 0.15);
+  if (f === 'nz') {
+    for (let x = 1; x < w - 1; x += 3) { p.px(x, 1, 0x8a8a80, 0.05); p.px(x, h - 2, 0x8a8a80, 0.05); } // rivets
+    p.rect(0, 0, w, 1, 0x666862, 0.05); // the rolled top edge
+    p.blots(2, 0x2a2b28, 2); // dents
+  }
+  p.blots(Math.floor((w * h) / 35) + 1, BLOOD_DARK, 2, 0.15);
+};
+/** A butcher's apron: pale stained canvas, soaked dark at the hem and splashed down the front. */
+const apronPaint: FacePaint = (p, f, w, h) => {
+  p.fill(0x7a6e58, 0.1);
+  p.rect(0, Math.floor(h * 0.75), w, Math.ceil(h * 0.25), BLOOD_DARK, 0.15);
+  p.blots(Math.max(2, Math.floor((w * h) / 30)), BLOOD, 3, 0.2);
+  p.blots(Math.max(2, Math.floor((w * h) / 45)), BLOOD_DARK, 3, 0.2);
+  if (f === 'nz') for (let y = 0; y < h; y += 4) p.px(Math.floor(p.rnd() * w), y, 0x5a2016, 0.1); // drips
+};
+/** Heavy chain: dark iron links on their sides and flat in turn, rusted. */
+const chainPaint: FacePaint = (p, _f, w, h) => {
+  p.fill(0x1c1c1c, 0.05);
+  for (let x = 0; x < w; x += 4) {
+    p.rect(x, 0, 3, h, 0x56585a, 0.1);
+    p.rect(x + 1, Math.floor(h / 2) - 1 < 0 ? 0 : Math.floor(h / 2) - 1, 1, Math.min(2, h), 0x1c1c1c, 0.03); // the link's hole
+  }
+  p.blots(Math.floor((w * h) / 25) + 1, RUST, 1, 0.15);
+};
+/** An ammo bandolier: a leather belt with brass rounds in loops. */
+const bandolierPaint: FacePaint = (p, _f, w, h) => {
+  p.fill(LEATHER, 0.08);
+  for (let x = 1; x < w; x += 2) p.rect(x, 1, 1, Math.max(1, h - 2), BRASS, 0.1);
+  p.rect(0, 0, w, 1, 0x1a140f, 0.05);
 };
 
 /** Torso: greatcoat front torn open over the ribcage, brass buttons down one flap, belt, a cross-strap. */
@@ -263,6 +306,58 @@ function boxes(look: MajorLook): BoxDef[] {
     box('armR', [1.22, 2.86, 0.1], [1.4, 3.1, 0.28], metal),
     box('foreR', [0.84, 0.82, -0.38], [1.4, 1.7, 0.34], flesh),
   ];
+  // What's over his body.
+  if (look.body === 'armour') {
+    // Trench armour (a sentry's breastplate, scaled to him): overlapping plates down his front, hooks on the shoulders,
+    // straps round the sides.
+    list.push(
+      box('torso', [-0.66, 2.32, -0.78], [0.66, 2.82, -0.64], platePaint),
+      box('torso', [-0.6, 1.96, -0.76], [0.6, 2.38, -0.62], platePaint),
+      box('torso', [-0.5, 1.6, -0.62], [0.5, 1.98, -0.5], platePaint),
+      box('pelvis', [-0.46, 1.2, -0.56], [0.46, 1.6, -0.44], platePaint),
+      box('torso', [-0.82, 2.72, -0.72], [-0.58, 2.86, -0.6], metal),
+      box('torso', [0.58, 2.72, -0.72], [0.82, 2.86, -0.6], metal),
+      box('torso', [-1.04, 2.1, -0.4], [-0.98, 2.3, 0.4], leather),
+      box('torso', [0.98, 2.1, -0.4], [1.04, 2.3, 0.4], leather),
+    );
+  } else if (look.body === 'apron') {
+    // A butcher's apron from his chest to his knees, its strap over the hump, meat hooks hanging off his belt.
+    list.push(
+      box('torso', [-0.78, 1.55, -0.74], [0.78, 2.74, -0.66], apronPaint),
+      box('pelvis', [-0.74, 0.68, -0.58], [0.74, 1.6, -0.5], apronPaint),
+      box('torso', [-0.42, 2.72, -0.72], [-0.3, 3.24, -0.3], leather),
+      box('torso', [0.3, 2.72, -0.72], [0.42, 3.24, -0.3], leather),
+      box('pelvis', [-0.78, 1.38, -0.62], [0.78, 1.46, 0.48], leather), // the belt
+      box('pelvis', [0.58, 0.92, -0.66], [0.64, 1.38, -0.6], metal), // hooks
+      box('pelvis', [0.48, 0.9, -0.66], [0.64, 0.96, -0.6], metal),
+      box('pelvis', [-0.66, 0.98, -0.66], [-0.6, 1.38, -0.6], metal),
+      box('pelvis', [-0.66, 0.96, -0.66], [-0.5, 1.02, -0.6], metal),
+    );
+  } else if (look.body === 'chains') {
+    // Heavy chains wrapped round him, crossed over his chest, round his belly with a padlock, one hanging off the arm.
+    list.push(
+      box('torso', [-1.05, 2.2, -0.74], [1.05, 2.34, -0.62], chainPaint, undefined, [0, 0, 0.5]),
+      box('torso', [-1.05, 2.2, -0.74], [1.05, 2.34, -0.62], chainPaint, undefined, [0, 0, -0.5]),
+      box('torso', [-0.76, 1.7, -0.56], [0.76, 1.84, 0.52], chainPaint),
+      box('pelvis', [-0.8, 1.3, -0.5], [0.8, 1.42, 0.5], chainPaint),
+      box('torso', [-0.12, 1.58, -0.64], [0.12, 1.84, -0.54], brass), // padlock
+      box('armR', [1.4, 1.5, -0.08], [1.5, 2.7, 0.02], chainPaint),
+      box('pelvis', [0.3, 0.6, -0.56], [0.4, 1.32, -0.5], chainPaint), // the loose end
+    );
+  } else if (look.body === 'bandolier') {
+    // Two ammo bandoliers crossed over his chest, stick grenades and pouches on his belt.
+    list.push(
+      box('torso', [-1.04, 2.14, -0.74], [1.04, 2.3, -0.62], bandolierPaint, undefined, [0, 0, 0.55]),
+      box('torso', [-1.04, 2.14, -0.74], [1.04, 2.3, -0.62], bandolierPaint, undefined, [0, 0, -0.55]),
+      box('pelvis', [-0.78, 1.36, -0.5], [0.78, 1.5, 0.48], bandolierPaint),
+      box('pelvis', [-0.62, 1.12, -0.6], [-0.34, 1.4, -0.46], leather),
+      box('pelvis', [-0.3, 1.12, -0.6], [-0.06, 1.4, -0.46], leather),
+    );
+    for (const x of [0.22, 0.4, 0.58]) {
+      list.push(box('pelvis', [x - 0.04, 1.0, -0.6], [x + 0.04, 1.42, -0.52], wood));
+      list.push(box('pelvis', [x - 0.08, 1.38, -0.64], [x + 0.08, 1.54, -0.48], metal));
+    }
+  }
   // Headgear.
   if (look.head === 'helmet') {
     list.push(box('head', [-0.36, 2.82, -1.16], [0.36, 3.06, -0.52], steel)); // steel dome
@@ -341,7 +436,7 @@ const RIDGE: FacePaint = (p) => p.fill(0x3a3c38, 0.08);
 
 const models = new Map<string, BoxModel>();
 function model(look: MajorLook): BoxModel {
-  const key = `${look.coat}|${look.weapon}|${look.head}|${look.back}`;
+  const key = `${look.coat}|${look.weapon}|${look.head}|${look.back}|${look.body}`;
   let m = models.get(key);
   if (!m) models.set(key, (m = buildBoxModel(BONES, boxes(look), 31)));
   return m;
@@ -403,10 +498,9 @@ export class Major {
 
   look: MajorLook;
 
-  /** `seed`: the server's (every client builds the same Major); default random. `weapon`: his weapon whatever the seed. */
-  constructor(seed = Math.random() * 1e9, weapon?: MajorLook['weapon']) {
-    this.look = rollMajorLook(seed);
-    if (weapon) this.look = { ...this.look, weapon };
+  /** `seed`: the server's (every client builds the same Major); default random. `over`: parts set whatever the seed. */
+  constructor(seed = Math.random() * 1e9, over?: Partial<MajorLook>) {
+    this.look = { ...rollMajorLook(seed), ...over };
     const m = model(this.look);
     this.material = new THREE.MeshLambertMaterial({ map: m.map, emissiveMap: m.glow, emissive: new THREE.Color(0xffc488), emissiveIntensity: 1.6, alphaTest: 0.5, side: THREE.DoubleSide });
     const sk = skinBoxModel(m, this.material);

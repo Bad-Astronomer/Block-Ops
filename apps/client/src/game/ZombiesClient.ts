@@ -173,7 +173,7 @@ export class ZombiesClient {
     const vt = VOICE_TYPES[kind] ?? VOICE_TYPES.shambler!;
     const v: View = { slot, seed, kind, z: null, boss: null, root: new THREE.Group(), x, y, zz: z, yaw, tx: x, ty: y, tz: z, tyaw: yaw, speed: 0, state, seen: 0, dead: false, vt: 0.5 + Math.random() * vt.every[1], st: Math.random(), bt: 1 + Math.random() * 3, rt: Math.random(), scream: null, spotted: false };
     if (kind === 'major') {
-      v.boss = new Major(hashSeed(seed), this.phase2.has(slot) ? 'machete' : 'club'); // (his mace: he throws it away for the machete)
+      v.boss = new Major(hashSeed(seed), { weapon: this.phase2.has(slot) ? 'machete' : 'club' }); // (his mace: he throws it away for the machete)
       v.root = v.boss.root;
       // The finale's Major climbs out of the crater (his entrance); any other one roars as he comes.
       if (state === ZState.Rise && this.quake && this.quake.part <= 1) {

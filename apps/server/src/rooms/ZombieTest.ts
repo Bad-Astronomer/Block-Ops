@@ -2175,6 +2175,9 @@ export class ZombieTest {
     if (!this.spawnAt('major', MAJOR.from[0], MAJOR.from[1], MAJOR.from[2])) return;
     const i = this.lastSpawn;
     this.finMajor = i;
+    // His look comes from his seed (every client builds him from it): a random one, not the next in line, so he's not
+    // the same Major every game (owner, 2026-12-18: always the torn half-face one; /finale made it worse).
+    this.seeds[i] = 40000 + Math.floor(Math.random() * 25000); // (the snapshot carries 16 bits; ordinary seeds count up from 1)
     this.horde.hp[i] = this.horde.hp[i]! * FINALE.majorHp;
     this.finMajorMax = this.horde.hp[i]!;
     if (this.majorIn < 2) this.horde.stand(i, FINALE.entrance.rise);
