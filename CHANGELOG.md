@@ -14,7 +14,8 @@ plus the unified tablet UI). **v1.5** is reserved for Zombies leaving beta.
 
 | Version | Date | Commit | Headline |
 |---|---|---|---|
-| [Unreleased](#unreleased) | | `main` | Zombies finale, stims, spectating, HOST tab |
+| [Unreleased](#unreleased) | | `main` | |
+| [v1.4](#v14--the-finale) | 2026-12-18 | `RELEASE` | Zombies: the finale and extraction, stims, spectating |
 | [v1.3](#v13--the-north-and-the-twins) | 2026-12-17 | `564ea69` | Zombies: the north, machine guns, the Twins |
 | [v1.2](#v12--the-crossing) | 2026-12-16 | `beb3435` | Zombies campaign: fortress line, the Crossing |
 | [v1.1](#v11--after-the-first-squad-playtest) | 2026-12-15 | `176ada4` | Zombies after the 5-player playtest, faster loading |
@@ -35,6 +36,10 @@ plus the unified tablet UI). **v1.5** is reserved for Zombies leaving beta.
 ## Unreleased
 
 On `main`, not yet on the playtest server.
+
+## v1.4: The finale
+
+2026-12-18 · `RELEASE`
 
 - **Zombies finale.** Second generator, field telephone, sirens, the quiet, then the Major and his horde up top.
   A helicopter brings a searchlight and door gun, then extracts the squad.

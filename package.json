@@ -1,7 +1,7 @@
 {
   "name": "blockops",
   "private": true,
-  "version": "1.3.0",
+  "version": "1.4.0",
   "license": "MIT",
   "description": "BlockOps â€” a blocky browser multiplayer FPS for playing with friends.",
   "type": "module",
