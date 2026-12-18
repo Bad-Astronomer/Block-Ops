@@ -4,7 +4,7 @@ import type { MoveInput } from '../movement.ts';
 import type { WeaponInput } from '../weapons/WeaponState.ts';
 import { MAP_GROUPS, RAPIER, WIRE_GROUPS, createMapWorld } from '../physics/world.ts';
 import { NAV_DROP, NAV_JUMP, NavGrid } from '../nav/NavGrid.ts';
-import type { Block, MapDef } from '../map.ts';
+import type { Block, LightDef, MapDef } from '../map.ts';
 import { MUDLINE_LIP_WIRE, MUDLINE_LIP_WIRE_BRIDGE } from './mudlineWire.ts';
 import { MUDLINE, fireRow, FRONT_BRIDGES } from '../maps/mudline.ts';
 import { PLAYER } from '../constants.ts';
@@ -365,6 +365,9 @@ export const MUDLINE_ZOMBIES: ZombiesLayout = {
     { p: [9.8, -2, -27.42], yaw: Math.PI, north: true },
   ],
   wallBuys: [
+    // The Buzz-5 (owner, 2026-12-18: back, the early game needs it): on the Home Trench's front wall, right in front of
+    // where you start (you face it when you come in), over the fire step, its rack lit by a lantern.
+    { weapon: 'buzz5', cost: 1000, p: [-3.7, -0.45, 36.02], yaw: Math.PI },
     // The south (waves I to V; owner, 2026-12-18: out of the comm trenches and on to the front line, only two guns):
     // the BX Bullpup and the Breacher on the front line's back wall, in the bays either side of the middle comm trench.
     // Rifles 1,500, shotguns 2,000. (No Service: pistols never run dry, owner round 7.)
@@ -374,11 +377,10 @@ export const MUDLINE_ZOMBIES: ZombiesLayout = {
     // in the Crossing (and they're out of reach until the generator opens the bunker). Endless ammo, like every pistol.
     // Free from 2026-12-17 (owner): with the med pack under them, the reward for getting through wave V.
     { weapon: 'twins', cost: 0, p: [-3.2, -2.9, -5.98], yaw: Math.PI },
-    // The north side (owner, 2026-12-18): the big guns on the north front line's back wall, the R4, the KV-47 and the
-    // Auto-12, the one shotgun (the Major's fight is at mid range: get in close and his slams will have you).
-    { weapon: 'r4', cost: 1500, p: [-4.5, -0.9, -26.98], yaw: Math.PI },
-    { weapon: 'kv47', cost: 1500, p: [4.5, -0.9, -26.98], yaw: Math.PI },
-    { weapon: 'auto12', cost: 2000, p: [20.5, -0.9, -27.98], yaw: Math.PI },
+    // The north side (owner, 2026-12-18): two guns on the north front line's back wall either side of the middle comm
+    // trench, the KV-47 and the Auto-12, the one shotgun (the Major's fight is at mid range: close in, his slams get you).
+    { weapon: 'kv47', cost: 1500, p: [-4.5, -0.9, -26.98], yaw: Math.PI },
+    { weapon: 'auto12', cost: 2000, p: [4.5, -0.9, -26.98], yaw: Math.PI },
   ],
 };
 
@@ -994,4 +996,42 @@ export function applyDowned(move: MoveInput, weapon: WeaponInput) {
   move.jump = false;
   move.speedMul = (move.speedMul ?? 1) * DOWNED.speedMul;
   weapon.slot = DOWNED.slot;
+}
+
+/**
+ * Zombies' own lamps (owner, 2026-12-18: the glowing things should light what's round them, faintly, so you can see
+ * them without your torch; baked, so they cost nothing): the lanterns on the wall guns' racks, on the exit gates'
+ * posts, on the generators and in the north respawn room, the medical cabinet and the bunker's crate. Baked into
+ * Zombies' own Mudline lightmap (`MUDLINE_ZOMBIES_LIT`), so Team Deathmatch's lighting is untouched. (The ammo crate's
+ * spot is picked each game: it gets a live light instead, ZombiesWorld.)
+ */
+export const ZOMBIE_LAMPS: readonly LightDef[] = (() => {
+  const warm = 0xffa04a;
+  const out: LightDef[] = [];
+  for (const w of MUDLINE_ZOMBIES.wallBuys) {
+    const fx = -Math.sin(w.yaw), fz = -Math.cos(w.yaw); // into the trench
+    out.push({ p: [w.p[0] + fx * 0.35, w.p[1] + 0.55, w.p[2] + fz * 0.35], color: warm, intensity: 0.75, range: 4 });
+  }
+  for (const g of MUDLINE_ZOMBIES.gates) {
+    if (g.kind !== 'exit') continue;
+    out.push({ p: [g.box[0] - 0.12, 2.0, (g.box[2] + g.box[5]) / 2], color: warm, intensity: 0.9, range: 6 });
+  }
+  const gens = [GENERATOR.box, FINALE.gen.box];
+  for (const b of gens) out.push({ p: [(b[0] + b[3]) / 2, b[4] + 0.45, (b[2] + b[5]) / 2], color: warm, intensity: 0.7, range: 4 });
+  out.push({ p: [STIMS.med.p[0], STIMS.med.p[1] + 1.3, -5.55], color: 0xffd9b0, intensity: 0.6, range: 3.5 });
+  out.push({ p: [BUNKER_CRATE.p[0], BUNKER_CRATE.p[1] + 1.0, BUNKER_CRATE.p[2] - 0.7], color: warm, intensity: 0.6, range: 3.5 });
+  out.push({ p: [3.45, -3.1, -10.5], color: warm, intensity: 0.9, range: 4.5 }); // the north respawn room's lantern
+  return out;
+})();
+
+/** Mudline as Zombies draws it: the same map with Zombies' lamps baked in (its own lightmap file). */
+export const MUDLINE_ZOMBIES_LIT: MapDef = {
+  ...MUDLINE,
+  lights: [...(MUDLINE.lights ?? []), ...ZOMBIE_LAMPS],
+  lightmap: { file: 'mudline-zombies', density: MUDLINE.lightmap!.density },
+};
+
+/** The map a Zombies room draws for `def` (Mudline gets its Zombies lighting; others as they are). */
+export function zombiesMapDef(def: MapDef): MapDef {
+  return def === MUDLINE ? MUDLINE_ZOMBIES_LIT : def;
 }

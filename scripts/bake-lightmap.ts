@@ -25,6 +25,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import type { Block, MapDef } from '../packages/shared/src/map.ts';
 import { LM_FACES, lightmapLayout, type LightmapMeta } from '../packages/shared/src/lightmap.ts';
 import { MAPS, mapAt, timesOf } from '../packages/shared/src/maps/index.ts';
+import { MUDLINE_ZOMBIES_LIT } from '../packages/shared/src/zombies/layout.ts';
 import { blockQuat } from '../packages/shared/src/physics/world.ts';
 
 const OUT_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '../apps/client/public/maps');
@@ -457,3 +458,5 @@ const onlyMaps = args.filter((a) => a !== onlyTime);
 for (const m of MAPS)
   if (m.def.lightmap && (!onlyMaps.length || onlyMaps.includes(m.id)))
     for (const time of timesOf(m.def)) if (!onlyTime || onlyTime === time) await bake(`${m.id} ${time}`, mapAt(m.def, time));
+// Zombies' Mudline: the same map with Zombies' own lamps (ZOMBIE_LAMPS), its own lightmap file.
+if (!onlyMaps.length || onlyMaps.includes('mudline')) await bake('mudline zombies', MUDLINE_ZOMBIES_LIT);

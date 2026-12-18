@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { FINALE, FIN_NONE, FIN_GEN, FIN_PHONE, FIN_QUIET, FIN_BOSS, FIN_EXTRACT, atFinaleGen, atPhone, groundHeight } from '@blockops/shared';
 import { ModelBuilder } from '../render/ModelBuilder.ts';
 import { enableFlashlights, pointLights } from '../render/Flashlights.ts';
-import { buildGenerator, type GeneratorParts, type Prompt } from './ZombiesWorld.ts';
+import { buildGenerator, type GeneratorParts, type Prompt, selfLitTree } from './ZombiesWorld.ts';
 
 /**
  * The finale on the client (owner, 2026-12-15 → ZOMBIES.md "The finale"; built 2026-12-17; server truth in 'zfin' and
@@ -123,6 +123,7 @@ export class Finale {
 
   constructor() {
     this.gen = buildGenerator(GEN2_SPEC);
+    selfLitTree(this.gen.g, 0.25); // (readable without your torch, by its baked lamp: ZOMBIE_LAMPS)
     this.group.add(this.gen.g);
     this.phone = buildPhone();
     this.group.add(this.phone.g);

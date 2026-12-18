@@ -724,7 +724,7 @@ export class MatchRoom extends Room {
     const p = this.addPlayer(client, sanitizeName(options?.playerName, ''), options ?? {}, null, keepTeam);
     if (!this.hostId || (moved && options?.wasHost)) this.hostId = p.id;
     const spawn = this.respawn(p, false);
-    const welcome: WelcomeMsg = { id: p.id, tick: this.serverTick, roomName: this.metadata.roomName, map: this.mapId, time: this.time, weather: this.weather, spawn };
+    const welcome: WelcomeMsg = { id: p.id, tick: this.serverTick, roomName: this.metadata.roomName, map: this.mapId, time: this.time, weather: this.weather, zombies: !!this.zombies, spawn };
     client.send('welcome', welcome);
     if (watch) {
       this.setSpec(p, true);

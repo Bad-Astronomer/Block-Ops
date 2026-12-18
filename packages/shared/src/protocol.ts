@@ -341,6 +341,8 @@ export interface WelcomeMsg {
   time: TimeOfDay;
   /** Weather (see mapAt); missing = clear. */
   weather?: Weather;
+  /** A Zombies room (the map draws with its Zombies lighting: zombiesMapDef). */
+  zombies?: boolean;
   spawn: SpawnMsg;
 }
 

@@ -73,7 +73,7 @@ import { Acoustics } from '../audio/Acoustics.ts';
 import { MenuMusic } from '../audio/MenuMusic.ts';
 import { Viewmodel } from '../render/Viewmodel.ts';
 import { Finale } from './Finale.ts';
-import { FIN_QUIET, FIN_BOSS, FINALE, MAJOR_P2, type ZResults } from '@blockops/shared';
+import { FIN_QUIET, FIN_BOSS, FINALE, MAJOR_P2, zombiesMapDef, type ZResults } from '@blockops/shared';
 /** After the Major's scream, this long (s) of nothing before his theme hits. */
 const BOSS_MUSIC_PAUSE = 0.6;
 import { FirstPersonArms } from '../render/character/FirstPersonArms.ts';
@@ -900,7 +900,8 @@ export class Game {
     await this.leave();
     const welcome = await net.welcome;
     this.mapId = mapById(welcome.map).id;
-    this.setMap(mapAt(mapById(welcome.map).def, welcome.time, welcome.weather));
+    const mapDef = mapById(welcome.map).def;
+    this.setMap(mapAt(welcome.zombies || zombieRoom ? zombiesMapDef(mapDef) : mapDef, welcome.time, welcome.weather));
     if (this.storm) this.storm.local = false; // online: the server decides when lightning strikes
     const physics = await this.loadWorld(progress, zombieRoom || net.lastZHud !== null);
     const player = new Player(physics);
@@ -1289,7 +1290,7 @@ export class Game {
    */
   matchJobs(pick: { map: string; time?: string; weather?: string }, zombies: boolean): Job[] {
     const entry = mapById(pick.map);
-    const def = mapAt(entry.def, pick.time, pick.weather);
+    const def = mapAt(zombies ? zombiesMapDef(entry.def) : entry.def, pick.time, pick.weather);
     const jobs: Job[] = [
       { label: 'Loading the map', weight: 4, run: () => Promise.all([preloadMapAssets(def), preloadAcoustics(entry.id)]) },
       { label: 'Loading the guns', weight: 2, run: () => preloadWeaponFiles(this.matchModelFiles()) },
