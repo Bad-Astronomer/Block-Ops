@@ -24,13 +24,38 @@ export const MAJOR_SKINS = {
   rot: [0x5f634f, 0x43453a, 0x2a2626],
   grave: [0x6c7479, 0x4a5156, 0x262a36],
   bruise: [0x6b5862, 0x4a3a44, 0x2c1622],
-  ash: [0x57514d, 0x2f2b29, 0x8a2a10],
+  ash: [0x3a3634, 0x211e1d, 0x4e0b09], // (darker; its cracks deep dried-blood red, not glowing: owner, 2026-12-18)
   pallid: [0x9a9278, 0x6e6852, 0x52281e],
 } as const;
 export type MajorSkin = keyof typeof MAJOR_SKINS;
+/** The eyes' glow (× the material's warm emissive: a burning red-orange). */
+const EYE_GLOW = 0xff3418;
+
+/**
+ * The ash skin's cracks, the same pixels for the colour and the glow (so the glow sits in them): short jagged runs
+ * down the face, from a seed made of the face's size and side. Flat [x, y, x, y, ...].
+ */
+function crackPixels(w: number, h: number, face: string): number[] {
+  let s = (w * 73856093) ^ (h * 19349663) ^ (face.charCodeAt(0) * 83492791) ^ (face.charCodeAt(1) * 2654435761);
+  s = (Math.abs(s) % 2147483646) + 1;
+  const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  const out: number[] = [];
+  const n = Math.max(2, Math.floor((w * h) / 34));
+  for (let k = 0; k < n; k++) {
+    let x = Math.floor(r() * w), y = Math.floor(r() * h * 0.7);
+    const len = 4 + Math.floor(r() * 7);
+    for (let i = 0; i < len && y < h; i++, y++) {
+      out.push(x, y);
+      const j = r();
+      if (j < 0.25) x = Math.max(0, x - 1); else if (j > 0.75) x = Math.min(w - 1, x + 1);
+      if (r() < 0.2) out.push(Math.min(w - 1, x + 1), y); // a branch
+    }
+  }
+  return out;
+}
 const BLOOD = 0x4a0e0c;
 const BLOOD_DARK = 0x2c0807;
-const BONE_C = 0xb3a98a;
+const BONE_C = 0x8e8468; // (stained, yellowed bone: darker, owner 2026-12-18)
 const RUBBER = 0x1d1e1a;
 const IRON = 0x3a3430;
 const RUST = 0x5e3820;
@@ -38,7 +63,7 @@ const WIRE = 0x7e7e76;
 const LEATHER = 0x2a2018;
 const MUD = 0x342b22;
 const FLAG = 0x40201a;
-const LENS = 0xffc48a;
+const LENS = 0xd04a24; // (red-hot eyes: owner, 2026-12-18, scarier)
 
 /** Greatcoat colours (owner: variety): field grey, khaki, black. */
 const COATS = [
@@ -46,7 +71,7 @@ const COATS = [
   { base: 0x3b3424, dark: 0x2a2519, edge: 0x494030, band: 0x2c2a1e },
   { base: 0x222120, dark: 0x171615, edge: 0x2e2c29, band: 0x3c3a34 },
   // Deep charcoal grey, cold (owner, 2026-12-18: for the ash skin; the finale's Major wears it): MAJOR_ASH_COAT.
-  { base: 0x2a2b2d, dark: 0x1a1b1d, edge: 0x3a3c3f, band: 0x4a1c14 },
+  { base: 0x1d1e20, dark: 0x111213, edge: 0x2b2c2f, band: 0x3c130d },
 ];
 /** The deep grey greatcoat (COATS index) that goes with the ash skin. */
 export const MAJOR_ASH_COAT = 3;
@@ -60,7 +85,7 @@ export interface MajorLook {
   coat: number;
   weapon: 'club' | 'spade' | 'cleaver' | 'machete' | 'none';
   head: 'cap' | 'helmet' | 'torn';
-  back: 'flag' | 'rifles' | 'wire';
+  back: 'flag' | 'rifles' | 'wire' | 'nails';
   /**
    * What's over his body (owner, 2026-12-18: the body looked generic): the greatcoat torn open over his ribs, trench
    * armour (riveted steel plates down his front), a butcher's apron, chains wrapped round him, or ammo bandoliers.
@@ -88,10 +113,18 @@ const coatPaint = (c: Coat, mudBelow = true): FacePaint => (p, f, w, h) => {
   if (f === 'py' || f === 'ny') return;
   p.rect(0, 0, w, 1, c.edge, 0.05);
 };
-const fleshPaint = (skin: MajorSkin): FacePaint => (p, _f, w, h) => {
+const fleshPaint = (skin: MajorSkin): FacePaint => (p, f, w, h) => {
   const [base, dark, vein] = MAJOR_SKINS[skin];
   p.fill(base, 0.1);
   p.speckle(Math.floor(w * h * 0.1), dark);
+  if (skin === 'ash') {
+    // Cracked, burnt skin split open, the cracks caked with dried blood (darker at their heart).
+    const c = crackPixels(w, h, f);
+    for (let i = 0; i < c.length; i += 2) p.px(c[i]!, c[i + 1]!, i % 6 === 0 ? 0x2e0605 : vein, 0.12);
+    p.blots(Math.max(1, Math.floor(w * h / 70)), 0x0e0c0b, 2); // soot
+    p.blots(Math.max(1, Math.floor(w * h / 60)), BLOOD_DARK, 2);
+    return;
+  }
   for (let i = 0; i < Math.max(1, (w * h) / 60); i++) {
     const x = Math.floor(p.rnd() * w);
     for (let y = Math.floor(p.rnd() * h), n = 0; n < 5 && y < h; n++, y++) p.px(x + (n % 2), y, vein); // veins
@@ -196,6 +229,19 @@ const torsoGlow: FacePaint = (p, f, w) => {
   p.rect(cx - 1, 12, 2, 1, 0x808080, 0);
 };
 /** Head: gas-mask rubber over rotten flesh with round lenses — or (torn) half the mask ripped off, skull beneath. */
+/** The ash skin's glow: its cracks, smouldering. Nothing for the other skins. */
+// (They glowed like lava at first; the owner wanted dried blood: nothing glows now. Kept for another skin.)
+const fleshGlow = (_skin: MajorSkin): FacePaint | undefined => undefined;
+/** A huge nail / spike: black iron, rusted, blood where it comes out of him (the base: the bottom rows). */
+const nailPaint: FacePaint = (p, f, w, h) => {
+  p.fill(0x262422, 0.1);
+  p.blots(Math.floor((w * h) / 10) + 1, RUST, 1, 0.15);
+  if (f !== 'py' && f !== 'ny') {
+    p.rect(0, Math.floor(h * 0.78), w, Math.ceil(h * 0.22), BLOOD_DARK, 0.15);
+    p.rect(0, 0, w, 1, 0x4a4844, 0.05); // the worn point
+  }
+};
+
 const headPaint = (torn: boolean, flesh: FacePaint): FacePaint => (p, f, w, h) => {
   const ly = Math.floor(h * 0.32);
   if (f === 'nz') {
@@ -226,11 +272,11 @@ const headPaint = (torn: boolean, flesh: FacePaint): FacePaint => (p, f, w, h) =
 const headGlow = (torn: boolean): FacePaint => (p, f, w, h) => {
   if (f !== 'nz') return;
   const ly = Math.floor(h * 0.32);
-  p.rect(w - 4, ly + 1, 2, 2, 0xffffff, 0);
-  p.rect(w - 2, ly + 1, 1, 2, 0x606060, 0);
-  if (torn) p.rect(2, ly + 1, 1, 1, 0xffffff, 0);
+  p.rect(w - 4, ly + 1, 2, 2, EYE_GLOW, 0);
+  p.rect(w - 2, ly + 1, 1, 2, 0x601408, 0);
+  if (torn) p.rect(2, ly + 1, 1, 1, EYE_GLOW, 0);
   else {
-    p.rect(2, ly + 1, 2, 2, 0xffffff, 0);
+    p.rect(2, ly + 1, 2, 2, EYE_GLOW, 0);
     p.rect(1, ly + 1, 1, 2, 0x606060, 0);
   }
 };
@@ -281,8 +327,50 @@ const BONES: BoneDef[] = [
 const box = (bone: string, min: V3, max: V3, paint: FacePaint, glow?: FacePaint, rot?: V3): BoxDef => ({ bone, min, max, paint, glow, rot });
 const mirror = (b: BoxDef, bone: string): BoxDef => ({ ...b, bone, min: [-b.max[0], b.min[1], b.min[2]], max: [-b.min[0], b.max[1], b.max[2]] });
 
+/**
+ * A spike growing out of him (owner, 2026-12-18: the nails floated; make them come out of the body): rooted at `base`
+ * (inside the body), out along `dir` for `len` m, thick at the root and narrowing to a point: a shaft and a tip.
+ * (Box rotations are XYZ Euler about the box's centre: a y-aligned box turned by (ax, 0, az) points along
+ * (−sin az, cos az·cos ax, cos az·sin ax).)
+ */
+function spike(bone: string, base: V3, dir: V3, len: number, t = 0.12): BoxDef[] {
+  const l = Math.hypot(dir[0], dir[1], dir[2]) || 1;
+  const d: V3 = [dir[0] / l, dir[1] / l, dir[2] / l];
+  const az = Math.asin(Math.max(-1, Math.min(1, -d[0]))), ax = Math.atan2(d[2], d[1]);
+  const at = (k: number): V3 => [base[0] + d[0] * k, base[1] + d[1] * k, base[2] + d[2] * k];
+  const seg = (from: number, to: number, th: number): BoxDef => {
+    const c = at((from + to) / 2), hl = (to - from) / 2;
+    return { bone, min: [c[0] - th / 2, c[1] - hl, c[2] - th / 2], max: [c[0] + th / 2, c[1] + hl, c[2] + th / 2], paint: nailPaint, rot: [ax, 0, az] };
+  };
+  return [seg(0, len * 0.6, t), seg(len * 0.6 - 0.02, len * 0.88, t * 0.65), seg(len * 0.88 - 0.02, len, t * 0.35)];
+}
+/** Where his nails come out (bone, root inside him, outward, length): the hump, the back, the shoulders, the arms, the thighs. */
+const NAILS: [string, V3, V3, number][] = [
+  ['torso', [0, 3.15, 0.25], [0, 1, 0.45], 1.25],
+  ['torso', [-0.35, 3.1, 0.3], [-0.45, 1, 0.6], 1.1],
+  ['torso', [0.35, 3.1, 0.3], [0.5, 1, 0.5], 1.15],
+  ['torso', [0, 2.9, 0.45], [0.05, 0.55, 1], 1.3],
+  ['torso', [-0.55, 2.85, 0.45], [-0.6, 0.6, 1], 1.0],
+  ['torso', [0.55, 2.85, 0.45], [0.65, 0.7, 1], 1.05],
+  ['torso', [-0.2, 2.6, 0.45], [-0.2, 0.25, 1], 0.95],
+  ['torso', [0.25, 2.4, 0.42], [0.25, 0.15, 1], 0.9],
+  ['torso', [-0.6, 2.2, 0.4], [-0.6, 0.05, 1], 0.75],
+  ['torso', [0.6, 2.15, 0.4], [0.6, 0.0, 1], 0.8],
+  ['torso', [-0.75, 2.6, -0.2], [-1, 0.5, -0.2], 0.6],
+  ['torso', [0.75, 2.55, -0.25], [1, 0.55, -0.15], 0.55],
+  ['armR', [1.1, 2.7, 0.0], [0.55, 1, 0.2], 0.85],
+  ['armR', [1.3, 2.35, 0.15], [0.85, 0.3, 0.6], 0.7],
+  ['armR', [1.25, 1.9, 0.1], [1, -0.1, 0.5], 0.55],
+  ['armL', [-1.0, 2.5, 0.0], [-0.6, 1, 0.3], 0.7],
+  ['armL', [-1.05, 2.0, 0.05], [-1, 0.2, 0.5], 0.55],
+  ['foreR', [1.2, 1.4, 0.2], [0.5, 0.15, 1], 0.6],
+  ['foreL', [-1.0, 1.3, 0.05], [-0.6, 0.1, 1], 0.45],
+  ['legR', [0.42, 1.05, 0.15], [0.3, 0.1, 1], 0.5],
+  ['legL', [-0.42, 1.0, 0.15], [-0.3, 0.15, 1], 0.45],
+];
+
 function boxes(look: MajorLook): BoxDef[] {
-  const flesh = fleshPaint(look.skin);
+  const flesh = fleshPaint(look.skin), fGlow = fleshGlow(look.skin);
   const c = COATS[look.coat] ?? COATS[0]!;
   const coat = (mud = true) => coatPaint(c, mud);
   const shinR = box('shinR', [0.2, 0.18, -0.24], [0.64, 0.74, 0.26], coat());
@@ -311,17 +399,17 @@ function boxes(look: MajorLook): BoxDef[] {
     // Left arm: long and thin, an epaulette, a claw-like hand round the lantern ring.
     box('armL', [-1.14, 1.58, -0.13], [-0.86, 2.56, 0.13], coat(false)),
     box('armL', [-1.2, 2.38, -0.22], [-0.78, 2.66, 0.22], brass),
-    box('foreL', [-1.13, 0.96, -0.12], [-0.87, 1.66, 0.12], flesh),
-    box('handL', [-1.15, 0.74, -0.15], [-0.85, 0.98, 0.15], flesh),
+    box('foreL', [-1.13, 0.96, -0.12], [-0.87, 1.66, 0.12], flesh, fGlow),
+    box('handL', [-1.15, 0.74, -0.15], [-0.85, 0.98, 0.15], flesh, fGlow),
     box('lantern', [-1.03, 0.56, -0.08], [-0.97, 0.76, -0.02], brass),
     box('lantern', [-1.14, 0.2, -0.19], [-0.86, 0.56, 0.09], lanternPaint, lanternGlow),
     box('lantern', [-1.16, 0.54, -0.21], [-0.84, 0.6, 0.11], brass),
     // Right upper arm: swollen, iron plate on the shoulder.
-    box('armR', [0.8, 1.6, -0.4], [1.4, 2.72, 0.32], flesh),
+    box('armR', [0.8, 1.6, -0.4], [1.4, 2.72, 0.32], flesh, fGlow),
     box('armR', [0.76, 2.5, -0.46], [1.5, 2.86, 0.4], iron),
     box('armR', [1.0, 2.86, -0.2], [1.18, 3.2, -0.02], metal),
     box('armR', [1.22, 2.86, 0.1], [1.4, 3.1, 0.28], metal),
-    box('foreR', [0.84, 0.82, -0.38], [1.4, 1.7, 0.34], flesh),
+    box('foreR', [0.84, 0.82, -0.38], [1.4, 1.7, 0.34], flesh, fGlow),
   ];
   // What's over his body.
   if (look.body === 'armour') {
@@ -416,7 +504,7 @@ function boxes(look: MajorLook): BoxDef[] {
     );
   } else if (look.weapon === 'none') {
     // Empty-handed (between throwing the mace and drawing the machete): a bare fist.
-    list.push(box('foreR', [0.86, 0.66, -0.34], [1.38, 0.88, 0.3], flesh));
+    list.push(box('foreR', [0.86, 0.66, -0.34], [1.38, 0.88, 0.3], flesh, fGlow));
   } else {
     // A cleaver blade fused along the forearm and out past the fist.
     list.push(
@@ -429,6 +517,9 @@ function boxes(look: MajorLook): BoxDef[] {
   if (look.back === 'flag') {
     list.push(box('flag', [-0.05, 1.9, 0.5], [0.05, 4.15, 0.6], wood));
     list.push(box('flag', [0.05, 3.15, 0.53], [1.0, 3.95, 0.57], flagPaint));
+  } else if (look.back === 'nails') {
+    // Huge nails (owner, 2026-12-18): driven out through him from inside, all over his back, hump, shoulders and arms.
+    for (const [bone, base, dir, len] of NAILS) list.push(...spike(bone, base, dir, len));
   } else if (look.back === 'rifles') {
     // Rifles and bayonets stuck in his back at angles, like a pincushion.
     const rifles: [V3, V3][] = [
@@ -494,6 +585,14 @@ export class Major {
   private lanternA = 0;
   private lanternV = 0;
   private twitchT = 0;
+  /**
+   * Twitchiness (owner, 2026-12-18): now and then a part of him jerks (snap in, hold, ease out), and his whole pose
+   * freezes for a few frames like stop-motion, more often while he's moving or attacking.
+   */
+  private jerks: { bone: string; x: number; y: number; z: number; t: number }[] = [];
+  private jerkT = 0.5;
+  private freezeLeft = 0;
+  private freezeT = 2;
   private twitch = { x: 0, y: 0, z: 0, t: 99 };
   private slamFired = false;
   /** Set for one update when the club hits the ground (camera shake, dust, damage in the real game). */
@@ -604,6 +703,19 @@ export class Major {
     if (shedWas < 1.8 && this.shedT >= 1.8) this.shedDraw = true;
     if (shedWas < 2.3 && this.shedT >= 2.3) this.shedRoar = true;
     const B = this.bones;
+    // Stop-motion: the pose holds for a few frames, then snaps on (not while dying or climbing out).
+    if (this.deathT < 0 && this.riseT >= this.riseFor) {
+      const busy = this.speed > 0.4 || this.slashT < 1.3 || this.slamT < SLAM_TIME || this.swingT < SWING_TIME;
+      if (this.freezeLeft > 0) {
+        this.freezeLeft -= dt;
+        return;
+      }
+      this.freezeT -= dt * (busy ? 1.8 : 1);
+      if (this.freezeT <= 0) {
+        this.freezeT = 1.2 + Math.random() * 2.8;
+        this.freezeLeft = 0.05 + Math.random() * 0.1;
+      }
+    }
     for (const k in B) {
       B[k]!.rotation.set(0, 0, 0);
       B[k]!.position.copy(this.rest[k]!);
@@ -767,6 +879,21 @@ export class Major {
       r('armR', 2.8 * (1 - smooth(t / 0.12)) * (t < 0.12 ? 1 : 0) - 0.2 * down);
       r('torso', -0.6 * down);
       B.pelvis!.position.y -= 0.3 * down;
+    }
+    // Jerks: a shoulder, an arm, his torso or a leg snapping out of line and back.
+    this.jerkT -= dt * (this.speed > 0.4 || this.slashT < 1.3 ? 1.7 : 1);
+    if (this.jerkT <= 0 && this.jerks.length < 2) {
+      this.jerkT = 0.35 + Math.random() * 1.3;
+      const bone = (['torso', 'armR', 'armL', 'foreL', 'pelvis', 'head', 'armL', 'torso'] as const)[Math.floor(Math.random() * 8)]!;
+      const a = bone === 'pelvis' ? 0.18 : bone === 'torso' ? 0.28 : 0.5;
+      this.jerks.push({ bone, x: (Math.random() - 0.5) * a * 2, y: (Math.random() - 0.5) * a * 2, z: (Math.random() - 0.5) * a * 2, t: 0 });
+    }
+    for (let k = this.jerks.length - 1; k >= 0; k--) {
+      const j = this.jerks[k]!;
+      j.t += dt;
+      const w = j.t < 0.035 ? j.t / 0.035 : j.t < 0.18 ? 1 : 1 - smooth((j.t - 0.18) / 0.22);
+      if (j.t > 0.4) { this.jerks.splice(k, 1); continue; }
+      r(j.bone, j.x * w, j.y * w, j.z * w);
     }
     // Head twitches.
     if (this.t > this.twitchT) {

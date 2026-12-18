@@ -254,7 +254,7 @@ const showMajors = (skins: MajorSkin[], dist: number, gap: number) => {
   scene.add(lineupLight);
   const f = me.feet, fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
   skins.forEach((skin, k) => {
-    const m = new Major(777, { body: 'chains', head: 'torn', back: 'rifles', weapon: 'club', coat: skin === 'ash' ? MAJOR_ASH_COAT : 0, skin });
+    const m = new Major(777, { body: 'chains', head: 'torn', back: 'nails', weapon: 'club', coat: skin === 'ash' ? MAJOR_ASH_COAT : 0, skin });
     const off = (k - (skins.length - 1) / 2) * gap;
     m.root.position.set(f.x + fx * dist + rx * off, f.y, f.z + fz * dist + rz * off);
     m.root.rotation.y = yaw + Math.PI + (skins.length === 1 ? 0.35 : 0);
@@ -266,6 +266,8 @@ const showMajors = (skins: MajorSkin[], dist: number, gap: number) => {
 const win = window as unknown as { __majorSkin: (s: MajorSkin) => void; __majorSkins: () => void };
 win.__majorSkin = (s) => showMajors([s], 5.5, 0);
 win.__majorSkins = () => showMajors(skinNames, 9, 3.6);
+(window as unknown as { __majorLight: (on: boolean) => void }).__majorLight = (on) => void (on ? scene.add(lineupLight) : scene.remove(lineupLight));
+(window as unknown as { __majorTurn: (a: number) => void }).__majorTurn = (a) => { for (const m of lineup) m.root.rotation.y += a; };
 // (Console: __majorOne(k) puts body k alone 5.5 m ahead, for a close look.)
 (window as unknown as { __majorOne: (k: number) => void }).__majorOne = (k: number) => {
   for (const m of lineup) actors.remove(m.root);

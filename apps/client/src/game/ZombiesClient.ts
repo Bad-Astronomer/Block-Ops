@@ -175,9 +175,9 @@ export class ZombiesClient {
     const vt = VOICE_TYPES[kind] ?? VOICE_TYPES.shambler!;
     const v: View = { slot, seed, kind, z: null, boss: null, root: new THREE.Group(), x, y, zz: z, yaw, tx: x, ty: y, tz: z, tyaw: yaw, speed: 0, state, seen: 0, dead: false, vt: 0.5 + Math.random() * vt.every[1], st: Math.random(), bt: 1 + Math.random() * 3, rt: Math.random(), scream: null, spotted: false };
     if (kind === 'major') {
-      // His look (owner, 2026-12-18): wrapped in chains, half his face torn away, his back spiked with rifles and bayonets;
+      // His look (owner, 2026-12-18): wrapped in chains, half his face torn away, huge nails driven out through him;
       // the mace (thrown away for the machete in his second phase); ash skin, a deep grey coat (always the same Major).
-      v.boss = new Major(hashSeed(seed), { weapon: this.phase2.has(slot) ? 'machete' : 'club', body: 'chains', head: 'torn', back: 'rifles', skin: MAJOR_SKIN, coat: MAJOR_ASH_COAT });
+      v.boss = new Major(hashSeed(seed), { weapon: this.phase2.has(slot) ? 'machete' : 'club', body: 'chains', head: 'torn', back: 'nails', skin: MAJOR_SKIN, coat: MAJOR_ASH_COAT });
       v.root = v.boss.root;
       // The finale's Major climbs out of the crater (his entrance); any other one roars as he comes.
       if (state === ZState.Rise && this.quake && this.quake.part <= 1) {
