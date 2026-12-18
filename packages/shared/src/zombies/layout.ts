@@ -378,8 +378,34 @@ export const MUDLINE_ZOMBIES: ZombiesLayout = {
     // in the Crossing (and they're out of reach until the generator opens the bunker). Endless ammo, like every pistol.
     // Free from 2026-12-17 (owner): with the med pack under them, the reward for getting through wave V.
     { weapon: 'twins', cost: 0, p: [-3.2, -2.9, -5.98], yaw: Math.PI },
+    // The north side (owner, 2026-12-18: the dead come back up there with nothing). The cheap SMG behind you where you
+    // come back (the side room off the tunnel by the bunker's north door, on its far wall), and the big guns on the
+    // north front line's back wall: two rifles and one shotgun (the Major's fight is at mid range: get in close and his
+    // slams will have you).
+    { weapon: 'buzz5', cost: 1000, p: [3.98, -2.9, -9.5], yaw: Math.PI / 2 },
+    { weapon: 'r4', cost: 1500, p: [-9, -0.9, -26.98], yaw: Math.PI },
+    { weapon: 'bx', cost: 1750, p: [3.5, -0.9, -26.98], yaw: Math.PI },
+    { weapon: 'breacher', cost: 1250, p: [20.5, -0.9, -27.98], yaw: Math.PI },
   ],
 };
+
+/**
+ * Where the dead come back on the north side (owner, 2026-12-18): the side room off the tunnel, just outside the
+ * bunker's north door, when the next wave starts. Feet, and the way they face (degrees, as SpawnPoint): out to the tunnel.
+ */
+export const NORTH_RESPAWN: readonly { p: [number, number, number]; yaw: number }[] = [
+  { p: [1.7, -3.95, -8.7], yaw: 90 },
+  { p: [2.9, -3.95, -8.7], yaw: 90 },
+  { p: [1.7, -3.95, -9.7], yaw: 90 },
+  { p: [2.9, -3.95, -9.6], yaw: 90 },
+];
+
+/**
+ * A second ammo crate in the bunker, by the foot of the rubble up through the collapse (owner, 2026-12-18): chained
+ * shut when you first come through, open once the telephone has got through (the way up for the Major's fight). It
+ * works like the other crate (the same free fill a wave).
+ */
+export const BUNKER_CRATE = { p: [-5.42, -4, 1.9] as [number, number, number], yaw: -Math.PI / 2 } as const;
 
 // 'zstate' sends the open gates as a 32-bit mask.
 if (MUDLINE_ZOMBIES.gates.length > 31) throw new Error(`${MUDLINE_ZOMBIES.gates.length} gates: the 'zstate' mask holds 31`);

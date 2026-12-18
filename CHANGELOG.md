@@ -56,6 +56,22 @@ On `main`, not yet on the playtest server.
   instead of a dangling work lamp.
 - Zombies: the medical supplies are a proper field medical cabinet on the wall, right of the Twins (door open, shelves of
   bandages, bottles and a rack of stims).
+- **Zombies: guns for the north.** Whoever dies on the north side comes back with the next wave in the side room off the
+  tunnel by the bunker's north door (a lantern, a Buzz-5 on the wall behind you), keeping the Twins if they had them.
+  On the north front line's back wall: the R4 Carbine (1,500), the BX Bullpup (1,750) and the Breacher (1,250), the
+  only shotgun up there (the Major's fight is at mid range).
+- Zombies: a second ammo crate in the bunker at the foot of the rubble, chained shut until the telephone gets through.
+- Zombies: objectives always show: off screen, their marker sits on the edge of the screen with an arrow to turn to
+  (the generators, the telephone, the way north, the helicopter, the airdrop, a downed teammate).
+- Zombies: the barrage warning has its own big, clear card (a countdown, "Get down in the trenches"); the in-the-open
+  warning is a quiet grey line ("Shells land up here. You could get caught in them") and doesn't show on a machine
+  gun (gunners aren't counted as out in the open at all).
+- Zombies: after wave X a few of the dead keep coming while the second generator and the telephone wait, as after
+  wave V; and when the barrage lands every straggler left in the trenches goes too, so the break is a real break.
+- Zombies: the machine guns and ammo crates, remodelled: the gun with its fluted water jacket, rivets, feed block, crank,
+  coned flash hider, ladder sight, turned spade grips, a steam hose, a chipped shield, the traversing dial and leg
+  clamps; the crate an olive ammunition chest, lid thrown back on rows of brass clips, a belt over the front, iron
+  straps, rope handles, a stencilled band, two ammo cans beside it.
 
 ## v1.4.3: Boss theme and the results tablet
 

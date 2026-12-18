@@ -1,6 +1,6 @@
 import { Shelling } from './Shelling.ts';
 import { GunDrops, PICKUP_R, type GunItem } from './GunDrops.ts';
-import { NORTH_SPAWN, MG, MG_POSTS, atMg, mgAt, mgStep, mgCool, mgClampAim, gateCost, type MgHeat, upTopAt, CROSSING, gasFront, SHELL_WHISTLE, atGenerator, GENERATOR, POWER_DEAD, POWER_READY, POWER_ON, FINALE, FIN_NONE, FIN_GEN, FIN_PHONE, FIN_QUIET, FIN_BOSS, FIN_EXTRACT, FIN_WON, atFinaleGen, atPhone, groundHeight, STIMS, atMedPack, MAJOR_RIPPLE, MAJOR_P2, HORDE_GRAVITY,
+import { NORTH_SPAWN, MG, MG_POSTS, atMg, mgAt, mgStep, mgCool, mgClampAim, gateCost, type MgHeat, upTopAt, CROSSING, gasFront, SHELL_WHISTLE, atGenerator, GENERATOR, POWER_DEAD, POWER_READY, POWER_ON, FINALE, FIN_NONE, FIN_GEN, FIN_PHONE, FIN_QUIET, FIN_BOSS, FIN_EXTRACT, FIN_WON, atFinaleGen, atPhone, groundHeight, STIMS, atMedPack, BUNKER_CRATE, MAJOR_RIPPLE, MAJOR_P2, HORDE_GRAVITY,
   Horde,
   PLAYER_MOVE_FILTER,
   RAPIER,
@@ -341,6 +341,12 @@ export class ZombieTest {
   private checkT = 0;
   private ray = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 1, y: 0, z: 0 });
   private tgt: { id: number; x: number; y: number; z: number }[] = [];
+  /** The targets out in the open this tick (up top and not on a machine gun). */
+  private inOpen: { id: number; x: number; y: number; z: number }[] = [];
+  /** Is player `id` on one of the machine guns? */
+  private onGun(id: number): boolean {
+    return this.mgs.some((m) => m.gunner === id);
+  }
   kills = 0;
   /** Points per player id (personal; ZOMBIES.md). */
   private points = new Map<number, number>();
@@ -667,6 +673,9 @@ export class ZombieTest {
     }
     // Targets: standing players.
     this.tgt = this.fin === FIN_WON ? [] : this.host.targets(); // (aboard: the dead lose interest)
+    // (Gunners are behind sandbags, not out in the open: no warning, no shells walked onto them, owner 2026-12-18.)
+    this.inOpen.length = 0;
+    for (const t of this.tgt) if (t.y > EXPOSED_Y && !this.onGun(t.id)) this.inOpen.push(t);
     h.targets.length = 0;
     for (const t of this.tgt) h.targets.push({ x: t.x, y: t.y, z: t.z, alive: true });
     for (const t of this.tgt) if (!this.welcomed.has(t.id)) { this.welcomed.add(t.id); this.welcome(t.id); }
@@ -681,7 +690,7 @@ export class ZombieTest {
     if (this.over < 0) this.gameT += dt;
     this.tickPlayers(dt);
     this.guns.tick(dt, this.catchers());
-    this.shells.tick(dt, this.tgt, EXPOSED_Y, this.phase === 'wave' && this.over < 0 && this.fin < FIN_QUIET); // (the telephone stops the shelling)
+    this.shells.tick(dt, this.tgt.filter((t) => !this.onGun(t.id)), EXPOSED_Y, this.phase === 'wave' && this.over < 0 && this.fin < FIN_QUIET); // (the telephone stops the shelling)
     const hud = this.hudMsg();
     const key = hud.join(',');
     if (key !== this.hudKey) {
@@ -908,7 +917,7 @@ export class ZombieTest {
     // Out in the open during a wave: warn them the guns will find them (owner, 2026-12-15). Not in the finale once the
     // telephone's got through: the shelling's stopped and the fight is up top (it counts as a wave).
     for (const p of ps) {
-      const on = p.alive && !p.zDowned && this.phase === 'wave' && this.over < 0 && this.fin < FIN_QUIET && p.body.feet.y > EXPOSED_Y;
+      const on = p.alive && !p.zDowned && this.phase === 'wave' && this.over < 0 && this.fin < FIN_QUIET && p.body.feet.y > EXPOSED_Y && !this.onGun(p.id);
       if (on === this.exposedNow.has(p.id)) continue;
       if (on) this.exposedNow.add(p.id);
       else this.exposedNow.delete(p.id);
@@ -1072,6 +1081,13 @@ export class ZombieTest {
     }
     const c = this.layout.ammoCrates[this.crateSpot];
     if (c && Math.abs(c.p[1] - f.y) <= 1.2 && Math.hypot(c.p[0] - f.x, c.p[2] - f.z) < USE_RANGE) {
+      const held = this.host.heldWeapon(p.id);
+      if (this.crateUsed.has(p.id) && held && this.pointsOf(p.id) < crateCost(this.layout, held)) return null;
+      return { key: 'crate', hold: BUY_HOLD, run: () => this.useCrate(p) };
+    }
+    // The bunker's crate, unchained once the telephone has got through (owner, 2026-12-18).
+    const bc = BUNKER_CRATE.p;
+    if (this.fin >= FIN_QUIET && Math.abs(bc[1] - f.y) <= 1.2 && Math.hypot(bc[0] - f.x, bc[2] - f.z) < USE_RANGE) {
       const held = this.host.heldWeapon(p.id);
       if (this.crateUsed.has(p.id) && held && this.pointsOf(p.id) < crateCost(this.layout, held)) return null;
       return { key: 'crate', hold: BUY_HOLD, run: () => this.useCrate(p) };
@@ -1409,7 +1425,10 @@ export class ZombieTest {
     if (!this.tgt.length) return; // nobody standing: the clock waits
     if (this.waitingOnGenerator()) {
       // The next wave waits until someone starts it; if there's no way to it open yet, a few stragglers to earn it with.
-      if (this.fin === FIN_NONE && this.barrageT < 0 && !this.wayToGenerator() && (this.trickleT -= dt) <= 0) {
+      // After wave X, a few the whole time too, while the second generator and the telephone wait (owner, 2026-12-18:
+      // as after wave V).
+      const trickle = this.fin === FIN_NONE ? !this.wayToGenerator() : this.fin === FIN_GEN || this.fin === FIN_PHONE;
+      if (trickle && this.barrageT < 0 && (this.trickleT -= dt) <= 0) {
         this.trickleT = TRICKLE.every;
         if (this.horde.alive < TRICKLE.max) {
           const t = this.tgt[Math.floor(Math.random() * this.tgt.length)]!;
@@ -1555,13 +1574,19 @@ export class ZombieTest {
       this.bleed(p.id);
       this.host.notice(`${p.name} was caught in the barrage`);
     }
-    // The stuck ones down in the trenches, well away from everyone, go quietly (nobody sees it; no points).
+    // The stuck ones down in the trenches go too: quietly when they're well away from everyone (nobody sees it), and
+    // dropping dead when they're close (owner, 2026-12-18: waves VIII to X ran into each other; the stragglers near
+    // you used to live on into the break). No points either way. The break is a break.
     const h = this.horde;
+    let left = 0;
     for (let i = 0; i < h.cap; i++) {
-      if (h.state[i] === ZState.Free || h.state[i] === ZState.Dead || this.upTop(i) || !this.stuck(i)) continue;
-      if (this.tgt.some((t) => Math.hypot(t.x - h.x[i]!, t.z - h.z[i]!) < 15)) continue;
-      h.remove(i);
+      if (h.state[i] === ZState.Free || h.state[i] === ZState.Dead || this.upTop(i)) continue;
+      if (i === this.finMajor) continue;
+      if (this.tgt.some((t) => Math.hypot(t.x - h.x[i]!, t.z - h.z[i]!) < 15)) this.damage(i, 99999, false, 0, { x: h.x[i]!, y: h.y[i]! + 1, z: h.z[i]! });
+      else h.remove(i);
+      left++;
     }
+    console.log(`[zombies] wave ${this.wave} cleared at ${Math.round(this.waveT)} s (${left} stragglers below ground cleared)`);
     // The dead up top: a shell on each bunch of them, one after another over the spread (tickBarrage).
     this.barrageHits = this.surfaceBunches().map((c, k, all) => ({ ...c, t: (k / Math.max(1, all.length)) * BARRAGE.spread * 0.9 }));
     if (this.air) {
@@ -1709,7 +1734,7 @@ export class ZombieTest {
     this.exposedT -= dt;
     if (this.exposedT <= 0 && this.waveT >= this.lullUntil) {
       this.exposedT = 4.5;
-      const out = this.tgt.filter((t) => t.y > EXPOSED_Y);
+      const out = this.inOpen;
       if (out.length && h.alive < cap) {
         const t = out[Math.floor(Math.random() * out.length)]!;
         this.spawnAround(t, this.pickKind(true), 8, 16);
@@ -1775,7 +1800,7 @@ export class ZombieTest {
    * rest), else anyone.
    */
   private surgeTarget(): { t: { id: number; x: number; y: number; z: number }; exposed: boolean } {
-    const out = this.tgt.filter((t) => t.y > EXPOSED_Y);
+    const out = this.inOpen;
     if (out.length) return { t: out[Math.floor(Math.random() * out.length)]!, exposed: true };
     let lone: (typeof this.tgt)[number] | null = null, far = 15;
     for (const a of this.tgt) {

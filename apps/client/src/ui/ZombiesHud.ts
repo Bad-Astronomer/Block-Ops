@@ -81,17 +81,26 @@ const CSS = `
 .zm-alert span { font-size: 13px; font-weight: 600; color: #ecebe8; letter-spacing: .02em; }
 @keyframes zm-alert-in { from { opacity: 0; transform: translate(-50%, 6px); } to { opacity: 1; transform: translate(-50%, 0); } }
 #zm-mud { bottom: 17%; --acc: #c9a36a; }
-#zm-exp { top: 19%; --acc: #e0533f; }
-#zm-bar { top: 11%; --acc: #e0533f; }
+/* In the open (owner, 2026-12-18): a quiet heads-up, warm grey, nothing like the barrage's. */
+#zm-exp { top: 19%; --acc: #cdb79a; }
+#zm-exp b { font-size: 10px; }
+#zm-exp span { font-size: 12px; color: #c9c7c2; }
+/* The barrage (owner, 2026-12-18: very clear, but smaller than the red titles): its own look, a big countdown. */
+#zm-bar { position: absolute; left: 50%; top: 10%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center;
+  gap: 2px; padding: 16px 60px 18px; background: radial-gradient(closest-side, rgba(20,0,0,.62), rgba(0,0,0,0));
+  text-shadow: 0 2px 4px rgba(0,0,0,.9); pointer-events: none; white-space: nowrap; animation: zm-alert-in .22s ease-out; }
+#zm-bar[hidden] { display: none; }
+#zm-bar .hd { display: flex; align-items: center; gap: 10px; }
+#zm-bar .hd svg { width: 20px; height: 20px; color: #e0533f; animation: zm-blink .6s steps(2) infinite; }
+#zm-bar b { font-size: 24px; font-weight: 900; letter-spacing: .16em; color: #e0533f; }
+#zm-bar .n { font-size: 40px; font-weight: 900; line-height: 1.05; color: #fff; font-variant-numeric: tabular-nums; }
+#zm-bar > span { font-size: 15px; font-weight: 700; color: #ecebe8; letter-spacing: .03em; }
 #zm-cross { top: 11%; --acc: #b5c45e; }
 .zm-mark.ico.down { background: rgba(120,20,16,.8); border-color: rgba(255,150,130,.5); color: #fff; animation: zm-down 1s ease-in-out infinite; }
 @keyframes zm-down { 50% { box-shadow: 0 0 12px rgba(224,83,63,.6); } }
 .zm-mark.ico.way { border-color: rgba(181,196,94,.6); color: #d4e08a; }
-#zm-bar .ic { animation: zm-pulse .7s ease-in-out infinite; }
-#zm-bar .n { font-variant-numeric: tabular-nums; color: #fff; font-weight: 800; }
 #zm-break .obj { display: block; color: #f0d48a; letter-spacing: .14em; }
 #zm-break .obj small { display: block; margin-top: 3px; font-size: 11px; font-weight: 600; letter-spacing: .04em; color: #9a988f; }
-#zm-exp .ic { animation: zm-pulse 1.4s ease-in-out infinite; }
 @keyframes zm-pulse { 50% { box-shadow: inset 0 0 0 1px #e0533f, 0 0 14px rgba(224,83,63,.55); } }
 .zm-mark.ico { align-items: center; gap: 5px; padding: 3px 8px 3px 5px; font-size: 10px; font-weight: 800; letter-spacing: .16em;
   color: #c9c7c2; border: 1px solid rgba(236,235,232,.14); }
@@ -100,6 +109,12 @@ const CSS = `
 .zm-mark.ico.power { border-color: rgba(232,195,90,.6); color: #f0d48a; animation: zm-poi 1.6s ease-in-out infinite; }
 @keyframes zm-poi { 50% { box-shadow: 0 0 12px rgba(232,195,90,.45); } }
 #zm-marks { position: absolute; inset: 0; pointer-events: none; }
+/* An objective off screen (owner, 2026-12-18): pinned to the edge, an arrow pointing the way to turn. */
+.zm-mark .arr { display: none; position: absolute; left: 50%; top: 50%; width: 0; height: 0;
+  border-left: 11px solid currentColor; border-top: 7px solid transparent; border-bottom: 7px solid transparent;
+  filter: drop-shadow(0 1px 2px rgba(0,0,0,.85)); }
+.zm-mark.edge .arr { display: block; }
+.zm-mark.edge { background: rgba(12,10,8,.72); }
 .zm-mark.ico.mg { border-color: rgba(201,199,194,.4); color: #ecebe8; }
 /* On a machine gun (owner, 2026-12-16): its heat as a segmented bar under the crosshair; red and "TOO HOT" when it locks. */
 #zm-mg { position: absolute; left: 50%; bottom: 33%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 5px;
@@ -268,7 +283,7 @@ export class ZombiesHud {
     const root = document.createElement('div');
     root.id = 'zm-hud';
     root.innerHTML = '<div id="zm-wave"></div><div id="zm-break" hidden></div><div id="zm-pts"></div><div id="zm-banner"></div>' +
-      '<div id="zm-gas" hidden></div><div id="zm-marks"></div><div id="zm-exp" class="zm-alert" hidden></div><div id="zm-bar" class="zm-alert" hidden></div><div id="zm-cross" class="zm-alert" hidden></div><div id="zm-mud" class="zm-alert" hidden></div><div id="zm-mg" hidden></div><div id="zm-prompt" hidden></div><div id="zm-revive" hidden></div><div id="zm-down" hidden></div><div id="zm-over" hidden></div>';
+      '<div id="zm-gas" hidden></div><div id="zm-marks"></div><div id="zm-exp" class="zm-alert" hidden></div><div id="zm-bar" hidden></div><div id="zm-cross" class="zm-alert" hidden></div><div id="zm-mud" class="zm-alert" hidden></div><div id="zm-mg" hidden></div><div id="zm-prompt" hidden></div><div id="zm-revive" hidden></div><div id="zm-down" hidden></div><div id="zm-over" hidden></div>';
     hud.append(root);
     this.root = root;
     this.wave = root.querySelector('#zm-wave')!;
@@ -287,25 +302,27 @@ export class ZombiesHud {
   }
 
   private mud = false;
-  private marks: { el: HTMLDivElement; n: number; key: string }[] = [];
+  private marks: { el: HTMLDivElement; n: number; key: string; arr: HTMLElement | null; w: number; h: number; edge: boolean; ang: number }[] = [];
   /**
    * Barricades that need attention, on screen: one pip per plank left; red once it's open. `list` = screen positions
    * (px) and planks; the rest of the pool hides.
    */
-  setBreachMarks(list: readonly { x: number; y: number; n: number; kind?: string; label?: string }[], count: number) {
+  setBreachMarks(list: readonly { x: number; y: number; n: number; kind?: string; label?: string; edge?: boolean; ang?: number }[], count: number) {
     const box = this.el('zm-marks');
     if (!box) return;
     while (this.marks.length < count) {
       const el = document.createElement('div');
       el.className = 'zm-mark';
       box.appendChild(el);
-      this.marks.push({ el, n: -1, key: '' });
+      this.marks.push({ el, n: -1, key: '', arr: null, w: 0, h: 0, edge: false, ang: 0 });
     }
     this.marks.forEach((m, k) => {
       const item = k < count ? list[k] : undefined;
       if (!item) { if (m.el.style.display !== 'none') m.el.style.display = 'none'; return; }
       m.el.style.display = '';
-      m.el.style.transform = `translate(${Math.round(item.x)}px, ${Math.round(item.y)}px) translate(-50%, -100%)`;
+      // Objectives off screen sit on its edge, centred on the spot, with an arrow out the side they're on.
+      const edge = !!item.edge;
+      m.el.style.transform = `translate(${Math.round(item.x)}px, ${Math.round(item.y)}px) translate(-50%, ${edge ? '-50%' : '-100%'})`;
       // Barricades: five plank pips. Exit gates: a gate icon, shut (grey) or open (red). The airdrop: a crate under a
       // canopy and how far it is.
       const kind = item.kind ?? 'breach';
@@ -326,6 +343,27 @@ export class ZombiesHud {
         else if (kind === 'down') m.el.innerHTML = SKULL_ICON + `<span>${esc(item.label ?? '')}</span>`;
         else if (kind === 'mg') m.el.innerHTML = MG_ICON + `<span>${esc(item.label ?? '')}</span>`;
         else m.el.innerHTML = SUPPLY_ICON + `<span>${esc(item.label ?? '')}</span>`;
+        m.arr = null;
+        m.w = 0;
+      }
+      if (edge !== m.edge) {
+        m.edge = edge;
+        m.el.classList.toggle('edge', edge);
+      }
+      if (edge) {
+        if (!m.arr) {
+          m.arr = document.createElement('em');
+          m.arr.className = 'arr';
+          m.el.appendChild(m.arr);
+        }
+        if (!m.w) { m.w = m.el.offsetWidth; m.h = m.el.offsetHeight; }
+        const a = item.ang ?? 0;
+        if (Math.abs(a - m.ang) > 0.01 || !m.arr.style.transform) {
+          m.ang = a;
+          const c = Math.cos(a), s = Math.sin(a);
+          // (Just outside the marker's box, on the side it points: an ellipse round it.)
+          m.arr.style.transform = `translate(${Math.round(c * (m.w / 2 + 9))}px, ${Math.round(s * (m.h / 2 + 9))}px) translate(-50%, -50%) rotate(${a.toFixed(3)}rad)`;
+        }
       }
     });
   }
@@ -336,7 +374,8 @@ export class ZombiesHud {
     this.exposed = on;
     const el = this.el('zm-exp');
     if (!el) return;
-    if (on && !el.innerHTML) el.innerHTML = `<div class="ic">${SHELL_ICON}</div><div class="tx"><b>IN THE OPEN</b><span>Stay up here and the artillery will find you</span></div>`;
+    // (Owner, 2026-12-18: not as if the guns were after you, and nothing like the barrage's warning.)
+    if (on && !el.innerHTML) el.innerHTML = `<div class="ic">${SHELL_ICON_QUIET}</div><div class="tx"><b>IN THE OPEN</b><span>Shells land up here. You could get caught in them</span></div>`;
     el.hidden = !on || this.overShown;
   }
 
@@ -355,7 +394,7 @@ export class ZombiesHud {
     const draw = () => {
       const left = Math.ceil((until - performance.now()) / 1000);
       if (left <= 0) { el.hidden = true; clearInterval(this.barTimer); return; }
-      el.innerHTML = `<div class="ic">${SHELL_ICON}</div><div class="tx"><b>BARRAGE INCOMING</b><span>Get back in the trenches. Anyone up top in <span class="n">${left}</span> is dead</span></div>`;
+      el.innerHTML = `<div class="hd">${SHELL_ICON}<b>BARRAGE INCOMING</b>${SHELL_ICON}</div><div class="n">${left}</div><span>Get down in the trenches. Anyone up top when it lands is dead</span>`;
       el.hidden = this.overShown;
     };
     draw();
@@ -549,6 +588,8 @@ const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 const SHELL_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="#e0533f" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' +
   '<path d="M14.5 4.5c2.5-1 4.5-.5 5 0s1 2.5 0 5l-7 7-5-5z" fill="rgba(224,83,63,.2)"/><path d="M7.5 11.5l5 5-2 2-5-5z"/>' +
   '<path d="M4 15l-1.5 1.5M6 17.5L4.5 19M8.5 20l-1.5 1.5"/></svg>';
+/** The same shell in warm grey (the quiet warning: in the open). */
+const SHELL_ICON_QUIET = SHELL_ICON.replace(/#e0533f/g, '#cdb79a').replace('224,83,63', '205,183,154');
 /** An exit gate, shut: two posts with the wire frame across. */
 const GATE_SHUT_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="#c9c7c2" stroke-width="1.8" stroke-linecap="round">' +
   '<path d="M4 3v18M20 3v18M4 7h16M7 7l10 10M17 7L7 17M4 17h16"/></svg>';

@@ -261,7 +261,7 @@ export class Game {
    * Zombies: ground fog (owner, round 4). Thicker than the map's, and thickest once your eyes are above ground, so
    * long shots from the surface are hard and you can't see to the end of a trench. Blends as you climb out.
    */
-  private zMarks = Array.from({ length: 16 }, () => ({ x: 0, y: 0, n: 0, kind: 'breach', label: '' }));
+  private zMarks = Array.from({ length: 16 }, () => ({ x: 0, y: 0, n: 0, kind: 'breach', label: '', edge: false, ang: 0 }));
   private zGateMarks = Array.from({ length: 12 }, () => ({ x: 0, y: 0, z: 0, open: false }));
   private zMgMarks = Array.from({ length: 3 }, () => ({ x: 0, y: 0, z: 0, ready: false }));
   /** The machine gun you're on (−1: none), this frame. */
@@ -281,6 +281,37 @@ export class Game {
   private zHoldT = 0;
   private zHoldLatch = false;
   private zMarkPos = new THREE.Vector3();
+  private zMarkCam = new THREE.Vector3();
+  /**
+   * An objective's marker at world point `p` (owner, 2026-12-18: always on screen): over it when you can see it, else
+   * pinned to the edge of the screen on the side it's on, an arrow pointing the way (behind you: the bottom edge).
+   * Fills in m's x, y, edge and ang (the arrow's angle on screen, radians, 0 = right, y down).
+   */
+  private markAt(m: { x: number; y: number; edge: boolean; ang: number }, p: THREE.Vector3) {
+    const cam = this.camera;
+    const v = this.zMarkCam.copy(p).applyMatrix4(cam.matrixWorldInverse); // camera space: x right, y up, looking down −z
+    p.project(cam);
+    const W = innerWidth, H = innerHeight;
+    if (v.z < 0 && Math.abs(p.x) <= 0.92 && Math.abs(p.y) <= 0.88) {
+      m.x = (p.x * 0.5 + 0.5) * W;
+      m.y = (-p.y * 0.5 + 0.5) * H;
+      m.edge = false;
+      return;
+    }
+    // Off screen: the way to it from the middle of the screen (in front: where it projects; behind: its side and height,
+    // turned down so "behind you" reads as the bottom edge).
+    let dx: number, dy: number;
+    if (v.z < 0) { dx = p.x * W; dy = -p.y * H; }
+    else { dx = v.x; dy = -v.y; if (Math.abs(dx) < 1e-3 && dy < 1e-3) dy = 1; if (dy < Math.abs(dx) * 0.35) dy = Math.abs(dx) * 0.35; }
+    const len = Math.hypot(dx, dy) || 1;
+    dx /= len; dy /= len;
+    const hx = W / 2 - 80, hy = H / 2 - 56; // (room for the marker itself)
+    const t = Math.min(Math.abs(dx) > 1e-4 ? hx / Math.abs(dx) : Infinity, Math.abs(dy) > 1e-4 ? hy / Math.abs(dy) : Infinity);
+    m.x = W / 2 + dx * t;
+    m.y = H / 2 + dy * t;
+    m.edge = true;
+    m.ang = Math.atan2(dy, dx);
+  }
   /** Damaged barricades near you (20 m), open ones further (40 m), as HUD markers over them. */
   private breachMarks() {
     const w = this.zworld;
@@ -288,6 +319,7 @@ export class Game {
     const planks = w.breachPlanks;
     let count = 0;
     const cam = this.camera;
+    for (const m of this.zMarks) m.edge = false;
     w.layout.breaches.forEach((br, b) => {
       const n = planks[b] ?? 5;
       if (n >= 5 || count >= this.zMarks.length) return;
@@ -326,11 +358,8 @@ export class Game {
       if (!pos) continue;
       const p = this.zMarkPos.set(pos.x, pos.y + 1.3, pos.z);
       const d = cam.position.distanceTo(p);
-      p.project(cam);
-      if (p.z > 1 || Math.abs(p.x) > 1.1 || Math.abs(p.y) > 1.1) continue;
       const m = this.zMarks[count++]!;
-      m.x = (p.x * 0.5 + 0.5) * innerWidth;
-      m.y = (-p.y * 0.5 + 0.5) * innerHeight;
+      this.markAt(m, p);
       m.n = 0;
       m.kind = 'down';
       m.label = `${(net.roster.get(id)?.name ?? 'DOWN').toUpperCase()} ${Math.round(d)} m`;
@@ -340,45 +369,33 @@ export class Game {
     if (cm && cam.position.z > cm.z && count < this.zMarks.length) {
       const p = this.zMarkPos.set(cm.x, cm.y, cm.z);
       const d = cam.position.distanceTo(p);
-      p.project(cam);
-      if (p.z <= 1 && Math.abs(p.x) <= 1.1 && Math.abs(p.y) <= 1.1) {
-        const m = this.zMarks[count++]!;
-        m.x = (p.x * 0.5 + 0.5) * innerWidth;
-        m.y = (-p.y * 0.5 + 0.5) * innerHeight;
-        m.n = 5;
-        m.kind = 'way';
-        m.label = `NORTH ${Math.round(d)} m`;
-      }
+      const m = this.zMarks[count++]!;
+      this.markAt(m, p);
+      m.n = 5;
+      m.kind = 'way';
+      m.label = `NORTH ${Math.round(d)} m`;
     }
     // The generator, once it can be started: a point of interest from anywhere (owner, 2026-12-16).
     const gm = w.generatorMark;
     if (gm && count < this.zMarks.length) {
       const p = this.zMarkPos.set(gm.x, gm.y, gm.z);
       const d = cam.position.distanceTo(p);
-      p.project(cam);
-      if (p.z <= 1 && Math.abs(p.x) <= 1.1 && Math.abs(p.y) <= 1.1) {
-        const m = this.zMarks[count++]!;
-        m.x = (p.x * 0.5 + 0.5) * innerWidth;
-        m.y = (-p.y * 0.5 + 0.5) * innerHeight;
-        m.n = 5;
-        m.kind = 'power';
-        m.label = `${Math.round(d)} m`;
-      }
+      const m = this.zMarks[count++]!;
+      this.markAt(m, p);
+      m.n = 5;
+      m.kind = 'power';
+      m.label = `${Math.round(d)} m`;
     }
     // The finale's objective: the generator, the telephone, the crater, the helicopter.
     const fm = this.zfinale?.mark();
     if (fm && count < this.zMarks.length) {
       const p = this.zMarkPos.set(fm.x, fm.y, fm.z);
       const d = cam.position.distanceTo(p);
-      p.project(cam);
-      if (p.z <= 1 && Math.abs(p.x) <= 1.1 && Math.abs(p.y) <= 1.1) {
-        const m = this.zMarks[count++]!;
-        m.x = (p.x * 0.5 + 0.5) * innerWidth;
-        m.y = (-p.y * 0.5 + 0.5) * innerHeight;
-        m.n = 5;
-        m.kind = fm.label === 'GENERATOR' || fm.label === 'TELEPHONE' ? 'power' : 'way';
-        m.label = `${fm.label} ${Math.round(d)} m`;
-      }
+      const m = this.zMarks[count++]!;
+      this.markAt(m, p);
+      m.n = 5;
+      m.kind = fm.label === 'GENERATOR' || fm.label === 'TELEPHONE' ? 'power' : 'way';
+      m.label = `${fm.label} ${Math.round(d)} m`;
     }
     // The north's machine guns nobody's on (owner, 2026-12-16): broken (to fix) or ready, within 35 m.
     const nm = w.mgMarks(this.zMgMarks);
@@ -401,15 +418,11 @@ export class Game {
     if (a && count < this.zMarks.length) {
       const p = this.zMarkPos.set(a.x, a.y + 1.6, a.z);
       const d = cam.position.distanceTo(p);
-      p.project(cam);
-      if (p.z <= 1 && Math.abs(p.x) <= 1.1 && Math.abs(p.y) <= 1.1) {
-        const m = this.zMarks[count++]!;
-        m.x = (p.x * 0.5 + 0.5) * innerWidth;
-        m.y = (-p.y * 0.5 + 0.5) * innerHeight;
-        m.n = 5;
-        m.kind = 'supplies';
-        m.label = `${Math.round(d)} m`;
-      }
+      const m = this.zMarks[count++]!;
+      this.markAt(m, p);
+      m.n = 5;
+      m.kind = 'supplies';
+      m.label = `${Math.round(d)} m`;
     }
     this.zhud.setBreachMarks(this.zMarks, count);
   }
@@ -1785,6 +1798,7 @@ export class Game {
       this.breachMarks();
       this.zworld.aimAt(this.camera);
       this.zworld.between = !this.zhud.inWave && (this.zfinale?.stage ?? 0) < FIN_QUIET; // (the finale: the way up is open)
+      this.zworld.setBunkerCrate((this.zfinale?.stage ?? 0) >= FIN_QUIET); // (the bunker's crate: unchained by the telephone)
       // The Crossing: in the gas, the screen goes sick; south of the north door while it comes, the card says go.
       const zw = this.zworld;
       if (zw.fogState !== 0 && this.camera.position.z > zw.fogFront) this.zGas = Math.max(this.zGas, 1.5);

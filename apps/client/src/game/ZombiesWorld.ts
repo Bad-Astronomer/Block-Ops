@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { STIMS, atMedPack, MG_WIRE_GAP, NORTH_FLANKS, NORTH_BRIDGE_BLOCKS, MG, MG_POSTS, mgAt, gateCost, CROSSING, atGenerator, POWER_DEAD, POWER_READY, POWER_ON, GENERATOR, FRONT_BELT, exitGates, groundHeight, useDistance, AIRDROP, BREACH, CRATE, FIRE_STEPS, crateCost, aimedWallBuy, wallGunCentre, MUDLINE, MUDLINE_LIP_WIRE, MUDLINE_LIP_WIRE_BRIDGE, MUDLINE_LIP_WIRE_LOW, MUDLINE_ZOMBIES, RAPIER, USE_RANGE, WEAPONS, addLipWire, addZombieMapPieces, breachToRepair, gateGroups, type BreachDef, type GateDef, type WallBuyDef, type ZombiesLayout } from '@blockops/shared';
+import { STIMS, atMedPack, MG_WIRE_GAP, NORTH_FLANKS, NORTH_BRIDGE_BLOCKS, MG, MG_POSTS, mgAt, gateCost, CROSSING, atGenerator, POWER_DEAD, POWER_READY, POWER_ON, GENERATOR, FRONT_BELT, exitGates, groundHeight, useDistance, AIRDROP, BREACH, CRATE, BUNKER_CRATE, FIRE_STEPS, crateCost, aimedWallBuy, wallGunCentre, MUDLINE, MUDLINE_LIP_WIRE, MUDLINE_LIP_WIRE_BRIDGE, MUDLINE_LIP_WIRE_LOW, MUDLINE_ZOMBIES, RAPIER, USE_RANGE, WEAPONS, addLipWire, addZombieMapPieces, breachToRepair, gateGroups, type BreachDef, type GateDef, type WallBuyDef, type ZombiesLayout } from '@blockops/shared';
 import { WEAPON_MATERIAL, loadWeaponModel } from '../render/WeaponModels.ts';
 import { visualFor } from './WeaponCatalog.ts';
 import { enableFlashlights, pointLights } from '../render/Flashlights.ts';
@@ -232,38 +232,46 @@ export class ZombiesWorld {
     this.group.add(gasFx.group);
     // The fortress front line: a second wire belt out in front of the parapet (solid for players, like the lip wire).
     for (const m of buildWire(FRONT_BELT, new Set(), new Set(), wood, [], MG_GAPS)) this.group.add(m);
-    // The ammo crate: a lidded box against the wall, a pale band so it reads in the dark, and the same soft glow behind.
-    // Built at every spot; only this game's spot is shown (setCrateSpot).
-    const crateMat = new THREE.MeshLambertMaterial({ color: 0x4a4b3c });
-    const band = new THREE.MeshLambertMaterial({ color: 0xb8b2a0 });
+    // The ammo crate (buildAmmoCrate): built at every spot; only this game's spot is shown (setCrateSpot).
     for (const c of this.layout.ammoCrates) {
-      const g = new THREE.Group();
+      const { g } = buildAmmoCrate(false);
       g.position.set(c.p[0], c.p[1], c.p[2]);
       g.rotation.y = c.yaw;
-      g.scale.setScalar(CRATE.scale);
       g.visible = this.crateMeshes.length === this.crateSpot;
       this.crateMeshes.push(g);
-      const box = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.42, 0.36), crateMat);
-      box.position.y = 0.21;
-      const lid = new THREE.Mesh(new THREE.BoxGeometry(0.94, 0.06, 0.4), dark);
-      lid.position.y = 0.45;
-      const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.1, 0.005), band);
-      stripe.position.set(0, 0.24, -0.182);
-      const top = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.3, 0.3), crateMat); // a second box stacked on, offset
-      top.position.set(0.08, 0.63, 0.01);
-      top.rotation.y = 0.12;
-      const glow = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1.1), glowMaterial());
-      glow.rotation.y = Math.PI;
-      glow.position.set(0, 0.55, 0.19);
-      g.add(box, lid, stripe, top, glow);
       this.group.add(g);
     }
+    // The bunker's crate by the rubble (owner, 2026-12-18): chained shut until the telephone gets through.
+    const bc = buildAmmoCrate(true);
+    bc.g.position.set(...BUNKER_CRATE.p);
+    bc.g.rotation.y = BUNKER_CRATE.yaw;
+    this.group.add(bc.g);
+    this.bunkerCrate = bc;
+    // A lantern in the side room off the tunnel where the dead come back on the north side (owner, 2026-12-18), on the
+    // ammo box in its corner.
+    addLantern(this.group, 3.45, -3.42, -10.5, 1.0);
+    const roomGlow = new THREE.Sprite(lampGlowMaterial());
+    roomGlow.scale.setScalar(1.2);
+    roomGlow.position.set(3.45, -3.2, -10.5);
+    this.group.add(roomGlow);
     // Wall-buys: the gun itself hanging on two pegs, clear of the boards and posts on the wall.
     for (const w of this.layout.wallBuys) {
       const g = hangGun(w, dark);
       this.wallGuns.push(g);
       this.group.add(g.holder);
     }
+  }
+
+  private bunkerCrate: AmmoCrate | null = null;
+  /** The bunker's crate is open (the finale from the telephone on: Finale's stage ≥ FIN_QUIET). */
+  bunkerCrateOpen = false;
+  setBunkerCrate(open: boolean) {
+    if (open === this.bunkerCrateOpen) return;
+    this.bunkerCrateOpen = open;
+    const c = this.bunkerCrate;
+    if (!c) return;
+    c.open.visible = open;
+    c.shut.visible = !open;
   }
 
   /** This game's crate spot (from 'zcrate'). */
@@ -429,6 +437,15 @@ export class ZombiesWorld {
     }
     const c = this.layout.ammoCrates[this.crateSpot];
     if (c && Math.abs(c.p[1] - feet.y) <= 1.2 && Math.hypot(c.p[0] - feet.x, c.p[2] - feet.z) < USE_RANGE) {
+      const def = held ? WEAPONS[held] : undefined;
+      if (def?.kind !== 'gun' || def.class === 'pistol') return { key: '', text: 'Hold your main gun to fill it up', ok: false, kind: 'ammo', sub: 'Ammo crate' };
+      if (this.crateFree) return { key: 'Hold E', text: `Fill up the ${def.name}, first one's free`, ok: true, hold: true, kind: 'ammo', sub: 'Ammo crate' };
+      const cost = crateCost(this.layout, held!);
+      return { key: 'Hold E', text: `Fill up the ${def.name}`, cost, ok: points >= cost, hold: true, kind: 'ammo', sub: 'Ammo crate' };
+    }
+    const bc = BUNKER_CRATE.p;
+    if (Math.abs(bc[1] - feet.y) <= 1.2 && Math.hypot(bc[0] - feet.x, bc[2] - feet.z) < USE_RANGE) {
+      if (!this.bunkerCrateOpen) return { key: '', text: 'Chained shut', ok: false, kind: 'ammo', sub: 'Ammo crate' };
       const def = held ? WEAPONS[held] : undefined;
       if (def?.kind !== 'gun' || def.class === 'pistol') return { key: '', text: 'Hold your main gun to fill it up', ok: false, kind: 'ammo', sub: 'Ammo crate' };
       if (this.crateFree) return { key: 'Hold E', text: `Fill up the ${def.name}, first one's free`, ok: true, hold: true, kind: 'ammo', sub: 'Ammo crate' };
@@ -1796,4 +1813,150 @@ function buildMedPack(): { g: THREE.Group; mine: THREE.Object3D } {
   db.box(M.red, 0.06, 0.2, 0.004, -W / 2, 0.04, -0.006);
   db.into(door);
   return { g, mine };
+}
+
+interface AmmoCrate {
+  g: THREE.Group;
+  /** Its lid thrown back, the clips inside, a belt hanging over the front. */
+  open: THREE.Group;
+  /** Its lid shut, two chains round it and a padlock (the bunker's, until the telephone). */
+  shut: THREE.Group;
+}
+
+let CRATE_MATS: Record<string, THREE.MeshLambertMaterial> | null = null;
+
+/**
+ * The ammo crate (owner, 2026-12-18: as good as the rest): a big olive-painted ammunition chest against the wall, its
+ * plank seams and corner battens, iron straps and hinges, rope handles, a stencilled band; the lid thrown back on the
+ * wall side with the rows of brass clips inside and a belt hanging out over the front edge; two steel ammo cans
+ * stacked beside it; a soft glow behind it so it reads in the dark. `locked`: shut, two chains round it and a padlock
+ * (the bunker's, until the telephone: setBunkerCrate). Local: front −z, back (+z) to the wall, scaled by CRATE.scale.
+ */
+function buildAmmoCrate(locked: boolean): AmmoCrate {
+  const M = (CRATE_MATS ??= {
+    wood: new THREE.MeshLambertMaterial({ color: 0x4f5338 }),
+    woodDk: new THREE.MeshLambertMaterial({ color: 0x363929 }),
+    inside: new THREE.MeshLambertMaterial({ color: 0x5c4d35 }),
+    iron: new THREE.MeshLambertMaterial({ color: 0x26272a }),
+    steel: new THREE.MeshLambertMaterial({ color: 0x5d6064 }),
+    brass: new THREE.MeshLambertMaterial({ color: 0xb48c3e, emissive: 0x2c1e06 }),
+    tip: new THREE.MeshLambertMaterial({ color: 0x8e5a32, emissive: 0x1a0c04 }),
+    pale: new THREE.MeshLambertMaterial({ color: 0xc4bda2, emissive: 0x1a1914 }),
+    ink: new THREE.MeshLambertMaterial({ color: 0x2a2a22 }),
+    rope: new THREE.MeshLambertMaterial({ color: 0x8c7a55 }),
+    can: new THREE.MeshLambertMaterial({ color: 0x48523a }),
+    canLt: new THREE.MeshLambertMaterial({ color: 0x5c6748 }),
+    canvas: new THREE.MeshLambertMaterial({ color: 0x7d7154 }),
+  });
+  const g = new THREE.Group();
+  g.scale.setScalar(CRATE.scale);
+  const W = 0.9, H = 0.4, D = 0.36, R = 0.03; // the chest; R: its rim's height over the contents
+  const b = new ModelBuilder();
+  // Skids under it, the body (a shade under the rim so the clips sit inside), plank seams, corner battens.
+  for (const z of [-0.12, 0.12]) b.box(M.woodDk, W - 0.06, 0.035, 0.06, 0, 0.0175, z);
+  b.box(M.wood, W, H - 0.035 - R, D, 0, 0.035 + (H - 0.035 - R) / 2, 0);
+  for (const sx of [-1, 1]) b.box(M.wood, 0.03, R, D, sx * (W / 2 - 0.015), H - R / 2, 0); // the rim
+  for (const sz of [-1, 1]) b.box(M.wood, W, R, 0.03, 0, H - R / 2, sz * (D / 2 - 0.015));
+  for (const y of [0.15, 0.27]) b.box(M.woodDk, W - 0.02, 0.007, 0.004, 0, y, -D / 2 - 0.001); // plank seams
+  for (const y of [0.15, 0.27]) for (const sx of [-1, 1]) b.box(M.woodDk, 0.004, 0.007, D - 0.02, sx * (W / 2 + 0.001), y, 0);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.box(M.woodDk, 0.045, H - 0.03, 0.045, sx * (W / 2 - 0.012), 0.035 + (H - 0.035) / 2, sz * (D / 2 - 0.012));
+  // Iron straps round it, near each end, with nail heads.
+  for (const sx of [-1, 1]) {
+    const x = sx * (W / 2 - 0.13);
+    b.box(M.iron, 0.04, H - 0.03, 0.006, x, 0.035 + (H - 0.035) / 2, -D / 2 - 0.004);
+    for (const y of [0.09, 0.2, 0.31]) b.box(M.steel, 0.012, 0.012, 0.006, x, y, -D / 2 - 0.008);
+  }
+  // Rope handles on the ends, through wooden cleats.
+  for (const sx of [-1, 1]) {
+    for (const z of [-0.09, 0.09]) b.box(M.woodDk, 0.03, 0.05, 0.04, sx * (W / 2 + 0.015), 0.27, z);
+    b.cyl(M.rope, 0.013, 0.013, 0.2, sx * (W / 2 + 0.035), 0.25, 0, 'z', 8);
+  }
+  // The front: a stencilled band with a calibre and a lot number, an arrow mark, and the hasp.
+  b.box(M.pale, 0.42, 0.1, 0.004, -0.05, 0.21, -D / 2 - 0.004);
+  for (let k = 0; k < 6; k++) b.box(M.ink, 0.026, 0.05, 0.003, -0.22 + k * 0.042 + (k > 2 ? 0.03 : 0), 0.225, -D / 2 - 0.0065);
+  b.box(M.ink, 0.28, 0.008, 0.003, -0.05, 0.185, -D / 2 - 0.0065);
+  b.box(M.pale, 0.012, 0.05, 0.004, 0.3, 0.19, -D / 2 - 0.004);
+  b.box(M.pale, 0.03, 0.012, 0.004, 0.3, 0.215, -D / 2 - 0.004, 0, 0, 0.6);
+  b.box(M.pale, 0.03, 0.012, 0.004, 0.3, 0.215, -D / 2 - 0.004, 0, 0, -0.6);
+  b.box(M.iron, 0.05, 0.07, 0.012, 0, H - 0.05, -D / 2 - 0.006);
+  // The hinges at the back.
+  for (const sx of [-1, 1]) b.cyl(M.iron, 0.014, 0.014, 0.08, sx * 0.28, H, D / 2 - 0.005, 'x', 8);
+  // Two steel ammo cans stacked beside it (on the left as you face it), lids, handles, latches, stencils.
+  const can = (x: number, y: number, z: number, ry: number) => {
+    const c = Math.cos(ry), s = Math.sin(ry);
+    const at = (lx: number, lz: number): [number, number] => [x + lx * c + lz * s, z - lx * s + lz * c];
+    b.box(M.can, 0.16, 0.2, 0.3, x, y + 0.1, z, 0, ry, 0);
+    b.box(M.canLt, 0.17, 0.025, 0.31, x, y + 0.2, z, 0, ry, 0);
+    b.box(M.can, 0.165, 0.012, 0.305, x, y + 0.07, z, 0, ry, 0); // a pressed rib
+    const [hx, hz] = at(0, 0);
+    b.box(M.steel, 0.025, 0.018, 0.12, hx, y + 0.225, hz, 0, ry, 0); // the handle
+    const [lx, lz] = at(0, -0.155);
+    b.box(M.iron, 0.03, 0.05, 0.012, lx, y + 0.16, lz, 0, ry, 0); // the latch
+    const [sx2, sz2] = at(0, -0.152);
+    b.box(M.pale, 0.12, 0.03, 0.004, sx2, y + 0.09, sz2, 0, ry, 0);
+  };
+  can(-W / 2 - 0.13, 0, -0.03, 0.08);
+  can(-W / 2 - 0.12, 0.225, -0.01, -0.12);
+  b.into(g);
+  // Open: the lid thrown back against the wall, the inside of it, the rows of clips, a belt out over the front.
+  const open = new THREE.Group();
+  const ob = new ModelBuilder();
+  const lid = new THREE.Group();
+  lid.position.set(0, H, D / 2);
+  lid.rotation.x = 1.85;
+  const lb = new ModelBuilder();
+  lb.box(M.wood, W + 0.02, 0.035, D + 0.02, 0, 0.0175, -D / 2);
+  lb.box(M.inside, W - 0.04, 0.004, D - 0.04, 0, -0.002, -D / 2); // its inside
+  for (const sx of [-1, 1]) lb.box(M.woodDk, 0.05, 0.02, D + 0.02, sx * (W / 2 - 0.12), 0.045, -D / 2); // battens on top
+  lb.box(M.pale, 0.3, 0.004, 0.1, 0, -0.005, -D / 2); // a paper inventory pasted inside
+  for (let k = 0; k < 4; k++) lb.box(M.ink, 0.22, 0.003, 0.006, 0, -0.007, -D / 2 - 0.035 + k * 0.022);
+  lb.into(lid);
+  open.add(lid);
+  ob.box(M.inside, W - 0.06, 0.004, D - 0.06, 0, H - R + 0.002, 0);
+  // Clips of rounds in rows: each a brass block with its five tips.
+  const cy = H - R + 0.004;
+  for (let row = 0; row < 4; row++) {
+    for (let k = 0; k < 9; k++) {
+      if ((row === 1 && k === 3) || (row === 2 && k === 6)) continue; // two taken
+      const x = -W / 2 + 0.08 + k * 0.093, z = -D / 2 + 0.07 + row * 0.072;
+      const tilt = ((row * 7 + k * 3) % 5 - 2) * 0.03;
+      ob.box(M.brass, 0.075, 0.034, 0.016, x, cy + 0.017, z, tilt, 0, 0);
+      ob.box(M.tip, 0.07, 0.014, 0.012, x, cy + 0.04, z, tilt, 0, 0);
+    }
+  }
+  // The belt: a canvas strip with brass rounds, out of the chest and down over its front edge.
+  const belt: [number, number, number, number][] = [];
+  for (let k = 0; k < 5; k++) belt.push([0.18, H + 0.01, -D / 2 + 0.12 - k * 0.03, 0]);
+  for (let k = 0; k < 7; k++) belt.push([0.18, H - 0.01 - k * 0.032, -D / 2 - 0.02, Math.PI / 2]);
+  for (const [x, y, z, rx] of belt) {
+    ob.box(M.canvas, 0.11, 0.008, 0.026, x, y, z, rx, 0, 0);
+    ob.cyl(M.brass, 0.007, 0.007, 0.08, x, y + (rx ? 0 : 0.007), z - (rx ? 0.008 : 0), 'x', 6);
+    ob.box(M.tip, 0.014, 0.012, 0.012, x + 0.045, y + (rx ? 0 : 0.007), z - (rx ? 0.008 : 0));
+  }
+  ob.into(open);
+  g.add(open);
+  // Shut: the lid down, two chains round it (links across the top and down the front), a padlock on the hasp.
+  const shut = new THREE.Group();
+  const sb = new ModelBuilder();
+  sb.box(M.wood, W + 0.02, 0.035, D + 0.02, 0, H + 0.0175, 0);
+  for (const sx of [-1, 1]) sb.box(M.woodDk, 0.05, 0.02, D + 0.02, sx * (W / 2 - 0.12), H + 0.045, 0);
+  for (const cx of [-0.24, 0.24]) {
+    for (let k = 0; k < 7; k++) sb.box(M.steel, 0.026, 0.012, 0.05, cx, H + 0.06, -D / 2 + 0.03 + k * 0.05, 0, k % 2 ? Math.PI / 2 : 0, 0);
+    for (let k = 0; k < 8; k++) sb.box(M.steel, 0.026, 0.05, 0.012, cx, H + 0.02 - k * 0.05, -D / 2 - 0.02, 0, k % 2 ? Math.PI / 2 : 0, 0);
+  }
+  sb.box(M.iron, 0.07, 0.065, 0.03, 0, H - 0.1, -D / 2 - 0.03); // the padlock
+  sb.box(M.steel, 0.012, 0.05, 0.012, -0.022, H - 0.05, -D / 2 - 0.03);
+  sb.box(M.steel, 0.012, 0.05, 0.012, 0.022, H - 0.05, -D / 2 - 0.03);
+  sb.box(M.steel, 0.056, 0.012, 0.012, 0, H - 0.025, -D / 2 - 0.03);
+  sb.box(M.brass, 0.012, 0.02, 0.004, 0, H - 0.105, -D / 2 - 0.046); // its keyhole plate
+  sb.into(shut);
+  g.add(shut);
+  open.visible = !locked;
+  shut.visible = locked;
+  // The soft glow behind it so it reads in the dark.
+  const glow = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1.1), glowMaterial());
+  glow.rotation.y = Math.PI;
+  glow.position.set(-0.1, 0.5, 0.2);
+  g.add(glow);
+  return { g, open, shut };
 }

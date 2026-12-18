@@ -61,6 +61,7 @@ import {
   CHAT_MAX,
   WEAPONS,
   ZOMBIES_START_LOADOUT,
+  NORTH_RESPAWN,
   zombieKit,
   ZOMBIES_SPARE_MAGS,
   ZOMBIES_SOLO,
@@ -1216,8 +1217,9 @@ export class MatchRoom extends Room {
   private respawn(p: ServerPlayer, notify = true): SpawnMsg {
     // Maps with team yards: only this team's spawns. Maps without: any spawn.
     // (Zombies, after the Crossing: everyone comes back on the north side.)
+    // (…in the side room off the tunnel by the bunker's north door: NORTH_RESPAWN, owner 2026-12-18.)
     const side = this.zombies?.crossed ? 1 : p.team;
-    const own = this.map.spawns.filter((sp) => sp.team === undefined || sp.team === side);
+    const own = this.zombies?.crossed ? NORTH_RESPAWN : this.map.spawns.filter((sp) => sp.team === undefined || sp.team === side);
     const pool = own.length ? own : this.map.spawns;
     let best = pool[0]!;
     let bestScore = -Infinity;
@@ -1247,7 +1249,8 @@ export class MatchRoom extends Room {
       if (notify) this.broadcastRoster();
     }
     if (this.zombies) {
-      p.loadoutIds = [ZOMBIES_START_LOADOUT[0], ZOMBIES_START_LOADOUT[1]];
+      // Back with the start kit, but the Twins stay yours if you had them (owner, 2026-12-18).
+      p.loadoutIds = [ZOMBIES_START_LOADOUT[0], this.zombies.crossed && p.loadoutIds[1] === 'twins' ? 'twins' : ZOMBIES_START_LOADOUT[1]];
       p.pendingLoadout = null;
       p.zDowned = false;
       // Tell them they're up (a new game after the line fell: otherwise their client stays crawling, prompts hidden).

@@ -54,6 +54,11 @@ const MAT = {
   crateDk: new THREE.MeshLambertMaterial({ color: 0x46392a }),
   plank: new THREE.MeshLambertMaterial({ color: 0x6a5238 }),
   stencil: new THREE.MeshLambertMaterial({ color: 0x2c2a24 }),
+  oliveLt: new THREE.MeshLambertMaterial({ color: 0x626a48 }),
+  pale: new THREE.MeshLambertMaterial({ color: 0xb4ad94, emissive: 0x141310 }),
+  rubber: new THREE.MeshLambertMaterial({ color: 0x1c1c1b }),
+  rope: new THREE.MeshLambertMaterial({ color: 0x86744f }),
+  iron: new THREE.MeshLambertMaterial({ color: 0x1f2023 }),
 };
 type MatKey = keyof typeof MAT;
 
@@ -77,6 +82,13 @@ class Builder {
   /** A cylinder along z. */
   cyl(mat: MatKey, r: number, len: number, x: number, y: number, z: number, seg = 8) {
     this.add(mat, new THREE.CylinderGeometry(r, r, len, seg).rotateX(Math.PI / 2), x, y, z);
+  }
+  /** A cylinder (or a cone: r0 at the −end, r1 at the +end) along x, y or z. */
+  tube(mat: MatKey, r0: number, r1: number, len: number, x: number, y: number, z: number, axis: 'x' | 'y' | 'z', seg = 10) {
+    const g = new THREE.CylinderGeometry(r1, r0, len, seg); // (CylinderGeometry: radiusTop is the +y end)
+    if (axis === 'z') g.rotateX(Math.PI / 2);
+    else if (axis === 'x') g.rotateZ(-Math.PI / 2);
+    this.add(mat, g, x, y, z);
   }
   /** A box from `a` to `b` (a leg, a strut), `t` thick. */
   strut(mat: MatKey, a: THREE.Vector3, b: THREE.Vector3, t: number) {
@@ -336,11 +348,38 @@ function buildGun(post: MgPostDef): MgParts {
   }
   // A cross brace between the front legs.
   base.strut('steel', new THREE.Vector3(-0.27, foot * 0.6 - 0.05, -0.25), new THREE.Vector3(0.27, foot * 0.6 - 0.05, -0.25), 0.025);
-  // A spare ammo box and the water can for the jacket on the bags beside it.
+  // The legs' clamps (where the slide-out section locks) and a small sandbag weighing down each front foot.
+  for (const [lx, lz] of [[-0.44, -0.4], [0.44, -0.4], [0, 0.5]] as const) {
+    const c = head.clone().lerp(new THREE.Vector3(lx, foot + 0.02, lz), 0.55);
+    base.box('iron', 0.065, 0.05, 0.065, c.x, c.y, c.z);
+    base.box('steelLt', 0.02, 0.02, 0.05, c.x + 0.04, c.y, c.z); // its wing nut
+  }
+  for (const s of [-1, 1]) {
+    base.box('bag', 0.24, 0.07, 0.15, s * 0.44, foot + 0.05, -0.4, 0, s * 0.3, 0);
+    base.box('bagDk', 0.2, 0.03, 0.12, s * 0.44, foot + 0.095, -0.4, 0, s * 0.3, 0);
+  }
+  // The traversing dial round the head: a ring with tick marks, and the clamp lever.
+  base.tube('iron', 0.125, 0.125, 0.02, 0, -0.085, 0, 'y', 16);
+  for (let k = 0; k < 12; k++) {
+    const a = (k / 12) * Math.PI * 2;
+    base.box('pale', 0.006, 0.022, 0.018, Math.sin(a) * 0.126, -0.085, Math.cos(a) * 0.126, 0, a, 0);
+  }
+  base.box('steelLt', 0.02, 0.02, 0.12, 0.13, -0.1, 0.06, 0, 0.5, 0);
+  base.tube('rubber', 0.014, 0.014, 0.04, 0.16, -0.1, 0.12, 'z', 8);
+  // A spare ammo box (a carry handle, a hinged lid, a latch, a stencilled band) and the jacket's water can (a handle
+  // and a spout) on the bags beside it; a rolled-up spare belt on the can.
   base.box('olive', 0.27, 0.17, 0.13, -0.55, foot + 0.085, 0.25, 0, 0.3, 0);
-  base.box('steelLt', 0.03, 0.02, 0.11, -0.55, foot + 0.18, 0.25, 0, 0.3, 0);
+  base.box('oliveLt', 0.28, 0.025, 0.14, -0.55, foot + 0.18, 0.25, 0, 0.3, 0);
+  base.box('steelLt', 0.03, 0.02, 0.11, -0.55, foot + 0.2, 0.25, 0, 0.3, 0);
+  base.box('pale', 0.16, 0.035, 0.004, -0.55 + Math.sin(0.3) * -0.067, foot + 0.1, 0.25 - Math.cos(0.3) * 0.067, 0, 0.3, 0);
+  base.box('iron', 0.025, 0.04, 0.01, -0.55 + Math.sin(0.3) * -0.068, foot + 0.15, 0.25 - Math.cos(0.3) * 0.068, 0, 0.3, 0);
   base.box('olive', 0.18, 0.26, 0.12, 0.5, foot + 0.13, 0.3, 0, -0.2, 0);
+  base.box('oliveLt', 0.19, 0.02, 0.13, 0.5, foot + 0.26, 0.3, 0, -0.2, 0);
+  base.box('olive', 0.19, 0.012, 0.13, 0.5, foot + 0.09, 0.3, 0, -0.2, 0); // a pressed rib round it
   base.cyl('steel', 0.022, 0.05, 0.5, foot + 0.28, 0.3);
+  base.tube('steelLt', 0.012, 0.012, 0.12, 0.5, foot + 0.3, 0.27, 'x', 8); // the handle
+  base.tube('steel', 0.016, 0.01, 0.07, 0.58, foot + 0.21, 0.32, 'x', 8); // the spout
+  base.tube('olive', 0.045, 0.045, 0.06, 0.5, foot + 0.31, 0.33, 'x', 12); // the rolled belt
   base.into(root);
 
   // The gun: it turns (yaw) on the tripod head and tilts (pitch) on its cradle.
@@ -352,27 +391,81 @@ function buildGun(post: MgPostDef): MgParts {
   const tilt = new THREE.Group();
   turn.add(tilt);
   const g = new Builder();
+  // The receiver: a long box with its side plates, rivets in rows, the feed block on the left where the belt goes in,
+  // the fusee spring's case on the left, the crank handle on the right, the hinged top cover.
   g.box('steel', 0.15, 0.17, 0.44, 0, 0.02, 0.06); // receiver
   g.box('steelLt', 0.155, 0.03, 0.4, 0, 0.115, 0.06); // top cover
-  g.box('steelLt', 0.02, 0.05, 0.1, 0.085, 0.03, 0.04); // ejection port, right side
-  g.box('steel', 0.03, 0.03, 0.08, -0.09, 0.06, 0.14); // cocking handle
-  for (const z of [-0.2, -0.68]) g.cyl('steelLt', 0.074, 0.035, 0, 0.02, z, 10); // jacket bands
-  g.cyl('steel', 0.028, 0.14, 0, 0.02, -0.78); // muzzle
-  g.cyl('steelLt', 0.04, 0.05, 0, 0.02, -0.84); // flash cone
-  g.cyl('steelLt', 0.012, 0.06, 0, 0.1, -0.56); // the jacket's filler cap
-  g.box('steelLt', 0.03, 0.06, 0.03, 0, 0.13, -0.66); // front sight
-  g.box('steelLt', 0.05, 0.05, 0.02, 0, 0.15, 0.2); // rear sight
-  // Spade grips at the back, the trigger between them.
-  for (const s of [-1, 1]) g.box('wood', 0.035, 0.12, 0.035, s * 0.07, 0.0, 0.33);
-  g.box('steel', 0.17, 0.03, 0.03, 0, 0.055, 0.31);
-  g.box('steelLt', 0.03, 0.05, 0.02, 0, -0.005, 0.31);
-  // A steel shield with a sighting slot (two plates and a bar across), rivets along its edges.
+  g.tube('iron', 0.016, 0.016, 0.16, 0, 0.115, 0.27, 'x', 8); // its hinge at the back
+  g.box('steelLt', 0.07, 0.012, 0.18, 0, 0.134, 0.04); // a raised rib down the top cover
+  for (const s of [-1, 1]) {
+    g.box('steelLt', 0.008, 0.11, 0.34, s * 0.079, 0.02, 0.07); // the side plate
+    for (let k = 0; k < 6; k++) for (const y of [-0.03, 0.07]) g.box('iron', 0.01, 0.014, 0.014, s * 0.084, y, -0.08 + k * 0.058);
+  }
+  g.box('steelLt', 0.02, 0.05, 0.1, 0.087, 0.03, 0.04); // ejection port, right side
+  g.box('iron', 0.006, 0.035, 0.08, 0.092, 0.03, 0.04); // (its dark mouth)
+  // The crank on the right: a lever along the side, its knob, and the fusee case on the left.
+  g.box('steel', 0.02, 0.03, 0.16, 0.1, 0.07, 0.14, 0.25, 0, 0);
+  g.tube('rubber', 0.018, 0.018, 0.04, 0.12, 0.09, 0.07, 'x', 8);
+  g.box('steelLt', 0.035, 0.06, 0.15, -0.095, -0.02, 0.17);
+  g.box('iron', 0.04, 0.012, 0.15, -0.095, 0.015, 0.17);
+  // The feed block (left, just ahead of the grips' line) with its pawl cover.
+  g.box('steelLt', 0.07, 0.09, 0.09, -0.1, 0.03, 0.03);
+  g.box('iron', 0.05, 0.02, 0.07, -0.1, 0.085, 0.03);
+  // The jacket's front and back caps, its fluted skin (ribs along it), the steam tube out the side, the filler cap.
+  g.tube('steelLt', 0.078, 0.078, 0.04, 0, 0.02, -0.17, 'z', 12);
+  g.tube('steelLt', 0.078, 0.07, 0.05, 0, 0.02, -0.71, 'z', 12);
+  for (let k = 0; k < 8; k++) {
+    const a = (k / 8) * Math.PI * 2 + Math.PI / 8;
+    g.box('steel', 0.012, 0.012, 0.5, Math.sin(a) * 0.069, 0.02 + Math.cos(a) * 0.069, -0.44, 0, 0, -a);
+  }
+  for (const z of [-0.32, -0.56]) g.tube('steelLt', 0.074, 0.074, 0.025, 0, 0.02, z, 'z', 12); // jacket bands
+  g.tube('steelLt', 0.012, 0.012, 0.06, 0, 0.1, -0.56, 'y', 8); // the jacket's filler cap
+  g.tube('steelLt', 0.02, 0.02, 0.02, 0, 0.135, -0.56, 'y', 10);
+  g.tube('steel', 0.012, 0.012, 0.1, -0.08, 0.0, -0.66, 'x', 8); // the steam tube's union
+  g.strut('rubber', new THREE.Vector3(-0.13, 0.0, -0.66), new THREE.Vector3(-0.17, -0.12, -0.6), 0.022);
+  g.strut('rubber', new THREE.Vector3(-0.17, -0.12, -0.6), new THREE.Vector3(-0.19, -0.2, -0.48), 0.022);
+  // The muzzle: a barrel bearing, a coned flash hider, a front sight on a little blade.
+  g.cyl('steel', 0.03, 0.1, 0, 0.02, -0.77);
+  g.tube('steelLt', 0.036, 0.036, 0.02, 0, 0.02, -0.75, 'z', 10);
+  g.tube('steel', 0.03, 0.05, 0.08, 0, 0.02, -0.84, 'z', 10);
+  g.tube('iron', 0.032, 0.032, 0.012, 0, 0.02, -0.876, 'z', 10);
+  g.box('steelLt', 0.012, 0.06, 0.03, 0, 0.12, -0.68); // front sight blade
+  g.box('steelLt', 0.03, 0.02, 0.05, 0, 0.09, -0.68);
+  // The rear sight: a ladder leaf on a hinge, its slide.
+  for (const s of [-1, 1]) g.box('steelLt', 0.008, 0.07, 0.012, s * 0.022, 0.17, 0.2, -0.15, 0, 0);
+  g.box('steelLt', 0.05, 0.012, 0.016, 0, 0.2, 0.196);
+  g.box('iron', 0.06, 0.012, 0.03, 0, 0.138, 0.2);
+  // Spade grips at the back (turned wooden handles, steel caps), the thumb trigger between them, the safety catch.
+  g.box('steel', 0.2, 0.03, 0.035, 0, 0.055, 0.31);
+  g.box('steel', 0.2, 0.025, 0.03, 0, -0.06, 0.31);
+  for (const s of [-1, 1]) {
+    g.tube('wood', 0.02, 0.02, 0.09, s * 0.085, 0.0, 0.33, 'y', 10);
+    for (const y of [0.05, -0.05]) g.tube('steelLt', 0.023, 0.023, 0.012, s * 0.085, y, 0.33, 'y', 10);
+  }
+  g.box('steelLt', 0.05, 0.04, 0.012, 0, 0.0, 0.325, 0.3, 0, 0); // thumb trigger
+  g.box('iron', 0.02, 0.03, 0.02, 0, 0.035, 0.32);
+  // A steel shield: two plates with a sighting slot between them and a bar across, a folded lip along the top, a
+  // chipped paint patch or two, rivets round its edges, and a lower apron.
   for (const s of [-1, 1]) {
     g.box('olive', 0.25, 0.4, 0.015, s * 0.17, 0.0, -0.26);
-    for (const y of [-0.17, 0.17]) g.box('steelLt', 0.018, 0.018, 0.02, s * 0.27, y, -0.265);
+    g.box('olive', 0.25, 0.02, 0.04, s * 0.17, 0.2, -0.272, -0.5, 0, 0); // the top lip, turned forward
+    for (const y of [-0.17, -0.06, 0.06, 0.17]) g.box('steelLt', 0.018, 0.018, 0.02, s * 0.28, y, -0.265);
+    for (const x of [0.08, 0.18]) g.box('steelLt', 0.018, 0.018, 0.02, s * x, 0.18, -0.265);
+    g.box('oliveLt', 0.07, 0.05, 0.003, s * 0.2, 0.08 - s * 0.05, -0.269);
+    g.box('steelLt', 0.012, 0.36, 0.02, s * 0.052, 0.0, -0.262); // the slot's edging
   }
   g.box('olive', 0.6, 0.08, 0.015, 0, -0.16, -0.26);
+  g.box('steelLt', 0.09, 0.02, 0.02, 0, 0.03, -0.262); // the bar across the slot
+  g.box('pale', 0.07, 0.02, 0.003, -0.17, -0.16, -0.269); // a stencilled number on the apron
+  g.box('pale', 0.03, 0.02, 0.003, -0.1, -0.16, -0.269);
+  // The shield's brackets back to the jacket's rear cap.
+  for (const s of [-1, 1]) g.strut('steel', new THREE.Vector3(s * 0.12, -0.08, -0.255), new THREE.Vector3(s * 0.05, -0.02, -0.18), 0.02);
   g.into(tilt);
+  // The elevating screw: from the tripod's back up to the gun's rear (turns with it, so it lives in `turn`).
+  const eb = new Builder();
+  eb.tube('steelLt', 0.014, 0.014, 0.14, 0, -0.1, 0.21, 'y', 8);
+  eb.tube('iron', 0.03, 0.03, 0.03, 0, -0.17, 0.21, 'y', 10);
+  eb.into(turn);
   // The water jacket (its own material: it glows as it heats).
   const jacket = new THREE.MeshLambertMaterial({ color: 0x4a4d40, emissive: 0x000000 });
   const jm = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.068, 0.56, 10).rotateX(Math.PI / 2), jacket);
@@ -380,8 +473,16 @@ function buildGun(post: MgPostDef): MgParts {
   tilt.add(jm);
   // Ammo box on the left and the belt feeding in (shown once it works): brass rounds on a canvas strip.
   const belt: THREE.Object3D[] = [];
-  const box = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.17, 0.27), MAT.olive);
+  const box = new THREE.Group();
   box.position.set(-0.2, -0.08, 0.05);
+  const ab = new Builder();
+  ab.box('olive', 0.13, 0.17, 0.27, 0, 0, 0);
+  ab.box('oliveLt', 0.135, 0.02, 0.275, 0, 0.09, 0); // its lid
+  ab.box('olive', 0.134, 0.012, 0.274, 0, -0.03, 0); // a pressed rib
+  ab.box('steelLt', 0.03, 0.015, 0.1, 0, 0.105, 0); // the carry handle
+  ab.box('iron', 0.012, 0.04, 0.025, -0.068, 0.06, 0.08); // the latch
+  ab.box('pale', 0.003, 0.04, 0.13, -0.067, -0.005, -0.02); // a stencilled band
+  ab.into(box);
   tilt.add(box);
   belt.push(box);
   const links = new THREE.Group();
@@ -488,9 +589,13 @@ function buildEmplacement(post: MgPostDef): THREE.Group {
       b.box(rnd() < 0.5 ? 'crate' : 'plank', cx1 - cx0 - 0.03, sy1 - sy0 - 0.02, sz1 - sz0 - 0.03, cx, cy, cz, 0, (rnd() - 0.5) * 0.04, 0);
       for (const ex of [cx0 + 0.035, cx1 - 0.035]) b.box('crateDk', 0.04, sy1 - sy0, sz1 - sz0, ex, cy, cz);
       b.box('crateDk', cx1 - cx0, 0.035, sz1 - sz0, cx, sy1 - 0.017, cz); // lid
-      b.box('stencil', 0.07, 0.06, 0.006, cx - 0.04, sy1 - 0.12, sz0 - 0.003);
-      b.box('stencil', 0.04, 0.06, 0.006, cx + 0.05, sy1 - 0.12, sz0 - 0.003);
+      b.box('pale', cx1 - cx0 - 0.14, 0.07, 0.004, cx, sy1 - 0.12, sz0 - 0.004); // a stencilled band…
+      b.box('stencil', 0.07, 0.045, 0.006, cx - 0.04, sy1 - 0.12, sz0 - 0.006); // …with its numbers
+      b.box('stencil', 0.04, 0.045, 0.006, cx + 0.05, sy1 - 0.12, sz0 - 0.006);
+      b.box('iron', 0.03, 0.04, 0.012, cx, sy1 - 0.04, sz0 - 0.006); // the hasp
     }
+    // Rope handles on the stack's outer ends.
+    for (const ex of [sx0 - 0.012, sx1 + 0.012]) b.tube('rope', 0.012, 0.012, Math.min(0.2, sz1 - sz0 - 0.1), ex, sy1 - 0.1, (sz0 + sz1) / 2, 'z', 6);
   }
   b.into(g);
   return g;

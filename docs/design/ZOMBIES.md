@@ -880,6 +880,17 @@ Owner, 2026-12-16 (the break and the surface):
     looked wrong to everyone else and to spectators, so the gunner really stands at the gun now.) Tap E
     anywhere on the trench floor behind the gun (2.4 m from the seat) and you're on it; tap E again and you're back down
     on the floor behind it (`MG_POSTS.off`). Downed on it, you drop to the floor behind it, where you can be picked up.
+100. Owner, 2026-12-18 (after a playthrough): **the north's guns and respawns.** The dead come back with the next wave
+    in the side room off the tunnel just outside the bunker's north door (`NORTH_RESPAWN`, a lantern on the ammo box
+    there), keeping the Twins; the cheap SMG (Buzz-5) hangs behind them on that room's far wall. On the north front
+    line's back wall: the R4 Carbine, the BX Bullpup and the Breacher, and only that one shotgun (the Major's fight
+    is at mid range: close in, his slams get you). A second ammo crate in the bunker at the foot of the collapse
+    (`BUNKER_CRATE`), chained shut until the telephone. Objective markers never leave the screen (pinned to its edge
+    with an arrow). The barrage's card is big and clear and looks nothing like the in-the-open line, which is quiet
+    and no longer reads as if the guns were after you; machine gunners don't count as in the open at all (no warning,
+    no shells walked onto them, no dead climbing out round them). After wave X a trickle while the second generator
+    and the telephone wait. When the barrage lands, every straggler below ground goes too (waves VIII to X felt like
+    one long wave).
 71. **No way up during the break.** An exit gate can't be opened between waves ("The way up stays shut between
     waves"); closing one still works. The surface is only ever reached during a wave, under the guns. (Setting a new
     gate in the break is allowed since decision 89.)
