@@ -495,6 +495,11 @@ export class ZombiesClient {
       // Coiling for the lunge (the tell): a snarl.
       v.boss?.act('coil');
       this.say(v, 'growl', null, 90, 0.8);
+    } else if (type === 22) {
+      // The second phase's spin: one full turn with the machete out.
+      v.boss?.act('spin');
+      this.sounds?.majorSlash(v.x, v.y + 2.5, v.zz, this.distTo(v.x, v.y, v.zz), true);
+      this.say(v, VOICE_TYPES[v.kind]?.near ?? 'growl', null, 20);
     } else if (type === 21) {
       // Down from the lunge: the machete into the mud.
       v.boss?.act('chop');

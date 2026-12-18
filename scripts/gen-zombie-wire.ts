@@ -82,9 +82,16 @@ const boxes: number[] = [];
 const r2 = (v: number) => Math.round(v * 100) / 100;
 let length = 0;
 const stepRuns: number[] = [], bridgeRuns: number[] = [];
+/**
+ * The collapse in the bunker's roof (owner, 2026-12-19: no handrail round it; its edges read as a bridge's sides):
+ * nothing along its rim. [x0, z0, x1, z1].
+ */
+const NO_WIRE: [number, number, number, number][] = [[-4.6, -1.6, 4.6, 1.6]];
+const skip = (ax: number, az: number, bx: number, bz: number) => NO_WIRE.some(([x0, z0, x1, z1]) => Math.min(ax, bx) >= x0 && Math.max(ax, bx) <= x1 && Math.min(az, bz) >= z0 && Math.max(az, bz) <= z1);
 for (const r of runs(xEdges)) {
   // Boundary at z = fixed; the ground is on the `side` of it. The wire sits on the ground side, against the edge.
   const z0 = r.side > 0 ? r.fixed : r.fixed - T, z1 = z0 + T;
+  if (skip(r.a0, z0, r.a1, z1)) continue;
   if (r.kind === 1) stepRuns.push(boxes.length / 6);
   if (r.kind === 2) bridgeRuns.push(boxes.length / 6);
   boxes.push(r2(r.a0 - END), r2(r.y), r2(z0), r2(r.a1 + END), r2(r.y + H), r2(z1));
@@ -92,6 +99,7 @@ for (const r of runs(xEdges)) {
 }
 for (const r of runs(zEdges)) {
   const x0 = r.side > 0 ? r.fixed : r.fixed - T, x1 = x0 + T;
+  if (skip(x0, r.a0, x1, r.a1)) continue;
   if (r.kind === 1) stepRuns.push(boxes.length / 6);
   if (r.kind === 2) bridgeRuns.push(boxes.length / 6);
   boxes.push(r2(x0), r2(r.y), r2(r.a0 - END), r2(x1), r2(r.y + H), r2(r.a1 + END));

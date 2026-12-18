@@ -502,8 +502,8 @@ function tickActor(a: Actor, dt: number) {
           if (anim === 'slam' || anim === 'swing' || anim === 'roar') a.boss.act(anim);
           // The second phase's moves (on the machete; 'shed' starts from the mace each time).
           if (anim === 'shed') { a.boss.setWeapon('club'); a.boss.act('shed'); }
-          else if (anim === 'slash' || anim === 'combo' || anim === 'pant' || anim === 'coil') a.boss.setWeapon('machete');
-          if (anim === 'slash' || anim === 'pant') a.boss.act(anim);
+          else if (anim === 'slash' || anim === 'combo' || anim === 'pant' || anim === 'coil' || anim === 'spin') a.boss.setWeapon('machete');
+          if (anim === 'slash' || anim === 'pant' || anim === 'spin') a.boss.act(anim);
           if (anim === 'combo') { const b = a.boss; b.act('slash'); setTimeout(() => b.act('cut'), 1250); setTimeout(() => b.act('cut'), 1700); }
           if (anim === 'coil') {
             const b = a.boss;

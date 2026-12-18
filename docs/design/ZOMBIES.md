@@ -920,6 +920,12 @@ Owner, 2026-12-16 (the break and the surface):
     (2026-12-19, owner: no live lights for anything that stays put. The ammo crate has **one fixed spot each side**,
     the middle of the front line by the middle comm trench, so its light (about the generator lamp's) is baked; both
     crates always stand there, the one in use is this game's.)
+104. Owner, 2026-12-19: **the Major's second phase** slams far less (`MAJOR_P2.rippleEvery` 28 s) and gets a **spin
+    slash**: his blows go slash, combo, spin in turn; the spin (zev 22, sent at the wind-up so clients play it from
+    the start) is a crouched wind-up (the tell), then one full turn with the machete out, `MAJOR_P2.spin` all round
+    him. **No crawlers from wave VI on** (from the machine guns they were just annoying); the finale's mix keeps them.
+    The bunker's crate stands against the rubble's north face, facing the north door; no handrail round the collapse
+    (gen-zombie-wire leaves its rim out).
 71. **No way up during the break.** An exit gate can't be opened between waves ("The way up stays shut between
     waves"); closing one still works. The surface is only ever reached during a wave, under the guns. (Setting a new
     gate in the break is allowed since decision 89.)

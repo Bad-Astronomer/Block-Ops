@@ -393,12 +393,12 @@ export const NORTH_RESPAWN: readonly { p: [number, number, number]; yaw: number 
 ];
 
 /**
- * A second ammo crate in the bunker, against its south wall beside the door, a few steps from the rubble up through the
- * collapse (owner, 2026-12-18): chained
+ * A second ammo crate in the bunker, beside the foot of the rubble up through the collapse, facing north (owner,
+ * 2026-12-18 / 19): chained
  * shut when you first come through, open once the telephone has got through (the way up for the Major's fight). It
  * works like the other crate (the same free fill a wave).
  */
-export const BUNKER_CRATE = { p: [-3.2, -4, 5.42] as [number, number, number], yaw: 0 } as const;
+export const BUNKER_CRATE = { p: [-1.5, -4, -1.36] as [number, number, number], yaw: 0 } as const; // (backed against the north face of the rubble up through the collapse, facing the north door: hard to miss, owner 2026-12-19)
 
 // 'zstate' sends the open gates as a 32-bit mask.
 if (MUDLINE_ZOMBIES.gates.length > 31) throw new Error(`${MUDLINE_ZOMBIES.gates.length} gates: the 'zstate' mask holds 31`);
@@ -943,11 +943,14 @@ export const MAJOR_RIPPLE = { speed: 8, width: 1.6, range: 11, dmg: 30, below: 1
  * (`speed`) and attacks twice as often (`cool`). His blows become a wide `slash` (an arc in front of him) and, every
  * other time, a three-cut `combo` (`gap` s apart) that leaves him catching his breath (`breath` s: the time to punish
  * him). From `lunge.min`-`lunge.max` m away he coils (`tell` s) and leaps at you, cutting down as he lands. The ripple
- * slam stays, rarer (`rippleEvery`). The horde holds off `hordePause` s after the change. Damage per [range m, half arc
- * (rad), hurt]. ('zmajor' [3, slot]: the change; 'zev' 18 combo cut, 19 catching breath, 20 coiling, 21 the landing cut.)
+ * slam stays, much rarer (`rippleEvery`; owner 2026-12-19: fewer slams). Every third blow is a `spin` (owner,
+ * 2026-12-19): one full turn with the machete held out, all round him. The horde holds off `hordePause` s after the
+ * change. Damage per [range m, half arc (rad), hurt]. ('zmajor' [3, slot]: the change; 'zev' 18 combo cut, 19
+ * catching breath, 20 coiling, 21 the landing cut, 22 the spin.)
  */
 export const MAJOR_P2 = {
-  at: 0.5, change: 3.2, speed: 1.3, cool: 0.5, hordePause: 5, rippleEvery: 15,
+  at: 0.5, change: 3.2, speed: 1.3, cool: 0.5, hordePause: 5, rippleEvery: 28,
+  spin: { range: 4.6, dmg: 45 },
   slash: { range: 4.8, half: 1.4, dmg: 55 },
   combo: { gap: 0.45, range: 4.4, half: 1.1, dmg: 25, breath: 2 },
   lunge: { min: 4, max: 9, tell: 0.6, every: 6, range: 3.4, dmg: 50, vy: 5 },

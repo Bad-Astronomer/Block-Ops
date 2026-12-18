@@ -701,7 +701,8 @@ export class ZombieTest {
     h.step(dt);
     for (let e = 0; e < h.evCount; e++) {
       const i = h.evId[e]!, type = h.evType[e];
-      if (type === ZEvent.Swipe) this.host.broadcast('zev', [1, i]);
+      // (The Major's second phase: every third blow is his spin, zev 22, so clients play it from the wind-up.)
+      if (type === ZEvent.Swipe) this.host.broadcast('zev', [i === this.finMajor && this.majorIn === 5 && (this.majorBlows + 1) % 3 === 0 ? 22 : 1, i]);
       else if (type === ZEvent.Lunge) this.host.broadcast('zev', [3, i]);
       else if (type === ZEvent.Hit) {
         const t = this.tgt[h.evArg[e]!];
@@ -1785,11 +1786,14 @@ export class ZombieTest {
   private pickKind(exposedTarget: boolean): string {
     // Hunting someone in the open: twice the sprinters (once they exist).
     if (exposedTarget && this.wave >= 3 && Math.random() < 0.2) return 'sprinter';
+    // No crawlers from wave VI on (the north: owner, 2026-12-19, they're a pain from the machine guns; the finale's
+    // own mix, FIN_MIX, still has them).
+    const ok = (k: string, from: number) => this.wave >= from && !(k === 'crawler' && this.wave >= 6);
     let total = 0;
-    for (const [, w, from] of MIX) if (this.wave >= from) total += w;
+    for (const [k, w, from] of MIX) if (ok(k, from)) total += w;
     let r = Math.random() * total;
     for (const [k, w, from] of MIX) {
-      if (this.wave < from) continue;
+      if (!ok(k, from)) continue;
       if ((r -= w) <= 0) return k;
     }
     return 'shambler';
@@ -2500,11 +2504,13 @@ export class ZombieTest {
     }
   }
 
-  /** The second phase's blow: a wide slash, or (every other time) the first cut of three. */
+  /** The second phase's blows, in turn: a wide slash, the first cut of three, the spin (all round him). */
   private majorSlash(i: number) {
     const P = MAJOR_P2;
     this.majorBlows++;
-    if (this.majorBlows % 2 === 1) this.arcHit(i, P.slash.range, P.slash.half, P.slash.dmg, true);
+    const m = this.majorBlows % 3;
+    if (m === 1) this.arcHit(i, P.slash.range, P.slash.half, P.slash.dmg, true);
+    else if (m === 0) this.arcHit(i, P.spin.range, Math.PI, P.spin.dmg, true);
     else {
       this.arcHit(i, P.combo.range, P.combo.half, P.combo.dmg, true);
       this.comboQ.push({ t: P.combo.gap, k: 2 }, { t: P.combo.gap * 2, k: 3 });
