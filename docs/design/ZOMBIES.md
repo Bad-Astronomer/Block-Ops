@@ -822,6 +822,9 @@ Owner, 2026-12-16 (the break and the surface):
       the collapse.
     - **The quiet cuts to 3, 2, 1 once everyone is up top** (out of the bunker and the trenches): no waiting out 45 s
       by the crater. (`FIN_ALL_UP`, `scripts/zombie-finale-test.ts`)
+    - **The key moments get a title on everyone's screen, like a wave's:** START THE GENERATOR (it opens the bunker
+      doors) once wave 5 and its barrage are over, START THE GENERATOR (it powers the field telephone) once wave 10's
+      are, CALL FOR EXTRACTION once it's running, then COMMS SENT, THE MAJOR and EXTRACTION as before.
 71. **No way up during the break.** An exit gate can't be opened between waves ("The way up stays shut between
     waves"); closing one still works. The surface is only ever reached during a wave, under the guns. (Setting a new
     gate in the break is allowed since decision 89.)

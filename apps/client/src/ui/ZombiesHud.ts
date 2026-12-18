@@ -125,6 +125,16 @@ function roman(n: number): string {
   return s;
 }
 
+/** Titles for the objectives (see onState): 1 the bunker's generator, 3 the north's, 4 the telephone, 5–7 the finale. */
+const OBJECTIVE_BANNERS: Record<number, string> = {
+  1: 'START THE GENERATOR<small>IT OPENS THE BUNKER DOORS</small>',
+  3: 'START THE GENERATOR<small>IT POWERS THE FIELD TELEPHONE</small>',
+  4: 'CALL FOR EXTRACTION<small>CRANK THE FIELD TELEPHONE</small>',
+  5: 'COMMS SENT<small>EXTRACTION IS COMING</small>',
+  6: 'THE MAJOR<small>KILL HIM</small>',
+  7: 'EXTRACTION<small>GET TO THE HELICOPTER</small>',
+};
+
 export class ZombiesHud {
   private root: HTMLDivElement | null = null;
   private wave!: HTMLDivElement;
@@ -162,20 +172,16 @@ export class ZombiesHud {
     this.phase = phase;
     if (wave === 0) this.clearOver();
     this.wave.textContent = roman(wave);
-    // The finale (objectives 3–8): its own cards and banners.
+    // The campaign's key moments get a title like a wave's (owner, 2026-12-18): each generator once it's the objective
+    // (after the wave and its barrage), the call for extraction, then the finale's.
     if (objective !== this.lastObjective) {
-      const banner = objective === 6 ? 'THE MAJOR<small>KILL HIM</small>' : objective === 7 ? 'EXTRACTION<small>GET TO THE HELICOPTER</small>' : objective === 5 ? 'COMMS SENT<small>EXTRACTION IS COMING</small>' : '';
-      if (banner) {
-        this.banner.innerHTML = banner;
-        this.banner.classList.remove('show');
-        void this.banner.offsetWidth;
-        this.banner.classList.add('show');
-      }
+      const banner = OBJECTIVE_BANNERS[objective];
+      if (banner) this.showBanner(banner);
       this.lastObjective = objective;
     }
     if (objective >= 3) {
       const card: Record<number, string> = {
-        3: '<span class="obj">START THE GENERATOR<small>By the command dugout. It powers the field telephone</small></span>',
+        3: '<span class="obj">START THE GENERATOR<small>In the command dugout. It powers the field telephone</small></span>',
         4: '<span class="obj">CRANK THE FIELD TELEPHONE<small>In the command dugout. Call for extraction</small></span>',
         5: `<span class="obj">EXTRACTION IN <b>${left}</b><small>Get up top by the crater</small></span>`,
         6: '<span class="obj">KILL THE MAJOR<small>Air support is on its way</small></span>',
@@ -202,13 +208,18 @@ export class ZombiesHud {
       this.iReady = false;
     }
     if (wave !== this.lastWave && phase === 1) {
-      this.banner.innerHTML = `WAVE ${roman(wave)}<small>THEY'RE COMING</small>`;
-      this.banner.classList.remove('show');
-      void this.banner.offsetWidth; // restart the animation
-      this.banner.classList.add('show');
+      this.showBanner(`WAVE ${roman(wave)}<small>THEY'RE COMING</small>`);
       this.onWave(true);
     }
     this.lastWave = wave;
+  }
+
+  /** The big title in the middle of the screen (a wave, a key moment). */
+  private showBanner(html: string) {
+    this.banner.innerHTML = html;
+    this.banner.classList.remove('show');
+    void this.banner.offsetWidth; // restart the animation
+    this.banner.classList.add('show');
   }
 
   /** 'zpts' [points, change]. */
