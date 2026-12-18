@@ -104,7 +104,22 @@ export class Input {
    * and it only works in element fullscreen. Escape is NOT locked: it still frees the mouse (and leaves fullscreen).
    * Firefox / Safari have no Keyboard Lock: they stay windowed, and the leave-page prompt (main.ts) is the fallback.
    */
-  private goFullscreen() {
+  /**
+   * Fullscreen is worth asking for (Keyboard Lock exists: Chrome / Edge) and we aren't in it. The pause menu's first
+   * button is then FULLSCREEN, not RESUME (owner, 2026-12-18): going fullscreen drops the pointer lock, so one button
+   * doing both often needed a second click to actually resume.
+   */
+  get wantsFullscreen(): boolean {
+    const kb = (navigator as Navigator & { keyboard?: { lock?: unknown } }).keyboard;
+    return !!kb?.lock && !document.fullscreenElement;
+  }
+
+  /** Fullscreen only (the pause menu's FULLSCREEN button): the mouse stays free; RESUME takes it after. */
+  fullscreen(): void {
+    this.goFullscreen(false);
+  }
+
+  private goFullscreen(relock = true) {
     const kb = (navigator as Navigator & { keyboard?: { lock?: (codes?: string[]) => Promise<void> } }).keyboard;
     if (!kb?.lock) return;
     const keys = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'KeyR', 'KeyT', 'KeyN', 'KeyF', 'KeyG', 'KeyB', 'KeyC',
@@ -120,7 +135,7 @@ export class Input {
       .catch(() => {}) // refused: play windowed, nothing else changes
       .finally(() => {
         this.fsSwitching = false;
-        if (this.locked) return;
+        if (this.locked || !relock) return;
         // The switch dropped the lock: take it back (allowed without a click once fullscreen). If the browser
         // says no, fall back to the normal unlocked state, i.e. the pause menu, where one click resumes.
         void this.requestLock().then(() => {

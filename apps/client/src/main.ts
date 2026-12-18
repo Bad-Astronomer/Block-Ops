@@ -290,8 +290,13 @@ const loadoutPanel = new LoadoutPanel({
     const net = game.session;
     return { online: !!net, roomName: net?.roomName ?? '', code: net?.code ?? '', isHost: !!net?.isHost, watching: !!net?.spectating, canWatch: !net?.match?.noWatch };
   },
+  needsFullscreen: () => game.input.wantsFullscreen,
   matchAction: (a) => {
-    if (a === 'resume') loadoutPanel.toggle();
+    // FULLSCREEN first where the browser can (it then reads RESUME), so resuming is always one click.
+    if (a === 'resume') {
+      if (game.input.wantsFullscreen) game.input.fullscreen();
+      else loadoutPanel.toggle();
+    }
     else if (a === 'leave') {
       loadoutPanel.setOpen(false);
       leaveBtn.click();

@@ -63,6 +63,8 @@ export interface LoadoutHost {
   /** Practice: the session card for the MATCH tab instead of a scoreboard. */
   practice(): PracticeInfo | null;
   matchAction(a: 'resume' | 'leave' | 'team' | 'restart' | 'invite' | 'spec'): void;
+  /** The first MATCH button goes fullscreen first (Input.wantsFullscreen), then reads RESUME. */
+  needsFullscreen(): boolean;
   /** The settings form (moved into the SETTINGS tab while it's shown). */
   settingsForm(): HTMLElement;
   /**
@@ -314,6 +316,16 @@ export class LoadoutPanel {
     el.title = on ? 'Online' : 'Offline: no connection to the game server';
   }
 
+  /** MATCH's first button: FULLSCREEN until the game is fullscreen (where the browser can be), then RESUME. */
+  private syncResume() {
+    const b = this.matchView?.querySelector<HTMLElement>('[data-a="resume"]');
+    if (!b) return;
+    const fs = this.host.needsFullscreen();
+    if (b.dataset.fs === String(fs)) return;
+    b.dataset.fs = String(fs);
+    b.innerHTML = fs ? '<b>FULLSCREEN</b><small>Fill the screen, then resume</small>' : '<b>RESUME</b><small>Back into the match</small>';
+  }
+
   /** A count beside a tab's name (HOST: hosted games up), lit while it's above 0; 0 hides it. */
   setTabCount(tab: TabletTab, n: number) {
     const b = this.tabBtns.get(tab);
@@ -389,6 +401,7 @@ export class LoadoutPanel {
       this.res.vote.hidden = tab !== 'vote';
     }
     for (const [t, b] of this.tabBtns) b.classList.toggle('on', t === tab);
+    if (tab === 'match') this.syncResume();
     this.matchView.hidden = tab !== 'match';
     this.settingsView.hidden = tab !== 'settings';
     for (const [t, view] of this.views) view.el.hidden = t !== tab;
@@ -741,6 +754,7 @@ export class LoadoutPanel {
       </div>
       </div>`;
     this.boardEl = this.matchView.querySelector('.tm-board')!;
+    document.addEventListener('fullscreenchange', () => this.syncResume());
     this.matchView.addEventListener('click', (e) => {
       const b = (e.target as HTMLElement).closest<HTMLElement>('[data-a]');
       if (b) this.host.matchAction(b.dataset.a as 'resume' | 'leave' | 'team' | 'restart' | 'invite' | 'spec');
