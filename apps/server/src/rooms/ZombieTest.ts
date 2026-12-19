@@ -676,7 +676,8 @@ export class ZombieTest {
    */
   private hudMsg(): number[] {
     const standing = this.tgt.length;
-    const ready = this.tgt.filter((t) => this.ready.has(t.id)).length;
+    const vote = this.readyVote();
+    const ready = vote.yes;
     if (this.fin >= FIN_QUIET) {
       // The quiet: how many of them are up top (slot 3). The Major's fight: seconds until air support (0: it's here).
       const up = this.tgt.filter((t) => upTopAt(t.x, t.y, t.z)).length;
@@ -684,7 +685,7 @@ export class ZombieTest {
       return [this.wave, this.fin >= FIN_BOSS ? 1 : 0, air, this.fin === FIN_QUIET ? up : ready, standing, this.fin - FIN_QUIET + 5];
     }
     const obj = this.barrageT >= 0 && this.phase === 'break' ? 2 : this.fin === FIN_GEN && this.phase === 'break' ? 3 : this.fin === FIN_PHONE && this.phase === 'break' ? 4 : this.waitingOnGenerator() ? 1 : 0;
-    return [this.wave, this.phase === 'wave' ? 1 : 0, this.phase === 'break' ? Math.max(0, Math.ceil(this.breakT)) : 0, ready, standing, obj];
+    return [this.wave, this.phase === 'wave' ? 1 : 0, this.phase === 'break' ? Math.max(0, Math.ceil(this.breakT)) : 0, ready, vote.all, obj];
   }
 
   private trickleT = 0;
@@ -698,14 +699,21 @@ export class ZombieTest {
     return this.phase === 'break' && (this.power === POWER_READY || this.fin === FIN_GEN || this.fin === FIN_PHONE);
   }
 
-  /** A player pressed F during the break: toggle ready. Everyone standing ready → the next wave in 3 s. */
+  /**
+   * The ready vote (owner, 2026-12-19): everyone in the squad counts, alive or dead; only the living can vote. The dead
+   * are back 3 s into the peace (peaceRespawnT) and vote then, so it can't pass while anyone's still waiting to come back.
+   */
+  private readyVote(): { yes: number; all: number } {
+    const ps = this.host.humans();
+    return { yes: ps.filter((p) => p.alive && this.ready.has(p.id)).length, all: ps.length };
+  }
+
+  /** A player pressed F during the break: toggle ready (the living only). Everyone ready → the next wave in 3 s (tickBreak). */
   setReady(id: number) {
     if (this.phase !== 'break' || this.waitingOnGenerator()) return;
+    if (!this.host.humans().some((p) => p.id === id && p.alive)) return;
     if (this.ready.has(id)) this.ready.delete(id);
     else this.ready.add(id);
-    const ids = this.tgt.map((t) => t.id);
-    const n = ids.filter((i) => this.ready.has(i)).length;
-    if (ids.length && n === ids.length) this.breakT = Math.min(this.breakT, 3); // (counted once the barrage is over)
   }
 
   /** Alive cap (owner, after Z1: doubled from 75–100): 150 solo, +25 per extra player, at most 200. */
@@ -1498,6 +1506,8 @@ export class ZombieTest {
       return;
     }
     if (this.barrageT >= 0) return; // the break starts once the barrage is over (owner, 2026-12-16)
+    const vote = this.readyVote();
+    if (vote.all && vote.yes === vote.all && !this.waitingOnGenerator()) this.breakT = Math.min(this.breakT, 3);
     this.breakT -= dt;
     if (this.breakT <= 0) this.startWave();
   }

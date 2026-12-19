@@ -43,6 +43,8 @@ On `main`, not yet on the playtest server.
 - Zombies: the dead come back in the peace, 3 s after the end-of-wave barrage is over and the exits are shut, instead
   of with the next wave. So after wave V they're back before the generator (no run in front of the gas), and after
   wave X before the second generator, with time to get a gun and the Twins before the Major.
+  The ready vote counts the whole squad, the dead too, but only the living can vote: it can't pass while someone's
+  waiting to come back.
 - Zombies: no clock after the telephone. The bunker's north door shuts behind the squad once everyone is through
   it; the Major comes only once everyone standing is up top, and then the bunker is boarded up and every exit gate
   shuts for good (no sitting out the fight in the trenches). The clock that runs is the one to air support. No more

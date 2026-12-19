@@ -2802,7 +2802,7 @@ export class Game {
     const aim = inp.ads || this.aimToggle;
     // Zombies: G throws your main gun where you're looking (a teammate it reaches catches it).
     if (inp.consumePressed('KeyG') && s.net && this.zworld && live && !this.zDowned && s.weapon.loadout[0]?.kind === 'gun') s.net.sendZThrow();
-    if (inp.consumePressed('KeyF') && s.net && this.zhud.active) {
+    if (inp.consumePressed('KeyF') && s.net && this.zhud.active && live) { // (the dead can't vote: owner, 2026-12-19)
       s.net.sendZReady(); // Zombies: ready during the break
       this.zhud.toggledReady();
     }

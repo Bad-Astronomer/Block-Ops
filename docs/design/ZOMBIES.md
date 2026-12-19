@@ -947,6 +947,8 @@ Owner, 2026-12-16 (the break and the surface):
     exit gates are shut, not when the next wave starts (that stays as a fallback). After wave V they came back 3 s
     before wave VI in the gas's path (or behind a shut bunker door); after wave X not until the Major, with nothing
     but a pistol. Like Killing Floor's (the dead are back for the trader time) rather than CoD Zombies' (next round).
+    **The ready vote** (readyVote): the whole squad counts, alive or dead; only the living vote (F does nothing
+    dead). The dead are back 3 s in and vote then.
 71. **No way up during the break.** An exit gate can't be opened between waves ("The way up stays shut between
     waves"); closing one still works. The surface is only ever reached during a wave, under the guns. (Setting a new
     gate in the break is allowed since decision 89.)
