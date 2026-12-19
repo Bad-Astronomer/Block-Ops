@@ -979,6 +979,13 @@ Owner, 2026-12-16 (the break and the surface):
     `TEAR`: each extra zombie on a barricade shortens the wait between planks (crowd 0.2 solo, 0.35 for two, 0.45
     more), swipes that come too soon are banked, not lost; a Brute's smash locks repairs 1.2 / 2 / 2.5 s
     (zombie-barricade-sim: solo ~8 Shamblers break through one player holding E, two players ~5).
+113. Owner, 2026-12-19: **nests can be torn apart** (`NEST`): a blow at a gunner from in front of their gun lands on the
+    nest (4 blows), and the gun breaks with it (MG.repairCost to fix, nest and all); zombies that hit it keep at it up to
+    12 s after the gunner leaves if they're within 5 m (a focus-only horde target at the gun). Unmanned and untouched,
+    a gun isn't a target. zev 25 [gun, blows left]. **Decoys** (`DECOY`): the barrage's hordes walk at a quarter of
+    their pace and straight on (Horde `lurch`: the way in is shut till it lands), pay a fifth of the points
+    (zombie-decoy-sim: they move a few metres, stay ~20 m from any barricade, all die). **The flanks' look**:
+    `MG_FLANK_RUBBLE` (solid, in the map pieces) on the blocked strips instead of coils. Sims: zombie-nest-sim.
 71. **No way up during the break.** An exit gate can't be opened between waves ("The way up stays shut between
     waves"); closing one still works. The surface is only ever reached during a wave, under the guns. (Setting a new
     gate in the break is allowed since decision 89.)
