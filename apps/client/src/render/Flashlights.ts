@@ -168,8 +168,8 @@ export function enableFlashlights<T extends THREE.Object3D>(root: T, opts: { dee
  */
 class PointLights {
   private flashes: { x: number; y: number; z: number; r: number; g: number; b: number; i: number; radius: number; life: number; age: number }[] = [];
-  private steadies = new Map<string, { x: number; y: number; z: number; r: number; g: number; b: number; i: number; radius: number; seen: boolean }>();
-  private pick: { x: number; y: number; z: number; r: number; g: number; b: number; i: number; radius: number }[] = [];
+  private steadies = new Map<string, { x: number; y: number; z: number; r: number; g: number; b: number; i: number; radius: number; seen: boolean; noVm?: boolean }>();
+  private pick: { x: number; y: number; z: number; r: number; g: number; b: number; i: number; radius: number; noVm?: boolean }[] = [];
 
   /** A light that fades out over `life` seconds (a muzzle flash). */
   flash(x: number, y: number, z: number, color: number, intensity: number, radius: number, life: number) {
@@ -178,12 +178,15 @@ class PointLights {
     this.flashes.push({ x, y, z, r: c.r, g: c.g, b: c.b, i: intensity, radius, life, age: 0 });
   }
 
-  /** A light that stays while it's set every frame (a fire). */
-  steady(key: string, x: number, y: number, z: number, color: number, intensity: number, radius: number) {
+  /**
+   * A light that stays while it's set every frame (a fire). `noVm`: the gun in your hands ignores it (lightAt): light
+   * that really comes from far above in a beam (the helicopter's searchlight), not from all round you.
+   */
+  steady(key: string, x: number, y: number, z: number, color: number, intensity: number, radius: number, noVm = false) {
     const c = tmpColor.setHex(color);
     const s = this.steadies.get(key);
-    if (s) Object.assign(s, { x, y, z, r: c.r, g: c.g, b: c.b, i: intensity, radius, seen: true });
-    else this.steadies.set(key, { x, y, z, r: c.r, g: c.g, b: c.b, i: intensity, radius, seen: true });
+    if (s) Object.assign(s, { x, y, z, r: c.r, g: c.g, b: c.b, i: intensity, radius, seen: true, noVm });
+    else this.steadies.set(key, { x, y, z, r: c.r, g: c.g, b: c.b, i: intensity, radius, seen: true, noVm });
   }
 
   /** Once per frame, after everything has asked for its lights. */
@@ -219,6 +222,7 @@ class PointLights {
   lightAt(x: number, y: number, z: number, out: THREE.Color): THREE.Color {
     out.setRGB(0, 0, 0);
     for (const l of this.pick) {
+      if (l.noVm) continue;
       const d = Math.hypot(l.x - x, l.y - y, l.z - z);
       if (d >= l.radius) continue;
       const t = Math.max(0, Math.min(1, (d - l.radius * 0.45) / (l.radius * 0.55)));

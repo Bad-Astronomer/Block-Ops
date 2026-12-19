@@ -840,7 +840,8 @@ export class Game {
     this.hemi ??= this.scene.children.find((c): c is THREE.HemisphereLight => c instanceof THREE.HemisphereLight) ?? null;
     if (this.hemi) this.hemi.intensity = this.map.ambient.intensity + flash * 1.6;
     const pl = pointLights.lightAt(this.camera.position.x, this.camera.position.y, this.camera.position.z, this.tmpLight);
-    const pk = Math.min(0.9, Math.max(pl.r, pl.g, pl.b) * 0.5);
+    // (At most a modest lift: the world round you is lit far more dimly than this rig, owner 2026-12-19.)
+    const pk = Math.min(0.4, Math.max(pl.r, pl.g, pl.b) * 0.35);
     if (!this.lamps.length && !flash && pk < 0.01) return;
     const p = this.camera.position;
     let r = 0, g = 0, b = 0;

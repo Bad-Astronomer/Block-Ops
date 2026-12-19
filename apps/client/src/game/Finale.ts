@@ -244,8 +244,8 @@ export class Finale {
     s.roll = Math.sin(turn * Math.PI) * -0.12;
     s.tx = s.x; s.ty = groundHeight(s.x, s.z - 8); s.tz = s.z - 8;
     // Lit up for the camera: the cabin's light spilling out of the open doors, and its landing light under the nose.
-    pointLights.steady('heli-cut', s.x, s.y + 1.2, s.z + 0.5, 0xb8c2d6, 3.2, 9);
-    pointLights.steady('heli-cut2', s.x, s.y - 1.5, s.z - 3, 0xe8eeff, 2.2, 8);
+    pointLights.steady('heli-cut', s.x, s.y + 1.2, s.z + 0.5, 0xb8c2d6, 3.2, 9, true);
+    pointLights.steady('heli-cut2', s.x, s.y - 1.5, s.z - 3, 0xe8eeff, 2.2, 8, true);
     if (t > 9) {
       // It's gone. The camera holds on the empty sky (cutCamera) until the results take over.
       this.gone();
@@ -351,7 +351,7 @@ export class Finale {
     h.shaft.scale.set(1, 1, len);
     h.shaftMat.uniforms.uLen!.value = len;
     // A pool of light where it points (with the flashlight term from spot()).
-    pointLights.steady('heli-spot', s.tx, s.ty + 2.2, s.tz, 0xcfdcff, 1.6, 8);
+    pointLights.steady('heli-spot', s.tx, s.ty + 2.2, s.tz, 0xcfdcff, 1.6, 8, true); // (not on the gun in your hands)
     // Nav lights and the beacons.
     const beat = (this.t % 1.2) < 0.12;
     for (const b of h.beacons) (b.material as THREE.SpriteMaterial).opacity = beat ? 1 : 0.05;
