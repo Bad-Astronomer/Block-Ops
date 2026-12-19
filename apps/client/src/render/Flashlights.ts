@@ -168,8 +168,8 @@ export function enableFlashlights<T extends THREE.Object3D>(root: T, opts: { dee
  */
 class PointLights {
   private flashes: { x: number; y: number; z: number; r: number; g: number; b: number; i: number; radius: number; life: number; age: number }[] = [];
-  private steadies = new Map<string, { x: number; y: number; z: number; r: number; g: number; b: number; i: number; radius: number; seen: boolean; noVm?: boolean }>();
-  private pick: { x: number; y: number; z: number; r: number; g: number; b: number; i: number; radius: number; noVm?: boolean }[] = [];
+  private steadies = new Map<string, { x: number; y: number; z: number; r: number; g: number; b: number; i: number; radius: number; seen: boolean; noVm?: boolean; steady?: boolean }>();
+  private pick: { x: number; y: number; z: number; r: number; g: number; b: number; i: number; radius: number; noVm?: boolean; steady?: boolean }[] = [];
 
   /** A light that fades out over `life` seconds (a muzzle flash). */
   flash(x: number, y: number, z: number, color: number, intensity: number, radius: number, life: number) {
@@ -203,6 +203,7 @@ class PointLights {
         continue;
       }
       s.seen = false;
+      s.steady = true;
       this.pick.push(s);
     }
     this.pick.sort((a, b) => b.i - a.i);
@@ -218,11 +219,15 @@ class PointLights {
     }
   }
 
-  /** Light from these at a point (same falloff as the shader, no facing), into `out`. */
-  lightAt(x: number, y: number, z: number, out: THREE.Color): THREE.Color {
+  /**
+   * Light from these at a point (same falloff as the shader, no facing), into `out`. `only`: just the flashes (muzzle
+   * flashes, blasts) or just the steady lights (fires, lanterns).
+   */
+  lightAt(x: number, y: number, z: number, out: THREE.Color, only?: 'flash' | 'steady'): THREE.Color {
     out.setRGB(0, 0, 0);
     for (const l of this.pick) {
       if (l.noVm) continue;
+      if (only && (only === 'steady') !== !!l.steady) continue;
       const d = Math.hypot(l.x - x, l.y - y, l.z - z);
       if (d >= l.radius) continue;
       const t = Math.max(0, Math.min(1, (d - l.radius * 0.45) / (l.radius * 0.55)));

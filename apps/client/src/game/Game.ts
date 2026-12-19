@@ -326,8 +326,11 @@ export class Game {
     let count = 0;
     const cam = this.camera;
     for (const m of this.zMarks) m.edge = false;
+    // After the telephone the barricades, gates and machine guns are no use any more (owner, 2026-12-19): no markers.
+    const done = (this.zfinale?.stage ?? 0) >= FIN_QUIET;
     w.layout.breaches.forEach((br, b) => {
       const n = planks[b] ?? 5;
+      if (done) return;
       if (n >= 5 || count >= this.zMarks.length) return;
       if (w.fogState === 2 && br.z > 0) return; // the south is sealed: its barricades are nothing to you now
       const p = this.zMarkPos.set(br.x, br.y + 1.55, br.z);
@@ -342,7 +345,7 @@ export class Game {
       m.label = '';
     });
     // Exit gates you've set: shut, or open (the horde can walk in).
-    const ng = w.gateMarks(this.zGateMarks);
+    const ng = done ? 0 : w.gateMarks(this.zGateMarks);
     for (let k = 0; k < ng && count < this.zMarks.length; k++) {
       const gm = this.zGateMarks[k]!;
       const p = this.zMarkPos.set(gm.x, gm.y, gm.z);
@@ -404,7 +407,7 @@ export class Game {
       m.label = `${fm.label} ${Math.round(d)} m`;
     }
     // The north's machine guns nobody's on (owner, 2026-12-16): broken (to fix) or ready, within 35 m.
-    const nm = w.mgMarks(this.zMgMarks);
+    const nm = done ? 0 : w.mgMarks(this.zMgMarks);
     for (let k = 0; k < nm && count < this.zMarks.length; k++) {
       const mm = this.zMgMarks[k]!;
       const p = this.zMarkPos.set(mm.x, mm.y, mm.z);
@@ -613,6 +616,8 @@ export class Game {
   /** How bright smoke is on this map with no light nearby: 1 on a bright day map, far less at night. */
   private smokeBase = 1;
   private readonly tmpLight = new THREE.Color();
+  private readonly tmpLight2 = new THREE.Color();
+  private vmLifted = false;
   private hemi: THREE.HemisphereLight | null = null;
   private s: Session | null = null;
 
@@ -889,10 +894,29 @@ export class Game {
     const flash = this.storm?.flash ?? 0;
     this.hemi ??= this.scene.children.find((c): c is THREE.HemisphereLight => c instanceof THREE.HemisphereLight) ?? null;
     if (this.hemi) this.hemi.intensity = this.map.ambient.intensity + flash * 1.6;
-    const pl = pointLights.lightAt(this.camera.position.x, this.camera.position.y, this.camera.position.z, this.tmpLight);
-    // (At most a modest lift: the world round you is lit far more dimly than this rig, owner 2026-12-19.)
-    const pk = Math.min(0.4, Math.max(pl.r, pl.g, pl.b) * 0.35);
-    if (!this.lamps.length && !flash && pk < 0.01) return;
+    // Point lights: flashes (your shots, blasts) light it as before; steady ones (the Major's lantern, fires) only a
+    // little (owner, 2026-12-19: in the Major's fight the gun glowed against the dark round it). The gun's own night
+    // light is very low (~0.1), and a steady light near you lifted it up to 0.4 while most of what you see, further
+    // off, isn't lit by it at all.
+    const cp = this.camera.position;
+    const pf = pointLights.lightAt(cp.x, cp.y, cp.z, this.tmpLight, 'flash');
+    const pfk = Math.min(0.4, Math.max(pf.r, pf.g, pf.b) * 0.35);
+    const fr = pf.r, fg = pf.g, fb = pf.b, fpk = Math.max(fr, fg, fb);
+    const pst = pointLights.lightAt(cp.x, cp.y, cp.z, this.tmpLight, 'steady');
+    const psk = Math.min(0.1, Math.max(pst.r, pst.g, pst.b) * 0.08);
+    const spk = Math.max(pst.r, pst.g, pst.b);
+    const pl = this.tmpLight2.setRGB(
+      (fpk > 0 ? (fr / fpk) * pfk : 0) + (spk > 0 ? (pst.r / spk) * psk : 0),
+      (fpk > 0 ? (fg / fpk) * pfk : 0) + (spk > 0 ? (pst.g / spk) * psk : 0),
+      (fpk > 0 ? (fb / fpk) * pfk : 0) + (spk > 0 ? (pst.b / spk) * psk : 0),
+    );
+    const pk = Math.max(pl.r, pl.g, pl.b);
+    if (!this.lamps.length && !flash && pk < 0.01) {
+      // (Nothing lighting it: back to its plain rig once, not left at the last flash's light.)
+      if (this.vmLifted) { this.vmLifted = false; this.viewmodel.setLight(this.vmSkyBase, this.vmGround, this.vmKey); }
+      return;
+    }
+    this.vmLifted = true;
     const p = this.camera.position;
     let r = 0, g = 0, b = 0;
     for (const l of this.lamps) {
@@ -908,7 +932,7 @@ export class Game {
       r *= cap; g *= cap; b *= cap;
     }
     const fl = flash * 0.7;
-    const ps = pk > 0 ? pk / Math.max(pl.r, pl.g, pl.b) : 0;
+    const ps = pk > 0 ? 1 : 0; // (pl is already the lift)
     this.vmSky.setRGB(this.vmSkyBase.r + r + fl + pl.r * ps, this.vmSkyBase.g + g + fl + pl.g * ps, this.vmSkyBase.b + b + fl * 1.1 + pl.b * ps);
     this.viewmodel.setLight(this.vmSky, this.vmGround, this.vmKey);
   }

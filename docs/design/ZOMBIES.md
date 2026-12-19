@@ -949,6 +949,10 @@ Owner, 2026-12-16 (the break and the surface):
     but a pistol. Like Killing Floor's (the dead are back for the trader time) rather than CoD Zombies' (next round).
     **The ready vote** (readyVote): the whole squad counts, alive or dead; only the living vote (F does nothing
     dead). The dead are back 3 s in and vote then.
+109. Owner, 2026-12-19: **the Crossing holds the clock**: wave VI no longer starts 3 s after the generator (its 30 s
+    lull after the seal had no countdown). The break waits (objective 9, "GET TO THE NORTH SIDE") until the south is
+    sealed, then runs SEAL_LULL with the ready vote, and the dead come back 3 s in. After the telephone the barricade,
+    gate and MG markers go.
 71. **No way up during the break.** An exit gate can't be opened between waves ("The way up stays shut between
     waves"); closing one still works. The surface is only ever reached during a wave, under the guns. (Setting a new
     gate in the break is allowed since decision 89.)

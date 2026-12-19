@@ -1057,9 +1057,10 @@ function hangGun(w: WallBuyDef, wood: THREE.Material): WallGun {
     const def = WEAPONS[w.weapon];
     const kit = def?.kind === 'gun' ? zombieKit(def.slots) : {};
     const k = len / v.length, m = v.mounts;
-    if (kit.optic && m?.optic) void mountOptic(kit.optic, m.optic, k, false, v.attTheme).then((o) => { if (o) gun.add(o.group); });
-    if (kit.underbarrel && m?.underbarrel) void mountGrip(kit.underbarrel, m.underbarrel, k, v.attTheme).then((g) => { if (g) gun.add(g); });
-    if (kit.rail && m?.rail) void mountRail(kit.rail, m.rail, k, v.attTheme).then((r) => { if (r) gun.add(r.group); });
+    // (Lit like the gun, owner 2026-12-19: they looked unlit beside it.)
+    if (kit.optic && m?.optic) void mountOptic(kit.optic, m.optic, k, false, v.attTheme).then((o) => { if (o) gun.add(litAttachment(o.group)); });
+    if (kit.underbarrel && m?.underbarrel) void mountGrip(kit.underbarrel, m.underbarrel, k, v.attTheme).then((g) => { if (g) gun.add(litAttachment(g)); });
+    if (kit.rail && m?.rail) void mountRail(kit.rail, m.rail, k, v.attTheme).then((r) => { if (r) gun.add(litAttachment(r.group)); });
     // Outline: the same gun, back faces only, pushed out along smoothed normals (shown while you aim at it).
     const hull = mergeVertices(new THREE.BufferGeometry().setAttribute('position', wm.geometry.getAttribute('position').clone()), 1e-4);
     hull.computeVertexNormals();
@@ -1255,6 +1256,25 @@ export function selfLitTree(root: THREE.Object3D, k = 0.3) {
   });
 }
 let WALL_GUN_MAT: THREE.Material | null = null;
+const ATT_MATS = new Map<THREE.Material, THREE.Material>();
+/**
+ * A wall gun's attachment lit like the gun (selfLit 0.6): each of its materials swapped for a copy made
+ * once (the attachments in your hands use the same materials, and their own light rig).
+ */
+function litAttachment<T extends THREE.Object3D>(root: T): T {
+  root.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    const swap = (mm: THREE.Material): THREE.Material => {
+      if ((mm as THREE.MeshBasicMaterial).transparent || (mm as THREE.MeshBasicMaterial).isMeshBasicMaterial) return mm; // (lenses, reticles, glow)
+      let c = ATT_MATS.get(mm);
+      if (!c) ATT_MATS.set(mm, (c = selfLit(mm.clone(), 0.6)));
+      return c;
+    };
+    mesh.material = Array.isArray(mesh.material) ? mesh.material.map(swap) : swap(mesh.material);
+  });
+  return root; // (the world group already gives everything under it the flashlights)
+}
 let RACK_BOARD: THREE.MeshLambertMaterial | null = null;
 
 let LAMP_GLOW: THREE.SpriteMaterial | null = null;

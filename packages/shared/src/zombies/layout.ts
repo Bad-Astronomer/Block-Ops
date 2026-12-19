@@ -894,12 +894,12 @@ export const GENERATOR = { box: [2.9, -4, 8.3, 3.9, -2.9, 9.7] as const, lamp: [
 export const POWER_DEAD = 0, POWER_READY = 1, POWER_ON = 2;
 /**
  * The Crossing (owner, 2026-12-16): starting the generator opens both bunker doors and poison gas rolls in over the
- * south, from the back of the Home Trench (z `from`) to the bunker's south door (z `to`) in `time` s; wave 6 starts
- * `waveIn` s after the generator. Anyone south of the gas front takes `dps`. Once everyone is through the south door
- * (z < `through`), or `sealAfter` s have gone by, the south door shuts for good: whoever's still south dies, and the
- * game goes on in the north (respawns, airdrops, the dead's spawns).
+ * south, from the back of the Home Trench (z `from`) to the bunker's south door (z `to`) in `time` s. Anyone south of
+ * the gas front takes `dps`. Once everyone is through the south door (z < `through`), or `sealAfter` s have gone by,
+ * the south door shuts for good: whoever's still south dies, and the game goes on in the north (respawns, airdrops,
+ * the dead's spawns). Wave 6 comes after a break there (owner, 2026-12-19: its clock starts once the south is sealed).
  */
-export const CROSSING = { from: 44, to: 6.9, time: 60, dps: 20, sealAfter: 80, through: 5.9, waveIn: 3 } as const;
+export const CROSSING = { from: 44, to: 6.9, time: 60, dps: 20, sealAfter: 80, through: 5.9 } as const;
 /** Where the gas front is (z) `t` s after it started. */
 export function gasFront(t: number): number {
   return CROSSING.from - (CROSSING.from - CROSSING.to) * Math.min(1, Math.max(0, t) / CROSSING.time);

@@ -40,6 +40,12 @@ plus the unified tablet UI). **v1.5** is reserved for Zombies leaving beta.
 
 On `main`, not yet on the playtest server.
 
+- Zombies: wave VI no longer starts with the gas. The run through the bunker has its own card (GET TO THE NORTH
+  SIDE); once the south is sealed the break's countdown and the ready vote show, and the dead come back in it.
+- Zombies: after the telephone, no more barricade, gate or machine gun markers.
+- Zombies: the wall guns' attachments are lit like the guns. The gun in your hands takes much less light from steady
+  lights near you (the Major's lantern, fires): it glowed against the dark in his fight. Shots and blasts still light
+  it as before.
 - Zombies: the dead come back in the peace, 3 s after the end-of-wave barrage is over and the exits are shut, instead
   of with the next wave. So after wave V they're back before the generator (no run in front of the gas), and after
   wave X before the second generator, with time to get a gun and the Twins before the Major.

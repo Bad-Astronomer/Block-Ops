@@ -684,7 +684,8 @@ export class ZombieTest {
       const air = this.fin === FIN_BOSS && !this.heli ? Math.max(1, Math.ceil(FINALE.heliAfter - this.finT)) : 0;
       return [this.wave, this.fin >= FIN_BOSS ? 1 : 0, air, this.fin === FIN_QUIET ? up : ready, standing, this.fin - FIN_QUIET + 5];
     }
-    const obj = this.barrageT >= 0 && this.phase === 'break' ? 2 : this.fin === FIN_GEN && this.phase === 'break' ? 3 : this.fin === FIN_PHONE && this.phase === 'break' ? 4 : this.waitingOnGenerator() ? 1 : 0;
+    // (9: the Crossing, through the bunker before the gas; the break's clock starts on the other side.)
+    const obj = this.cross === 1 && this.phase === 'break' ? 9 : this.barrageT >= 0 && this.phase === 'break' ? 2 : this.fin === FIN_GEN && this.phase === 'break' ? 3 : this.fin === FIN_PHONE && this.phase === 'break' ? 4 : this.waitingOnGenerator() ? 1 : 0;
     return [this.wave, this.phase === 'wave' ? 1 : 0, this.phase === 'break' ? Math.max(0, Math.ceil(this.breakT)) : 0, ready, vote.all, obj, ...(this.phase === 'break' ? vote.ids : [])];
   }
 
@@ -1234,7 +1235,7 @@ export class ZombieTest {
     this.crossWave = this.wave + 1;
     this.fogSendT = 0;
     this.host.broadcast('zfog', this.fogMsg());
-    if (this.phase === 'break') this.breakT = CROSSING.waveIn;
+    // (The next wave waits for the other side, owner 2026-12-19: the break's clock starts once the south is sealed.)
   }
 
   // ---- the Crossing (owner, 2026-12-16) ------------------------------------------------------------------------------
@@ -1303,8 +1304,13 @@ export class ZombieTest {
       if (h.state[k] === ZState.Free || h.state[k] === ZState.Dead) continue;
       this.damage(k, 99999, false, 0, { x: h.x[k]!, y: h.y[k]! + 1, z: h.z[k]! });
     }
-    // Then a breather before the north's first hordes (owner: SEAL_LULL s to get your bearings).
-    if (this.phase === 'break') this.breakT = Math.max(this.breakT, SEAL_LULL);
+    // Then a breather before the north's first hordes (owner: SEAL_LULL s to get your bearings): the break's clock
+    // and the ready vote, from here (owner, 2026-12-19: it didn't show), and the dead back in it.
+    if (this.phase === 'break') {
+      this.breakT = SEAL_LULL;
+      this.ready.clear();
+      this.peaceRespawnT = PEACE_RESPAWN;
+    }
     else if (this.wave === this.crossWave) this.planWave(this.waveSize(), this.waveT + SEAL_LULL);
     else this.lullUntil = this.waveT + SEAL_LULL;
     // Exit gates left open in the south don't matter any more; shut them so nothing walks about there.
@@ -1492,6 +1498,7 @@ export class ZombieTest {
 
   private tickBreak(dt: number) {
     if (!this.tgt.length) return; // nobody standing: the clock waits
+    if (this.cross === 1) return; // the Crossing: the clock starts on the other side (sealSouth)
     if (this.waitingOnGenerator()) {
       // The next wave waits until someone starts it; if there's no way to it open yet, a few stragglers to earn it with.
       // After wave X, a few the whole time too, while the second generator and the telephone wait (owner, 2026-12-18:
