@@ -1,0 +1,56 @@
+/**
+ * Zombies: a machine gun's nest can be torn apart (owner, 2026-12-19). Offline, the server's own ZombieTest: a gunner
+ * on the east gun (not firing), a few Shamblers put out in front of it. Their blows must land on the nest, not the
+ * gunner, and it must go after NEST.hp of them (the gun broken, the gunner off it). Then again with the gunner
+ * leaving after the first blow: the ones at it must finish it anyway.
+ *   npx tsx scripts/zombie-nest-sim.ts
+ */
+import { MG_POSTS, MUDLINE, ZState, createMapWorld, initPhysics, zombieKindIndex } from '@blockops/shared';
+import { ZombieTest, type ZPlayer } from '../apps/server/src/rooms/ZombieTest.ts';
+
+await initPhysics();
+const DT = 1 / 30, G = MG_POSTS[1]!;
+let fails = 0;
+const check = (ok: boolean, what: string) => { console.log(`${ok ? 'PASS' : 'FAIL'}: ${what}`); if (!ok) fails++; };
+for (const leave of [false, true]) {
+  const world = createMapWorld(MUDLINE);
+  const me = {
+    id: 1, name: 'A', alive: true, body: { feet: { x: G.seat[0], y: G.seat[1], z: G.seat[2] }, move: { crouched: false } },
+    loadoutIds: ['karambit', 'pistol'], yaw: G.yaw, pitch: 0, zUse: false, zUsePrev: false, zUseTap: false,
+    zDowned: false, zBleed: 0, zDownT: 0, zRevive: 0, zReviver: 0, zSelfRevived: false,
+  } as unknown as ZPlayer;
+  let hurt = 0, nestEv = 0, broke = false;
+  const noop = () => {};
+  const z: ZombieTest = new ZombieTest(world, MUDLINE, {
+    targets: () => [{ id: 1, x: me.body.feet.x, y: me.body.feet.y, z: me.body.feet.z }],
+    hurt: () => { hurt++; }, broadcast: (type: string, m: unknown) => { if (type === 'zev' && (m as number[])[0] === 25) nestEv++; },
+    sendTo: noop, humans: () => [me], giveWeapon: noop, refillAmmo: noop, ammoFull: () => true,
+    resupply: noop, revive: noop, bleedOut: noop, respawnDead: noop, endGame: noop, takePrimary: () => null, givePrimary: () => null,
+    heldWeapon: () => null, restart: noop, notice: (t: string) => { if (/torn apart/.test(t)) broke = true; },
+    placeAt: (_id: number, x: number, y: number, zz: number) => { me.body.feet = { x, y, z: zz }; },
+    kitOf: () => ({ ids: ['karambit', 'pistol'], mags: [], reserve: [], board: [0, 0, 0, 0] }), setKit: noop, resume: () => { z.restoreCheckpoint(false); },
+  } as never);
+  z.cheatCheckpoint('north');
+  const zz = z as unknown as { mgs: { ok: boolean; gunner: number; nest: number }[]; horde: import('@blockops/shared').Horde; breakT: number; fin: number };
+  zz.fin = 0;
+  zz.breakT = 9999;
+  zz.mgs[1]!.ok = true;
+  zz.mgs[1]!.gunner = 1;
+  const h = zz.horde;
+  for (let k = 0; k < 4; k++) h.spawn(zombieKindIndex('shambler'), G.seat[0] + (k - 1.5) * 0.8, 0, -17 - k * 0.5, false);
+  let leftAt = -1;
+  for (let s = 0; s < 40 / DT && !broke; s++) {
+    z.tick(DT);
+    if (leave && nestEv > 0 && leftAt < 0) {
+      // Off the gun, down the trench out of their reach.
+      zz.mgs[1]!.gunner = 0;
+      me.body.feet = { x: G.seat[0] - 8, y: -2, z: -26.5 };
+      leftAt = s * DT;
+    }
+  }
+  void ZState;
+  const hurtBefore = hurt;
+  check(broke && !zz.mgs[1]!.ok && zz.mgs[1]!.gunner === 0, `${leave ? 'gunner left after the first blow' : 'gunner stayed'}: the nest went after ${nestEv} blows, the gun broken, nobody on it`);
+  if (!leave) check(hurtBefore === 0, `the blows landed on the nest, not the gunner (gunner hurt ${hurtBefore} times)`);
+}
+process.exit(fails ? 1 : 0);

@@ -40,7 +40,14 @@ plus the unified tablet UI). **v1.5** is reserved for Zombies leaving beta.
 
 On `main`, not yet on the playtest server.
 
-- Zombies: wire along the trench's edge either side of each north machine gun (gaps at the exits): the dead walked along
+- Zombies: a machine gun's nest can be torn apart: the dead that reach a manned gun from in front hit its nest, not the
+  gunner; four blows and it's gone, the gun with it (repaired as before, 750). Ones already at it finish it off even if
+  the gunner leaves, as at a barricade. Nobody's gun is a target unless someone's on it.
+- Zombies: the barrage's decoys shuffle towards the trenches, slowly, never getting near a barricade before the shells
+  land on them all; they pay a fifth of the usual points.
+- Zombies: rubble (sandbags, a fallen beam, broken stakes, a smashed crate, spoil) instead of more coils either side of
+  the north guns; the ground there stays shut to the dead (no slipping between the pieces).
+- Zombies: ground along the trench's edge either side of each north machine gun (gaps at the exits): the dead walked along
   the edge in a single file to the gunner's side, out of the gun's swing, and hit them from there; now they come at it
   from in front. An offline sim (scripts/zombie-mg-funnel-sim.ts) checks both guns: no zombie more than 1.5 s close and
   out of the swing (it was up to 7 s, both guns). Machine gun kills pay 30% of the usual points.

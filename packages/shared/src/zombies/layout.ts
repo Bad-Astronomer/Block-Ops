@@ -163,7 +163,7 @@ export const FIRE_STEPS: readonly (readonly [number, number, number, number, num
 /** Zombies-only solid map pieces (the fire steps) added to a physics world: the server's, the client's, the nav's. */
 export function addZombieMapPieces(world: RAPIER.World): RAPIER.RigidBody {
   const body = world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
-  for (const [x0, y0, z0, x1, y1, z1] of [...FIRE_STEPS, GENERATOR.box, FINALE.gen.box, ...MG_POSTS.flatMap((m) => [m.platform, ...m.steps, m.nest]), ...NORTH_FLANKS, ...NORTH_BRIDGE_BLOCKS]) {
+  for (const [x0, y0, z0, x1, y1, z1] of [...FIRE_STEPS, GENERATOR.box, FINALE.gen.box, ...MG_POSTS.flatMap((m) => [m.platform, ...m.steps, m.nest]), ...NORTH_FLANKS, ...NORTH_BRIDGE_BLOCKS, ...MG_FLANK_RUBBLE.map((r) => r.box)]) {
     world.createCollider(
       RAPIER.ColliderDesc.cuboid((x1 - x0) / 2, (y1 - y0) / 2, (z1 - z0) / 2).setTranslation((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2).setFriction(0).setCollisionGroups(MAP_GROUPS),
       body,
@@ -875,26 +875,40 @@ export const FRONT_BELT: readonly number[] = (() => {
 })();
 
 /**
- * Wire along the lip either side of each north gun (owner, 2026-12-19: the dead walked along the trench's edge to the
- * gunner's side, a single file the gun couldn't swing onto, and hit them from there). The dead can't cross it
- * (`MG_FLANK_BLOCK`, the horde's grid), so they come at the gun from in front, in its swing; the corner barricades
- * still take the rest. Gaps where the north exits come up (x ±8…±10). Checked by scripts/zombie-mg-funnel-sim.ts.
- * Mirrored: [x0, x1] east of the middle, the west's are the same flipped.
+ * Either side of each north gun, along the lip (owner, 2026-12-19: the dead walked along the trench's edge to the
+ * gunner's side, a single file the gun couldn't swing onto, and hit them from there): ground the dead can't cross
+ * (`MG_FLANK_BLOCK`, the horde's grid: no slipping between the pieces), so they come at the gun from in front, in its
+ * swing; the corner barricades still take the rest. Gaps where the north exits come up (x ±8…±10). What you see there
+ * is rubble (`MG_FLANK_RUBBLE`, solid). Checked by scripts/zombie-mg-funnel-sim.ts. Mirrored: [x0, x1] east of the
+ * middle, the west's are the same flipped.
  */
 const MG_FLANK_X: readonly (readonly [number, number])[] = [[4.7, 7.3], [10.7, 11.1], [14.3, 20.3]];
 const MG_FLANK_Z = [-22.4, -19.5] as const;
 export const MG_FLANK_BLOCK: readonly (readonly [number, number, number, number, number, number])[] = [1, -1].flatMap((s) =>
   MG_FLANK_X.map(([a, b]) => [Math.min(s * a, s * b), -1, MG_FLANK_Z[0], Math.max(s * a, s * b), 1, MG_FLANK_Z[1]] as const),
 );
-/** …drawn as two rows of coils across it (solid for players too, like the other wire), on the ground only. */
-export const MG_FLANK_WIRE: readonly number[] = (() => {
-  const out: number[] = [];
-  for (const [x0, , , x1] of MG_FLANK_BLOCK) {
-    if (x1 - x0 < 1) continue;
-    for (const z of [-21.0, -19.85]) wireOnGround([x0 + 0.2, 0, z - 0.15, x1 - 0.2, 2.4, z + 0.15], out);
-  }
-  return out;
-})();
+/**
+ * The rubble on those strips (owner, 2026-12-19: not more coils): sandbag heaps, a fallen beam, broken stakes, a
+ * smashed crate, a mound of spoil; each a solid box [x0, y0, z0, x1, y1, z1] standing on the ground (addZombieMapPieces),
+ * `kind` for how it's drawn, `yaw` for which way it lies. East of the middle; the west's are mirrored.
+ */
+export type RubbleKind = 'bags' | 'beam' | 'post' | 'crate' | 'earth';
+const RUBBLE_EAST: readonly { kind: RubbleKind; x: number; z: number; w: number; h: number; d: number }[] = [
+  { kind: 'bags', x: 5.5, z: -21.3, w: 1.5, h: 0.55, d: 0.9 },
+  { kind: 'beam', x: 6.7, z: -20.1, w: 1.5, h: 0.32, d: 0.32 },
+  { kind: 'post', x: 10.9, z: -20.9, w: 0.3, h: 0.9, d: 0.3 },
+  { kind: 'crate', x: 15.0, z: -21.4, w: 0.85, h: 0.7, d: 0.85 },
+  { kind: 'earth', x: 16.5, z: -20.2, w: 1.7, h: 0.45, d: 1.1 },
+  { kind: 'bags', x: 18.0, z: -21.5, w: 1.5, h: 0.55, d: 0.9 },
+  { kind: 'beam', x: 19.2, z: -20.2, w: 1.8, h: 0.32, d: 0.32 },
+  { kind: 'post', x: 20.0, z: -21.7, w: 0.3, h: 0.85, d: 0.3 },
+];
+export const MG_FLANK_RUBBLE: readonly { kind: RubbleKind; box: readonly [number, number, number, number, number, number]; seed: number }[] = [1, -1].flatMap((s) =>
+  RUBBLE_EAST.map((r, k) => {
+    const x = r.x * s, g = groundHeight(x, r.z);
+    return { kind: r.kind, box: [x - r.w / 2, g - 0.05, r.z - r.d / 2, x + r.w / 2, g + r.h, r.z + r.d / 2] as const, seed: k * 2 + (s > 0 ? 0 : 1) };
+  }),
+);
 
 /** The exit gates' indices in a layout's gate list, in order. */
 export function exitGates(layout: ZombiesLayout): number[] {

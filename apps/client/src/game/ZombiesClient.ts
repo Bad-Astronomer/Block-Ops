@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { FINALE, MAJOR_RIPPLE, ZOMBIE_STATS, ZState, groundHeight, readZSnap, type ZRec } from '@blockops/shared';
+import { FINALE, MAJOR_RIPPLE, MG_POSTS, ZOMBIE_STATS, ZState, groundHeight, readZSnap, type ZRec } from '@blockops/shared';
 import { Zombie, type ZombieKind } from '../render/zombies/Zombie.ts';
 import { MAJOR_ASH_COAT, Major, type MajorSkin } from '../render/zombies/Major.ts';
 import type { Effects } from '../render/Effects.ts';
@@ -435,6 +435,15 @@ export class ZombiesClient {
     if (!Array.isArray(e)) return;
     const [type, slot] = e as [number, number];
     const v = this.views.get(slot);
+    if (type === 25) {
+      // A blow on a machine gun's nest (slot: which gun; e[2]: blows it has left): burlap and earth off its front.
+      const P = MG_POSTS[slot];
+      if (!P) return;
+      const at = this.tmp.set(P.seat[0] - Math.sin(P.yaw) * 0.9, P.feet + 0.2, P.seat[2] - Math.cos(P.yaw) * 0.9); // (in front of it)
+      this.effects.cubeBurst(at, [0x6b5d43, 0x544a36, 0x3a3128, 0x7a6a4c], (e[2] ?? 1) <= 0 ? 1.6 : 0.6);
+      this.sounds?.step(at.x, at.y, at.z, this.distTo(at.x, at.y, at.z), (e[2] ?? 1) <= 0 ? 2.5 : 1);
+      return;
+    }
     if (type === 10) {
       const at = this.tmp.set(e[2]!, e[3]!, e[4]!);
       this.effects.impact(at, UP, 0x4a0c0c, false);

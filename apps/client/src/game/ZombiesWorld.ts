@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { STIMS, atMedPack, MG_WIRE_GAP, MG_FLANK_WIRE, NORTH_FLANKS, NORTH_BRIDGE_BLOCKS, MG, MG_POSTS, mgAt, gateCost, CROSSING, atGenerator, POWER_DEAD, POWER_READY, POWER_ON, GENERATOR, FRONT_BELT, exitGates, groundHeight, useDistance, AIRDROP, BREACH, CRATE, BUNKER_CRATE, FIRE_STEPS, zombieKit, crateCost, aimedWallBuy, wallGunCentre, MUDLINE, MUDLINE_LIP_WIRE, MUDLINE_LIP_WIRE_BRIDGE, MUDLINE_LIP_WIRE_LOW, MUDLINE_ZOMBIES, RAPIER, USE_RANGE, WEAPONS, addLipWire, addZombieMapPieces, breachToRepair, gateGroups, type BreachDef, type GateDef, type WallBuyDef, type ZombiesLayout } from '@blockops/shared';
+import { STIMS, atMedPack, MG_WIRE_GAP, MG_FLANK_RUBBLE, NORTH_FLANKS, NORTH_BRIDGE_BLOCKS, MG, MG_POSTS, mgAt, gateCost, CROSSING, atGenerator, POWER_DEAD, POWER_READY, POWER_ON, GENERATOR, FRONT_BELT, exitGates, groundHeight, useDistance, AIRDROP, BREACH, CRATE, BUNKER_CRATE, FIRE_STEPS, zombieKit, crateCost, aimedWallBuy, wallGunCentre, MUDLINE, MUDLINE_LIP_WIRE, MUDLINE_LIP_WIRE_BRIDGE, MUDLINE_LIP_WIRE_LOW, MUDLINE_ZOMBIES, RAPIER, USE_RANGE, WEAPONS, addLipWire, addZombieMapPieces, breachToRepair, gateGroups, type BreachDef, type GateDef, type WallBuyDef, type ZombiesLayout } from '@blockops/shared';
 import { WEAPON_MATERIAL, loadWeaponModel } from '../render/WeaponModels.ts';
 import { visualFor } from './WeaponCatalog.ts';
 import { enableFlashlights, pointLights } from '../render/Flashlights.ts';
@@ -238,8 +238,8 @@ export class ZombiesWorld {
     this.group.add(gasFx.group);
     // The fortress front line: a second wire belt out in front of the parapet (solid for players, like the lip wire).
     for (const m of buildWire(FRONT_BELT, new Set(), new Set(), wood, [], MG_GAPS)) this.group.add(m);
-    // …and either side of the north guns, where the dead can't get through (MG_FLANK_WIRE).
-    for (const m of buildWire(MG_FLANK_WIRE, new Set(), new Set(), wood, [], MG_GAPS)) this.group.add(m);
+    // …and the rubble either side of the north guns (MG_FLANK_RUBBLE: the dead can't get through there).
+    this.group.add(buildFlankRubble());
     // The ammo crates (buildAmmoCrate): one fixed spot on each front line, both always there (their light is baked);
     // the one in use is this game's spot (setCrateSpot).
     for (const c of this.layout.ammoCrates) {
@@ -286,13 +286,11 @@ export class ZombiesWorld {
     this.world = world;
     this.wireBody = addLipWire(world, MUDLINE_LIP_WIRE);
     this.beltBody = addLipWire(world, FRONT_BELT);
-    this.flankBody = addLipWire(world, MG_FLANK_WIRE);
     this.stepBody = addZombieMapPieces(world);
     this.layout.gates.forEach((_, i) => { if (this.solid(i)) this.addBody(i); });
   }
 
   private beltBody: RAPIER.RigidBody | null = null;
-  private flankBody: RAPIER.RigidBody | null = null;
 
   /** Is gate i solid for players right now? (Exit gates: wired shut, or closed with wire left on it.) */
   private solid(i: number): boolean {
@@ -766,8 +764,6 @@ export class ZombiesWorld {
     this.stepBody = null;
     if (this.beltBody && this.world) this.world.removeRigidBody(this.beltBody);
     this.beltBody = null;
-    if (this.flankBody && this.world) this.world.removeRigidBody(this.flankBody);
-    this.flankBody = null;
     for (let i = 0; i < this.gateBodies.length; i++) {
       const b = this.gateBodies[i];
       if (b && this.world) this.world.removeRigidBody(b);
@@ -1699,6 +1695,60 @@ function buildHeliCrate(): THREE.Group {
   return g;
 }
 let HELI_CRATE_MATS: Record<string, THREE.Material> | null = null;
+
+/**
+ * The rubble either side of the north guns (MG_FLANK_RUBBLE; owner, 2026-12-19: not more wire): low heaps of sandbags,
+ * a fallen beam with a broken-off end, splintered stakes, a smashed ammo crate, a mound of spoil with stones in it. Each
+ * fills its solid box. Merged per material.
+ */
+function buildFlankRubble(): THREE.Group {
+  const g = new THREE.Group();
+  const M = {
+    bag: new THREE.MeshLambertMaterial({ color: 0x6b5d43 }),
+    bagDk: new THREE.MeshLambertMaterial({ color: 0x544a36 }),
+    wood: new THREE.MeshLambertMaterial({ color: 0x4a3c2c }),
+    woodDk: new THREE.MeshLambertMaterial({ color: 0x2f261c }),
+    crate: new THREE.MeshLambertMaterial({ color: 0x4f5338 }),
+    mud: new THREE.MeshLambertMaterial({ color: 0x3a3128, flatShading: true }),
+    stone: new THREE.MeshLambertMaterial({ color: 0x55534e, flatShading: true }),
+  };
+  const b = new ModelBuilder();
+  for (const r of MG_FLANK_RUBBLE) {
+    const [x0, y0, z0, x1, y1, z1] = r.box;
+    const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, w = x1 - x0, h = y1 - y0, d = z1 - z0, y = y0 + 0.05;
+    let seed = r.seed * 7919 + 13;
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    if (r.kind === 'bags') {
+      // Two rows of bags lying along it, a couple more on top, a bit askew.
+      const n = Math.max(2, Math.round(w / 0.52));
+      for (let row = 0; row < 2; row++) for (let k = 0; k < n; k++) {
+        const bx = x0 + (k + 0.5) * (w / n), bz = cz + (row - 0.5) * d * 0.48;
+        b.rbox(rnd() < 0.5 ? M.bag : M.bagDk, w / n - 0.04, 0.24, d * 0.46, 0.06, bx, y + 0.12, bz, 0, (rnd() - 0.5) * 0.25, (rnd() - 0.5) * 0.08);
+      }
+      for (let k = 0; k < n - 1; k++) b.rbox(rnd() < 0.5 ? M.bag : M.bagDk, w / n - 0.06, 0.22, d * 0.44, 0.06, x0 + (k + 1) * (w / n), y + 0.35, cz + (rnd() - 0.5) * 0.15, 0, (rnd() - 0.5) * 0.4, (rnd() - 0.5) * 0.12);
+    } else if (r.kind === 'beam') {
+      // A fallen timber, one end up on a lump of spoil, its far end splintered off.
+      b.box(M.wood, w * 0.92, 0.24, 0.24, cx - w * 0.03, y + 0.16, cz, 0, (rnd() - 0.5) * 0.3, 0.12);
+      b.box(M.woodDk, 0.3, 0.18, 0.2, x1 - 0.12, y + 0.1, cz + 0.08, 0.3, 0.5, -0.4);
+      b.sphere(M.mud, 0.3, x0 + 0.25, y, cz, 1.3, 0.55, 1.1, 5);
+    } else if (r.kind === 'post') {
+      // A splintered stake leaning over, a stub beside it, a bit of wire still round it.
+      b.box(M.woodDk, 0.12, h, 0.12, cx, y + h / 2 - 0.05, cz, (rnd() - 0.5) * 0.4, 0, 0.35);
+      b.box(M.wood, 0.1, 0.35, 0.1, cx + 0.15, y + 0.15, cz - 0.08, 0, 0, -0.2);
+    } else if (r.kind === 'crate') {
+      // A smashed ammo crate on its side: the box, a stove-in lid, a plank off it lying by.
+      b.box(M.crate, w * 0.9, h * 0.85, d * 0.9, cx, y + h * 0.42, cz, 0.05, rnd() * 0.6, 0.08);
+      b.box(M.woodDk, w * 0.95, 0.04, 0.12, cx, y + h * 0.86, cz - d * 0.2, 0.3, 0, 0);
+      b.box(M.crate, 0.9, 0.04, 0.14, cx + w * 0.55, y + 0.03, cz + d * 0.2, 0, 0.8, 0);
+    } else {
+      // A mound of spoil with stones in it.
+      b.sphere(M.mud, 0.5, cx, y, cz, w / 1.0, h / 0.5 * 0.9, d / 1.0, 6);
+      for (let k = 0; k < 3; k++) b.sphere(M.stone, 0.12 + rnd() * 0.08, cx + (rnd() - 0.5) * w * 0.7, y + h * 0.55, cz + (rnd() - 0.5) * d * 0.6, 1, 0.7, 1, 4);
+    }
+  }
+  b.into(g);
+  return g;
+}
 
 let STENCIL: THREE.CanvasTexture | null = null;
 /** "SUPPLIES" sprayed through a stencil (gaps in the letters), with a bar under it. */

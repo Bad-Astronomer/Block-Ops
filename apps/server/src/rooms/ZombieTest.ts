@@ -13,7 +13,7 @@ import { NORTH_SPAWN, MG, MG_POSTS, atMg, mgAt, mgStep, mgCool, mgClampAim, gate
   type ZombiesLayout,
   zombieKindIndex,
   type MapDef,
-  type Vec3, WEAPONS, crateCost, wallGunCentre, aimedWallBuy, PLAYER, ZSNAP_FULL_EVERY, ZSNAP_REC, writeZRec, zsnapWants, MUDLINE_LIP_WIRE, addLipWire, gateGroups, BREACH, ZOMBIES_SOLO, addZombieMapPieces, breachToRepair, zombieNavFor, inFire, type GrenadeArea, AIRDROP, BUY_HOLD, exitGates, useDistance, DEEP_MUD, FRONT_BELT, MG_FLANK_WIRE, MG_FLANK_BLOCK, type ZResults } from '@blockops/shared';
+  type Vec3, WEAPONS, crateCost, wallGunCentre, aimedWallBuy, PLAYER, ZSNAP_FULL_EVERY, ZSNAP_REC, writeZRec, zsnapWants, MUDLINE_LIP_WIRE, addLipWire, gateGroups, BREACH, ZOMBIES_SOLO, addZombieMapPieces, breachToRepair, zombieNavFor, inFire, type GrenadeArea, AIRDROP, BUY_HOLD, exitGates, useDistance, DEEP_MUD, FRONT_BELT, MG_FLANK_BLOCK, type ZResults } from '@blockops/shared';
 
 /**
  * Zombies **test mode** (dev server only, TRD-006): the shared horde engine running for real in a room — waves on
@@ -246,6 +246,17 @@ const BUNCH_R = 3, BUNCHES = 28;
 /** The hordes that climb out for the barrage to land on: how many, of how many each, and how far out (z, our side). */
 const DECOYS = { hordes: 3, each: 8, z: [2, 8] } as const; // (the middle of no-man's-land: 15 m+ from the trench, too far to reach it in 8 s)
 /**
+ * The barrage's decoys (owner, 2026-12-19): they walk for the trenches, but at `speed` of their pace, so they never get
+ * there before the shells land on them; and they pay `points` of the usual if someone shoots them first.
+ */
+const DECOY = { speed: 0.25, points: 0.2 } as const;
+/**
+ * A machine gun's nest can be torn apart (owner, 2026-12-19): the dead that reach a manned gun from in front hit its
+ * nest, not the gunner, `hp` blows and it's gone (the gun with it: repaired for MG.repairCost). Ones that were at it
+ * keep at it for up to `keep` s after the gunner's left, if they're within `near` m, as at a barricade.
+ */
+const NEST = { hp: 4, keep: 12, near: 5 } as const;
+/**
  * Waiting on the generator with no way to it open yet (owner, 2026-12-16): a lone zombie now and then (every `every` s,
  * at most `max` about), so there are points to be had for opening the way.
  */
@@ -371,7 +382,11 @@ export class ZombieTest {
    * The north's machine guns (owner, 2026-12-16; MG_POSTS): repaired yet, who's on it (player id, 0 nobody), its heat.
    * 'zmg' tells everyone (sendMgs).
    */
-  private mgs: (MgHeat & { ok: boolean; gunner: number; yaw: number; pitch: number })[] = MG_POSTS.map(() => ({ ok: false, gunner: 0, heat: 0, over: false, cd: 0, idle: 9, yaw: 0, pitch: 0 }));
+  private mgs: (MgHeat & { ok: boolean; gunner: number; yaw: number; pitch: number; nest: number })[] = MG_POSTS.map(() => ({ ok: false, gunner: 0, heat: 0, over: false, cd: 0, idle: 9, yaw: 0, pitch: 0, nest: NEST.hp }));
+  /** The dead at a gun's nest (NEST): zombie slot → which gun, and when it last hit it. */
+  private nestAt = new Map<number, { k: number; t: number }>();
+  /** The decoys' slots (DECOY: fewer points). */
+  private decoys = new Set<number>();
   private mgKey = '';
   private mgSendT = 0;
   /** Exit gates the barrage shut that someone was standing in: shut as soon as they step out. */
@@ -656,7 +671,9 @@ export class ZombieTest {
     this.guns.clear();
     this.crateUsed.clear();
     this.crateSpot = this.pickCrate(false);
-    for (const m of this.mgs) Object.assign(m, { ok: false, gunner: 0, heat: 0, over: false, cd: 0, idle: 9 });
+    for (const m of this.mgs) Object.assign(m, { ok: false, gunner: 0, heat: 0, over: false, cd: 0, idle: 9, nest: NEST.hp });
+    this.nestAt.clear();
+    this.decoys.clear();
     this.mgKey = '';
     this.gas.length = 0;
     this.majorCallT = 0;
@@ -740,7 +757,7 @@ export class ZombieTest {
     for (let e = 0; e < this.exitIdx.length; e++) this.applyExit(e);
     this.crateSpot = c.crateSpot;
     for (const id of c.crateUsed) this.crateUsed.add(id);
-    c.mgOk.forEach((ok, k) => { if (this.mgs[k]) this.mgs[k]!.ok = ok; });
+    c.mgOk.forEach((ok, k) => { if (this.mgs[k]) { this.mgs[k]!.ok = ok; this.mgs[k]!.nest = NEST.hp; } });
     for (const id of c.medTaken) this.medTaken.add(id);
     // The break: before wave VI (its clock and the vote), or waiting on the second generator.
     this.phase = 'break';
@@ -996,6 +1013,7 @@ export class ZombieTest {
     for (const t of this.tgt) if (t.y > EXPOSED_Y && !this.onGun(t.id)) this.inOpen.push(t);
     h.targets.length = 0;
     for (const t of this.tgt) h.targets.push({ x: t.x, y: t.y, z: t.z, alive: true });
+    this.nestTargetsFor(h);
     for (const t of this.tgt) if (!this.welcomed.has(t.id)) { this.welcomed.add(t.id); this.welcome(t.id); }
 
     if (this.over >= 0) {
@@ -1027,6 +1045,9 @@ export class ZombieTest {
         const t = this.tgt[h.evArg[e]!];
         const kind = ZOMBIE_STATS[h.kind[i]!]!.id;
         const p2 = i === this.finMajor && this.majorIn === 5;
+        // A gun's nest (NEST): a blow at its gunner from in front of it, or at the nest itself, lands on the nest.
+        const nk = t ? this.nestInFront(t.id, i) : this.nestTargets.indexOf(h.evArg[e]!);
+        if (nk >= 0 && !p2 && kind !== 'major') { this.hitNest(nk, i); continue; }
         if (t && !p2) this.host.hurt(t.id, SWIPE_DAMAGE[kind] ?? 35, h.x[i]!, h.z[i]!, true);
         if (p2) this.majorSlash(i);
         else if (kind === 'major') this.majorSlam(i, t?.id ?? -1);
@@ -1082,8 +1103,7 @@ export class ZombieTest {
     for (let i = 0; i < this.layout.gates.length; i++) this.closeGate(i);
     addLipWire(this.world, MUDLINE_LIP_WIRE); // barbed wire along every trench lip (players only; owner, round 4)
     addLipWire(this.world, FRONT_BELT); // and a belt out in front of the front lines (players only; 2026-12-15)
-    // The wire either side of the north guns: the dead can't cross it either (MG_FLANK_BLOCK).
-    addLipWire(this.world, MG_FLANK_WIRE);
+    // Either side of the north guns: ground the dead can't cross (MG_FLANK_BLOCK; the rubble on it is in the map pieces).
     for (const b of MG_FLANK_BLOCK) this.horde.setBlocked(b, true);
     addZombieMapPieces(this.world); // fire steps
   }
@@ -1660,6 +1680,7 @@ export class ZombieTest {
     if (this.pointsOf(p.id) < MG.repairCost) return this.host.sendTo(p.id, 'notice', `You need ${MG.repairCost} points`);
     this.award(p.id, -MG.repairCost);
     m.ok = true;
+    m.nest = NEST.hp; // (its nest built back up too)
     m.heat = 0;
     m.over = false;
     this.host.notice(`${p.name} got a machine gun working`);
@@ -1704,6 +1725,58 @@ export class ZombieTest {
   mgAim(i: number): [number, number] {
     const m = this.mgs[i]!;
     return [m.yaw, m.pitch];
+  }
+
+  /** Where each gun's nest is among the horde's targets this tick (−1: not one). */
+  private nestTargets: number[] = MG_POSTS.map(() => -1);
+
+  /** The gun whose nest a blow at player `id` from zombie `i` lands on: they're its gunner and it's in front. Or −1. */
+  private nestInFront(id: number, i: number): number {
+    const k = this.mgOf(id);
+    if (k < 0 || !this.mgs[k]!.ok) return -1;
+    const P = MG_POSTS[k]!, h = this.horde;
+    const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw);
+    return (h.x[i]! - P.seat[0]) * fx + (h.z[i]! - P.seat[2]) * fz > 0.2 ? k : -1;
+  }
+
+  /** A blow on gun `k`'s nest from zombie `i`: torn apart after NEST.hp, and the gun with it. */
+  private hitNest(k: number, i: number) {
+    const m = this.mgs[k]!;
+    this.nestAt.set(i, { k, t: this.gameT });
+    if (!m.ok) return;
+    m.nest--;
+    this.host.broadcast('zev', [25, k, m.nest]);
+    if (m.nest > 0) return;
+    m.ok = false;
+    m.heat = 0;
+    m.over = false;
+    if (m.gunner) this.dismount(k);
+    for (const [z, a] of this.nestAt) if (a.k === k) { this.nestAt.delete(z); this.horde.focus[z] = -1; }
+    this.host.notice(`The ${MG_POSTS[k]!.p[0] < 0 ? 'west' : 'east'} gun's nest was torn apart`);
+    this.sendMgs(true);
+  }
+
+  /**
+   * The nests the dead are still set on with nobody at the gun (NEST.keep, NEST.near): a target only for them, so they
+   * finish it off, as at a barricade. (Manned, the gunner is the target, and their blows land on the nest anyway.)
+   */
+  private nestTargetsFor(h: Horde) {
+    this.nestTargets.fill(-1);
+    for (const [z, a] of this.nestAt) {
+      const m = this.mgs[a.k]!, P = MG_POSTS[a.k]!;
+      const gone = h.state[z] === ZState.Free || h.state[z] === ZState.Dead;
+      if (gone || !m.ok || this.gameT - a.t > NEST.keep || Math.hypot(h.x[z]! - P.seat[0], h.z[z]! - P.seat[2]) > NEST.near + 2) {
+        this.nestAt.delete(z);
+        if (!gone && h.focus[z]! >= this.tgt.length) h.focus[z] = -1;
+        continue;
+      }
+      if (m.gunner) { if (h.focus[z]! >= this.tgt.length) h.focus[z] = -1; continue; }
+      if (this.nestTargets[a.k]! < 0) {
+        this.nestTargets[a.k] = h.targets.length;
+        h.targets.push({ x: P.seat[0], y: P.seat[1], z: P.seat[2], alive: true, focusOnly: true });
+      }
+      h.focus[z] = this.nestTargets[a.k]!;
+    }
   }
 
   private tickMgs(dt: number) {
@@ -1857,7 +1930,11 @@ export class ZombieTest {
       for (let k = 0; k < DECOYS.each; k++) {
         const a = Math.random() * Math.PI * 2, r = Math.random() * 2.5;
         const m = nav.nodeAt(cx + Math.sin(a) * r, cz + Math.cos(a) * r, nav.py[n]!, 1, 1);
-        if (m >= 0) this.spawnAt('shambler', nav.px[m]!, nav.py[m]!, nav.pz[m]!, true);
+        if (m >= 0 && this.spawnAt('shambler', nav.px[m]!, nav.py[m]!, nav.pz[m]!)) {
+          this.horde.pace(this.lastSpawn, DECOY.speed, 1);
+          this.horde.lurch[this.lastSpawn] = 1; // (the way in's shut till it lands: they shuffle on regardless)
+          this.decoys.add(this.lastSpawn);
+        }
       }
     }
   }
@@ -2306,6 +2383,8 @@ export class ZombieTest {
     const i = this.horde.spawn(zombieKindIndex(kind), x, y, z, kind !== 'major', hold);
     if (i < 0) return false;
     this.lastSpawn = i;
+    this.decoys.delete(i); // (a new one in the slot: not a decoy, not at a nest)
+    this.nestAt.delete(i);
     this.seeds[i] = this.seedSeq++;
     this.deadT[i] = 0;
     this.bestDist[i] = Infinity;
@@ -2418,7 +2497,7 @@ export class ZombieTest {
     h.hp[i]! -= amount;
     if (i === this.finMajor && by) this.threat.set(by.id, (this.threat.get(by.id) ?? 0) + dealt * MAJOR_AGGRO.perDmg);
     this.host.broadcast('zev', [10, i, round(at.x), round(at.y), round(at.z), head ? 1 : 0]);
-    const ptsMul = by?.mg ? MG_POINTS : 1; // (the machine guns pay far less: MG_POINTS)
+    const ptsMul = (by?.mg ? MG_POINTS : 1) * (this.decoys.has(i) ? DECOY.points : 1); // (the guns and the barrage's decoys pay less)
     if (by) this.hitPts.set(by.id, (this.hitPts.get(by.id) ?? 0) + (dealt / HP_PER_POINT) * ptsMul);
     if (h.hp[i]! > 0) return false;
     if (by) {

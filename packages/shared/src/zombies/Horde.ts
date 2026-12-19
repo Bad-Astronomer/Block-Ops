@@ -92,6 +92,8 @@ export interface HordeTarget {
   y: number;
   z: number;
   alive: boolean;
+  /** Only for the zombies sent at it (`focus`): not in the flow field, nobody's nearest (a machine gun's nest). */
+  focusOnly?: boolean;
 }
 
 /** Line of sight between two points (map only). Supplied by the host (Rapier ray); optional. */
@@ -221,6 +223,7 @@ export class Horde {
     this.stuckT = f32(); this.lastX = f32(); this.lastZ = f32(); this.jx = f32(); this.jz = f32(); this.jitterT = f32();
     this.hold = new Uint8Array(cap);
     this.focus = new Int16Array(cap).fill(-1);
+    this.lurch = new Uint8Array(cap);
     this.commitA = new Int32Array(cap).fill(-1);
     this.commitM = new Int32Array(cap);
     this.commitB = new Int16Array(cap);
@@ -252,6 +255,8 @@ export class Horde {
    * nearest (everyone else). Out of sight it walks a path of its own to them (focusPath), not the shared flow field.
    */
   readonly focus: Int16Array;
+  /** No way to anyone: walk straight at them anyway (the barrage's decoys; set by the host), not stand and sway. */
+  readonly lurch: Uint8Array;
   private focusPaths = new Map<number, { nodes: number[]; t: number; goal: number }>();
   /** The barricade a zombie's committed to (COMMIT): the lip node, the node it drops to, the breach; −1: none. */
   private commitA: Int32Array;
@@ -290,6 +295,7 @@ export class Horde {
     this.timer[i] = rise ? RISE_TIME : 0;
     this.hold[i] = hold ? 1 : 0;
     this.focus[i] = -1;
+    this.lurch[i] = 0;
     this.focusPaths.delete(i);
     this.commitA[i] = -1;
     this.x[i] = this.nav.px[k]!; this.y[i] = this.nav.py[k]!; this.z[i] = this.nav.pz[k]!;
@@ -367,7 +373,7 @@ export class Horde {
     for (let g = 0; g < this.goals.length; g++) {
       const tg = this.targets[g];
       let bestK = -1, bestC = Infinity;
-      if (tg && tg.alive) {
+      if (tg && tg.alive && !tg.focusOnly) {
         // Pass 1: walkable nodes on their own level. Pass 2 (only if they're perched somewhere unwalkable — a wall top,
         // a chimney, a crate): the ground anywhere below within reach, so the horde gathers underneath and claws up.
         // Never both: a player on open ground must not pull zombies into a tunnel or trench beneath them.
@@ -501,7 +507,7 @@ export class Horde {
     let best = -1, bestD = Infinity;
     for (let t = 0; t < this.targets.length; t++) {
       const tg = this.targets[t]!;
-      if (!tg.alive) continue;
+      if (!tg.alive || tg.focusOnly) continue;
       const d = Math.hypot(tg.x - this.x[i]!, (tg.y - this.y[i]!) * 2, tg.z - this.z[i]!);
       if (d < bestD) { bestD = d; best = t; }
     }
@@ -700,13 +706,13 @@ export class Horde {
         }
         n = m;
       }
-      if (n === cur && steps === 0 && !fp && this.flow.dist[cur] === Infinity) {
+      if (n === cur && steps === 0 && !fp && this.flow.dist[cur] === Infinity && !this.lurch[i]) {
         // No way to them (closed area): stand and sway.
         this.speed[i] = 0;
         return;
       }
-      gx = nav.px[n]!;
-      gz = nav.pz[n]!;
+      if (this.lurch[i] && this.flow.dist[cur] === Infinity) { gx = tg.x; gz = tg.z; } // (straight at them, as far as the ground goes)
+      else { gx = nav.px[n]!; gz = nav.pz[n]!; }
     }
     // Stuck watch: physically barely moved in 1.5 s while chasing → a short random shove. (Not 'the route isn't getting
     // shorter': that is also true while chasing someone sprinting away, and shoving then made zombies lose ground.)
