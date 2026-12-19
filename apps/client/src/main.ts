@@ -292,7 +292,9 @@ const loadoutPanel = new LoadoutPanel({
   match: () => {
     if (!game.inMatch) return null;
     const net = game.session;
-    return { online: !!net, roomName: net?.roomName ?? '', code: net?.code ?? '', isHost: !!net?.isHost, watching: !!net?.spectating, canWatch: !net?.match?.noWatch };
+    return { online: !!net, roomName: net?.roomName ?? '', code: net?.code ?? '', isHost: !!net?.isHost, watching: !!net?.spectating, canWatch: !net?.match?.noWatch,
+      // Anyone else playing (bots count)? Alone with no bots there's nobody to watch.
+      others: !!net && [...net.roster.values()].some((r) => r.id !== net.myId && !r.spec) };
   },
   needsFullscreen: () => game.input.wantsFullscreen,
   matchAction: (a) => {

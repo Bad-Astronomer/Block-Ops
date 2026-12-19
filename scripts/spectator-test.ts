@@ -162,6 +162,18 @@ lobby.onMessage('-', (id: string) => listed.delete(id));
   await leave(ann, p2, ...ws);
 }
 
+// ---- 3a. alone with no bots: nothing to watch
+{
+  log('== 3a. alone, no bots: SPECTATE refused');
+  const soloRoom = await client.create('match', { ...base, maxPlayers: 4, bots: undefined, playerName: 'Ann' });
+  const ann = wire(soloRoom, 'Ann');
+  await wait(800);
+  ann.room.send('spec');
+  await wait(500);
+  check(ann.spec.length === 0 && ann.notices.some((n) => /nobody else/i.test(n)), `refused: "${ann.notices.at(-1)}"`);
+  await leave(ann);
+}
+
 // ---- 3b. a host watching a game of bots
 {
   log('== 3b. the only person in the room watches the bots');

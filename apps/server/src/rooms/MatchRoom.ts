@@ -903,6 +903,10 @@ export class MatchRoom extends Room {
     if (!p.spec) {
       if (!this.allowWatch) return p.client.send('notice', 'The host turned watching off for this game');
       if (this.watcherCount() >= MAX_WATCHERS) return p.client.send('notice', `${MAX_WATCHERS} people are watching already`);
+      // Nobody else playing (no bots, alone): nothing to watch (owner, 2026-12-19).
+      let others = false;
+      for (const o of this.players.values()) if (o !== p && !o.spec) others = true;
+      if (!others) return p.client.send('notice', "There's nobody else playing to watch");
       this.setSpec(p, true);
       console.log(`[room ${this.roomId}] ${p.name} is watching`);
       return;

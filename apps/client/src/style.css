@@ -1025,6 +1025,7 @@ select.dd-native { position: absolute; width: 1px; height: 1px; opacity: 0; poin
 .tm-btn.small { padding: 8px 12px; margin-top: 6px; }
 .tm-btn.small b { font-size: 13px; }
 .tm-btn[hidden] { display: none; }
+.tm-btn:disabled, .tm-btn:disabled:hover { opacity: 0.45; cursor: default; transform: none; border-color: var(--line); background: rgba(255, 255, 255, 0.04); }
 .tm-room { display: grid; gap: 4px; align-content: start; padding: 14px 16px; border: 2px solid var(--line); border-radius: 6px; background: rgba(0, 0, 0, 0.18); }
 .tm-room[hidden] { display: none; }
 .tm-room b { font-size: 18px; margin-bottom: 8px; }

@@ -102,6 +102,8 @@ export interface MatchTabInfo {
   watching?: boolean;
   /** The host allows watching. */
   canWatch?: boolean;
+  /** Someone else is playing (a bot counts): otherwise SPECTATE is greyed out. */
+  others?: boolean;
 }
 export type TabletTab = 'results' | 'vote' | 'play' | 'host' | 'match' | 'loadout' | 'character' | 'settings' | 'help';
 
@@ -517,7 +519,9 @@ export class LoadoutPanel {
     const spec = v.querySelector<HTMLElement>('[data-a="spec"]')!;
     spec.hidden = !m.online || (!m.watching && !m.canWatch);
     spec.querySelector('b')!.textContent = m.watching ? 'JOIN GAME' : 'SPECTATE';
-    spec.querySelector('small')!.textContent = m.watching ? 'Play, if there is a free slot' : 'Watch without playing';
+    const alone = !m.watching && !m.others;
+    (spec as HTMLButtonElement).disabled = alone;
+    spec.querySelector('small')!.textContent = m.watching ? 'Play, if there is a free slot' : alone ? 'Nobody else is playing' : 'Watch without playing';
     v.querySelector<HTMLElement>('[data-a="restart"]')!.hidden = !m.online || !m.isHost;
     v.querySelector('[data-a="leave"] b')!.textContent = m.online ? 'LEAVE ROOM' : 'BACK TO MENU';
     this.syncResume(); // (watching: RESUME, not FULLSCREEN)
