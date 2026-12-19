@@ -937,6 +937,12 @@ Owner, 2026-12-16 (the break and the surface):
     open hole. **The helicopter's ammo drop** (`FINALE.heliDrop`): once, 8 s into the second phase (circling), a crate
     falls free from its door onto firm ground under it, at least 7 m from the Major. Ammo for everyone, nothing else;
     its own model and marker. 'zair' 5 / 6.
+107. Owner, 2026-12-19: **no clock after the telephone** (FINALE.quiet is gone). The quiet lasts until everyone standing
+    is up top, like the generator at wave V waits for someone (an AFK player holds the squad up; accepted). The
+    bunker's north door shuts behind them once they're all through it. Everyone up top: the bunker is boarded up
+    (north door, collapse) and every exit gate shuts and can't be opened again, so nobody sits the fight out in the
+    trenches; then the Major, and the HUD counts down to air support (`heliAfter`). The finale's bunker gas is gone
+    (owner: why gas them after a distress call). The dead come back by the landing spot (`finaleSpawns`).
 71. **No way up during the break.** An exit gate can't be opened between waves ("The way up stays shut between
     waves"); closing one still works. The surface is only ever reached during a wave, under the guns. (Setting a new
     gate in the break is allowed since decision 89.)

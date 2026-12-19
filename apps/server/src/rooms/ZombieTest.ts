@@ -122,13 +122,6 @@ const FIN_RATE = 2.5, FIN_TRICKLE = 0.6;
  * `fill` of the cap.
  */
 const FIN_CHURN = { after: 20, low: 0.4, rate: 1.6, fill: 0.75 } as const;
-/** The quiet's countdown drops to this once everyone is up top (s). */
-const FIN_ALL_UP = 3;
-/** Hurt a second down in the bunker during the Major's fight (the gas getting in), and where the bunker is. */
-const BUNKER_GAS_DPS = 12;
-function inBunker(x: number, y: number, z: number): boolean {
-  return y < -1.7 && Math.abs(x) < 7 && Math.abs(z) < 7;
-}
 /** The finale's dead alive at once: this many solo, more per extra player (owner, 2026-12-18: far fewer than a wave). */
 const FIN_CAP = 45, FIN_CAP_PER = 15;
 /**
@@ -271,9 +264,7 @@ export class ZombieTest {
   private northShut = false;
   /** The finale: the bunker shut for good (north door and the collapse) once everyone's up top. */
   private bunkerShut = false;
-  private bunkerGasT = 0;
   /** Who's been told the gas is getting into the bunker (once each). */
-  private bunkerWarned = new Set<number>();
   private gasT = 0;
   private fogSendT = 0;
   private fogHurtT = 0;
@@ -284,6 +275,15 @@ export class ZombieTest {
   /** The fight has moved north (respawns, airdrops, the barrage's shells). */
   get crossed(): boolean {
     return this.cross === 2;
+  }
+  /**
+   * Where the dead come back in the Major's fight (MatchRoom.respawn): up top round the landing spot (the bunker's
+   * boarded up and the exits shut, so not the side room by its north door). Null: the usual.
+   */
+  get finaleSpawns(): { p: [number, number, number]; yaw: number }[] | null {
+    if (this.fin < FIN_BOSS || this.fin >= FIN_WON) return null;
+    const [lx, lz] = FINALE.land;
+    return [[-2.5, -1.5], [2.5, -1.5], [-2.5, 1.5], [2.5, 1.5]].map(([dx, dz]) => ({ p: [lx + dx!, groundHeight(lx + dx!, lz + dz!) + 0.1, lz + dz!] as [number, number, number], yaw: 180 }));
   }
   /** The end-of-wave barrage: seconds until it lands (−1: none coming), and its shells still to launch. */
   private barrageT = -1;
@@ -529,7 +529,6 @@ export class ZombieTest {
     this.lunging = false;
     this.northShut = false;
     this.bunkerShut = false;
-    this.bunkerWarned.clear();
     this.finChurn = false;
     this.ripples.length = 0;
     this.finSpawned = 0;
@@ -669,7 +668,12 @@ export class ZombieTest {
   private hudMsg(): number[] {
     const standing = this.tgt.length;
     const ready = this.tgt.filter((t) => this.ready.has(t.id)).length;
-    if (this.fin >= FIN_QUIET) return [this.wave, this.fin >= FIN_BOSS ? 1 : 0, this.fin === FIN_QUIET ? Math.max(0, Math.ceil(this.finT)) : 0, ready, standing, this.fin - FIN_QUIET + 5];
+    if (this.fin >= FIN_QUIET) {
+      // The quiet: how many of them are up top (slot 3). The Major's fight: seconds until air support (0: it's here).
+      const up = this.tgt.filter((t) => upTopAt(t.x, t.y, t.z)).length;
+      const air = this.fin === FIN_BOSS && !this.heli ? Math.max(1, Math.ceil(FINALE.heliAfter - this.finT)) : 0;
+      return [this.wave, this.fin >= FIN_BOSS ? 1 : 0, air, this.fin === FIN_QUIET ? up : ready, standing, this.fin - FIN_QUIET + 5];
+    }
     const obj = this.barrageT >= 0 && this.phase === 'break' ? 2 : this.fin === FIN_GEN && this.phase === 'break' ? 3 : this.fin === FIN_PHONE && this.phase === 'break' ? 4 : this.waitingOnGenerator() ? 1 : 0;
     return [this.wave, this.phase === 'wave' ? 1 : 0, this.phase === 'break' ? Math.max(0, Math.ceil(this.breakT)) : 0, ready, standing, obj];
   }
@@ -1156,6 +1160,9 @@ export class ZombieTest {
     // Between waves the way up stays shut (owner, 2026-12-16): no opening an exit gate. Setting a new one is fine (owner,
     // 2026-12-17): it goes in shut. (While the barrage comes they still work: startBarrage.)
     if (e >= 0 && this.exitBought[e] && this.phase === 'break' && !this.exitOpen[e] && this.barrageT < 0 && this.fin < FIN_QUIET) return null;
+    // (Once everyone's up top for the Major the way down is shut for good, owner 2026-12-19: the trenches are no place
+    // to sit out the fight.)
+    if (e >= 0 && this.bunkerShut) return null;
     if (e >= 0 && this.exitBought[e]) {
       // A tap opens or closes it (owner, 2026-12-15: holding was hard under pressure).
       if (this.exitOpen[e]) {
@@ -2113,12 +2120,13 @@ export class ZombieTest {
 
   /**
    * Someone got through on the field telephone: the sirens go, the gas over the south clears, the shelling stops, and
-   * the collapse in the bunker's roof opens onto the crater. FINALE.quiet s of quiet, then the Major.
+   * the collapse in the bunker's roof opens onto the crater. No clock (owner, 2026-12-19): the quiet lasts until
+   * everyone standing is up top; then the bunker's boarded up, and the Major comes.
    */
-  private crankPhone(p: ZPlayer | null, quiet: number = FINALE.quiet) {
+  private crankPhone(p: ZPlayer | null) {
     if (this.fin !== FIN_PHONE) return;
     this.fin = FIN_QUIET;
-    this.finT = quiet;
+    this.finT = 0;
     // The quiet is quiet: whatever was left of the dead goes.
     const h = this.horde;
     for (let i = 0; i < h.cap; i++) if (h.state[i] !== ZState.Free) h.remove(i);
@@ -2136,18 +2144,10 @@ export class ZombieTest {
 
   private tickFinale(dt: number) {
     const h = this.horde;
-    this.tickBunkerFinale(dt);
+    this.tickBunkerFinale();
     if (this.fin === FIN_QUIET) {
-      this.finT -= dt;
-      // Everyone's up top already (out of the bunker and the trenches): no more waiting, 3, 2, 1 (owner, 2026-12-18).
-      if (this.finT > FIN_ALL_UP) {
-        const ps = this.host.humans().filter((p) => p.alive);
-        if (ps.length && ps.every((p) => upTopAt(p.body.feet.x, p.body.feet.y, p.body.feet.z))) {
-          this.finT = FIN_ALL_UP;
-          this.host.broadcast('zfin', this.finMsg());
-        }
-      }
-      if (this.finT > 0) return;
+      // Until everyone standing is up top and the bunker's boarded up behind them (tickBunkerFinale), however long.
+      if (!this.bunkerShut) return;
       this.fin = FIN_BOSS;
       this.finT = 0;
       this.finSpawned = 0;
@@ -2256,21 +2256,20 @@ export class ZombieTest {
   }
 
   /**
-   * The bunker in the finale (owner, 2026-12-18: it mustn't be a place to sit out the fight). Once everyone standing is
-   * up top, its north door and the collapse shut behind them for good. Until then, from the Major's fight on, the gas
-   * from the south gets into it: anyone down there is hurt until they go up.
+   * The bunker in the finale (owner, 2026-12-19). Its north door shuts behind the squad once everyone standing is
+   * through it (in the bunker or up top). Once everyone standing is up top, the bunker's boarded up for good (the north
+   * door and the collapse) and every exit gate shuts and stays shut: the Major comes then (tickFinale). No clock: the
+   * fight waits for the last one up.
    */
-  private tickBunkerFinale(dt: number) {
+  private tickBunkerFinale() {
     if (this.bunkerShut || this.fin < FIN_QUIET || this.fin >= FIN_WON) return;
     const ps = this.host.humans().filter((p) => p.alive);
     const ids = ['bunker-north', 'collapse'].map((id) => this.layout.gates.findIndex((g) => g.id === id)).filter((i) => i >= 0);
-    // The north door shuts behind them (owner, 2026-12-19): once everyone standing is through it, in the bunker or up
-    // top, or when the quiet runs out (anyone still north goes up by the north exits).
     const nd = this.layout.gates.findIndex((g) => g.id === 'bunker-north');
     if (nd >= 0 && this.gateOpen[nd]) {
       const box = this.layout.gates[nd]!.box;
       const through = ps.every((p) => p.body.feet.z > box[5] + 0.6 || upTopAt(p.body.feet.x, p.body.feet.y, p.body.feet.z));
-      if ((through || this.fin >= FIN_BOSS) && !this.someoneIn(box)) {
+      if (through && !this.someoneIn(box)) {
         this.closeGate(nd);
         this.host.broadcast('zstate', this.stateMsg());
       }
@@ -2278,22 +2277,12 @@ export class ZombieTest {
     if (ps.length && ps.every((p) => upTopAt(p.body.feet.x, p.body.feet.y, p.body.feet.z)) && !ids.some((i) => this.someoneIn(this.layout.gates[i]!.box))) {
       this.bunkerShut = true;
       for (const i of ids) this.closeGate(i);
-      this.host.broadcast('zstate', this.stateMsg());
-      return;
-    }
-    if (this.fin < FIN_BOSS) return;
-    this.bunkerGasT -= dt;
-    if (this.bunkerGasT > 0) return;
-    this.bunkerGasT = 0.5;
-    for (const p of ps) {
-      const f = p.body.feet;
-      if (!inBunker(f.x, f.y, f.z)) continue;
-      this.host.hurt(p.id, BUNKER_GAS_DPS * 0.5, f.x, f.z + 3);
-      this.host.sendTo(p.id, 'zgas', [2]);
-      if (!this.bunkerWarned.has(p.id)) {
-        this.bunkerWarned.add(p.id);
-        this.host.sendTo(p.id, 'notice', 'The gas is getting into the bunker. Get up top');
+      for (let e = 0; e < this.exitIdx.length; e++) {
+        if (!this.exitOpen[e] || this.someoneIn(this.layout.gates[this.exitIdx[e]!]!.box)) continue;
+        this.exitOpen[e] = 0;
+        this.applyExit(e);
       }
+      this.host.broadcast('zstate', this.stateMsg());
     }
   }
 
@@ -2526,7 +2515,7 @@ export class ZombieTest {
     if (to === 'boss') {
       this.devFinale();
       this.fin = FIN_PHONE;
-      this.crankPhone(null, 5);
+      this.crankPhone(null);
       for (const p of this.host.humans()) if (p.alive) this.host.placeAt(p.id, 6 + Math.random() * 3, groundHeight(7, -12) + 0.1, -12 + Math.random() * 2);
       return;
     }

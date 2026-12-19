@@ -1221,7 +1221,7 @@ export class MatchRoom extends Room {
     // (Zombies, after the Crossing: everyone comes back on the north side.)
     // (…in the side room off the tunnel by the bunker's north door: NORTH_RESPAWN, owner 2026-12-18.)
     const side = this.zombies?.crossed ? 1 : p.team;
-    const own = this.zombies?.crossed ? NORTH_RESPAWN : this.map.spawns.filter((sp) => sp.team === undefined || sp.team === side);
+    const own = this.zombies?.finaleSpawns ?? (this.zombies?.crossed ? NORTH_RESPAWN : this.map.spawns.filter((sp) => sp.team === undefined || sp.team === side));
     const pool = own.length ? own : this.map.spawns;
     let best = pool[0]!;
     let bestScore = -Infinity;

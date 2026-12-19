@@ -198,8 +198,8 @@ export class ZombiesHud {
       const card: Record<number, string> = {
         3: '<span class="obj">START THE GENERATOR<small>In the command dugout. It powers the field telephone</small></span>',
         4: '<span class="obj">CRANK THE FIELD TELEPHONE<small>In the command dugout. Call for extraction</small></span>',
-        5: `<span class="obj">CHOPPER INBOUND <b>${left}</b><small>The shelling has stopped. Get up top for extraction</small></span>`,
-        6: '<span class="obj">KILL THE MAJOR<small>Air support is on its way</small></span>',
+        5: `<span class="obj">GET UP TOP <b>${ready} / ${standing}</b><small>The shelling has stopped. Everyone has to be out</small></span>`,
+        6: left > 0 ? `<span class="obj">KILL THE MAJOR<small>Air support in ${left} s</small></span>` : '<span class="obj">KILL THE MAJOR<small>Air support is here</small></span>',
         7: '<span class="obj">GET TO THE HELICOPTER<small>Everyone standing has to be aboard</small></span>',
       };
       this.brk.innerHTML = card[objective] ?? '';

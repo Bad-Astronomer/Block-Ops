@@ -1,7 +1,7 @@
 /**
  * Zombies: the finale on a dev server (owner, 2026-12-17). One scripted player in a private Zombies room:
  *   'zfinale' (dev): wave 10 over, the south sealed, everyone in the north spawn trench;
- *   starts the second generator (hold E), cranks the field telephone (hold E): the gas clears, the quiet counts down;
+ *   starts the second generator (hold E), cranks the field telephone (hold E): the gas clears, the quiet lasts until everyone's up top;
  *   the Major and his horde climb out; the helicopter comes and its door gun fires; 'zclear' (dev) kills the lot;
  *   'zfinale heli' (dev) puts the player at the landing spot: it lands, EXTRACTED.
  *   npx tsx scripts/zombie-finale-test.ts [port=2568]
@@ -100,7 +100,8 @@ check(fog === 3, 'the gas clears');
 check(northOpen, "the bunker's north door opens again (the way to the collapse)");
 await wait(3);
 check(live === 0, `the quiet is quiet (${live} alive)`);
-check(hudLeft > 30, `still in the dugout: the quiet counts down in full (${hudLeft} s left)`);
+await wait(6);
+check(fin === 3 && hudLeft === 0, `still in the dugout: no clock, the Major waits for us (stage ${fin}, ${hudLeft} s)`);
 // Everyone through into the bunker: the north door shuts behind them, the collapse stays open (owner, 2026-12-19).
 room.send('zfinale', 'med');
 await wait(1);
@@ -110,6 +111,8 @@ room.send('zfinale', 'heli');
 for (let i = 0; i < 50 && fin === 3; i++) await wait(1);
 check(fin === 4, `the Major comes (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
 check(!northOpen && !collapseOpen, 'everyone up top: the bunker is shut behind them (north door and the collapse)');
+await wait(1.5);
+check(hudLeft > 30, `the clock to air support runs (${hudLeft} s)`);
 room.send('zfinale', 'med'); // (back down in the bunker: up there the god-mode player has the whole horde round him)
 await wait(6); // (his entrance: the crater stirs first)
 check(major === 1, `the Major is up (${major})`);

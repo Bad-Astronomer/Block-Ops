@@ -920,7 +920,6 @@ export const FINALE = {
   // side-on out in the trench before.)
   gen: { box: [-3.85, -2, -42.85, -2.45, -0.9, -41.95] as const, lamp: [-3.35, -0.55, -41.75] as const, hold: 2.5, reach: 1.5 }, // (hold halved: owner, 2026-12-19)
   phone: { p: [-0.5, -1.2, -42.4] as const, hold: 5, reach: 1.7 }, // (on the table left of the lantern, not against it: owner 2026-12-19)
-  quiet: 45,
   /** (Owner, after playing it 2026-12-18: 200 with plenty of runners was too much; mostly Shamblers and crawlers now.) */
   horde: 90,
   /** The finale's Major has this many times his usual health (owner, 2026-12-18: 4-5 shotgun blasts killed him; 4x

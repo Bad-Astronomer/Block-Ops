@@ -40,8 +40,11 @@ plus the unified tablet UI). **v1.5** is reserved for Zombies leaving beta.
 
 On `main`, not yet on the playtest server.
 
-- Zombies: after the telephone, the bunker's north door shuts behind the squad once everyone is through it (or up
-  top), or when the quiet runs out. The medical cabinet is brighter (its glow on the wall unchanged).
+- Zombies: no clock after the telephone. The bunker's north door shuts behind the squad once everyone is through
+  it; the Major comes only once everyone standing is up top, and then the bunker is boarded up and every exit gate
+  shuts for good (no sitting out the fight in the trenches). The clock that runs is the one to air support. No more
+  gas in the bunker in the finale. The dead come back up top by the landing spot. The medical cabinet is brighter
+  (its glow on the wall unchanged).
 - Zombies: in the Major's second phase the helicopter pushes one ammo crate out of its door: no parachute, it drops
   straight down onto firm ground. A new look (ammo cans lashed to a pallet, a red chemlight) and its own marker; it
   fills everyone's ammo, nothing else (no stim, no grenades).
