@@ -46,6 +46,8 @@ On `main`, not yet on the playtest server.
   The ready vote counts the whole squad, the dead too, but only the living can vote: it can't pass while someone's
   waiting to come back.
   On the Tab board, a small READY tag after the names of those who've voted.
+- Zombies: back from the dead with no more grenades than you died with: one molotov at most, none if you'd used it,
+  no frags (dying used to hand out a fresh molotov).
 - Zombies: no clock after the telephone. The bunker's north door shuts behind the squad once everyone is through
   it; the Major comes only once everyone standing is up top, and then the bunker is boarded up and every exit gate
   shuts for good (no sitting out the fight in the trenches). The clock that runs is the one to air support. No more

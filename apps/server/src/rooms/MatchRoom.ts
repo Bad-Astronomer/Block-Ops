@@ -282,6 +282,8 @@ interface ServerPlayer {
   /** E was down in any input since the last tick (a short tap can sit between two inputs the tick reads). */
   zUseTap: boolean;
   zDowned: boolean;
+  /** Zombies: their grenades when they died (frag, molotov, smoke), for the respawn; null: a fresh start. */
+  zNadesAtDeath?: number[] | null;
   zBleed: number;
   zDownT: number;
   zRevive: number;
@@ -1274,8 +1276,11 @@ export class MatchRoom extends Room {
     if (this.zombies) {
       this.zFillAmmo(p, 0);
       this.zFillAmmo(p, 1);
-      // Grenades: the mode's own start (one molotov), not the loadout's picks (owner, round 7).
-      ZOMBIES_NADES.start.forEach((n, k) => (p.weapon.mags[3 + k] = n));
+      // Grenades: the mode's own start (one molotov), not the loadout's picks (owner, round 7). Back from the dead: no
+      // more than they died with (owner, 2026-12-19: dying mustn't be a way to get a molotov).
+      const had = p.zNadesAtDeath;
+      ZOMBIES_NADES.start.forEach((n, k) => (p.weapon.mags[3 + k] = had ? Math.min(n, had[k] ?? 0) : n));
+      p.zNadesAtDeath = null;
     }
     if (notify) p.client.send('spawn', msg);
     if (this.zombies) this.zSendAmmo(p, false);
@@ -1732,6 +1737,8 @@ export class MatchRoom extends Room {
   }
 
   private kill(v: ServerPlayer, killer: ServerPlayer | null, weapon: string, head: boolean, mods = 0) {
+    // Zombies: what grenades they died with (the respawn gives no more: owner, 2026-12-19).
+    if (this.zombies) v.zNadesAtDeath = ZOMBIES_NADES.ids.map((_, k) => v.weapon.mags[3 + k] ?? 0);
     // Died with a cooking grenade's pin out: it drops at their feet and goes off when its fuse ends.
     const held = v.loadout[v.weapon.slot];
     if (held?.kind === 'grenade' && held.cook && v.weapon.cook >= 0) {
@@ -1902,6 +1909,7 @@ export class MatchRoom extends Room {
   /** New match: reset scores and stats, respawn everyone. */
   private startMatch() {
     this.zombies?.reset();
+    for (const p of this.players.values()) p.zNadesAtDeath = null; // (a new game: everyone gets the full start)
     this.zres = null;
     this.nades.clear();
     this.areas.clear();
