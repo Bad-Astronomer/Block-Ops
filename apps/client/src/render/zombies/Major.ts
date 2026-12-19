@@ -560,7 +560,7 @@ function model(look: MajorLook): BoxModel {
   return m;
 }
 
-export type MajorAction = 'slam' | 'swing' | 'roar' | 'rise' | 'shed' | 'slash' | 'cut' | 'pant' | 'coil' | 'chop' | 'spin';
+export type MajorAction = 'slam' | 'swing' | 'roar' | 'rise' | 'shed' | 'slash' | 'cut' | 'pant' | 'coil' | 'chop' | 'spin' | 'drag' | 'vault';
 /** The change to the machete (the second phase; ZombiesClient keeps it in step with the server's MAJOR_P2.change). */
 const SHED_TIME = 3.2;
 const SLAM_TIME = 1.7;
@@ -623,6 +623,10 @@ export class Major {
   private coilT = 99;
   private chopT = 99;
   private spinT = 99;
+  private dragT = 99;
+  private vaultT = 99;
+  /** How he flies when airborne: 0 the leap (tucked, blade up), 1 the dash (flat, blade out ahead), 2 the vault (high, tucked). */
+  airStyle = 0;
   private airK = 0;
 
   look: MajorLook;
@@ -683,6 +687,8 @@ export class Major {
     else if (a === 'coil') this.coilT = 0;
     else if (a === 'chop') this.chopT = 0;
     else if (a === 'spin') this.spinT = 0;
+    else if (a === 'drag') this.dragT = 0;
+    else if (a === 'vault') this.vaultT = 0;
     else { this.roarT = 0; this.roarFor = dur ?? ROAR_TIME; }
   }
 
@@ -711,7 +717,7 @@ export class Major {
     this.slamImpact = false;
     this.shedThrow = this.shedDraw = this.shedRoar = false;
     const shedWas = this.shedT;
-    this.shedT += dt; this.slashT += dt; this.pantT += dt; this.coilT += dt; this.chopT += dt; this.spinT += dt;
+    this.shedT += dt; this.slashT += dt; this.pantT += dt; this.coilT += dt; this.chopT += dt; this.spinT += dt; this.dragT += dt; this.vaultT += dt;
     this.airK += ((this.airborne ? 1 : 0) - this.airK) * Math.min(1, dt * 12);
     if (shedWas < 1.1 && this.shedT >= 1.1) this.shedThrow = true;
     if (shedWas < 1.8 && this.shedT >= 1.8) this.shedDraw = true;
@@ -900,8 +906,39 @@ export class Major {
       r('torso', -0.5 * w);
       r('armR', -1.3 * w, 0, 0.6 * w);
     }
-    // In the air: legs tucked, the machete up over his head.
-    if (this.airK > 0.01) {
+    // The dash's tell: low and leaning in, the machete dragged back along the ground behind him, the other arm reaching.
+    if (this.dragT < 0.9) {
+      const w = bump(this.dragT / 0.9, 0.35, 0.95, 1);
+      const scrape = Math.sin(this.t * 40) * 0.04 * w;
+      B.pelvis!.position.y -= 0.35 * w;
+      r('legR', -0.5 * w); r('shinR', -0.4 * w); r('legL', 0.9 * w); r('shinL', -1.3 * w);
+      r('torso', -0.75 * w);
+      r('head', 0.5 * w);
+      r('armR', -1.5 * w + scrape, 0.3 * w, 0.35 * w);
+      r('foreR', 0.1 * w);
+      r('armL', 1.3 * w, 0, -0.3 * w);
+    }
+    // The vault's tell: down in a deep crouch, both arms high over his head, shaking with the effort.
+    if (this.vaultT < 1.2) {
+      const w = bump(this.vaultT / 1.2, 0.3, 0.95, 1);
+      const sh = Math.sin(this.t * 33) * 0.05 * w;
+      B.pelvis!.position.y -= 0.6 * w;
+      r('legR', 1.2 * w); r('shinR', -2.0 * w); r('legL', 1.2 * w); r('shinL', -2.0 * w);
+      r('torso', -0.2 * w + sh);
+      r('head', -0.5 * w);
+      r('armR', 3.0 * w + sh, 0, 0.3 * w);
+      r('armL', 2.8 * w - sh, 0, -0.3 * w);
+    }
+    // In the air as the dash: flat out, leaning hard into it, the blade held out ahead and low.
+    if (this.airK > 0.01 && this.airStyle === 1) {
+      const w = this.airK;
+      r('torso', -0.9 * w);
+      r('legR', -0.6 * w); r('shinR', -0.3 * w); r('legL', 0.7 * w); r('shinL', -0.9 * w);
+      r('armR', 1.4 * w, 0, 0.2 * w);
+      r('armL', -0.6 * w);
+    }
+    // In the air (the leap, the vault): legs tucked, the machete up over his head.
+    if (this.airK > 0.01 && this.airStyle !== 1) {
       const w = this.airK;
       r('legR', 1.0 * w); r('shinR', -1.5 * w); r('legL', 0.8 * w); r('shinL', -1.3 * w);
       r('armR', 2.8 * w, 0, 0.2 * w);

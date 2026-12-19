@@ -1427,7 +1427,7 @@ export class Game {
     clearTimeout(this.bossTimer);
     this.bossMusic.setPlaying(false, 0.3);
     this.bossOn = false;
-    this.zhud.title("THE MAJOR<small>HE'S DONE PLAYING</small>");
+    this.zhud.title("THE MAJOR<small>HE'S DRAWN THE MACHETE</small>");
     this.bossTimer = setTimeout(() => {
       if (this.s?.net?.lastZFin?.[0] !== FIN_BOSS || this.settings.musicVolume <= 0) return;
       this.boss2Music.setVolume(this.settings.musicVolume);

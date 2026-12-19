@@ -69,9 +69,12 @@ On `main`, not yet on the playtest server.
   untouched). The ammo crate has one fixed spot on each front line (the middle, beside the middle comm trench, about
   as far from both corner barricades), with a soft baked light round it like the generator's lamp; the bunker's crate
   has the same.
-- **Zombies: the Major's second phase**: fewer ground slams (every 28 s, not 15), and a new move: every other blow is
-  a spin slash, a crouched wind-up, then one full, unmistakable turn with the machete held straight out, mud thrown
-  up in a ring, hitting all round him (Zombie Lab: Major 2: spin slash).
+- **Zombies: the Major's second phase, reworked.** "He's drawn the machete" (no more "done playing"). His slam is rarer
+  and its ring much smaller (4.5 m). He spins far more: every other blow, and on its own whenever you're close (a
+  crouched wind-up, then one whole turn with the machete straight out). Three lunges, picked by how far you are, each
+  with its own tell: the leap (a coil, then the cut all round him as he lands), the dash (the blade dragged low behind
+  him, then a long flat rush past you, slashing ahead) and the vault (a deep crouch, both arms up, then a high leap that
+  comes down with a small ripple). All in the Zombie Lab's parade.
 - **Zombies: the helicopter keeps firing** out in the distance the whole time it's up: a few of the dead stand about out
   in the deep mud on the flanks just to be cut down by the door gun when nothing's near you, and with nothing at all
   about it rakes the far treeline. Its aim sweeps smoothly (about 80° a second) from one target to the next nearest
@@ -88,8 +91,8 @@ On `main`, not yet on the playtest server.
 - **Zombies: the Major's fight has a pace.** No hit on him does more than 120, and the damage he can take refills at
   his whole health over 150 s (3 s of it banked for a good volley), so the fight lasts about two and a half minutes
   at least, however many of you pour fire into him.
-- **Zombies: the send-off.** Everyone aboard, the helicopter holds on the ground a couple of seconds in the cutscene
-  while its door gun sweeps round and cuts down every one of the dead near it, then lifts off over the cleared field.
+- **Zombies: the send-off.** Everyone aboard, the helicopter holds on the ground about three seconds in the cutscene
+  while its door gun (at its usual rate) sweeps round and cuts down every one of the dead near it, then lifts off over the cleared field.
 - Zombies: the helicopter's searchlight no longer lights the gun in your hands (it glowed while everything round you
   stayed dark); nearby lights warm your gun less.
 - Zombies: the Auto-12 does what the Breacher does per blast, and pierces the same: it's the Breacher made faster.

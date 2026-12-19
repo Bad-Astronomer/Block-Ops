@@ -929,7 +929,7 @@ export const FINALE = {
    * The send-off (owner, 2026-12-19): everyone aboard, the helicopter holds on the ground `hold` s while its door gun
    * sweeps round and cuts down every one of the dead within `r` m of it (`rate` rounds a second), then lifts off.
    */
-  sendOff: { hold: 2.6, r: 40, rate: 28 },
+  sendOff: { hold: 3.2, r: 40, rate: 9 }, // (rate: its door gun's usual, HELI.rate: owner 2026-12-19)
   /**
    * His entrance (owner, 2026-12-18: he just popped in): the crater rumbles and shakes for `stir` s (a sound from where he
    * is, so everyone looks), he climbs out over `rise` s, then screams (`scream` s, standing there). The horde starts
@@ -963,7 +963,25 @@ export const MAJOR_RIPPLE = { speed: 8, width: 1.6, range: 11, dmg: 30, below: 1
  */
 export const MAJOR_P2 = {
   at: 0.5, change: 3.2, speed: 1.3, cool: 0.5, hordePause: 5, rippleEvery: 28,
-  spin: { range: 4.6, dmg: 45 },
+  /** His slam in this phase: a much smaller ring (owner, 2026-12-19). */
+  ripple: { range: 4.5, dmg: 25 },
+  /**
+   * The spin (every other blow, and on its own: owner, 2026-12-19, a lot more often): when anyone is within `reach` m,
+   * at most every `every` s, it lands `hitAt` s after the wind-up starts (the middle of the turn).
+   */
+  spin: { range: 4.6, dmg: 45, reach: 6, every: 4, hitAt: 0.88 },
+  /**
+   * His lunges, picked by how far you are (owner, 2026-12-19: more than one kind, each told apart): `leap` the coil and
+   * leap and the cut on landing (all round him); `dash` dragging the blade low, then a long, flat rush past you,
+   * slashing ahead as he lands; `vault` a deep crouch, arms up, then a high leap that comes down with a small ripple.
+   * Each: [min, max] m, its tell (s), its upward speed, its fastest flight (m/s), how far past you it goes, and what
+   * the landing does (range, half arc, damage).
+   */
+  lunges: {
+    leap: { min: 4, max: 9, tell: 0.6, vy: 5, cap: 14, over: 0, range: 3.4, half: Math.PI, dmg: 50 },
+    dash: { min: 5, max: 12, tell: 0.8, vy: 2.2, cap: 18, over: 2.5, range: 3.8, half: 1.3, dmg: 45 },
+    vault: { min: 7, max: 15, tell: 1.1, vy: 9, cap: 11, over: 0, range: 3, half: Math.PI, dmg: 55 },
+  },
   slash: { range: 4.8, half: 1.4, dmg: 55 },
   combo: { gap: 0.45, range: 4.4, half: 1.1, dmg: 25, breath: 2 },
   lunge: { min: 4, max: 9, tell: 0.6, every: 6, range: 3.4, dmg: 50, vy: 5 },

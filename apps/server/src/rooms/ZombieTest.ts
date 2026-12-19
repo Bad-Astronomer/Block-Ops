@@ -206,7 +206,9 @@ export const GAS_CLOUD = { r: 3.2, time: 6, dps: 8, blur: 4, tick: 0.5 } as cons
 export const MAJOR = { every: 14, n: 5, rMin: 3, rMax: 6.5, splash: 4.5, splashDmg: 30, from: [13, -0.9, -11] } as const;
 
 /** The collapse in the bunker's roof and the rubble under it, for the dead's paths (always blocked). */
-const COLLAPSE_NAV = [-4.4, -4.2, -1.4, 4.4, 0.2, 1.4] as const;
+const COLLAPSE_NAV = [-3.7, -4.2, -0.7, 3.7, -0.5, 0.7] as const;
+// (Only the hole itself, not the roof at its edge, owner 2026-12-19: the Major stood on its rim, on a blocked node with
+// no way anywhere, and stopped. setBlocked pads 0.3 m: this reaches the hole's edge cells, not the rim's.)
 /** A player standing above ground (not down in a trench, dugout or tunnel) is exposed (ZOMBIES.md). */
 const EXPOSED_Y = -0.6;
 // (Up top for the barrage and the end of a wave: upTopAt in the shared layout, by the ground under you.)
@@ -329,6 +331,10 @@ export class ZombieTest {
   private lungeTell = -1;
   private lungeTo = { x: 0, z: 0 };
   private lunging = false;
+  /** Which lunge he's on (MAJOR_P2.lunges). */
+  private lungeKind: 'leap' | 'dash' | 'vault' = 'leap';
+  /** The stand-alone spin's cooldown (MAJOR_P2.spin.every). */
+  private spinCd = 0;
   private finSpawned = 0;
   /** When the helicopter got here (finT), and whether the churn has started (FIN_CHURN). */
   private heliSince = 0;
@@ -336,7 +342,7 @@ export class ZombieTest {
   /** The Major's next ripple slam may come once this is ≤ 0 (MAJOR_RIPPLE.every). */
   private rippleCd = 0;
   /** Ripples going out through the ground: where, how long since the club landed (negative: still winding up), who it hit. */
-  private ripples: { x: number; y: number; z: number; t: number; hit: Set<number>; i: number }[] = [];
+  private ripples: { x: number; y: number; z: number; t: number; hit: Set<number>; i: number; range: number; dmg: number }[] = [];
   private finSpawnT = 0;
   /** The surface the finale's horde climbs out of: no-man's-land, both halves (the gas is gone). */
   private finSurface: Int32Array;
@@ -2567,22 +2573,39 @@ export class ZombieTest {
       const d = Math.hypot(t.x - h.x[i]!, t.z - h.z[i]!);
       if (d < near) { near = d; nt = t; }
     }
-    // The second phase: he leaps at whoever's keeping their distance (a coil first: the tell).
-    const L = MAJOR_P2.lunge;
-    if (this.majorIn === 5 && nt && this.lungeCd <= 0 && near >= L.min && near <= L.max) {
-      this.lungeCd = L.every;
-      this.lungeTell = L.tell;
-      this.lungeTo = { x: nt.x, z: nt.z };
-      h.stand(i, L.tell + 0.1);
-      this.host.broadcast('zev', [20, i]);
-      return;
+    // The second phase: the spin on its own whenever someone's close (owner, 2026-12-19: far more spins), and a lunge
+    // at whoever's keeping their distance, its kind by how far (each with its own tell).
+    if (this.majorIn === 5 && nt) {
+      const S = MAJOR_P2.spin;
+      this.spinCd -= dt;
+      if (this.spinCd <= 0 && near <= S.reach) {
+        this.spinCd = S.every;
+        h.stand(i, S.hitAt + 0.9);
+        this.host.broadcast('zev', [22, i]);
+        this.comboQ.push({ t: S.hitAt, k: 9 });
+        return;
+      }
+      const kinds = (Object.keys(MAJOR_P2.lunges) as ('leap' | 'dash' | 'vault')[]).filter((k) => near >= MAJOR_P2.lunges[k].min && near <= MAJOR_P2.lunges[k].max);
+      if (this.lungeCd <= 0 && kinds.length) {
+        const kind = kinds[Math.floor(Math.random() * kinds.length)]!;
+        const L = MAJOR_P2.lunges[kind];
+        this.lungeKind = kind;
+        this.lungeCd = MAJOR_P2.lunge.every;
+        this.lungeTell = L.tell;
+        this.lungeTo = { x: nt.x, z: nt.z };
+        h.stand(i, L.tell + 0.1);
+        this.host.broadcast('zev', kind === 'leap' ? [20, i] : [23, i, kind === 'dash' ? 1 : 2]);
+        return;
+      }
     }
     if (this.rippleCd > 0) return;
     if (near < MAJOR_RIPPLE.minReach || near > MAJOR_RIPPLE.reach) return;
     h.stand(i, 1.7);
     this.host.broadcast('zev', [16, i]);
-    this.startRipple(i, -MAJOR_RIPPLE.windup);
-    if (this.majorIn === 5) this.rippleCd = MAJOR_P2.rippleEvery;
+    if (this.majorIn === 5) {
+      this.startRipple(i, -MAJOR_RIPPLE.windup, MAJOR_P2.ripple.range, MAJOR_P2.ripple.dmg);
+      this.rippleCd = MAJOR_P2.rippleEvery;
+    } else this.startRipple(i, -MAJOR_RIPPLE.windup);
   }
 
   /**
@@ -2615,6 +2638,7 @@ export class ZombieTest {
       c.t -= dt;
       if (c.t > 0) continue;
       this.comboQ.splice(k, 1);
+      if (c.k === 9) { this.arcHit(i, P.spin.range, Math.PI, P.spin.dmg, true); continue; } // (the stand-alone spin)
       this.host.broadcast('zev', [18, i, c.k]);
       this.arcHit(i, P.combo.range, P.combo.half, P.combo.dmg, false);
       if (c.k === 3) {
@@ -2626,12 +2650,17 @@ export class ZombieTest {
     if (this.lungeTell >= 0) {
       this.lungeTell -= dt;
       if (this.lungeTell < 0) {
-        const dx = this.lungeTo.x - h.x[i]!, dz = this.lungeTo.z - h.z[i]!, d = Math.hypot(dx, dz);
-        const flight = (2 * P.lunge.vy) / HORDE_GRAVITY;
-        const v = Math.min(14, d / flight);
+        const L = P.lunges[this.lungeKind];
+        let dx = this.lungeTo.x - h.x[i]!, dz = this.lungeTo.z - h.z[i]!;
+        const d0 = Math.hypot(dx, dz);
+        // (The dash goes on past where you were.)
+        if (d0 > 0.1 && L.over) { dx += (dx / d0) * L.over; dz += (dz / d0) * L.over; }
+        const d = Math.hypot(dx, dz);
+        const flight = (2 * L.vy) / HORDE_GRAVITY;
+        const v = Math.min(L.cap, d / flight);
         if (d > 0.1) {
           h.yaw[i] = Math.atan2(-dx, -dz);
-          h.leap(i, (dx / d) * v, P.lunge.vy, (dz / d) * v);
+          h.leap(i, (dx / d) * v, L.vy, (dz / d) * v);
           this.lunging = true;
         }
       }
@@ -2659,8 +2688,11 @@ export class ZombieTest {
   /** Down from the lunge: the cut as he lands, all round him. */
   private lungeLanded(i: number) {
     this.lunging = false;
-    this.host.broadcast('zev', [21, i]);
-    this.arcHit(i, MAJOR_P2.lunge.range, Math.PI, MAJOR_P2.lunge.dmg, true);
+    const kind = this.lungeKind, L = MAJOR_P2.lunges[kind];
+    this.host.broadcast('zev', kind === 'dash' ? [24, i] : [21, i]);
+    this.arcHit(i, L.range, L.half, L.dmg, true);
+    // The vault comes down hard: a small ripple round him.
+    if (kind === 'vault') this.startRipple(i, 0, MAJOR_P2.ripple.range, MAJOR_P2.ripple.dmg, true);
   }
 
   /** Everyone standing within `range` m of the Major and `half` rad either side of where he's facing takes `dmg`. */
@@ -2679,13 +2711,14 @@ export class ZombieTest {
   }
 
   /** A ripple from where the Major's club lands (in front of him), `t0` s from now (negative: once the club comes down). */
-  private startRipple(i: number, t0: number) {
+  /** A ripple from his blow (`range` m, `dmg`; phase two's are small); `centre`: round his feet, not his club. */
+  private startRipple(i: number, t0: number, range: number = MAJOR_RIPPLE.range, dmg: number = MAJOR_RIPPLE.dmg, centre = false) {
     const h = this.horde;
-    this.rippleCd = MAJOR_RIPPLE.every;
-    const yaw = h.yaw[i]!;
-    const x = h.x[i]! - Math.sin(yaw) * 2.2, z = h.z[i]! - Math.cos(yaw) * 2.2;
-    this.ripples.push({ x, y: h.y[i]!, z, t: t0, hit: new Set(), i });
-    if (t0 >= 0) this.host.broadcast('zev', [17, i, round(x), round(h.y[i]!), round(z)]);
+    this.rippleCd = Math.max(this.rippleCd, MAJOR_RIPPLE.every);
+    const yaw = h.yaw[i]!, off = centre ? 0 : 2.2;
+    const x = h.x[i]! - Math.sin(yaw) * off, z = h.z[i]! - Math.cos(yaw) * off;
+    this.ripples.push({ x, y: h.y[i]!, z, t: t0, hit: new Set(), i, range, dmg });
+    if (t0 >= 0) this.host.broadcast('zev', [17, i, round(x), round(h.y[i]!), round(z), range]);
   }
 
   /** The ripples going out: anyone on the ground in the ring as it passes is hurt (once a ripple). */
@@ -2695,19 +2728,19 @@ export class ZombieTest {
       const rp = this.ripples[k]!;
       const was = rp.t;
       rp.t += dt;
-      if (was < 0 && rp.t >= 0) this.host.broadcast('zev', [17, rp.i, round(rp.x), round(rp.y), round(rp.z)]);
+      if (was < 0 && rp.t >= 0) this.host.broadcast('zev', [17, rp.i, round(rp.x), round(rp.y), round(rp.z), rp.range]);
       if (rp.t < 0) continue;
       const r = R.speed * rp.t;
-      if (r - R.width > R.range) { this.ripples.splice(k, 1); continue; }
+      if (r - R.width > rp.range) { this.ripples.splice(k, 1); continue; }
       for (const p of this.host.humans()) {
         if (!p.alive || rp.hit.has(p.id)) continue;
         const f = p.body.feet;
         if (f.y < rp.y - R.below) continue; // down in a trench: it goes over them
         const d = Math.hypot(f.x - rp.x, f.z - rp.z);
-        if (d > R.range || Math.abs(d - r) > R.width / 2) continue;
+        if (d > rp.range || Math.abs(d - r) > R.width / 2) continue;
         if (f.y - groundHeight(f.x, f.z) > 0.45) continue; // in the air: jumped it
         rp.hit.add(p.id);
-        this.host.hurt(p.id, R.dmg, rp.x, rp.z, true);
+        this.host.hurt(p.id, rp.dmg, rp.x, rp.z, true);
       }
     }
   }

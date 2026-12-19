@@ -52,7 +52,7 @@ const RIPPLE_SPOTS: [number, number, number][] = (() => {
   }
   return out;
 })();
-interface Ripple { mesh: THREE.InstancedMesh; base: Float32Array; x: number; z: number; t: number; on: boolean; spin: Float32Array }
+interface Ripple { mesh: THREE.InstancedMesh; base: Float32Array; x: number; z: number; t: number; on: boolean; spin: Float32Array; range: number }
 
 /** Stride per footstep (m) by kind; heavy ones (Brute 1, Major 2) thump. */
 const STRIDE: Record<string, number> = { sprinter: 1.1, crawler: 0.5, brute: 1.3, major: 2.1 };
@@ -316,7 +316,7 @@ export class ZombiesClient {
   }
 
   /** The ripple from the Major's slam (zev 17): blocks of mud start jumping in a ring going out from (x, y, z). */
-  private startRipple(x: number, y: number, z: number) {
+  private startRipple(x: number, y: number, z: number, range: number = MAJOR_RIPPLE.range) {
     let rp = this.ripples.find((r) => !r.on);
     if (!rp) {
       if (this.ripples.length >= 2) rp = this.ripples[0]!;
@@ -327,17 +327,18 @@ export class ZombiesClient {
         const c = new THREE.Color();
         for (let k = 0; k < RIPPLE_SPOTS.length; k++) mesh.setColorAt(k, c.setHex(MUD[k % MUD.length]!));
         enableFlashlights(mesh);
-        rp = { mesh, base: new Float32Array(RIPPLE_SPOTS.length), x: 0, z: 0, t: 0, on: false, spin: new Float32Array(RIPPLE_SPOTS.length * 2) };
+        rp = { mesh, base: new Float32Array(RIPPLE_SPOTS.length), x: 0, z: 0, t: 0, on: false, spin: new Float32Array(RIPPLE_SPOTS.length * 2), range: MAJOR_RIPPLE.range };
         for (let k = 0; k < rp.spin.length; k++) rp.spin[k] = (Math.random() - 0.5) * 0.9;
         this.ripples.push(rp);
       }
     }
-    rp.x = x; rp.z = z; rp.t = 0; rp.on = true;
-    // Each block's ground: only the surface round him (a trench under the ring stays still).
+    rp.x = x; rp.z = z; rp.t = 0; rp.on = true; rp.range = range;
+    // Each block's ground: only the surface round him (a trench under the ring stays still), and only out to its range
+    // (phase two's ring is small).
     for (let k = 0; k < RIPPLE_SPOTS.length; k++) {
-      const [dx, dz] = RIPPLE_SPOTS[k]!;
+      const [dx, dz, r] = RIPPLE_SPOTS[k]!;
       const g = groundHeight(x + dx, z + dz);
-      rp.base[k] = Math.abs(g - y) < MAJOR_RIPPLE.below ? g : NaN;
+      rp.base[k] = r <= range && Math.abs(g - y) < MAJOR_RIPPLE.below ? g : NaN;
     }
     if (!rp.mesh.parent) this.group.add(rp.mesh);
     rp.mesh.visible = true;
@@ -356,7 +357,7 @@ export class ZombiesClient {
       if (!rp.on) continue;
       rp.t += dt;
       const R = MAJOR_RIPPLE.speed * rp.t;
-      if (R - W * 1.5 > MAJOR_RIPPLE.range) { rp.on = false; rp.mesh.visible = false; continue; }
+      if (R - W * 1.5 > rp.range) { rp.on = false; rp.mesh.visible = false; continue; }
       for (let k = 0; k < RIPPLE_SPOTS.length; k++) {
         const [dx, dz, r] = RIPPLE_SPOTS[k]!;
         const g = rp.base[k]!;
@@ -371,7 +372,7 @@ export class ZombiesClient {
       rp.mesh.instanceMatrix.needsUpdate = true;
       // The ring passing under you: a jolt.
       const d = Math.hypot(this.cam.x - rp.x, this.cam.z - rp.z);
-      if (Math.abs(d - R) < W && d < MAJOR_RIPPLE.range) this.ripplePeak = Math.max(this.ripplePeak, 0.05);
+      if (Math.abs(d - R) < W && d < rp.range) this.ripplePeak = Math.max(this.ripplePeak, 0.05);
     }
     this.ripplePeak = Math.max(0, this.ripplePeak - dt * 0.3);
   }
@@ -482,7 +483,7 @@ export class ZombiesClient {
       // The Major raises his club at someone keeping their distance: a slam that ripples out.
       v.boss?.act('slam');
       this.say(v, 'growl', null, 90, 0.85);
-    } else if (type === 17) this.startRipple(e[2]!, e[3]!, e[4]!);
+    } else if (type === 17) this.startRipple(e[2]!, e[3]!, e[4]!, e[5] ?? MAJOR_RIPPLE.range);
     else if (type === 18) {
       // The combo's next cut.
       v.boss?.act('cut');
@@ -491,8 +492,21 @@ export class ZombiesClient {
       // Spent after the combo: catching his breath.
       v.boss?.act('pant');
       this.say(v, 'drone', null, 60, 1.1);
+    } else if (type === 23) {
+      // The other lunges' tells: 1 the dash (the blade dragged low behind him, leaning in), 2 the vault (a deep crouch,
+      // both arms up over his head).
+      const dash = e[2] === 1;
+      if (v.boss) v.boss.airStyle = dash ? 1 : 2;
+      v.boss?.act(dash ? 'drag' : 'vault');
+      this.say(v, 'growl', null, 90, dash ? 0.7 : 0.6);
+    } else if (type === 24) {
+      // Down from the dash: a cut ahead as he lands, mud thrown up in front.
+      v.boss?.act('cut');
+      this.sounds?.majorSlash(v.x, v.y + 2.5, v.zz, this.distTo(v.x, v.y, v.zz), true);
+      for (let k = -1; k <= 1; k++) this.effects.cubeBurst(this.tmp.set(v.x - Math.sin(v.yaw + k * 0.5) * 2, v.y + 0.2, v.zz - Math.cos(v.yaw + k * 0.5) * 2), MUD, 1);
     } else if (type === 20) {
       // Coiling for the lunge (the tell): a snarl.
+      if (v.boss) v.boss.airStyle = 0;
       v.boss?.act('coil');
       this.say(v, 'growl', null, 90, 0.8);
     } else if (type === 22) {

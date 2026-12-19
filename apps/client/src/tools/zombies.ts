@@ -493,7 +493,7 @@ function tickActor(a: Actor, dt: number) {
     horde.yaw[i] = a.yaw;
     if (a.z) { a.z.airborne = false; a.z.tearing = mode === 'parade' && anim === 'tear'; }
     if (mode === 'parade') {
-      if (animClock > (anim === 'die' || anim === 'head' || anim === 'shed' ? 4 : anim === 'rise' || anim === 'roar' || anim === 'combo' || anim === 'coil' ? 2.6 : 2)) {
+      if (animClock > (anim === 'die' || anim === 'head' || anim === 'shed' ? 4 : anim === 'rise' || anim === 'roar' || anim === 'combo' || anim === 'coil' || anim === 'dash' ? 2.6 : anim === 'vault' ? 3.4 : 2)) {
         if (a.z) {
           if (anim === 'die' || anim === 'head') { a.z.reset(); a.z.die(anim === 'head'); }
           else if (anim === 'swipe' || anim === 'lunge' || anim === 'scream' || anim === 'rise' || anim === 'stagger') a.z.act(anim);
@@ -502,11 +502,26 @@ function tickActor(a: Actor, dt: number) {
           if (anim === 'slam' || anim === 'swing' || anim === 'roar') a.boss.act(anim);
           // The second phase's moves (on the machete; 'shed' starts from the mace each time).
           if (anim === 'shed') { a.boss.setWeapon('club'); a.boss.act('shed'); }
-          else if (anim === 'slash' || anim === 'combo' || anim === 'pant' || anim === 'coil' || anim === 'spin') a.boss.setWeapon('machete');
+          else if (anim === 'slash' || anim === 'combo' || anim === 'pant' || anim === 'coil' || anim === 'spin' || anim === 'dash' || anim === 'vault') a.boss.setWeapon('machete');
           if (anim === 'slash' || anim === 'pant' || anim === 'spin') a.boss.act(anim);
           if (anim === 'combo') { const b = a.boss; b.act('slash'); setTimeout(() => b.act('cut'), 1250); setTimeout(() => b.act('cut'), 1700); }
+          if (anim === 'dash') {
+            const b = a.boss;
+            b.airStyle = 1;
+            b.act('drag');
+            setTimeout(() => (b.airborne = true), 800);
+            setTimeout(() => { b.airborne = false; b.act('cut'); }, 1300);
+          }
+          if (anim === 'vault') {
+            const b = a.boss;
+            b.airStyle = 2;
+            b.act('vault');
+            setTimeout(() => (b.airborne = true), 1100);
+            setTimeout(() => { b.airborne = false; b.act('chop'); }, 2300);
+          }
           if (anim === 'coil') {
             const b = a.boss;
+            b.airStyle = 0;
             b.act('coil');
             setTimeout(() => (b.airborne = true), 600);
             setTimeout(() => { b.airborne = false; b.act('chop'); }, 1350);
