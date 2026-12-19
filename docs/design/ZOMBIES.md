@@ -966,6 +966,14 @@ Owner, 2026-12-16 (the break and the surface):
     nearest; only players within 8 m of the nearest count. The horde's `focus` sends him at them (his own path when
     they're out of sight); the second phase's lunges go for him too, the spin for whoever's close. **His slam's sound**:
     `Sfx.majorSlam` (bang, shockwave, tail).
+112. Owner, 2026-12-19: **the north's pressure**. The wire wasn't funnelling the dead (the belt only stops players):
+    they walk along the line to the corner barricades, ~12 m off each gun's side, outside a 62° swing; `MG.arc` is 80°
+    (zombie-mg-funnel-sim: no time close and out of the swing, both guns). MG kills pay `MG_POINTS` (30%).
+    `MG_PRESSURE`: every 7 s in a north wave a pack of 3 + 5 per gunner far out in no-man's-land, × (1 − dead in the
+    trenches / (5 × players standing)). `SHELL_REFUND`: 80% of the shelling's mid-wave kills come back as loners.
+    `TEAR`: each extra zombie on a barricade shortens the wait between planks (crowd 0.2 solo, 0.35 for two, 0.45
+    more), swipes that come too soon are banked, not lost; a Brute's smash locks repairs 1.2 / 2 / 2.5 s
+    (zombie-barricade-sim: solo ~8 Shamblers break through one player holding E, two players ~5).
 71. **No way up during the break.** An exit gate can't be opened between waves ("The way up stays shut between
     waves"); closing one still works. The surface is only ever reached during a wave, under the guns. (Setting a new
     gate in the break is allowed since decision 89.)

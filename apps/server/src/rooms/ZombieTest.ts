@@ -190,6 +190,27 @@ const FIN_MIX: [string, number][] = [['shambler', 10], ['crawler', 5], ['lunger'
 const START_POINTS = 500;
 /** Points (owner, after Z1: kill points cut about 3x with 3x the zombies, so income per wave stays about the same). */
 const PTS = { kill: 20, knife: 45, wave: 50, revive: 50 } as const;
+/** Points from the machine guns' hits and kills, as a share of the usual (owner, 2026-12-19: far fewer). */
+const MG_POINTS = 0.3;
+/**
+ * The north's guns draw more of the dead (owner, 2026-12-19: unrelenting, soloing it was easy): while a wave's still
+ * coming, every `every` s a pack of `base` + `per` for each gunner climbs out far off in no-man's-land (`z` band, out
+ * in front of the guns), on top of the wave. It eases off by how many of the dead are already down in the trenches
+ * (owner: that's what says the line's in trouble): none once there are `full` of them per player standing.
+ */
+const MG_PRESSURE = { every: 7, base: 3, per: 5, z: [-8, 10] as const, full: 5 } as const;
+/**
+ * Shells cut the waves down (owner, 2026-12-19: the first waves got thin): this share of the dead the shelling kills
+ * mid-wave come back as loners later in it.
+ */
+const SHELL_REFUND = 0.8;
+/**
+ * A crowd at a barricade tears it faster (owner, 2026-12-19: one player could hold any horde off with E): each extra
+ * zombie on it takes `crowd` (by how many are standing: solo, two, more) off the time between planks, down to `minGap`
+ * s. One player puts a plank back every BREACH.repair s: solo, about 6 on it outpace them; two players, 4 (for one of
+ * them). A Brute smashes it all and nobody can nail anything back for `bruteLock` s (solo, two, more).
+ */
+const TEAR = { crowd: [0.2, 0.35, 0.45] as const, minGap: 0.2, window: 2, bruteLock: [1.2, 2, 2.5] as const } as const;
 /**
  * Every hit pays for the damage it does (owner, after the 5-player playtest: points on every hit, and a body-shot kill
  * should pay the same as a headshot kill). One point per this many HP taken off (overkill doesn't count), so a
@@ -465,7 +486,7 @@ export class ZombieTest {
     this.shells = new Shelling(nav, world, MUDLINE_LIP_WIRE, {
       broadcast: (type, msg) => this.host.broadcast(type, msg),
       hurt: (id, amount, x, z) => this.host.hurt(id, amount, x, z),
-      blastZombies: (x, y, z, r, dmg) => this.blast(x, y, z, r, dmg, 0),
+      blastZombies: (x, y, z, r, dmg) => this.refundShelled(this.blast(x, y, z, r, dmg, 0)),
       surfaceZombie: () => this.randomSurfaceZombie(),
     });
     this.guns = new GunDrops(world, (type, msg) => this.host.broadcast(type, msg), (id, item) => this.host.givePrimary(id, item));
@@ -626,6 +647,11 @@ export class ZombieTest {
     for (const id of this.exposedNow) this.host.sendTo(id, 'zexp', [0]);
     this.exposedNow.clear();
     this.repairs.clear();
+    this.tearers.clear();
+    this.repairLock.fill(0);
+    this.tearCd.fill(0);
+    this.tearBank.fill(0);
+    this.mgPressT = 0;
     this.guns.clear();
     this.crateUsed.clear();
     this.crateSpot = this.pickCrate(false);
@@ -1003,7 +1029,7 @@ export class ZombieTest {
         if (t && !p2) this.host.hurt(t.id, SWIPE_DAMAGE[kind] ?? 35, h.x[i]!, h.z[i]!, true);
         if (p2) this.majorSlash(i);
         else if (kind === 'major') this.majorSlam(i, t?.id ?? -1);
-      } else if (type === ZEvent.Tear) this.tear(h.evArg[e]!, ZOMBIE_STATS[h.kind[i]!]!.id);
+      } else if (type === ZEvent.Tear) this.tear(h.evArg[e]!, ZOMBIE_STATS[h.kind[i]!]!.id, i);
       else if (type === ZEvent.Charge) this.host.broadcast('zev', [11, i]);
       else if (type === ZEvent.Ram) {
         const t = this.tgt[h.evArg[e]!];
@@ -1139,19 +1165,61 @@ export class ZombieTest {
   /** A zombie ripped a plank off breach `b` (Brutes take two). */
   /** Seconds until each breach can lose another plank: a crowd at one breach is no faster than one zombie. */
   private tearCd = new Float32Array(32);
+  /** Who's been tearing at each breach lately (zombie slot → when): the crowd (TEAR). */
+  private tearers = new Map<number, Map<number, number>>();
+  /** A Brute smashed it: no repairs until then (gameT). */
+  private repairLock = new Float32Array(32);
+  /** Swipes at each breach that came too soon after a plank went: they take the next ones (TEAR). */
+  private tearBank = new Uint8Array(32);
+  private mgPressT = 0;
 
-  private tear(b: number, kind: string) {
+  private tear(b: number, kind: string, i: number) {
     const left = this.horde.planks[b] ?? 0;
-    if (left <= 0 || this.tearCd[b]! > 0 || this.barrageT > 0) return; // (no tearing while the barrage comes)
-    this.tearCd[b] = BREACH.tearGap;
-    // A Brute (or the Major) smashes the whole barricade at once (ZOMBIES.md).
-    this.horde.setPlanks(b, kind === 'brute' || kind === 'major' ? 0 : left - 1);
+    if (left <= 0 || this.barrageT > 0) return; // (no tearing while the barrage comes)
+    const big = kind === 'brute' || kind === 'major';
+    // The crowd on it (TEAR): the more of them, the sooner the next plank goes.
+    let who = this.tearers.get(b);
+    if (!who) this.tearers.set(b, (who = new Map()));
+    who.set(i, this.gameT);
+    for (const [k, t] of who) if (this.gameT - t > TEAR.window) who.delete(k);
+    if (!big && this.tearCd[b]! > 0) {
+      // (Too soon after the last plank: the swipe isn't lost, it takes the next one as soon as it can: tickRepairs.)
+      this.tearBank[b] = Math.min(3, this.tearBank[b]! + 1);
+      return;
+    }
+    this.tearPlank(b, big);
+  }
+
+  /** A plank off breach `b` (`big`: a Brute's smash, the lot), and the wait till the next (the crowd on it: TEAR). */
+  private tearPlank(b: number, big: boolean) {
+    const left = this.horde.planks[b] ?? 0;
+    if (left <= 0) return;
+    const who = this.tearers.get(b);
+    const standing = Math.max(1, this.tgt.length);
+    const crowd = TEAR.crowd[Math.min(2, standing - 1)]!;
+    this.tearCd[b] = Math.max(TEAR.minGap, BREACH.tearGap / (1 + crowd * ((who?.size ?? 1) - 1)));
+    // A Brute (or the Major) smashes the whole barricade at once (ZOMBIES.md), whatever the others are doing, and it
+    // can't be nailed back up for a moment.
+    if (big) this.repairLock[b] = this.gameT + TEAR.bruteLock[Math.min(2, standing - 1)]!;
+    this.horde.setPlanks(b, big ? 0 : left - 1);
     this.host.broadcast('zstate', this.stateMsg());
   }
 
   /** Holding E at a breach: a plank every BREACH.repair s, points for the first BREACH.paidPlanks a wave. */
   private tickRepairs(ps: ZPlayer[], dt: number) {
-    for (let b = 0; b < this.layout.breaches.length; b++) this.tearCd[b] = Math.max(0, this.tearCd[b]! - dt);
+    for (let b = 0; b < this.layout.breaches.length; b++) {
+      this.tearCd[b] = Math.max(0, this.tearCd[b]! - dt);
+      // Swipes that came too soon take the next plank now (tear): a crowd's every blow counts.
+      if (this.tearBank[b]! > 0) {
+        const who = this.tearers.get(b);
+        if (who) for (const [k, t] of who) if (this.gameT - t > TEAR.window) who.delete(k);
+        if (!who?.size) this.tearBank[b] = 0; // (they've gone: nothing left to tear it)
+      }
+      if (this.tearCd[b]! <= 0 && this.tearBank[b]! > 0) {
+        this.tearBank[b]!--;
+        if (this.barrageT <= 0) this.tearPlank(b, false);
+      }
+    }
     for (const p of ps) {
       const r = this.repairs.get(p.id);
       const b = p.alive && !p.zDowned && p.zUse ? breachToRepair(this.layout.breaches, this.horde.planks, p.body.feet, p.yaw) : -1;
@@ -1161,6 +1229,7 @@ export class ZombieTest {
       }
       const st = r ?? { t: 0, paid: 0 };
       this.repairs.set(p.id, st);
+      if (this.gameT < this.repairLock[b]!) { st.t = 0; continue; } // (a Brute just smashed it: TEAR.bruteLock)
       st.t += dt;
       if (st.t < BREACH.repair) continue;
       st.t = 0;
@@ -2052,6 +2121,29 @@ export class ZombieTest {
       }
       this.plan.shift();
     }
+    // The north's guns draw more of them (MG_PRESSURE): packs far out in no-man's-land, by how many are on the guns.
+    this.mgPressT -= dt;
+    if (this.cross === 2 && this.plan.length && this.waveT >= this.lullUntil && this.mgPressT <= 0) {
+      this.mgPressT = MG_PRESSURE.every;
+      const gunners = this.mgs.filter((m) => m.gunner && this.tgt.some((t) => t.id === m.gunner)).length;
+      let down = 0;
+      for (let i = 0; i < h.cap; i++) if (h.state[i] !== ZState.Free && h.state[i] !== ZState.Dead && !this.upTop(i)) down++;
+      const ease = Math.max(0, 1 - down / (MG_PRESSURE.full * Math.max(1, this.tgt.length)));
+      const n = Math.round((MG_PRESSURE.base + MG_PRESSURE.per * gunners) * ease);
+      if (n > 0) {
+        const nav = h.nav;
+        let cx = 0, cz = 0;
+        for (let tries = 0; tries < 30; tries++) {
+          const k = this.randomSurfaceNode();
+          if (k >= 0 && nav.pz[k]! >= MG_PRESSURE.z[0] && nav.pz[k]! <= MG_PRESSURE.z[1]) { cx = nav.px[k]!; cz = nav.pz[k]!; break; }
+        }
+        for (let j = 0; j < n && h.alive < cap; j++) {
+          const a = Math.random() * Math.PI * 2, r = Math.random() * 4;
+          const k = nav.nearest(cx + Math.sin(a) * r, 0, cz + Math.cos(a) * r);
+          if (k >= 0 && this.isSurface[k]) this.spawnAt(this.pickKind(false), nav.px[k]!, nav.py[k]!, nav.pz[k]!);
+        }
+      }
+    }
     // Exposed players: lone zombies keep climbing out of the craters near them (not in the lull after the seal).
     this.exposedT -= dt;
     if (this.exposedT <= 0 && this.waveT >= this.lullUntil) {
@@ -2304,7 +2396,7 @@ export class ZombieTest {
     return cap === undefined ? mul : Math.min(mul, cap);
   }
 
-  damage(i: number, amount: number, head: boolean, fromYaw: number, at: Vec3, by?: { id: number; knife: boolean }): boolean {
+  damage(i: number, amount: number, head: boolean, fromYaw: number, at: Vec3, by?: { id: number; knife: boolean; mg?: boolean }): boolean {
     const h = this.horde;
     if (h.state[i] === ZState.Free || h.state[i] === ZState.Dead || h.underground(i)) return false;
     if (i === this.finMajor && (this.majorIn < 2 || this.majorIn === 4)) return false; // climbing out, or changing weapons
@@ -2321,10 +2413,11 @@ export class ZombieTest {
     h.hp[i]! -= amount;
     if (i === this.finMajor && by) this.threat.set(by.id, (this.threat.get(by.id) ?? 0) + dealt * MAJOR_AGGRO.perDmg);
     this.host.broadcast('zev', [10, i, round(at.x), round(at.y), round(at.z), head ? 1 : 0]);
-    if (by) this.hitPts.set(by.id, (this.hitPts.get(by.id) ?? 0) + dealt / HP_PER_POINT);
+    const ptsMul = by?.mg ? MG_POINTS : 1; // (the machine guns pay far less: MG_POINTS)
+    if (by) this.hitPts.set(by.id, (this.hitPts.get(by.id) ?? 0) + (dealt / HP_PER_POINT) * ptsMul);
     if (h.hp[i]! > 0) return false;
     if (by) {
-      this.award(by.id, by.knife ? PTS.knife : PTS.kill);
+      this.award(by.id, Math.round((by.knife ? PTS.knife : PTS.kill) * ptsMul));
       const s = this.stat(by.id);
       s.kills++;
       if (head) s.heads++;
@@ -3099,13 +3192,23 @@ export class ZombieTest {
   }
 
   /** Frag / fire: every zombie within `r` of the point takes damage falling off to 0 at the edge. */
-  blast(x: number, y: number, z: number, r: number, dmg: number, fromYaw: number, ownerId?: number) {
+  blast(x: number, y: number, z: number, r: number, dmg: number, fromYaw: number, ownerId?: number): number {
     const h = this.horde;
+    let killed = 0;
     for (let i = 0; i < h.cap; i++) {
       if (h.state[i] === ZState.Free || h.state[i] === ZState.Dead) continue;
       const d = Math.hypot(h.x[i]! - x, (h.y[i]! - y) * 0.7, h.z[i]! - z);
-      if (d < r) this.damage(i, dmg * (1 - d / r), false, fromYaw, { x: h.x[i]!, y: h.y[i]! + 1, z: h.z[i]! }, ownerId !== undefined ? { id: ownerId, knife: false } : undefined);
+      if (d < r && this.damage(i, dmg * (1 - d / r), false, fromYaw, { x: h.x[i]!, y: h.y[i]! + 1, z: h.z[i]! }, ownerId !== undefined ? { id: ownerId, knife: false } : undefined)) killed++;
     }
+    return killed;
+  }
+
+  /** The shelling killed `n` mid-wave: most of them come back later in it, as loners (SHELL_REFUND). */
+  private refundShelled(n: number) {
+    if (this.phase !== 'wave' || this.barrageT >= 0 || this.fin >= FIN_QUIET || !n) return;
+    let k = 0;
+    for (let j = 0; j < n; j++) if (Math.random() < SHELL_REFUND) { this.plan.push({ at: this.waveT + 3 + Math.random() * 12, kind: this.pickKind(false), group: -1 }); k++; }
+    if (k) this.plan.sort((a, b) => a.at - b.at);
   }
 
   /** A fire's damage tick: every zombie standing in the fire takes the same `dmg` (no falloff to the edge). */

@@ -40,6 +40,15 @@ plus the unified tablet UI). **v1.5** is reserved for Zombies leaving beta.
 
 On `main`, not yet on the playtest server.
 
+- Zombies: the north's machine guns swing 80° either way (was 62°): the dead queuing at the corner barricades were out
+  of reach, off to the gun's side (an offline sim, scripts/zombie-mg-funnel-sim.ts, checks both guns). Their kills pay
+  30% of the usual points.
+- Zombies: the north is unrelenting: while a wave's coming, packs climb out far off in no-man's-land every 7 s, bigger
+  for every player on a gun, easing off as the dead fill the trenches.
+- Zombies: zombies the shelling kills mid-wave mostly come back later as loners (the first waves got thin).
+- Zombies: a crowd at a barricade tears it faster than one player can nail it back (solo about 8, with two players
+  about 5), every swipe counts; a Brute smashes it and nobody can nail it back for a moment. Scripts/
+  zombie-barricade-sim.ts.
 - Zombies: the map vote after a game offers only Mudline in the rain (the one map Zombies is made for, for now).
 - Zombies: THE MAJOR's title comes up after his scream, as the music kicks in (it came as the crater started to stir).
 - Zombies: where to board the helicopter: once it's coming down, a faint circle on the ground the size of the boarding

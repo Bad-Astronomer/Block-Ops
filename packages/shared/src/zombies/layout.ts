@@ -423,7 +423,9 @@ if (MUDLINE_ZOMBIES.gates.length > 31) throw new Error(`${MUDLINE_ZOMBIES.gates.
 export const MG = {
   fromWave: 6, repairCost: 750, repairHold: 1.5, rpm: 600, damage: 50, headMul: 2, pierce: 2, falloff: 0.75, spread: 0.012, range: 90,
   heatPerShot: 1 / 45, cool: 0.35, coolDelay: 0.25, overCool: 0.45,
-  arc: (62 * Math.PI) / 180, pitch: [(-25 * Math.PI) / 180, (18 * Math.PI) / 180] as const,
+  // (arc 80°, owner 2026-12-19: at 62° the dead queuing at the corner barricade, ~12 m off to the gun's side, were out
+  // of its swing: scripts/zombie-mg-funnel-sim.ts.)
+  arc: (80 * Math.PI) / 180, pitch: [(-25 * Math.PI) / 180, (18 * Math.PI) / 180] as const,
   /**
    * How close to its seat (m) you have to be to use it, and how far you can be pushed off it before you're off.
    * (2.4: anywhere on the trench floor behind it: one tap of E from down there puts you on it, owner 2026-12-18.)

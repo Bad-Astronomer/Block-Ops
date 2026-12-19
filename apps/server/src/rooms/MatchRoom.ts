@@ -1532,7 +1532,7 @@ export class MatchRoom extends Room {
       const dmg = MG.damage * (h.head ? z.headMul(h.i, MG.headMul) : 1) * fall;
       fall *= MG.falloff;
       const at = { x: eye.x + dir.x * h.t, y: eye.y + dir.y * h.t, z: eye.z + dir.z * h.t };
-      const killed = z.damage(h.i, dmg, h.head, p.yaw, at, { id: p.id, knife: false });
+      const killed = z.damage(h.i, dmg, h.head, p.yaw, at, { id: p.id, knife: false, mg: true });
       const hitMsg: HitMsg = [0, Math.round(dmg), h.head ? 1 : 0, killed ? 1 : 0];
       p.client.send('hit', hitMsg);
       this.toWatchers(p, 'spechit', hitMsg);
