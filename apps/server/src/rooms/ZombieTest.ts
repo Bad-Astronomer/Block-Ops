@@ -66,8 +66,8 @@ export interface ZombieHost {
   refillAmmo(id: number, weapon: string): void;
   /** Is that gun's spare ammo already full? */
   ammoFull(id: number, weapon: string): boolean;
-  /** An airdrop: both guns' spare ammo filled, and a frag or a molotov (up to the carry limit). */
-  resupply(id: number): void;
+  /** An airdrop: both guns' spare ammo filled, and (`nades`, the default) grenades up to the carry limit. */
+  resupply(id: number, nades?: boolean): void;
   /** Picked up: back on their feet (`hp`: that share of their health; full if left out). */
   revive(id: number, hp?: number): void;
   /** Bled out: dead until the next wave. */
@@ -205,10 +205,14 @@ export const GAS_CLOUD = { r: 3.2, time: 6, dps: 8, blur: 4, tick: 0.5 } as cons
  */
 export const MAJOR = { every: 14, n: 5, rMin: 3, rMax: 6.5, splash: 4.5, splashDmg: 30, from: [13, -0.9, -11] } as const;
 
-/** The collapse in the bunker's roof and the rubble under it, for the dead's paths (always blocked). */
+/**
+ * The collapse in the bunker's roof, for the dead's paths. Covered: its cover is floor in their grid (zombieNavFor),
+ * walked straight over (owner, 2026-12-19); only the rubble under it is off limits (`COLLAPSE_RUBBLE`). Open (the
+ * finale): the cover's nodes and the rubble both (`COLLAPSE_NAV`). Just the hole, never the roof at its edge: the Major
+ * stood on a blocked rim node with no way anywhere and stopped. (setBlocked pads 0.3 m in x/z, 0.5 m in y.)
+ */
 const COLLAPSE_NAV = [-3.7, -4.2, -0.7, 3.7, -0.5, 0.7] as const;
-// (Only the hole itself, not the roof at its edge, owner 2026-12-19: the Major stood on its rim, on a blocked node with
-// no way anywhere, and stopped. setBlocked pads 0.3 m: this reaches the hole's edge cells, not the rim's.)
+const COLLAPSE_RUBBLE = [-3.7, -4.2, -0.7, 3.7, -1.6, 0.7] as const;
 /** A player standing above ground (not down in a trench, dugout or tunnel) is exposed (ZOMBIES.md). */
 const EXPOSED_Y = -0.6;
 // (Up top for the barrage and the end of a wave: upTopAt in the shared layout, by the ground under you.)
@@ -247,7 +251,10 @@ export class ZombieTest {
   private majorCallT = 0;
   /** This wave's airdrop: when it launches (s into the wave), and the one in progress (plane, falling, on the ground). */
   private airAt = -1;
-  private air: { stage: 'plane' | 'fall' | 'ground'; t: number; x: number; y: number; z: number } | null = null;
+  private air: { stage: 'plane' | 'fall' | 'ground'; t: number; x: number; y: number; z: number; heli?: boolean; fall?: number } | null = null;
+  /** The helicopter's ammo drop (FINALE.heliDrop): s into the Major's second phase, and whether it's gone out yet. */
+  private heliDropT = 0;
+  private heliDropped = false;
   /** Exit gates (owner, 2026-12-15): their gate indices, bought (wire cut, gate set) and open, per exit. */
   private exitIdx: number[] = [];
   private exitBought = new Uint8Array(0);
@@ -529,6 +536,8 @@ export class ZombieTest {
     this.gameT = 0;
     if (this.heli) this.host.broadcast('zheli', [2]);
     this.heli = null;
+    this.heliDropT = 0;
+    this.heliDropped = false;
     this.host.broadcast('zfin', this.finMsg());
     this.host.broadcast('zfog', [0]);
     this.host.broadcast('zbar', [0]);
@@ -572,7 +581,7 @@ export class ZombieTest {
     this.host.sendTo(id, 'zstate', this.stateMsg());
     this.host.sendTo(id, 'zcrate', [this.crateUsed.has(id) ? 0 : 1, this.crateSpot]);
     this.guns.welcome((msg) => this.host.sendTo(id, 'zgun', msg));
-    if (this.air && this.air.stage !== 'plane') this.host.sendTo(id, 'zair', [4, round(this.air.x), round(this.air.y), round(this.air.z)]);
+    if (this.air && this.air.stage !== 'plane') this.host.sendTo(id, 'zair', [this.air.heli ? 6 : 4, round(this.air.x), round(this.air.y), round(this.air.z)]);
     this.host.sendTo(id, 'zfog', this.fogMsg());
     this.host.sendTo(id, 'zfin', this.finMsg());
     this.sendStims(id);
@@ -600,7 +609,7 @@ export class ZombieTest {
       a.stage = 'fall';
       a.t = 0;
       this.host.broadcast('zair', [1, round(a.x), round(a.y), round(a.z)]); // the crate leaves the plane
-    } else if (a.stage === 'fall' && a.t >= AIRDROP.fall) {
+    } else if (a.stage === 'fall' && a.t >= (a.fall ?? AIRDROP.fall)) {
       a.stage = 'ground';
       a.t = 0;
     }
@@ -638,6 +647,12 @@ export class ZombieTest {
     if (!a || a.stage !== 'ground' || Math.hypot(a.x - f.x, a.z - f.z) > AIRDROP.reach || Math.abs(a.y - f.y) > 1.5) return false;
     this.air = null;
     this.host.broadcast('zair', [2]);
+    if (a.heli) {
+      // The helicopter's crate: ammo, and that's all (owner, 2026-12-19).
+      for (const o of this.host.humans()) if (o.alive) this.host.resupply(o.id, false);
+      this.host.notice(`${p.name} grabbed the ammo. Full ammo for everyone`);
+      return true;
+    }
     // Max Ammo for the whole squad (owner, 2026-12-15).
     for (const o of this.host.humans()) if (o.alive) this.host.resupply(o.id);
     this.host.notice(`${p.name} grabbed the supplies. Full ammo for everyone`);
@@ -793,7 +808,10 @@ export class ZombieTest {
     if (this.gateBodies[i]) return;
     this.makeBody(i);
     this.gateOpen[i] = false;
-    this.horde.setBlocked(g.id === 'collapse' ? COLLAPSE_NAV : g.box, true);
+    if (g.id === 'collapse') {
+      this.horde.setBlocked(COLLAPSE_NAV, false);
+      this.horde.setBlocked(COLLAPSE_RUBBLE, true);
+    } else this.horde.setBlocked(g.box, true);
   }
 
   private makeBody(i: number) {
@@ -843,7 +861,7 @@ export class ZombieTest {
     this.gateBodies[i] = null;
     this.gateOpen[i] = true;
     // (The collapse: open for you, never a way for the dead: they'd walk into the hole, and the Major down it into
-    // the bunker. Its nav stays blocked, rim to rubble.)
+    // the bunker. The cover's floor and the rubble under it both off limits while it's open.)
     if (this.layout.gates[i]!.id === 'collapse') this.horde.setBlocked(COLLAPSE_NAV, true);
     else this.horde.setBlocked(this.layout.gates[i]!.box, false);
     this.host.broadcast('zstate', this.stateMsg());
@@ -2187,6 +2205,30 @@ export class ZombieTest {
     if (this.finSpawnT < 0) this.finSpawnT = 0;
     this.tickFodder(dt);
     this.tickHeli(dt);
+    this.tickHeliDrop(dt);
+  }
+
+  /**
+   * The helicopter's ammo drop (FINALE.heliDrop): once, in the Major's second phase, a crate pushed out of its door
+   * falls straight down onto firm ground under it. 'zair' [5, x, y, z, from y]: it falls from the helicopter.
+   */
+  private tickHeliDrop(dt: number) {
+    const hl = this.heli, D = FINALE.heliDrop;
+    if (this.heliDropped || this.majorIn !== 5 || !hl || hl.stage !== 'circle' || this.air) return;
+    this.heliDropT += dt;
+    if (this.heliDropT < D.after) return;
+    const nav = this.horde.nav, i = this.finMajor, h = this.horde;
+    const k = nav.nodeAt(hl.x, hl.z, groundHeight(hl.x, hl.z), 1, 1);
+    if (k < 0 || !this.isSurface[k]) return; // (over a trench: a moment later, it's still circling)
+    const x = nav.px[k]!, y = nav.py[k]!, z = nav.pz[k]!;
+    if (Math.abs(x) > DEEP_MUD.x - 1 || (Math.abs(x) < 4.5 && Math.abs(z) < 1.5)) return; // (not the deep mud, not the collapse)
+    if (i >= 0 && Math.hypot(h.x[i]! - x, h.z[i]! - z) < D.clear) return;
+    this.heliDropped = true;
+    const from = Math.max(y + 3, hl.y - 1);
+    const fall = Math.sqrt((2 * (from - y)) / 9.8);
+    this.air = { stage: 'fall', t: 0, x, y, z, heli: true, fall };
+    this.host.broadcast('zair', [5, round(x), round(y), round(z), round(from)]);
+    this.host.notice('Ammo drop from the chopper');
   }
 
   /**
@@ -2586,7 +2628,10 @@ export class ZombieTest {
         return;
       }
       const kinds = (Object.keys(MAJOR_P2.lunges) as ('leap' | 'dash' | 'vault')[]).filter((k) => near >= MAJOR_P2.lunges[k].min && near <= MAJOR_P2.lunges[k].max);
-      if (this.lungeCd <= 0 && kinds.length) {
+      // (Never at someone over the collapse while it's open: he'd come down into the hole.)
+      const c = this.layout.gates.findIndex((g) => g.id === 'collapse');
+      const hole = c >= 0 && this.gateOpen[c] && Math.abs(nt.x) < 4.5 && Math.abs(nt.z) < 1.5;
+      if (this.lungeCd <= 0 && kinds.length && !hole) {
         const kind = kinds[Math.floor(Math.random() * kinds.length)]!;
         const L = MAJOR_P2.lunges[kind];
         this.lungeKind = kind;
@@ -2839,6 +2884,7 @@ function surfaceNodes(world: RAPIER.World, nav: Horde['nav']): Int32Array {
   for (let k = 0; k < nav.count; k++) {
     const y = nav.py[k]!;
     if (y < -1 || nav.comp[k] !== main) continue;
+    if (Math.abs(nav.px[k]!) < 4 && Math.abs(nav.pz[k]!) < 1 && y < -0.7) continue; // (the collapse's cover: nothing climbs up out of sandbags)
     ray.origin.x = nav.px[k]!; ray.origin.y = y + 0.3; ray.origin.z = nav.pz[k]!;
     if (world.castRay(ray, 40, true, undefined, PLAYER_MOVE_FILTER)) continue; // a roof overhead
     // Not next to a trench: no node within 1 m (2 cells) that sits more than 1 m lower.

@@ -931,6 +931,12 @@ Owner, 2026-12-16 (the break and the surface):
     about 2.5 minutes at least whatever the squad's firepower; scripted kills (99999) skip it. **The Auto-12 is the
     Breacher made faster**: `ZOMBIE_GUN_MUL_BY_ID.auto12` 2.4 so 6 pellets do what the Breacher's 9 do at 1.6, the
     same pierce. **Wall guns show their Zombies kit** (zombieKit: holo, flashlight, foregrip).
+106. Owner, 2026-12-19: **the collapse's cover is floor** for the dead: it's in their nav grid (zombieNavFor), so they
+    and the Major cross it straight; only the rubble under it is blocked (`COLLAPSE_RUBBLE`), and the cover's nodes
+    too while it's open (`COLLAPSE_NAV`). Nobody spawns up out of it, and the Major doesn't lunge at anyone over the
+    open hole. **The helicopter's ammo drop** (`FINALE.heliDrop`): once, 8 s into the second phase (circling), a crate
+    falls free from its door onto firm ground under it, at least 7 m from the Major. Ammo for everyone, nothing else;
+    its own model and marker. 'zair' 5 / 6.
 71. **No way up during the break.** An exit gate can't be opened between waves ("The way up stays shut between
     waves"); closing one still works. The surface is only ever reached during a wave, under the guns. (Setting a new
     gate in the break is allowed since decision 89.)

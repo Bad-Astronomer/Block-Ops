@@ -193,6 +193,13 @@ export function zombieNavFor(map: MapDef, breaches: readonly BreachDef[] = MUDLI
   if (!nav) {
     const world = createMapWorld(map);
     addZombieMapPieces(world);
+    // The collapse's cover, as floor (owner, 2026-12-19: it's floor now, the dead run straight over it). The server
+    // blocks these nodes while it's open (the finale).
+    const cover = MUDLINE_ZOMBIES.gates.find((g) => g.id === 'collapse');
+    if (cover) {
+      const [x0, y0, z0, x1, y1, z1] = cover.box;
+      world.createCollider(RAPIER.ColliderDesc.cuboid((x1 - x0) / 2, (y1 - y0) / 2, (z1 - z0) / 2).setTranslation((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2).setCollisionGroups(MAP_GROUPS), world.createRigidBody(RAPIER.RigidBodyDesc.fixed()));
+    }
     world.step(); // new colliders only show up in queries after a step
     nav = new NavGrid(world, map);
     nav.addEdges(breachLinks(nav, breaches));
@@ -930,6 +937,12 @@ export const FINALE = {
    * sweeps round and cuts down every one of the dead within `r` m of it (`rate` rounds a second), then lifts off.
    */
   sendOff: { hold: 3.2, r: 40, rate: 9 }, // (rate: its door gun's usual, HELI.rate: owner 2026-12-19)
+  /**
+   * The helicopter's ammo drop (owner, 2026-12-19): once, in the Major's second phase, `after` s into it (or once it's
+   * circling, if later), it pushes a crate out of the door: no parachute, it falls straight down onto firm ground
+   * under it (at least `clear` m from the Major). Ammo for everyone, nothing else (no stim, no grenades).
+   */
+  heliDrop: { after: 8, clear: 7 },
   /**
    * His entrance (owner, 2026-12-18: he just popped in): the crater rumbles and shakes for `stir` s (a sound from where he
    * is, so everyone looks), he climbs out over `rise` s, then screams (`scream` s, standing there). The horde starts

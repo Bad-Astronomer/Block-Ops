@@ -423,14 +423,16 @@ export class MatchRoom extends Room {
             this.zSendAmmo(p, false);
           }
         },
-        resupply: (id) => {
+        resupply: (id, nades = true) => {
           const p = this.playerById(id);
           if (!p) return;
           // An airdrop: Max Ammo (owner, 2026-12-15): both guns' spare ammo full, grenades up to 2 frags + 2 molotovs.
           this.zFillAmmo(p, 0);
           this.zFillAmmo(p, 1);
-          while (this.zGiveNade(p, 'frag'));
-          while (this.zGiveNade(p, 'molotov'));
+          if (nades) {
+            while (this.zGiveNade(p, 'frag'));
+            while (this.zGiveNade(p, 'molotov'));
+          }
           this.zSendAmmo(p, false);
         },
         ammoFull: (id, weapon) => {

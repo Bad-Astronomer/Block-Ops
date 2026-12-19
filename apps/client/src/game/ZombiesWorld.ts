@@ -86,11 +86,11 @@ export class ZombiesWorld {
   private crateMeshes: THREE.Group[] = [];
   /** An airdrop's plane starts its pass ('zair' 0): over (x, z), heading `bearing`. For the sound. */
   onPlane: (x: number, z: number, bearing: number) => void = () => {};
-  /** The airdrop crate hit the ground. */
-  onCrateLand: (x: number, y: number, z: number) => void = () => {};
+  /** The airdrop crate hit the ground (`hard`: the helicopter's, dropped without a parachute). */
+  onCrateLand: (x: number, y: number, z: number, hard: boolean) => void = () => {};
   /** The airdrop in progress: the plane (time into its pass) and the crate (falling until it lands, then waiting). */
   private plane: { g: THREE.Group; x: number; z: number; dx: number; dz: number; t: number } | null = null;
-  private airCrate: { g: THREE.Group; chute: THREE.Object3D; x: number; y: number; z: number; t: number; landed: boolean } | null = null;
+  private airCrate: { g: THREE.Group; chute: THREE.Object3D | null; x: number; y: number; z: number; t: number; landed: boolean; heli?: { y: number; vy: number; spin: number } } | null = null;
   /** A way opened (gate / wire / sandbags / barricade), at its middle: for the sound. */
   onGateOpen: (kind: string, x: number, y: number, z: number) => void = () => {};
   /** A plank was torn off (for the crack). */
@@ -396,7 +396,7 @@ export class ZombiesWorld {
     if (breachToRepair(this.layout.breaches, this.planks, feet, this.lookYaw) >= 0) return { key: 'Hold E', text: 'Repair the barricade', ok: true, progress: repairing, kind: 'repair' };
     // Same order as the server's useTarget: the airdrop, the wall gun you look at, guns lying close, the crate, gates.
     const ac0 = this.airCrate;
-    if (ac0?.landed && Math.hypot(ac0.x - feet.x, ac0.z - feet.z) <= AIRDROP.reach && Math.abs(ac0.y - feet.y) <= 1.5) return { key: 'E', text: 'Grab the supplies', ok: true, kind: 'supplies' };
+    if (ac0?.landed && Math.hypot(ac0.x - feet.x, ac0.z - feet.z) <= AIRDROP.reach && Math.abs(ac0.y - feet.y) <= 1.5) return { key: 'E', text: ac0.heli ? 'Grab the ammo' : 'Grab the supplies', ok: true, kind: 'supplies' };
     const aimed = this.layout.wallBuys[this.aimedBuy];
     if (aimed) {
       const name = WEAPONS[aimed.weapon]?.name ?? aimed.weapon;
@@ -531,7 +531,10 @@ export class ZombiesWorld {
   }
 
   /** Per frame: thrown guns fly and tumble; the ones on the ground float, turn and bob (like a dropped item). */
-  /** 'zair': [0, x, y, z, bearing] a plane passes over · [1, x, y, z] the crate drops · [4, x, y, z] it's on the ground · [2] gone. */
+  /**
+   * 'zair': [0, x, y, z, bearing] a plane passes over · [1, x, y, z] the crate drops · [4, x, y, z] it's on the ground ·
+   * [5, x, y, z, from y] the helicopter's ammo drop falls · [6, x, y, z] that one's on the ground · [2] gone.
+   */
   onAir(m: number[]) {
     const [kind = 2, x = 0, y = 0, z = 0, bearing = 0] = m;
     if (kind === 0) {
@@ -544,6 +547,16 @@ export class ZombiesWorld {
       return;
     }
     if (this.airCrate) { this.group.remove(this.airCrate.g); this.airCrate = null; }
+    if (kind === 5 || kind === 6) {
+      // The helicopter's: pushed out of the door, no parachute, straight down.
+      const g = buildHeliCrate();
+      const from = kind === 5 ? (m[4] ?? y + 10) : y;
+      g.position.set(x, from, z);
+      g.rotation.y = Math.random() * Math.PI * 2;
+      this.airCrate = { g, chute: null, x, y, z, t: 0, landed: kind === 6, heli: { y: from, vy: 0, spin: (Math.random() - 0.5) * 1.6 } };
+      this.group.add(g);
+      return;
+    }
     if (kind === 1 || kind === 4) {
       const { g, chute } = buildSupplyCrate();
       this.airCrate = { g, chute, x, y, z, t: kind === 4 ? AIRDROP.fall : 0, landed: kind === 4 };
@@ -567,6 +580,23 @@ export class ZombiesWorld {
     }
     const c = this.airCrate;
     if (!c) return;
+    if (c.heli) {
+      // Falling free: a slow tumble, then down flat with a thud.
+      if (c.landed) return;
+      const h = c.heli;
+      h.vy -= 9.8 * dt;
+      h.y += h.vy * dt;
+      c.g.rotation.x += h.spin * dt;
+      c.g.rotation.z += h.spin * 0.6 * dt;
+      if (h.y <= c.y) {
+        c.landed = true;
+        c.g.position.y = c.y;
+        c.g.rotation.x = 0;
+        c.g.rotation.z = 0;
+        this.onCrateLand(c.x, c.y, c.z, true);
+      } else c.g.position.y = h.y;
+      return;
+    }
     if (!c.landed) {
       c.t += dt;
       const k = Math.min(1, c.t / AIRDROP.fall);
@@ -575,10 +605,10 @@ export class ZombiesWorld {
       if (k >= 1) {
         c.landed = true;
         c.g.rotation.z = 0;
-        c.chute.visible = false;
+        if (c.chute) c.chute.visible = false;
         const heap = c.g.getObjectByName('heap');
         if (heap) heap.visible = true;
-        this.onCrateLand(c.x, c.y, c.z);
+        this.onCrateLand(c.x, c.y, c.z, false);
       }
     }
     pointLights.steady('airdrop', c.x, c.g.position.y + 1, c.z, 0xff3a22, c.landed ? 1.6 : 2.2, c.landed ? 7 : 12);
@@ -714,10 +744,10 @@ export class ZombiesWorld {
     return { x: (b[0] + b[3]) / 2, y: b[4] + 0.9, z: (b[2] + b[5]) / 2 };
   }
 
-  /** The airdrop crate once it's down (for its marker), or null. */
-  get airdropAt(): { x: number; y: number; z: number } | null {
+  /** The airdrop crate once it's down (for its marker), or null. `heli`: the helicopter's ammo drop. */
+  get airdropAt(): { x: number; y: number; z: number; heli: boolean } | null {
     const c = this.airCrate;
-    return c?.landed ? c : null;
+    return c?.landed ? { x: c.x, y: c.y, z: c.z, heli: !!c.heli } : null;
   }
 
   /** Planks left on each breach, for the HUD's breach markers. */
@@ -1587,6 +1617,62 @@ function buildSupplyCrate(): { g: THREE.Group; chute: THREE.Group } {
   g.add(heap);
   return { g, chute };
 }
+
+/**
+ * The helicopter's ammo drop (owner, 2026-12-19: not the airdrop's crate, ammo only, no parachute): steel ammo cans
+ * stacked two high on a pallet, lashed down with webbing straps, a red chemlight taped on top so it's seen in the dark
+ * (its glow only, no light of its own). Merged per material: a handful of draw calls.
+ */
+function buildHeliCrate(): THREE.Group {
+  const M = (HELI_CRATE_MATS ??= {
+    wood: selfLit(new THREE.MeshLambertMaterial({ color: 0x5a5338 }), 0.2),
+    woodDk: selfLit(new THREE.MeshLambertMaterial({ color: 0x38341f }), 0.2),
+    can: selfLit(new THREE.MeshLambertMaterial({ color: 0x4a5439 }), 0.25),
+    canDk: selfLit(new THREE.MeshLambertMaterial({ color: 0x343c29 }), 0.25),
+    steel: selfLit(new THREE.MeshLambertMaterial({ color: 0x5a5d60 }), 0.2),
+    web: selfLit(new THREE.MeshLambertMaterial({ color: 0x8a7c58 }), 0.25),
+    ink: selfLit(new THREE.MeshLambertMaterial({ color: 0xc8c0a0 }), 0.3),
+    chem: new THREE.MeshBasicMaterial({ color: 0xff3a22, fog: false }),
+  });
+  const g = new THREE.Group();
+  const b = new ModelBuilder();
+  // The pallet: three runners, five deck slats.
+  for (const x of [-0.42, 0, 0.42]) b.box(M.woodDk, 0.09, 0.1, 0.8, x, 0.05, 0);
+  for (let k = 0; k < 5; k++) b.box(M.wood, 0.98, 0.03, 0.13, 0, 0.115, -0.32 + k * 0.16);
+  // The cans: 2 x 4 a layer, two layers; lids, latches and handles on the top ones.
+  const CW = 0.42, CD = 0.17, CH = 0.24, y0 = 0.13;
+  for (let layer = 0; layer < 2; layer++) {
+    for (const x of [-0.22, 0.22]) for (let r = 0; r < 4; r++) {
+      const z = -0.27 + r * 0.18, y = y0 + layer * (CH + 0.01);
+      b.box((r + layer) % 2 ? M.can : M.canDk, CW, CH, CD, x, y + CH / 2, z);
+      b.box(M.canDk, CW + 0.01, 0.03, CD + 0.01, x, y + CH - 0.02, z); // the lid's rim
+      if (layer === 1) {
+        b.box(M.steel, 0.05, 0.05, 0.03, x + CW / 2 - 0.05, y + CH - 0.02, z - CD / 2 - 0.01); // the latch
+        b.box(M.steel, 0.16, 0.015, 0.025, x, y + CH + 0.012, z); // the handle, folded flat
+        b.box(M.ink, 0.2, 0.06, 0.002, x - 0.04, y + CH * 0.5, z - CD / 2 - 0.002); // the stencilled marking
+      }
+    }
+  }
+  // Webbing: two straps over the stack front to back, one round it side to side, buckles.
+  const top = y0 + 2 * CH + 0.02, wide = 0.9, deep = 0.74;
+  for (const x of [-0.25, 0.25]) {
+    b.box(M.web, 0.06, 0.012, deep, x, top, 0);
+    for (const s of [-1, 1]) b.box(M.web, 0.06, top - 0.1, 0.012, x, 0.1 + (top - 0.1) / 2, s * (deep / 2));
+    b.box(M.steel, 0.075, 0.04, 0.02, x, top - 0.12, -deep / 2 - 0.01);
+  }
+  b.box(M.web, wide, 0.06, 0.012, 0, y0 + CH, -deep / 2 - 0.004);
+  b.box(M.web, wide, 0.06, 0.012, 0, y0 + CH, deep / 2 + 0.004);
+  for (const s of [-1, 1]) b.box(M.web, 0.012, 0.06, deep, s * (wide / 2), y0 + CH, 0);
+  // The chemlight, taped under a strap on top.
+  b.cyl(M.chem, 0.018, 0.018, 0.16, 0.25, top + 0.02, 0.12, 'z', 6);
+  b.into(g);
+  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: lampGlowMaterial().map, color: 0xff4a2a, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0.8 }));
+  halo.scale.setScalar(0.9);
+  halo.position.set(0.25, top + 0.05, 0.12);
+  g.add(halo);
+  return g;
+}
+let HELI_CRATE_MATS: Record<string, THREE.Material> | null = null;
 
 let STENCIL: THREE.CanvasTexture | null = null;
 /** "SUPPLIES" sprayed through a stencil (gaps in the letters), with a bar under it. */

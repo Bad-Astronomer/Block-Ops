@@ -422,7 +422,7 @@ export class Game {
       const m = this.zMarks[count++]!;
       this.markAt(m, p);
       m.n = 5;
-      m.kind = 'supplies';
+      m.kind = a.heli ? 'ammo' : 'supplies';
       m.label = `${Math.round(d)} m`;
     }
     this.zhud.setBreachMarks(this.zMarks, count);
@@ -945,7 +945,15 @@ export class Game {
         if (this.s) this.selectSlot(this.wantSlot, true);
         // Airdrops: the plane's drone along its 1 km pass (over the drop spot halfway), and the crate thudding down.
         this.zworld.onPlane = (x, z, b) => this.sfx.planeFlyover(x - Math.sin(b) * 500, z - Math.cos(b) * 500, x + Math.sin(b) * 500, z + Math.cos(b) * 500, AIRDROP.alt, AIRDROP.plane);
-        this.zworld.onCrateLand = (x, y, z) => this.sfx.zombieStep(x, y, z, this.camera.position.distanceTo(this.boomPos.set(x, y, z)), 1);
+        this.zworld.onCrateLand = (x, y, z, hard) => {
+          const d = this.camera.position.distanceTo(this.boomPos.set(x, y, z));
+          this.sfx.zombieStep(x, y, z, d, 1);
+          // The helicopter's, without a parachute: it comes down hard, the mud thrown up round it.
+          if (hard) {
+            this.effects.cubeBurst(this.boomPos.set(x, y + 0.2, z), [0x3a3128, 0x2c251e, 0x4a3d30], 0.4);
+            if (d < 12) this.shake = Math.max(this.shake, 0.02 * (1 - d / 12));
+          }
+        };
         this.zworld.onGateOpen = (kind, x, y, z) => this.sfx.gateOpen(kind, x, y, z, this.camera.position.distanceTo(this.boomPos.set(x, y, z)));
         this.zworld.onTear = (x, y, z) => {
           const d = this.camera.position.distanceTo(this.boomPos.set(x, y, z));

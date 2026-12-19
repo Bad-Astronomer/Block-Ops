@@ -340,6 +340,7 @@ export class ZombiesHud {
         else if (kind === 'way') m.el.innerHTML = WAY_ICON + `<span>${esc(item.label ?? '')}</span>`;
         else if (kind === 'down') m.el.innerHTML = SKULL_ICON + `<span>${esc(item.label ?? '')}</span>`;
         else if (kind === 'mg') m.el.innerHTML = MG_ICON + `<span>${esc(item.label ?? '')}</span>`;
+        else if (kind === 'ammo') m.el.innerHTML = AMMO_ICON + `<span>${esc(item.label ?? '')}</span>`;
         else m.el.innerHTML = SUPPLY_ICON + `<span>${esc(item.label ?? '')}</span>`;
         m.arr = null;
         m.w = 0;
@@ -616,6 +617,9 @@ const PROMPT_TAGS: Record<string, [string, string]> = {
 const MG_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="#ecebe8" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">' +
   '<path d="M3 9h13v4H3z"/><path d="M16 10.5h5"/><path d="M7 13l-3 7M9 13l3 7M8 13v7"/><path d="M5 9V7h4v2"/></svg>';
 /** The airdrop: a crate under its canopy. */
+/** The helicopter's ammo drop: three rounds standing up. */
+const AMMO_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="#ecebe8" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">' +
+  '<path d="M5 21V10l1.5-4L8 10v11zM10.5 21V10L12 6l1.5 4v11zM16 21V10l1.5-4L19 10v11z"/><path d="M4 21h16"/></svg>';
 const SUPPLY_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="#ecebe8" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">' +
   '<path d="M4 9a8 6 0 0 1 16 0z" fill="rgba(236,235,232,.12)"/><path d="M5 9l5 7M19 9l-5 7M12 9v7"/><rect x="8.5" y="16" width="7" height="5" rx=".5"/></svg>';
 /** A boot sunk to the ankle in mud. */

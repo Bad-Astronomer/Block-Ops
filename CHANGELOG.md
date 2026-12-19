@@ -40,8 +40,13 @@ plus the unified tablet UI). **v1.5** is reserved for Zombies leaving beta.
 
 On `main`, not yet on the playtest server.
 
+- Zombies: in the Major's second phase the helicopter pushes one ammo crate out of its door: no parachute, it drops
+  straight down onto firm ground. A new look (ammo cans lashed to a pallet, a red chemlight) and its own marker; it
+  fills everyone's ammo, nothing else (no stim, no grenades).
+- Zombies: the covered collapse in the bunker's roof is floor for the dead: zombies and the Major run straight over it
+  instead of going round. It's off limits to them only while it's open.
 - **Zombies: the Major's second phase.** At half his health he goes down on a knee, throws his mace away, draws a
-  machete and roars ("HE'S DONE PLAYING"); then he's faster, attacks twice as often, swings wide slashes and three-cut
+  machete and roars ("HE'S DRAWN THE MACHETE"); then he's faster, attacks twice as often, swings wide slashes and three-cut
   combos (and stops to catch his breath after), and leaps at anyone keeping their distance. The boss theme comes back
   harder. In the Zombie Lab's parade: every new move.
 - Zombies: the Major's new look, darker and scarier: charred ash-grey skin split open with cracks of dried blood, a
