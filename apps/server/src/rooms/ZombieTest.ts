@@ -2522,8 +2522,7 @@ export class ZombieTest {
       // Up: he stands there and screams.
       this.majorIn = 2;
       h.stand(i, e.scream);
-      this.host.broadcast('zmajor', [2, i]);
-      this.host.notice('The Major');
+      this.host.broadcast('zmajor', [2, i]); // (his title comes with the music after the scream: the client, owner 2026-12-19)
     } else if (this.majorIn === 2) {
       if (i < 0 || h.state[i] !== ZState.Rise) this.majorIn = 3;
     }

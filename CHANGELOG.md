@@ -40,6 +40,7 @@ plus the unified tablet UI). **v1.5** is reserved for Zombies leaving beta.
 
 On `main`, not yet on the playtest server.
 
+- Zombies: THE MAJOR's title comes up after his scream, as the music kicks in (it came as the crater started to stir).
 - Zombies: where to board the helicopter: once it's coming down, a glowing ring on the ground the size of the boarding
   reach (a ring closing in on it, over and over) and a soft column of light seen from across the map, brightest once
   it's down. The marker says BOARD, and the card counts who's in the ring (1 / 2).

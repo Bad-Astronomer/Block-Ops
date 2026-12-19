@@ -146,7 +146,7 @@ const OBJECTIVE_BANNERS: Record<number, string> = {
   3: 'START THE GENERATOR<small>IT POWERS THE FIELD TELEPHONE</small>',
   4: 'CALL FOR EXTRACTION<small>CRANK THE FIELD TELEPHONE</small>',
   5: 'CHOPPER INBOUND<small>SHELLING HAS STOPPED. GET UP TOP FOR EXTRACTION</small>',
-  6: 'THE MAJOR<small>KILL HIM</small>',
+  // (6, the Major: his title comes after his scream, with the music: Game.bossCue, owner 2026-12-19.)
   7: 'EXTRACTION<small>GET TO THE HELICOPTER</small>',
 };
 

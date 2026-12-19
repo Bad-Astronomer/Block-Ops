@@ -1529,7 +1529,10 @@ export class Game {
   private bossCue() {
     clearTimeout(this.bossTimer);
     this.bossTimer = setTimeout(() => {
-      if (this.s?.net?.lastZFin?.[0] === FIN_BOSS) this.bossFight(true, true);
+      if (this.s?.net?.lastZFin?.[0] !== FIN_BOSS) return;
+      this.bossFight(true, true);
+      // His title drops with the music (owner, 2026-12-19: not before he's even out of the crater).
+      this.zhud.title('THE MAJOR<small>KILL HIM</small>');
     }, (FINALE.entrance.scream + BOSS_MUSIC_PAUSE) * 1000);
   }
 
