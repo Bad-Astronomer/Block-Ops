@@ -519,6 +519,7 @@ export class Game {
         dead: r.id === net.myId ? !s.alive : (s.remotes?.isDead(r.id) ?? false),
         ping: r.id === net.myId ? Math.round(net.pingMs) : (net.pings.get(r.id) ?? -1),
         points: zombies ? (r.id === net.myId ? this.zhud.pointsNow : net.zPoints.get(r.id) ?? 0) : undefined,
+        ready: zombies && (net.lastZHud?.indexOf(r.id, 6) ?? -1) >= 0,
       });
     }
     const secs = Math.ceil(net.remaining);

@@ -1639,6 +1639,7 @@ img.icon-in { animation: icon-in 0.18s ease-out; }
 #cheat-tags[hidden] { display: none; }
 .pt-cheats, .sb-cheats { font-style: normal; font-size: 9px; font-weight: 800; letter-spacing: 0.16em; color: var(--red-300, #ec7a70); }
 .sb-cheats { margin-left: 8px; }
+.sb-ready { margin-left: 8px; padding: 1px 5px; border: 1px solid rgba(236,235,232,.35); border-radius: 3px; font-style: normal; font-size: 9px; font-weight: 800; letter-spacing: 0.14em; color: #ecebe8; }
 
 /*
  * Hover lifts (translateY −2 / −3 px) inside scroll lists (overflow: auto clips them): the first row's top border was

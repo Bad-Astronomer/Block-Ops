@@ -672,7 +672,7 @@ export class ZombieTest {
   /**
    * 'zhud' [wave, phase (0 break, 1 wave), break seconds left, ready, standing, objective (1: start the generator, 2: the
    * barrage is on, 3: start the second generator, 4: crank the telephone, 5: the quiet (seconds left in slot 2), 6: kill
-   * the Major, 7: get to the helicopter, 8: extracted)].
+   * the Major, 7: get to the helicopter, 8: extracted), then in a break the ids of who's voted ready (the Tab board)].
    */
   private hudMsg(): number[] {
     const standing = this.tgt.length;
@@ -685,7 +685,7 @@ export class ZombieTest {
       return [this.wave, this.fin >= FIN_BOSS ? 1 : 0, air, this.fin === FIN_QUIET ? up : ready, standing, this.fin - FIN_QUIET + 5];
     }
     const obj = this.barrageT >= 0 && this.phase === 'break' ? 2 : this.fin === FIN_GEN && this.phase === 'break' ? 3 : this.fin === FIN_PHONE && this.phase === 'break' ? 4 : this.waitingOnGenerator() ? 1 : 0;
-    return [this.wave, this.phase === 'wave' ? 1 : 0, this.phase === 'break' ? Math.max(0, Math.ceil(this.breakT)) : 0, ready, vote.all, obj];
+    return [this.wave, this.phase === 'wave' ? 1 : 0, this.phase === 'break' ? Math.max(0, Math.ceil(this.breakT)) : 0, ready, vote.all, obj, ...(this.phase === 'break' ? vote.ids : [])];
   }
 
   private trickleT = 0;
@@ -703,9 +703,10 @@ export class ZombieTest {
    * The ready vote (owner, 2026-12-19): everyone in the squad counts, alive or dead; only the living can vote. The dead
    * are back 3 s into the peace (peaceRespawnT) and vote then, so it can't pass while anyone's still waiting to come back.
    */
-  private readyVote(): { yes: number; all: number } {
+  private readyVote(): { yes: number; all: number; ids: number[] } {
     const ps = this.host.humans();
-    return { yes: ps.filter((p) => p.alive && this.ready.has(p.id)).length, all: ps.length };
+    const ids = ps.filter((p) => p.alive && this.ready.has(p.id)).map((p) => p.id);
+    return { yes: ids.length, all: ps.length, ids };
   }
 
   /** A player pressed F during the break: toggle ready (the living only). Everyone ready → the next wave in 3 s (tickBreak). */

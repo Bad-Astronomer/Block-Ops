@@ -22,6 +22,8 @@ export interface BoardRow {
   ping: number;
   /** Zombies: their points (owner, 2026-12-16: everyone's, on the board). */
   points?: number;
+  /** Zombies, in a break: they've voted ready (owner, 2026-12-19: a little tag, not a column). */
+  ready?: boolean;
 }
 export interface BoardData {
   zombies: boolean;
@@ -65,7 +67,7 @@ export function boardTable(d: BoardData): string {
   const z = d.zombies;
   const row = (r: BoardRow, color: string) =>
     `<tr class="${r.id === d.myId ? 'me' : ''}${r.dead ? ' dead' : ''}">` +
-    `<td class="p"><img src="${r.head}" alt="" style="box-shadow:0 0 0 1px ${color}"><span>${esc(r.name)}</span>${r.dead ? glyph('skull', 'sb-dead') : ''}</td>` +
+    `<td class="p"><img src="${r.head}" alt="" style="box-shadow:0 0 0 1px ${color}"><span>${esc(r.name)}</span>${r.dead ? glyph('skull', 'sb-dead') : ''}${r.ready ? '<i class="sb-ready">READY</i>' : ''}</td>` +
     (z
       ? `<td class="pts">${(r.points ?? 0).toLocaleString('en-US')}</td><td>${r.kills}</td><td>${r.deaths}</td><td>${hsp(r)}</td>`
       : `<td>${r.kills}</td><td>${r.deaths}</td><td>${r.assists}</td><td>${kd(r)}</td><td>${hsp(r)}</td>`) +
@@ -93,7 +95,7 @@ export function boardTable(d: BoardData): string {
 /** A stable key for "did anything on the board change" (heads are data URLs: ids stand in for them). */
 export function boardKey(d: BoardData): string {
   let k = `${d.clock}|${d.goal}|${d.scores}|${d.myTeam}|${d.watching?.join(',') ?? ''}|`;
-  for (const r of d.rows) k += `${r.id},${r.name},${r.team},${r.kills},${r.deaths},${r.assists},${r.hs},${r.dead ? 1 : 0},${r.ping},${r.points ?? ''};`;
+  for (const r of d.rows) k += `${r.id},${r.name},${r.team},${r.kills},${r.deaths},${r.assists},${r.hs},${r.dead ? 1 : 0},${r.ping},${r.points ?? ''},${r.ready ? 1 : 0};`;
   return k;
 }
 
