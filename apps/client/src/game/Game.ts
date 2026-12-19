@@ -1166,7 +1166,7 @@ export class Game {
     net.onMatch = (m: MatchMsg) => this.onMatch(s, m, nameOf);
     net.onNotice = (text: string) => {
       // (Big moments stay up a while: owner, 2026-12-19, "air support is here".)
-      this.hud.flashToast(text.toUpperCase(), false, /air support is here|got through on the telephone|the major is dead/i.test(text) ? 4500 : 700);
+      this.hud.flashToast(text.toUpperCase(), false, /air support is here|called in the chopper|the major is dead/i.test(text) ? 4500 : 700);
       if (/you need|already full|hold the gun|never runs dry/i.test(text)) this.sfx.denied();
     };
     net.onTune = (o) => {

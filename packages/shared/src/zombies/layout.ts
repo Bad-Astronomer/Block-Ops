@@ -326,7 +326,7 @@ export const MUDLINE_ZOMBIES: ZombiesLayout = {
     { id: 'bunker-north', kind: 'iron', prompt: '', done: '', cost: 0, fixed: true, box: [-1, -4, -6.65, 1, -1.6, -6.35] },
     // The collapse in the bunker's roof, sandbagged over (owner, 2026-12-16: the dead only ever come in at a
     // barricade, and this was a way down into the bunker). The finale opens it.
-    { id: 'collapse', kind: 'sandbags', prompt: '', done: '', cost: 0, fixed: true, box: [-4, -1.4, -1, 4, -0.95, 1] },
+    { id: 'collapse', kind: 'sandbags', prompt: '', done: '', cost: 0, fixed: true, box: [-4, -1.4, -1, 4, -0.5, 1] }, // (its top flush with the roof: no rail round the hole, owner 2026-12-19)
     // The north side (the mirror of the south), played after the Crossing (owner, 2026-12-16): the two middle exits
     // can be cut there too, dearer (1,500); the outer two stay wired shut.
     ...[1, 2, 3, 4].map((n) => {

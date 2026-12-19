@@ -73,14 +73,16 @@ On `main`, not yet on the playtest server.
   a spin slash, a crouched wind-up, then one full, unmistakable turn with the machete held straight out, mud thrown
   up in a ring, hitting all round him (Zombie Lab: Major 2: spin slash).
 - **Zombies: the helicopter keeps firing** out in the distance the whole time it's up: a few of the dead stand about out
-  in the deep mud on the flanks just to be cut down by the door gun when nothing's near you. Its gun isn't drawn any
+  in the deep mud on the flanks just to be cut down by the door gun when nothing's near you, and with nothing at all
+  about it rakes the far treeline. Its aim sweeps smoothly (about 80° a second) from one target to the next nearest
+  where it already points, its rounds walking onto each. Its gun isn't drawn any
   more (the rounds come out of its dark doorway).
-- Zombies: after the call: CHOPPER INBOUND, "Shelling has stopped. Get up top for extraction"; the marker says
+- Zombies: after the call: the notice just says who called in the chopper; the title CHOPPER INBOUND, "Shelling has stopped. Get up top for extraction"; the marker says
   EXTRACTION. "Air support is here" (and the call, and the Major's death) stay up on screen longer.
 - Zombies: no crawlers from wave VI on (they were a pain from the machine guns); the Major's fight still has them.
 - Zombies: the bunker's crate stands against the north face of the rubble up through the collapse, facing the north
-  door (hard to miss on the way through), its light baked; no handrail drawn round the collapse up top (its edge still
-  keeps the Major out of the hole).
+  door (hard to miss on the way through), its light baked. No rail round the collapse up top, not even an invisible one
+  (you and the Major caught on it): its cover lies flush with the roof, and the dead never path into the hole.
 - Zombies: the generators rumble while they run: a low-revving engine's chug and hum, heard close by (sound lab:
   Generator running).
 - Zombies: the field telephone is bigger and off to the left of the lantern, with no chest or mug crowding it, its

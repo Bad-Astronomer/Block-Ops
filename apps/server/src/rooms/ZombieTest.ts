@@ -112,6 +112,8 @@ const HELI = { speed: 16, r: 17, h: 15, turn: 0.22, burst: 4, pause: 1.2, rate: 
  * (both flanks), `z` along no-man's-land.
  */
 const FODDER = { n: 7, every: 1.4, x: [20, 29], z: [-21, 4] } as const;
+/** How fast the helicopter's door gun swings onto a new bearing (rad/s: about 80°/s, owner 2026-12-19). */
+const DOOR_GUN_TURN = 1.4;
 /** The finale's horde: spawned this many a second until FINALE.horde have come, then this many a second for good. */
 const FIN_RATE = 2.5, FIN_TRICKLE = 0.6;
 /**
@@ -203,6 +205,8 @@ export const GAS_CLOUD = { r: 3.2, time: 6, dps: 8, blur: 4, tick: 0.5 } as cons
  */
 export const MAJOR = { every: 14, n: 5, rMin: 3, rMax: 6.5, splash: 4.5, splashDmg: 30, from: [13, -0.9, -11] } as const;
 
+/** The collapse in the bunker's roof and the rubble under it, for the dead's paths (always blocked). */
+const COLLAPSE_NAV = [-4.4, -4.2, -1.4, 4.4, 0.2, 1.4] as const;
 /** A player standing above ground (not down in a trench, dugout or tunnel) is exposed (ZOMBIES.md). */
 const EXPOSED_Y = -0.6;
 // (Up top for the barrage and the end of a wave: upTopAt in the shared layout, by the ground under you.)
@@ -334,7 +338,7 @@ export class ZombieTest {
   /** The surface the finale's horde climbs out of: no-man's-land, both halves (the gas is gone). */
   private finSurface: Int32Array;
   /** The helicopter (server truth; 'zheli' 10 times a second). */
-  private heli: { stage: 'in' | 'circle' | 'land' | 'landed'; x: number; y: number; z: number; yaw: number; a: number; burst: number; shot: number; sendT: number; tx: number; ty: number; tz: number } | null = null;
+  private heli: { stage: 'in' | 'circle' | 'land' | 'landed'; x: number; y: number; z: number; yaw: number; a: number; burst: number; shot: number; sendT: number; tx: number; ty: number; tz: number; aim: number; aimErr: number; mark: number; far: { x: number; z: number } | null; farT: number } | null = null;
   /** Stims each player carries, who's taken theirs from the medical supplies, and how long they've held E to use one. */
   private stims = new Map<number, number>();
   private medTaken = new Set<number>();
@@ -779,7 +783,7 @@ export class ZombieTest {
     if (this.gateBodies[i]) return;
     this.makeBody(i);
     this.gateOpen[i] = false;
-    this.horde.setBlocked(g.box, true);
+    this.horde.setBlocked(g.id === 'collapse' ? COLLAPSE_NAV : g.box, true);
   }
 
   private makeBody(i: number) {
@@ -828,7 +832,10 @@ export class ZombieTest {
     if (body) this.world.removeRigidBody(body);
     this.gateBodies[i] = null;
     this.gateOpen[i] = true;
-    this.horde.setBlocked(this.layout.gates[i]!.box, false);
+    // (The collapse: open for you, never a way for the dead: they'd walk into the hole, and the Major down it into
+    // the bunker. Its nav stays blocked, rim to rubble.)
+    if (this.layout.gates[i]!.id === 'collapse') this.horde.setBlocked(COLLAPSE_NAV, true);
+    else this.horde.setBlocked(this.layout.gates[i]!.box, false);
     this.host.broadcast('zstate', this.stateMsg());
   }
 
@@ -2087,7 +2094,7 @@ export class ZombieTest {
     if (nd >= 0 && this.northShut) this.openGate(nd); // (and the bunker's north door again, to get to it)
     this.host.broadcast('zfin', this.finMsg());
     this.host.broadcast('zfog', [3]); // the gas clears
-    this.host.notice(`${p ? p.name + ' got through' : 'Got through'} on the telephone. Chopper inbound. Get up top for extraction`);
+    this.host.notice(p ? `${p.name} called in the chopper` : 'The chopper is called in'); // (short: the title says the rest)
   }
 
   private tickFinale(dt: number) {
@@ -2235,7 +2242,7 @@ export class ZombieTest {
   private heliArrives(near = false) {
     // (near: the Major went down before it got here: it was close, so it doesn't keep you waiting.)
     this.heliSince = this.finT;
-    this.heli = { stage: 'in', x: 0, y: near ? 20 : 34, z: near ? -45 : -95, yaw: 0, a: -Math.PI / 2, burst: HELI.pause, shot: 0, sendT: 0, tx: 0, ty: 0, tz: 0 };
+    this.heli = { stage: 'in', x: 0, y: near ? 20 : 34, z: near ? -45 : -95, yaw: 0, a: -Math.PI / 2, burst: HELI.pause, shot: 0, sendT: 0, tx: 0, ty: 0, tz: 0, aim: 0, aimErr: 9, mark: -1, far: null, farT: 0 };
     this.host.notice('Air support is here');
   }
 
@@ -2279,6 +2286,7 @@ export class ZombieTest {
     hl.yaw += Math.atan2(Math.sin(want - hl.yaw), Math.cos(want - hl.yaw)) * Math.min(1, dt * 1.5);
     // The door gun: bursts at the outer horde while it circles (and while it waits on the ground).
     if (hl.stage === 'circle' || hl.stage === 'landed') {
+      this.aimDoorGun(hl, dt);
       hl.burst -= dt;
       if (hl.burst < -HELI.burst) hl.burst = HELI.pause * (0.7 + Math.random() * 0.6);
       if (hl.burst < 0) {
@@ -2316,31 +2324,68 @@ export class ZombieTest {
     }
   }
 
+  /** Can the door gun go for zombie i (the outer horde round the players, or its fodder out in the mud)? */
+  private gunnable(i: number): boolean {
+    const h = this.horde, st = h.state[i];
+    if (i < 0 || st === ZState.Free || st === ZState.Dead || st === ZState.Rise || i === this.finMajor || h.underground(i)) return false;
+    if (h.hold[i]) return this.fodder.has(i);
+    let near = Infinity;
+    for (const t of this.tgt) near = Math.min(near, Math.hypot(t.x - h.x[i]!, t.z - h.z[i]!));
+    return near >= HELI.near && near <= HELI.far;
+  }
+
   /**
-   * One round from the door gun: the nearest of the outer horde to the helicopter (or the mud near one, now and then);
-   * with none of those about (or now and then anyway), one of its fodder out in the deep mud.
+   * The door gun's aim (owner, 2026-12-19: no snapping from target to target): a bearing that turns at most
+   * DOOR_GUN_TURN rad a second. It stays on its mark till that's down, then takes whichever target is nearest to where
+   * it already points (so it sweeps across the field), the outer horde before its fodder. With nothing about, it rakes
+   * the far treeline (a spot out past the map near where it points, moving on every few seconds).
+   */
+  private aimDoorGun(hl: NonNullable<ZombieTest['heli']>, dt: number) {
+    const h = this.horde;
+    const bearing = (x: number, z: number) => Math.atan2(x - hl.x, z - hl.z);
+    const off = (b: number) => Math.abs(Math.atan2(Math.sin(b - hl.aim), Math.cos(b - hl.aim)));
+    if (!this.gunnable(hl.mark)) {
+      hl.mark = -1;
+      let best = Infinity;
+      for (let i = 0; i < h.cap; i++) {
+        if (!this.gunnable(i)) continue;
+        const score = off(bearing(h.x[i]!, h.z[i]!)) + (h.hold[i] ? 0.8 : 0);
+        if (score < best) { best = score; hl.mark = i; }
+      }
+    }
+    let want: number;
+    if (hl.mark >= 0) want = bearing(h.x[hl.mark]!, h.z[hl.mark]!);
+    else {
+      hl.farT -= dt;
+      if (!hl.far || hl.farT <= 0) {
+        const b = hl.aim + (Math.random() - 0.5) * 1.2, d = 55 + Math.random() * 25;
+        hl.far = { x: hl.x + Math.sin(b) * d, z: hl.z + Math.cos(b) * d };
+        hl.farT = 2.5 + Math.random() * 2.5;
+      }
+      want = bearing(hl.far.x, hl.far.z);
+    }
+    const diff = Math.atan2(Math.sin(want - hl.aim), Math.cos(want - hl.aim));
+    hl.aim += Math.max(-DOOR_GUN_TURN * dt, Math.min(DOOR_GUN_TURN * dt, diff));
+    hl.aimErr = Math.abs(Math.atan2(Math.sin(want - hl.aim), Math.cos(want - hl.aim)));
+  }
+
+  /**
+   * One round from the door gun, along its aim (aimDoorGun): on its mark once the aim's on it (or the mud beside it,
+   * now and then); till then into the ground along the way, walking onto it; with no mark, into the far treeline.
    */
   private doorGunRound(hl: NonNullable<ZombieTest['heli']>) {
     const h = this.horde;
-    let best = -1, bestD: number = HELI.reach;
-    for (let i = 0; i < h.cap; i++) {
-      const st = h.state[i];
-      if (st === ZState.Free || st === ZState.Dead || st === ZState.Rise || i === this.finMajor || h.underground(i)) continue;
-      let near = Infinity;
-      for (const t of this.tgt) near = Math.min(near, Math.hypot(t.x - h.x[i]!, t.z - h.z[i]!));
-      if (h.hold[i] || near < HELI.near || near > HELI.far) continue;
-      const d = Math.hypot(h.x[i]! - hl.x, h.y[i]! - hl.y, h.z[i]! - hl.z);
-      if (d < bestD) { bestD = d; best = i; }
+    const best = hl.mark;
+    if (best < 0 || hl.aimErr > 0.07) {
+      const far = best < 0 ? hl.far : { x: h.x[best]!, z: h.z[best]! };
+      if (!far) return;
+      const d = Math.hypot(far.x - hl.x, far.z - hl.z) + (Math.random() - 0.5) * 2;
+      const b = hl.aim + (Math.random() - 0.5) * 0.04;
+      const mx = hl.x + Math.sin(b) * d, mz = hl.z + Math.cos(b) * d;
+      const g = groundHeight(mx, mz);
+      this.host.broadcast('zheli', [1, round(mx), round(g < -50 || g > 50 ? 0 : g), round(mz)]);
+      return;
     }
-    if (best < 0 || Math.random() < 0.3) {
-      let fd = Infinity;
-      for (const i of this.fodder) {
-        if (h.state[i] === ZState.Free || h.state[i] === ZState.Dead || h.state[i] === ZState.Rise) continue;
-        const d = Math.hypot(h.x[i]! - hl.x, h.z[i]! - hl.z);
-        if (d < fd) { fd = d; best = i; }
-      }
-    }
-    if (best < 0) return;
     const x = h.x[best]!, y = h.y[best]!, z = h.z[best]!;
     if (Math.random() < 0.3) {
       // A miss: the round kicks up the mud beside it.
