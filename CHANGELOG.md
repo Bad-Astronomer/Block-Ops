@@ -40,6 +40,8 @@ plus the unified tablet UI). **v1.5** is reserved for Zombies leaving beta.
 
 On `main`, not yet on the playtest server.
 
+- Zombies: after the telephone, the bunker's north door shuts behind the squad once everyone is through it (or up
+  top), or when the quiet runs out. The medical cabinet is brighter (its glow on the wall unchanged).
 - Zombies: in the Major's second phase the helicopter pushes one ammo crate out of its door: no parachute, it drops
   straight down onto firm ground. A new look (ammo cans lashed to a pallet, a red chemlight) and its own marker; it
   fills everyone's ammo, nothing else (no stim, no grenades).

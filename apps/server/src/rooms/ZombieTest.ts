@@ -2264,6 +2264,17 @@ export class ZombieTest {
     if (this.bunkerShut || this.fin < FIN_QUIET || this.fin >= FIN_WON) return;
     const ps = this.host.humans().filter((p) => p.alive);
     const ids = ['bunker-north', 'collapse'].map((id) => this.layout.gates.findIndex((g) => g.id === id)).filter((i) => i >= 0);
+    // The north door shuts behind them (owner, 2026-12-19): once everyone standing is through it, in the bunker or up
+    // top, or when the quiet runs out (anyone still north goes up by the north exits).
+    const nd = this.layout.gates.findIndex((g) => g.id === 'bunker-north');
+    if (nd >= 0 && this.gateOpen[nd]) {
+      const box = this.layout.gates[nd]!.box;
+      const through = ps.every((p) => p.body.feet.z > box[5] + 0.6 || upTopAt(p.body.feet.x, p.body.feet.y, p.body.feet.z));
+      if ((through || this.fin >= FIN_BOSS) && !this.someoneIn(box)) {
+        this.closeGate(nd);
+        this.host.broadcast('zstate', this.stateMsg());
+      }
+    }
     if (ps.length && ps.every((p) => upTopAt(p.body.feet.x, p.body.feet.y, p.body.feet.z)) && !ids.some((i) => this.someoneIn(this.layout.gates[i]!.box))) {
       this.bunkerShut = true;
       for (const i of ids) this.closeGate(i);

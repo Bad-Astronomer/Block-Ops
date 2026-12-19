@@ -674,7 +674,7 @@ export class ZombiesWorld {
     this.medTaken = m[1] === 1;
     if (!this.med) {
       this.med = buildMedPack();
-      selfLitTree(this.med.g, 0.28);
+      selfLitTree(this.med.g, 0.55); // (brighter itself, the glow behind it as it was: owner, 2026-12-19)
       this.group.add(this.med.g);
     }
     this.med.mine.visible = !this.medTaken;

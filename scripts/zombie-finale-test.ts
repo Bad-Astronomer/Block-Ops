@@ -101,6 +101,10 @@ check(northOpen, "the bunker's north door opens again (the way to the collapse)"
 await wait(3);
 check(live === 0, `the quiet is quiet (${live} alive)`);
 check(hudLeft > 30, `still in the dugout: the quiet counts down in full (${hudLeft} s left)`);
+// Everyone through into the bunker: the north door shuts behind them, the collapse stays open (owner, 2026-12-19).
+room.send('zfinale', 'med');
+await wait(1);
+check(!northOpen && collapseOpen, `through into the bunker: the north door shuts behind us, the collapse still open (north ${northOpen}, collapse ${collapseOpen})`);
 // Everyone up top: it cuts to 3, 2, 1 (owner, 2026-12-18).
 room.send('zfinale', 'heli');
 for (let i = 0; i < 50 && fin === 3; i++) await wait(1);
