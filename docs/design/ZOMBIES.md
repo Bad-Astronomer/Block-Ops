@@ -943,6 +943,10 @@ Owner, 2026-12-16 (the break and the surface):
     (north door, collapse) and every exit gate shuts and can't be opened again, so nobody sits the fight out in the
     trenches; then the Major, and the HUD counts down to air support (`heliAfter`). The finale's bunker gas is gone
     (owner: why gas them after a distress call). The dead come back by the landing spot (`finaleSpawns`).
+108. Owner, 2026-12-19: **the dead come back in the peace**: `PEACE_RESPAWN` (3) s after the barrage is over and the
+    exit gates are shut, not when the next wave starts (that stays as a fallback). After wave V they came back 3 s
+    before wave VI in the gas's path (or behind a shut bunker door); after wave X not until the Major, with nothing
+    but a pistol. Like Killing Floor's (the dead are back for the trader time) rather than CoD Zombies' (next round).
 71. **No way up during the break.** An exit gate can't be opened between waves ("The way up stays shut between
     waves"); closing one still works. The surface is only ever reached during a wave, under the guns. (Setting a new
     gate in the break is allowed since decision 89.)

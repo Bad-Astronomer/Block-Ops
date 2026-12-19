@@ -121,6 +121,8 @@ const FIN_RATE = 2.5, FIN_TRICKLE = 0.6;
  * when it got here, or sooner if the dead are down to `low` of the cap; then they keep coming at `rate` a second up to
  * `fill` of the cap.
  */
+/** The dead come back this long into the peace after a wave (peaceRespawnT), s. */
+const PEACE_RESPAWN = 3;
 const FIN_CHURN = { after: 20, low: 0.4, rate: 1.6, fill: 0.75 } as const;
 /** The finale's dead alive at once: this many solo, more per extra player (owner, 2026-12-18: far fewer than a wave). */
 const FIN_CAP = 45, FIN_CAP_PER = 15;
@@ -297,6 +299,12 @@ export class ZombieTest {
   private mgSendT = 0;
   /** Exit gates the barrage shut that someone was standing in: shut as soon as they step out. */
   private toShut = new Set<number>();
+  /**
+   * The dead come back in the peace (owner, 2026-12-19): PEACE_RESPAWN s after the barrage is over and the exit gates
+   * are shut, so they have the break to buy a gun, get their Twins, start a generator (after waves V and X they used to
+   * come back with the next wave, or not until the Major). Counting down: ≥ 0.
+   */
+  private peaceRespawnT = -1;
   /** Players told they're out in the open (artillery warning). */
   private exposedNow = new Set<number>();
   private seeds: Int32Array;
@@ -510,6 +518,7 @@ export class ZombieTest {
     this.barrageAfter = -1;
     this.horde.lockBreaches(false);
     this.toShut.clear();
+    this.peaceRespawnT = -1;
     this.cross = 0;
     this.gasT = 0;
     this.crossWave = 0;
@@ -1531,6 +1540,14 @@ export class ZombieTest {
   }
 
   private tickBarrage(dt: number) {
+    // The dead back in the peace: once the barrage is done and the gates are shut (toShut below).
+    if (this.peaceRespawnT >= 0 && this.toShut.size === 0 && this.over < 0) {
+      this.peaceRespawnT -= dt;
+      if (this.peaceRespawnT <= 0) {
+        this.peaceRespawnT = -1;
+        if (this.phase === 'break') this.host.respawnDead();
+      }
+    }
     // Exit gates still waiting to shut on someone standing in them.
     for (const e of this.toShut) {
       const g = this.layout.gates[this.exitIdx[e]!]!;
@@ -1555,6 +1572,7 @@ export class ZombieTest {
         for (let i = 0; i < h.cap; i++) if (h.state[i] !== ZState.Free && h.state[i] !== ZState.Dead && this.upTop(i)) this.damage(i, 99999, false, 0, { x: h.x[i]!, y: h.y[i]! + 1, z: h.z[i]! });
         this.barrageHits.length = 0;
         this.barrageAfter = -1;
+        if (this.phase === 'break') this.peaceRespawnT = PEACE_RESPAWN;
       }
     }
     if (this.barrageT < 0) return;

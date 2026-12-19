@@ -40,6 +40,9 @@ plus the unified tablet UI). **v1.5** is reserved for Zombies leaving beta.
 
 On `main`, not yet on the playtest server.
 
+- Zombies: the dead come back in the peace, 3 s after the end-of-wave barrage is over and the exits are shut, instead
+  of with the next wave. So after wave V they're back before the generator (no run in front of the gas), and after
+  wave X before the second generator, with time to get a gun and the Twins before the Major.
 - Zombies: no clock after the telephone. The bunker's north door shuts behind the squad once everyone is through
   it; the Major comes only once everyone standing is up top, and then the bunker is boarded up and every exit gate
   shuts for good (no sitting out the fight in the trenches). The clock that runs is the one to air support. No more
