@@ -986,6 +986,7 @@ export class Game {
       voice: (pool, style, x, y, z, dist, rate, gain, group) => sfx.zombieVoice(pool, style, x, y, z, dist, rate, gain, group),
       breath: (x, y, z) => sfx.zombieBreath(x, y, z),
       step: (x, y, z, dist, heavy) => sfx.zombieStep(x, y, z, dist, heavy),
+      slam: (x, y, z, dist, size) => sfx.majorSlam(x, y, z, dist, size),
       burst: (x, y, z, dist) => sfx.smokePop(x, y, z, dist),
       grain: (x, y, z, dist, gain) => sfx.zombieGrain(x, y, z, dist, gain),
       majorStir: (x, y, z, dist, dur) => sfx.majorStir(x, y, z, dist, dur),

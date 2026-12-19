@@ -13,6 +13,8 @@ export interface ZombieSounds {
   voice(pool: ZPool, style: DarkStyle, x: number, y: number, z: number, dist: number, rate: number, gain: number, group: ZGroup | null): MovingVoice | null;
   breath(x: number, y: number, z: number): void;
   step(x: number, y: number, z: number, dist: number, heavy: number): void;
+  /** The Major's slam: the bang, the shockwave, the tail (`size` < 1: a smaller one). */
+  slam(x: number, y: number, z: number, dist: number, size?: number): void;
   /** A Gasser bursting. */
   burst(x: number, y: number, z: number, dist: number): void;
   /** One fragment of the horde's murmur (round 11). */
@@ -686,7 +688,7 @@ export class ZombiesClient {
           pointLights.steady(`major${v.slot}`, this.lantern.x, this.lantern.y, this.lantern.z, 0xffb060, 2.2, 8);
         }
         if (v.boss.slamImpact) {
-          this.sounds?.step(v.x, v.y, v.zz, dist, 3);
+          this.sounds?.slam(v.x, v.y, v.zz, dist);
           const club = this.tmp.set(v.x - Math.sin(v.yaw) * 2.2 + Math.cos(v.yaw), v.y, v.zz - Math.cos(v.yaw) * 2.2 - Math.sin(v.yaw));
           this.effects.burst(club, 'smoke');
           this.effects.cubeBurst(club, [0x3a3026, 0x2c241d, 0x4a3c2f, 0x3a3026, 0x2c241d, 0x4a3c2f], 0.8);

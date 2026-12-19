@@ -960,6 +960,12 @@ Owner, 2026-12-16 (the break and the surface):
     After the line falls the results tablet shows the checkpoint; the host resumes ('zresume'), unlimited; the results
     count the retries. A player who joined later gets the start kit and the squad's lowest points. Cheats:
     `/checkpoint south|north` (sets the game up as if reached, saves, resumes), `/boss`.
+111. Owner, 2026-12-19: **the Major's threat table** (`MAJOR_AGGRO`): threat = damage dealt to him (1 per 120, halving
+    every 5 s) + nearness (2 for the nearest, less further off) − 0.12 a second on his current target + a little
+    chance. Re-picked every 6–12 s (at least 3 s on one), or at once if his target is gone or more than 8 m behind the
+    nearest; only players within 8 m of the nearest count. The horde's `focus` sends him at them (his own path when
+    they're out of sight); the second phase's lunges go for him too, the spin for whoever's close. **His slam's sound**:
+    `Sfx.majorSlam` (bang, shockwave, tail).
 71. **No way up during the break.** An exit gate can't be opened between waves ("The way up stays shut between
     waves"); closing one still works. The surface is only ever reached during a wave, under the guns. (Setting a new
     gate in the break is allowed since decision 89.)

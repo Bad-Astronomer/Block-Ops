@@ -214,6 +214,7 @@ export class Horde {
     this.cx = f32(); this.cy = f32(); this.cz = f32(); this.ex = f32(); this.ey = f32(); this.ez = f32();
     this.stuckT = f32(); this.lastX = f32(); this.lastZ = f32(); this.jx = f32(); this.jz = f32(); this.jitterT = f32();
     this.hold = new Uint8Array(cap);
+    this.focus = new Int16Array(cap).fill(-1);
     for (let i = cap - 1; i >= 0; i--) this.free.push(i);
     this.flow = new FlowField(nav);
     this.goals = new Int32Array(8).fill(-1);
@@ -236,6 +237,12 @@ export class Horde {
    * come): after rising it doesn't walk, only turns to face the nearest of you.
    */
   readonly hold: Uint8Array;
+  /**
+   * Who zombie i goes for: an index into `targets` set by the host each tick (the Major's threat table), or −1 for the
+   * nearest (everyone else). Out of sight it walks a path of its own to them (focusPath), not the shared flow field.
+   */
+  readonly focus: Int16Array;
+  private focusPaths = new Map<number, { nodes: number[]; t: number }>();
 
   /** Zombie i moves `speedMul` times as fast and attacks again `coolMul` times as soon (the Major's second phase). */
   pace(i: number, speedMul: number, coolMul: number) {
@@ -266,6 +273,8 @@ export class Horde {
     this.state[i] = rise ? ZState.Rise : ZState.Chase;
     this.timer[i] = rise ? RISE_TIME : 0;
     this.hold[i] = hold ? 1 : 0;
+    this.focus[i] = -1;
+    this.focusPaths.delete(i);
     this.x[i] = this.nav.px[k]!; this.y[i] = this.nav.py[k]!; this.z[i] = this.nav.pz[k]!;
     this.node[i] = k;
     this.hp[i] = st.hp;
@@ -489,7 +498,8 @@ export class Horde {
     this.cool[i]! -= dt;
     this.lungeCd[i]! -= dt;
     this.timer[i]! -= dt;
-    const t = this.nearestTarget(i);
+    const f = this.focus[i]!;
+    const t = f >= 0 && this.targets[f]?.alive ? f : this.nearestTarget(i);
     this.target[i] = t;
     const tg = t >= 0 ? this.targets[t]! : null;
 
@@ -621,14 +631,17 @@ export class Horde {
       }
     }
 
-    // Where to go: straight at them if in sight on our level, else along the flow field.
+    // Where to go: straight at them if in sight on our level, else along the flow field (or, going for someone in
+    // particular, a path of its own to them).
     let gx = tg.x, gz = tg.z;
     const cur = this.node[i]!;
     if (!this.sight[i] && cur >= 0) {
+      const fp = f === t && f >= 0 ? this.focusPath(i, cur, tg, dt) : null;
+      const nextOf = fp ? (n: number) => { const k = fp.indexOf(n); return k >= 0 && k + 1 < fp.length ? fp[k + 1]! : -1; } : (n: number) => this.flow.next(n);
       let n = cur;
       let steps = 0;
       for (; steps < LOOKAHEAD; steps++) {
-        const m = this.flow.next(n);
+        const m = nextOf(n);
         if (m < 0) break;
         const how = this.flow.how(n, m);
         if (how !== NAV_WALK && Math.abs(nav.py[m]! - nav.py[n]!) > HOP) {
@@ -646,7 +659,7 @@ export class Horde {
         }
         n = m;
       }
-      if (n === cur && steps === 0 && this.flow.dist[cur] === Infinity) {
+      if (n === cur && steps === 0 && !fp && this.flow.dist[cur] === Infinity) {
         // No way to them (closed area): stand and sway.
         this.speed[i] = 0;
         return;
@@ -682,6 +695,25 @@ export class Horde {
     const vx = fx * sp + this.sepX * 2.2, vz = fz * sp + this.sepZ * 2.2;
     this.moveOnGrid(i, px + vx * dt, pz + vz * dt);
     this.speed[i] = Math.hypot(this.x[i]! - px, this.z[i]! - pz) / dt;
+  }
+
+  /**
+   * A path of zombie i's own to `tg` (its focus), recomputed a couple of times a second or when it's left it; null when
+   * there's none that avoids shut gates (then the shared flow field it is).
+   */
+  private focusPath(i: number, cur: number, tg: HordeTarget, dt: number): number[] | null {
+    let e = this.focusPaths.get(i);
+    if (e) e.t -= dt;
+    if (!e || e.t <= 0 || !e.nodes.includes(cur)) {
+      const nav = this.nav;
+      let b = nav.nodeAt(tg.x, tg.z, tg.y, 0.6, 1.5);
+      if (b < 0) b = nav.nearest(tg.x, tg.y, tg.z);
+      const p = nav.findPath(cur, b, 20000);
+      const ok = !!p && !p.some((k) => this.blockedNodes?.[k]);
+      e = { nodes: ok ? p! : [], t: 0.6 };
+      this.focusPaths.set(i, e);
+    }
+    return e.nodes.length > 1 ? e.nodes : null;
   }
 
   /** Floor all the way from (ax, az) to (bx, bz) at about height y, changing by no more than a step between samples. */

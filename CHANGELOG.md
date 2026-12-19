@@ -40,6 +40,12 @@ plus the unified tablet UI). **v1.5** is reserved for Zombies leaving beta.
 
 On `main`, not yet on the playtest server.
 
+- Zombies: the Major no longer always goes for whoever's nearest. A threat table, as co-op bosses keep: who's hurt him
+  lately and who's near, looked at again every 6 to 12 s (sooner if his target goes down or falls back), and whoever
+  he's been after for a while counts for less, so he moves on. He only picks between players near the nearest one:
+  he doesn't run off after someone far away while the others hit him. His lunges go for his target.
+- Zombies: the Major's slam is louder and punchier (a kick and a crack), with a shockwave rumble through the ground and
+  a long fading tail. In the sound lab.
 - Zombies: checkpoints. Two, both at "start the generator": **The South** (wave V's barrage over, the
   bunker's generator to start, no gas yet) and **The North** (wave X's barrage over, the second generator). If the line falls after one, the results tablet shows it and the host can
   resume from it, as often as they like: the game as it was there, everyone's points, guns, ammo, grenades and

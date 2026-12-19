@@ -1280,6 +1280,49 @@ export class Sfx {
   }
 
   /**
+   * The Major's slam (owner, 2026-12-19: louder and punchier, the shockwave through the ground, a tail fading with it):
+   * the bang (a kick dropping in pitch, a sharp click, the crack of the club), the shockwave (a sub boom and a rumble
+   * that swells for a moment as the ring goes out, then rolls away), and the tail (a long low rumble fading over ~4 s,
+   * mud and stones coming down). `size` < 1 for his smaller ones.
+   */
+  majorSlam(x: number, y: number, z: number, dist: number, size = 1) {
+    if (!this.ok) return;
+    const dest = this.spatial(x, y, z, Math.min(0.7, dist / 70), 16, 0.55);
+    // The bang.
+    this.tone(150, 0.24, 2.2 * size, 'sine', 36, 0, dest);
+    this.noise(0.05, 2400, 0.5, 1.2 * size, 'highpass', 0, dest);
+    this.noise(0.2, 700, 0.9, 1.0 * size, 'bandpass', 0, dest);
+    // The shockwave in the ground.
+    this.tone(46, 1.9, 1.8 * size, 'sine', 20, 0.02, dest);
+    this.swell(150, 'lowpass', 0.8, 1.5 * size, 0.1, 2.4, 0.03, dest);
+    // The tail.
+    this.swell(70, 'lowpass', 0.7, 1.1 * size, 0.35, 4.2, 0.1, dest);
+    this.noise(1.3, 2600, 0.6, 0.2 * size, 'highpass', 0.18, dest); // mud and stones coming down
+    this.noise(0.9, 420, 0.8, 0.35 * size, 'bandpass', 0.25, dest); // the ground cracking as it rolls out
+  }
+
+  /** Filtered noise that rises to `peak` over `attack` s and dies away over `dur` (a rumble that swells, then fades). */
+  private swell(freq: number, type: BiquadFilterType, q: number, peak: number, attack: number, dur: number, delay: number, dest: AudioNode) {
+    const c = this.ctx!;
+    const t = c.currentTime + delay;
+    const src = c.createBufferSource();
+    src.buffer = this.noiseBuf;
+    src.loop = true;
+    const f = c.createBiquadFilter();
+    f.type = type;
+    f.frequency.setValueAtTime(freq * 1.4, t);
+    f.frequency.exponentialRampToValueAtTime(freq * 0.6, t + dur); // (it darkens as it rolls away)
+    f.Q.value = q;
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(peak, t + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    src.connect(f).connect(g).connect(dest);
+    src.start(t, Math.random());
+    src.stop(t + dur + 0.05);
+  }
+
+  /**
    * The finale: something big stirring under the crater, `dur` s before the Major climbs out (owner, 2026-12-18: a cue
    * from where he is, so everyone looks). Heard from right across the map: the earth groaning (a swelling low rumble),
    * stones cracking, deep thuds like something pounding up from below, and a hollow groan under it all.

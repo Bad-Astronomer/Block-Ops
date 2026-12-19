@@ -137,6 +137,15 @@ interface Checkpoint {
 
 /** Break between waves (owner: 30 s); everyone pressing F (ready) cuts it to a 3 s countdown. */
 const BREAK = 30;
+/**
+ * Who the Major goes for (owner, 2026-12-19: not always whoever's nearest), a threat table as bosses in co-op games
+ * keep: each player's threat is the damage they've done him lately (`perDmg` a hit point, halving every `half` s) plus
+ * how near they are (`near` for the nearest, less with distance). He looks again every `every` s (random), and sooner
+ * if his target dies, goes down or falls back more than `slack` m behind the nearest; whoever he's been after loses
+ * `tire` a second (so he moves on), and a little chance (`jitter`) keeps it from being a formula. Only players within
+ * `slack` m of the nearest one count: he doesn't run off after someone far away while the rest hit him.
+ */
+const MAJOR_AGGRO = { every: [6, 12] as const, minHold: 3, perDmg: 1 / 120, half: 5, near: 2, slack: 8, tire: 0.12, jitter: 0.8 } as const;
 /** The breather after the south door seals before the north's first hordes, s (owner, 2026-12-17). */
 const SEAL_LULL = 30;
 /** The Crossing's wave, as a share of the wave before it (owner, 2026-12-17: chiller than wave 5). */
@@ -387,6 +396,11 @@ export class ZombieTest {
   private bossBudgetT = 0;
   /** Second phase: blows so far (odd: a wide slash, even: the combo), the combo's cuts still to come, the lunge. */
   private majorBlows = 0;
+  /** His threat table (MAJOR_AGGRO): per player, who he's after, how long, and when he looks again. */
+  private threat = new Map<number, number>();
+  private aggroId = -1;
+  private aggroOn = 0;
+  private aggroT = 0;
   private comboQ: { t: number; k: number }[] = [];
   private lungeCd = 0;
   private lungeTell = -1;
@@ -587,6 +601,10 @@ export class ZombieTest {
     this.fodder?.clear();
     this.majorIn = 0;
     this.majorBlows = 0;
+    this.threat.clear();
+    this.aggroId = -1;
+    this.aggroOn = 0;
+    this.aggroT = 0;
     this.comboQ.length = 0;
     this.lungeTell = -1;
     this.lunging = false;
@@ -2299,6 +2317,7 @@ export class ZombieTest {
     }
     const dealt = Math.min(amount, Math.max(0, h.hp[i]!));
     h.hp[i]! -= amount;
+    if (i === this.finMajor && by) this.threat.set(by.id, (this.threat.get(by.id) ?? 0) + dealt * MAJOR_AGGRO.perDmg);
     this.host.broadcast('zev', [10, i, round(at.x), round(at.y), round(at.z), head ? 1 : 0]);
     if (by) this.hitPts.set(by.id, (this.hitPts.get(by.id) ?? 0) + dealt / HP_PER_POINT);
     if (h.hp[i]! > 0) return false;
@@ -2421,6 +2440,7 @@ export class ZombieTest {
     this.waveT += dt;
     if (this.fin === FIN_BOSS) {
       this.majorEntrance();
+      this.tickMajorAggro(dt);
       if (this.majorIn === 3 || this.majorIn === 5) this.tickMajorReach(dt);
       this.tickMajorPhase(dt);
       if (this.majorIn === 0) { /* not up yet */ }
@@ -2856,6 +2876,38 @@ export class ZombieTest {
    * The Major slams the ground at someone who's keeping their distance (MAJOR_RIPPLE.minReach–reach m): he stops, the
    * club goes up, and when it lands the ripple goes out (owner, 2026-12-18).
    */
+  /** Who the Major goes for (MAJOR_AGGRO), told to the horde as his focus. */
+  private tickMajorAggro(dt: number) {
+    const i = this.finMajor, h = this.horde, A = MAJOR_AGGRO;
+    const decay = Math.pow(0.5, dt / A.half);
+    for (const [id, v] of this.threat) this.threat.set(id, v * decay);
+    if (i < 0 || h.state[i] === ZState.Free || h.state[i] === ZState.Dead) return;
+    const ts = this.tgt;
+    const dist = (t: { x: number; z: number }) => Math.hypot(t.x - h.x[i]!, t.z - h.z[i]!);
+    let nearest = Infinity;
+    for (const t of ts) nearest = Math.min(nearest, dist(t));
+    const inReach = (t: { x: number; z: number }) => dist(t) <= nearest + A.slack;
+    const cur = ts.find((t) => t.id === this.aggroId);
+    this.aggroT -= dt;
+    if (cur) this.aggroOn += dt;
+    const lost = !cur || !inReach(cur);
+    if (lost || (this.aggroT <= 0 && this.aggroOn >= A.minHold)) {
+      let best: (typeof ts)[number] | null = null, bestS = -Infinity;
+      for (const t of ts) {
+        if (!inReach(t)) continue;
+        const s = (this.threat.get(t.id) ?? 0) + A.near * (Math.max(1, nearest) / Math.max(1, dist(t))) - (t.id === this.aggroId ? this.aggroOn * A.tire : 0) + Math.random() * A.jitter;
+        if (s > bestS) { bestS = s; best = t; }
+      }
+      if (best && best.id !== this.aggroId) {
+        console.log(`[zombies] the Major goes for player ${best.id} (${dist(best).toFixed(1)} m, nearest ${nearest.toFixed(1)} m${lost ? ', lost the last one' : ''})`);
+        this.aggroId = best.id;
+        this.aggroOn = 0;
+      }
+      this.aggroT = A.every[0] + Math.random() * (A.every[1] - A.every[0]);
+    }
+    h.focus[i] = ts.findIndex((t) => t.id === this.aggroId);
+  }
+
   private tickMajorReach(dt: number) {
     this.rippleCd -= dt;
     this.lungeCd -= dt;
@@ -2879,6 +2931,9 @@ export class ZombieTest {
         this.comboQ.push({ t: S.hitAt, k: 9 });
         return;
       }
+      // (The lunges go for whoever he's after, MAJOR_AGGRO; the spin above for whoever's close.)
+      const ft = this.tgt.find((t) => t.id === this.aggroId && Math.abs(t.y - h.y[i]!) < MAJOR_RIPPLE.below);
+      if (ft) { nt = ft; near = Math.hypot(ft.x - h.x[i]!, ft.z - h.z[i]!); }
       const kinds = (Object.keys(MAJOR_P2.lunges) as ('leap' | 'dash' | 'vault')[]).filter((k) => near >= MAJOR_P2.lunges[k].min && near <= MAJOR_P2.lunges[k].max);
       // (Never at someone over the collapse while it's open: he'd come down into the hole.)
       const c = this.layout.gates.findIndex((g) => g.id === 'collapse');

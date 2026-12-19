@@ -277,7 +277,8 @@ button('game', 'Plank torn off', () => sfx.plankTear(0, 0, -at(), at()));
 button('game', 'Zombie footsteps', () => { for (let i = 0; i < 5; i++) setTimeout(() => sfx.zombieStep(0.4, 0, -at(), at(), 0), i * 380); });
 button('game', 'Brute footsteps', () => { for (let i = 0; i < 4; i++) setTimeout(() => sfx.zombieStep(0, 0, -at(), at(), 1), i * 600); });
 button('game', 'Major footsteps', () => { for (let i = 0; i < 3; i++) setTimeout(() => sfx.zombieStep(0, 0, -at(), at(), 2), i * 950); });
-button('game', 'Major club slam', () => sfx.zombieStep(0, 0, -at(), at(), 3));
+button('game', 'Major club slam (bang, shockwave, tail)', () => sfx.majorSlam(0, 0, -at(), at()));
+button('game', 'Major lunge landing (the old heavy thump)', () => sfx.zombieStep(0, 0, -at(), at(), 3));
 
 // ---- the runner's shriek: pick a variant (the game uses B until the owner picks) ----
 const shriekBtns: HTMLButtonElement[] = [];
