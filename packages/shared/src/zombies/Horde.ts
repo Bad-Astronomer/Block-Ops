@@ -106,6 +106,12 @@ export const HORDE_GRAVITY = 22;
  * it, drops in) even if a shorter way opens up, unless it can walk straight at someone, or after `max` s.
  */
 const COMMIT = { r: 10, max: 25 } as const;
+/**
+ * Doors (exit gates, owner 2026-12-19: opening and shutting one swung the whole horde round, back and forth): never part
+ * of the shared flow field, open or shut. An open one is only a way in for the dead within `r` m of it, and only if
+ * it's their shortest way to whoever they're after (their own path through it, `nodePath`).
+ */
+const DOOR = { r: 8 } as const;
 const GRAVITY = HORDE_GRAVITY;
 const RISE_TIME = 1.6;
 const COIL_TIME = 0.38;
@@ -264,6 +270,9 @@ export class Horde {
   private commitB: Int16Array;
   private commitT: Float32Array;
   private breachPts: readonly { x: number; z: number }[] = [];
+  /** The doors (setDoor): where each is, and whether it's open; their nodes. */
+  private doors = new Map<string, { x: number; z: number; open: boolean }>();
+  private doorNode: Uint8Array | null = null;
 
   /** Zombie i moves `speedMul` times as fast and attacks again `coolMul` times as soon (the Major's second phase). */
   pace(i: number, speedMul: number, coolMul: number) {
@@ -676,6 +685,11 @@ export class Horde {
         }
       }
       if (!fp && f === t && f >= 0) fp = this.focusPath(i, cur, tg, dt);
+      // An open door close by (DOOR): its own way in through it, if that's shorter than the field's way.
+      if (!fp && this.doors.size && this.nearOpenDoor(px, pz)) {
+        const p = this.focusPath(i, cur, tg, dt);
+        if (p && p.some((k) => this.doorNode![k]) && p.length * 0.5 < this.flow.dist[cur]!) fp = p;
+      }
       const nextOf = fp ? (n: number) => { const k = fp.indexOf(n); return k >= 0 && k + 1 < fp.length ? fp[k + 1]! : -1; } : (n: number) => this.flow.next(n);
       let n = cur;
       let steps = 0;
@@ -865,6 +879,33 @@ export class Horde {
       this.flow.penalty[k] = on ? Infinity : 0;
     }
     this.flowT = 0; // rebuild the field now
+  }
+
+  /**
+   * A door (an exit gate) in box [x0, y0, z0, x1, y1, z1], open or shut (DOOR): shut, nobody steps on it; open, the dead
+   * close by may go through it; either way it's left out of the flow field, so opening and shutting it doesn't turn the
+   * horde round.
+   */
+  setDoor(box: readonly number[], open: boolean) {
+    const nav = this.nav;
+    this.blockedNodes ??= new Uint8Array(nav.count);
+    this.doorNode ??= new Uint8Array(nav.count);
+    const [x0, y0, z0, x1, y1, z1] = box as [number, number, number, number, number, number];
+    for (let k = 0; k < nav.count; k++) {
+      const x = nav.px[k]!, y = nav.py[k]!, z = nav.pz[k]!;
+      if (x < x0 - 0.3 || x > x1 + 0.3 || z < z0 - 0.3 || z > z1 + 0.3 || y < y0 - 0.5 || y > y1 + 0.5) continue;
+      this.blockedNodes[k] = open ? 0 : 1;
+      this.flow.penalty[k] = Infinity;
+      this.doorNode[k] = 1;
+    }
+    this.doors.set(box.join(','), { x: (x0 + x1) / 2, z: (z0 + z1) / 2, open });
+    this.flowT = 0;
+  }
+
+  /** Zombie i at (x, z): an open door within DOOR.r, so it might take its own way in through it. */
+  private nearOpenDoor(x: number, z: number): boolean {
+    for (const d of this.doors.values()) if (d.open && Math.hypot(d.x - x, d.z - z) < DOOR.r) return true;
+    return false;
   }
 
   /** This zombie's ground speed at the current wave. */

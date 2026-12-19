@@ -40,6 +40,10 @@ plus the unified tablet UI). **v1.5** is reserved for Zombies leaving beta.
 
 On `main`, not yet on the playtest server.
 
+- Zombies: doors (exit gates) no longer turn the whole horde round when they open or shut: an open one is a way in
+  only for the dead within 8 m of it (if it's their shortest way), the rest keep on for the barricades. Leaving one
+  open is still dangerous up close.
+- Zombies: standing up at a machine gun's nest without manning it doesn't draw the dead to it; manning it does.
 - Zombies: a machine gun's nest can be torn apart: the dead that reach a manned gun from in front hit its nest, not the
   gunner; four blows and it's gone, the gun with it (repaired as before, 750). Ones already at it finish it off even if
   the gunner leaves, as at a barricade. Nobody's gun is a target unless someone's on it.

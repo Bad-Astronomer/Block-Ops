@@ -1012,7 +1012,15 @@ export class ZombieTest {
     this.inOpen.length = 0;
     for (const t of this.tgt) if (t.y > EXPOSED_Y && !this.onGun(t.id)) this.inOpen.push(t);
     h.targets.length = 0;
-    for (const t of this.tgt) h.targets.push({ x: t.x, y: t.y, z: t.z, alive: true });
+    for (const t of this.tgt) {
+      // Up at a gun's nest but not on the gun (owner, 2026-12-19): nothing to draw the dead to its lip; for them they're
+      // down on the trench floor behind it (manned, the gun is what they come for: NEST).
+      const k = MG_POSTS.findIndex((_, j) => atMg(j, { x: t.x, y: t.y, z: t.z }) && t.y > -1.3);
+      if (k >= 0 && this.mgs[k]!.gunner !== t.id) {
+        const o = MG_POSTS[k]!.off;
+        h.targets.push({ x: o[0], y: o[1], z: o[2], alive: true });
+      } else h.targets.push({ x: t.x, y: t.y, z: t.z, alive: true });
+    }
     this.nestTargetsFor(h);
     for (const t of this.tgt) if (!this.welcomed.has(t.id)) { this.welcomed.add(t.id); this.welcome(t.id); }
 
@@ -1148,7 +1156,7 @@ export class ZombieTest {
     if (solid) this.makeBody(gi);
     else this.dropBody(gi);
     this.gateOpen[gi] = !!this.exitBought[e];
-    this.horde.setBlocked(g.box, solid);
+    this.horde.setDoor(g.box, !solid); // (a door: never in the horde's field, a way in only for the dead close by)
   }
 
   /** Is anyone standing in a gate's box (so it can't shut on them)? */

@@ -986,6 +986,12 @@ Owner, 2026-12-16 (the break and the surface):
     their pace and straight on (Horde `lurch`: the way in is shut till it lands), pay a fifth of the points
     (zombie-decoy-sim: they move a few metres, stay ~20 m from any barricade, all die). **The flanks' look**:
     `MG_FLANK_RUBBLE` (solid, in the map pieces) on the blocked strips instead of coils. Sims: zombie-nest-sim.
+114. Owner, 2026-12-19: **the doors' overhaul** (Horde `setDoor`, `DOOR`): exit gates are never in the horde's flow field,
+    open or shut, so opening and shutting one doesn't turn the horde round (zombie-bait-sim: the far ones' progress
+    towards the barricade with a door opened and shut, 11.4 m against 12.6 m with it left shut; 7.4 m before). An open
+    door is a way in only for the dead within 8 m of it, when their own path through it is shorter than the field's
+    way (5 of 5 put by one came down it). **A player at a nest, not on the gun**, is where the trench floor behind it
+    is (`MG_POSTS.off`) as far as the dead are concerned: nothing draws them to the lip.
 71. **No way up during the break.** An exit gate can't be opened between waves ("The way up stays shut between
     waves"); closing one still works. The surface is only ever reached during a wave, under the guns. (Setting a new
     gate in the break is allowed since decision 89.)
