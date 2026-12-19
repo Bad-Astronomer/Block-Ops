@@ -989,6 +989,12 @@ select.dd-native { position: absolute; width: 1px; height: 1px; opacity: 0; poin
 .res-duel b { text-align: right; font-variant-numeric: tabular-nums; }
 .res-empty { margin: 0; font-size: 12px; color: var(--dim); }
 /* Zombies' results: the game's and the squad's totals down the right (owner, 2026-12-18). */
+.res-cp { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: 12px; padding: 10px 14px; border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 6px; background: rgba(255, 255, 255, 0.03); }
+.res-cp small { display: block; font-size: 9px; font-weight: 800; letter-spacing: 0.16em; color: var(--dim); }
+.res-cp b { font-size: 15px; letter-spacing: 0.08em; }
+.res-cp > span { color: var(--dim); font-size: 12px; }
+.res-cp-go { padding: 8px 14px; border: 0; border-radius: 4px; background: #ecebe8; color: #16171a; font-family: inherit; font-size: 11px; font-weight: 800; line-height: 1; letter-spacing: 0.12em; cursor: pointer; }
+.res-cp-go:hover { background: #fff; }
 .res-zline { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; font-weight: 600; padding: 3px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.05); }
 .res-zline span { color: var(--dim); }
 .res-zline b { font-variant-numeric: tabular-nums; }

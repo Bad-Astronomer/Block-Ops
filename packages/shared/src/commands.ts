@@ -52,7 +52,8 @@ export const COMMANDS: readonly CommandDef[] = [
   { name: 'points', usage: '<amount>', desc: 'Give yourself points', scope: 'host', arg: 'number', mode: 'zombies' },
   { name: 'wave', usage: '<number>', desc: 'Jump to a wave', scope: 'host', arg: 'number', mode: 'zombies' },
   { name: 'killall', usage: '', desc: 'Kill every zombie', scope: 'host', mode: 'zombies' },
-  { name: 'finale', usage: '[boss]', desc: 'Skip to the finale (boss: straight to the Major)', scope: 'host', mode: 'zombies' },
+  { name: 'checkpoint', usage: '<north|finale>', desc: 'Skip to a checkpoint: north (before wave 6) or finale (after wave 10)', scope: 'host', mode: 'zombies' },
+  { name: 'boss', usage: '', desc: 'Straight to the Major', scope: 'host', mode: 'zombies' },
 ];
 
 export const BOT_WORDS = ['off', 'easy', 'normal', 'hard'] as const;

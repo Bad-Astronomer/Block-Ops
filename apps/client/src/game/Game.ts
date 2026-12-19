@@ -1194,6 +1194,7 @@ export class Game {
       this.onMigrate(m);
     };
     this.hud.results.onVote = (id) => net.sendVote(id);
+    this.hud.results.onResume = () => net.sendZResume();
     net.onCheat = (f) => {
       this.cheat = { ...noCheats(), ...f };
       this.applyCheats(s);
@@ -1588,6 +1589,7 @@ export class Game {
       this.playResultsMusic(m.winner === myTeam ? 'victory' : 'defeat');
     } else if (m.phase === 'playing' && prev === 'results') {
       if (this.zResults) this.zombiesResultsOff(s);
+      this.zhud.clearOver(); // (a resume doesn't go back to wave 0, which is what clears it otherwise)
       this.playResultsMusic(null);
       this.endFinale(s);
       this.hud.hideResults();
@@ -1625,6 +1627,7 @@ export class Game {
       heads: new Map([...net.roster.values()].map((r) => [r.id, head(r.id, r.team)])),
       z,
       names: new Map(ids.map((id) => [id, net.roster.get(id)?.name ?? nameOf(id)])),
+      host: net.isHost,
     });
     this.onResultsPhase(true);
     this.playResultsMusic(z.extracted ? 'victory' : 'defeat');

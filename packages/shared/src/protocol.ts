@@ -501,6 +501,10 @@ export interface ZResults {
   secs: number;
   kills: number;
   rows: [number, number, number, number, number, number, number][];
+  /** The last checkpoint reached (its name), if any: the host can resume from it ('zresume'). */
+  checkpoint?: string;
+  /** How many times this run was resumed from a checkpoint. */
+  retries?: number;
 }
 
 /** Player colours handed out in join order (blocky, readable, distinct). */

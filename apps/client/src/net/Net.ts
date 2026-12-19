@@ -460,6 +460,11 @@ export class NetSession {
     if (!this.closed) this.send('vote', id);
   }
 
+  /** Zombies, the host on the results: back to the last checkpoint. */
+  sendZResume() {
+    if (!this.closed) this.send('zresume');
+  }
+
   restartMatch() {
     if (!this.closed) this.send('restart');
   }

@@ -541,8 +541,8 @@ export class ZombiesHud {
     this.promptKey = '';
     this.brk.hidden = true;
   }
-  /** A new game started (wave back to 0): clear the end screen. */
-  private clearOver() {
+  /** A new game started (wave back to 0), or a checkpoint resumed: clear the end screen. */
+  clearOver() {
     if (!this.overShown) return;
     this.overShown = false;
     const el = this.el('zm-over');

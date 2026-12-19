@@ -490,6 +490,22 @@ export class MatchRoom extends Room {
           return p ? (p.loadoutIds[p.weapon.slot] ?? null) : null;
         },
         restart: () => this.startMatch(),
+        kitOf: (id) => {
+          const p = this.playerById(id)!;
+          return { ids: [p.loadoutIds[0], p.loadoutIds[1]], mags: [...p.weapon.mags], reserve: [...p.weapon.reserve], board: [p.kills, p.deaths, p.assists, p.headshots] };
+        },
+        setKit: (id, kit) => {
+          const p = this.playerById(id);
+          if (!p) return;
+          this.applyLoadout(p, [kit.ids[0], kit.ids[1]]);
+          kit.mags.forEach((n, k) => (p.weapon.mags[k] = n));
+          kit.reserve.forEach((n, k) => (p.weapon.reserve[k] = n));
+          [p.kills, p.deaths, p.assists, p.headshots] = kit.board;
+          p.client.send('loadout', p.loadoutIds);
+          p.client.send('mods', this.modsOf(p));
+          this.zSendAmmo(p, true);
+        },
+        resume: () => this.resumeZombies(),
         placeAt: (id, x, y, z) => this.playerById(id)?.body.teleport(x, y, z),
         notice: (text) => this.broadcast('notice', text),
       });
@@ -602,6 +618,13 @@ export class MatchRoom extends Room {
       if (!p || !Array.isArray(m) || !Number.isInteger(m[0])) return;
       p.watching = m[0] as number;
       p.watchFp = m[1] === 1;
+    });
+
+    // Zombies: the host, on the results after the line fell, resumes from the last checkpoint (owner, 2026-12-19).
+    this.onMessage('zresume', (client) => {
+      const p = this.players.get(client.sessionId);
+      if (!p || p.id !== this.hostId || this.phase !== 'results' || !this.zombies?.canResume) return;
+      if (this.zombies.resumeFromCheckpoint()) this.broadcast('notice', `${p.name} went back to the checkpoint`);
     });
 
     this.onMessage('restart', (client) => {
@@ -1925,6 +1948,33 @@ export class MatchRoom extends Room {
       p.blindUntil = 0;
       if (!p.spec) this.respawn(p);
     }
+    this.broadcastRoster();
+    this.sendMatch();
+  }
+
+  /**
+   * Zombies: back to the last checkpoint (the host after the line fell, or /checkpoint): the game as it was there,
+   * everyone respawned (the north's side room), then their guns, ammo and grenades as they were.
+   */
+  private resumeZombies() {
+    const z = this.zombies;
+    if (!z) return;
+    const retry = this.phase === 'results';
+    if (!z.restoreCheckpoint(retry)) return;
+    this.zres = null;
+    this.nades.clear();
+    this.areas.clear();
+    this.votes.clear();
+    this.phase = 'playing';
+    this.phaseEndsTick = this.serverTick + this.matchSeconds * TICK_RATE;
+    this.winner = -1;
+    this.awards = null;
+    for (const p of this.players.values()) {
+      p.zNadesAtDeath = null;
+      p.blindUntil = 0;
+      if (!p.spec) this.respawn(p);
+    }
+    z.restoreKits();
     this.broadcastRoster();
     this.sendMatch();
   }

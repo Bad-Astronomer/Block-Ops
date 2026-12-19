@@ -1,6 +1,6 @@
 /**
  * Zombies: the finale's horde once air support is here (owner, 2026-12-18): the door gun thins them, then a steady
- * churn keeps them coming (FIN_CHURN). '/finale boss', the Major left alive; counts the dead about over time.
+ * churn keeps them coming (FIN_CHURN). '/boss', the Major left alive; counts the dead about over time.
  *   npx tsx scripts/zombie-finale-churn-test.ts [port=2568]
  */
 import { Client } from '@colyseus/sdk';
@@ -26,7 +26,7 @@ const check = (ok: boolean, what: string) => { log(`${ok ? 'PASS' : 'FAIL'}: ${w
 
 await wait(1.5);
 room.send('cmd', '/god');
-room.send('cmd', '/finale boss');
+room.send('cmd', '/boss');
 await wait(1);
 room.send('zfinale', 'med'); // (down in the bunker: the horde spreads out round it, where the door gun can reach them)
 for (let i = 0; i < 90 && !heliAt; i++) await wait(1);

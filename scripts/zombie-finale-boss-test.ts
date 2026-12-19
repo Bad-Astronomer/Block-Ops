@@ -1,5 +1,5 @@
 /**
- * Zombies: the finale's boss fight on a dev server (owner, 2026-12-18), via the cheat '/finale boss':
+ * Zombies: the finale's boss fight on a dev server (owner, 2026-12-18), via the cheat '/boss':
  *   the Major's entrance (the crater stirs, he climbs out, he screams: 'zmajor' 0, 1, 2) with nothing else about, and the
  *   horde only after it (FINALE.entrance.hordeAfter); his finale health; the dead around him are few and mostly Shamblers and crawlers;
  *   the Major killed early ('zclear', dev) before the helicopter's here: it comes from close by and lands quickly;
@@ -63,7 +63,7 @@ const check = (ok: boolean, what: string) => { log(`${ok ? 'PASS' : 'FAIL'}: ${w
 
 await wait(1.5);
 room.send('cmd', '/god');
-room.send('cmd', '/finale boss');
+room.send('cmd', '/boss');
 for (let i = 0; i < 20 && fin !== 4; i++) await wait(0.5);
 check(fin === 4, 'the boss stage within seconds');
 const bossAt = Date.now();

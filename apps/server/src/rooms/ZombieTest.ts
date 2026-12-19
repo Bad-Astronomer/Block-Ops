@@ -84,9 +84,55 @@ export interface ZombieHost {
   heldWeapon(id: number): string | null;
   /** After the end screen: a fresh game. */
   restart(): void;
+  /** A player's guns, ammo and grenades (and their Tab-board numbers), for a checkpoint. */
+  kitOf(id: number): ZKit;
+  /** Give a player back what a checkpoint saved (after they've respawned). */
+  setKit(id: number, kit: ZKit): void;
+  /** Back to the checkpoint: restoreCheckpoint, everyone respawned, then their kits (MatchRoom). */
+  resume(): void;
   /** Move a player's body (getting on a machine gun puts you behind it). */
   placeAt(id: number, x: number, y: number, z: number): void;
   notice(text: string): void;
+}
+
+/** A player's things at a checkpoint (MatchRoom fills and applies it). */
+export interface ZKit {
+  ids: [string, string];
+  mags: number[];
+  reserve: number[];
+  /** The Tab board's numbers. */
+  board: [number, number, number, number];
+}
+
+/**
+ * The campaign's checkpoints (owner, 2026-12-19): if the line falls after one, the host can resume from it as many
+ * times as they like. `north`: the south just sealed, the break before wave VI. `finale`: wave X's barrage over, the
+ * second generator to start.
+ */
+export const CHECKPOINTS = { north: 'The North', finale: 'The Finale' } as const;
+export type CheckpointId = keyof typeof CHECKPOINTS;
+
+/** Everything a checkpoint brings back (see saveCheckpoint). */
+interface Checkpoint {
+  id: CheckpointId;
+  wave: number;
+  kills: number;
+  gameT: number;
+  power: number;
+  cross: number;
+  crossWave: number;
+  northShut: boolean;
+  fin: number;
+  gates: boolean[];
+  planks: number[];
+  exitBought: number[];
+  exitOpen: number[];
+  crateSpot: number;
+  crateUsed: number[];
+  mgOk: boolean[];
+  medTaken: number[];
+  /** Per player (by id, and by name for someone who rejoined): points, stats, stims, kit (null: was dead). */
+  players: { id: number; name: string; points: number; stims: number; selfRevived: boolean; stats: { kills: number; heads: number; downs: number; deaths: number; revives: number }; kit: ZKit | null }[];
 }
 
 /** Break between waves (owner: 30 s); everyone pressing F (ready) cuts it to a 3 s countdown. */
@@ -481,12 +527,20 @@ export class ZombieTest {
       rows.push([p.id, this.pointsOf(p.id), s.kills, s.heads, s.downs, s.deaths, s.revives]);
     }
     this.over = Infinity;
-    this.host.endGame({ extracted, wave: this.wave, secs: Math.round(this.gameT), kills: this.kills, rows });
+    this.host.endGame({ extracted, wave: this.wave, secs: Math.round(this.gameT), kills: this.kills, rows, checkpoint: this.checkpoint ? CHECKPOINTS[this.checkpoint.id] : undefined, retries: this.retries });
   }
   private extractedWon = false;
+  /** The last checkpoint reached this game, and how many times it's been resumed from (owner: no limit). */
+  private checkpoint: Checkpoint | null = null;
+  private retries = 0;
 
-  /** New game: clear the horde, back to the first break. */
-  reset() {
+  /** New game: clear the horde, back to the first break. `keepCheckpoint`: a resume (restoreCheckpoint) is using it. */
+  reset(keepCheckpoint = false) {
+    if (!keepCheckpoint) {
+      this.checkpoint = null;
+      this.retries = 0;
+    }
+    this.saveCheckpointSoon = null;
     this.stats.clear();
     this.extractedWon = false;
     this.shells.reset();
@@ -572,6 +626,154 @@ export class ZombieTest {
 
   pointsOf(id: number): number {
     return this.points.get(id) ?? START_POINTS;
+  }
+
+  // ---- checkpoints (owner, 2026-12-19) --------------------------------------------------------------------------------
+
+  private saveCheckpointSoon: CheckpointId | null = null;
+
+  /** Reached a checkpoint: everything it brings back, as it is now. */
+  private saveCheckpoint(id: CheckpointId) {
+    this.checkpoint = {
+      id,
+      wave: this.wave,
+      kills: this.kills,
+      gameT: this.gameT,
+      power: this.power,
+      cross: this.cross,
+      crossWave: this.crossWave,
+      northShut: this.northShut,
+      fin: this.fin,
+      gates: [...this.gateOpen],
+      planks: [...this.horde.planks],
+      exitBought: [...this.exitBought],
+      exitOpen: [...this.exitOpen],
+      crateSpot: this.crateSpot,
+      crateUsed: [...this.crateUsed],
+      mgOk: this.mgs.map((m) => m.ok),
+      medTaken: [...this.medTaken],
+      players: this.host.humans().map((p) => ({
+        id: p.id,
+        name: p.name,
+        points: this.pointsOf(p.id),
+        stims: this.stims.get(p.id) ?? 0,
+        selfRevived: p.zSelfRevived,
+        stats: { ...this.stat(p.id) },
+        kit: p.alive ? this.host.kitOf(p.id) : null, // (the dead come back with the start kit, as they would have)
+      })),
+    };
+    console.log(`[zombies] checkpoint: ${CHECKPOINTS[id]} (wave ${this.wave})`);
+  }
+
+  /** The host can resume: the line fell after a checkpoint. */
+  get canResume(): boolean {
+    return !!this.checkpoint;
+  }
+
+  /**
+   * Back to the checkpoint (MatchRoom.resume): a clean field (reset), then the game as it was. MatchRoom then respawns
+   * everyone and calls restoreKits.
+   */
+  restoreCheckpoint(retry: boolean): boolean {
+    const c = this.checkpoint;
+    if (!c) return false;
+    if (retry) this.retries++;
+    this.reset(true);
+    this.wave = c.wave;
+    this.horde.wave = Math.max(1, c.wave);
+    this.kills = c.kills;
+    this.gameT = c.gameT;
+    this.power = c.power;
+    this.cross = c.cross;
+    this.crossWave = c.crossWave;
+    this.northShut = c.northShut;
+    this.fin = c.fin;
+    c.gates.forEach((open, i) => { if (open && !this.exitIdx.includes(i)) this.openGate(i); });
+    c.planks.forEach((n, b) => this.horde.setPlanks(b, n));
+    c.exitBought.forEach((v, e) => (this.exitBought[e] = v));
+    c.exitOpen.forEach((v, e) => (this.exitOpen[e] = v));
+    for (let e = 0; e < this.exitIdx.length; e++) this.applyExit(e);
+    this.crateSpot = c.crateSpot;
+    for (const id of c.crateUsed) this.crateUsed.add(id);
+    c.mgOk.forEach((ok, k) => { if (this.mgs[k]) this.mgs[k]!.ok = ok; });
+    for (const id of c.medTaken) this.medTaken.add(id);
+    // The break: before wave VI (its clock and the vote), or waiting on the second generator.
+    this.phase = 'break';
+    this.breakT = c.id === 'north' ? SEAL_LULL : BREAK;
+    // The players, by id (or name, if they rejoined); anyone new gets the squad's lowest points (owner).
+    const low = c.players.length ? Math.min(...c.players.map((q) => q.points)) : START_POINTS;
+    for (const p of this.host.humans()) {
+      const q = c.players.find((x) => x.id === p.id) ?? c.players.find((x) => x.name === p.name);
+      this.points.set(p.id, q ? q.points : low);
+      if (q) {
+        this.stats.set(p.id, { ...q.stats });
+        if (q.stims) this.stims.set(p.id, q.stims);
+        p.zSelfRevived = q.selfRevived;
+      }
+      this.host.sendTo(p.id, 'zpts', [this.pointsOf(p.id), 0]);
+      this.sendStims(p.id);
+    }
+    this.host.broadcast('zfin', this.finMsg());
+    this.host.broadcast('zfog', this.fogMsg());
+    this.host.broadcast('zcrate', [1, this.crateSpot]);
+    for (const p of this.host.humans()) this.host.sendTo(p.id, 'zcrate', [this.crateUsed.has(p.id) ? 0 : 1, this.crateSpot]);
+    this.host.broadcast('zstate', this.stateMsg());
+    this.mgKey = '';
+    this.hudKey = '';
+    console.log(`[zombies] resumed from ${CHECKPOINTS[c.id]} (retry ${this.retries})`);
+    return true;
+  }
+
+  /** After the respawns: everyone's guns, ammo and grenades as the checkpoint had them. */
+  restoreKits() {
+    const c = this.checkpoint;
+    if (!c) return;
+    for (const p of this.host.humans()) {
+      const q = c.players.find((x) => x.id === p.id) ?? c.players.find((x) => x.name === p.name);
+      if (q?.kit) this.host.setKit(p.id, q.kit);
+    }
+  }
+
+  /** The host, after the line fell: back to the checkpoint. */
+  resumeFromCheckpoint(): boolean {
+    if (!this.checkpoint || this.over !== Infinity) return false;
+    this.host.resume();
+    return true;
+  }
+
+  /**
+   * /checkpoint (cheats): set the game up as if the squad had just reached it, with what everyone has now, save it,
+   * and resume from it (the same way as after the line falls, so it gets tried every time).
+   */
+  cheatCheckpoint(id: CheckpointId): boolean {
+    if (this.over >= 0) return false;
+    for (let i = 0; i < this.horde.cap; i++) this.horde.remove(i);
+    this.plan = [];
+    this.power = POWER_ON;
+    this.cross = 2;
+    this.crossWave = 6;
+    const gi = (gid: string) => this.layout.gates.findIndex((g) => g.id === gid);
+    const south = gi('bunker');
+    if (south >= 0) this.closeGate(south);
+    const nd = gi('bunker-north');
+    if (id === 'north') {
+      this.wave = 5;
+      this.fin = FIN_NONE;
+      this.northShut = true;
+      if (nd >= 0) this.closeGate(nd);
+    } else {
+      this.wave = FINALE.wave;
+      this.fin = FIN_GEN;
+      this.northShut = true;
+      if (nd >= 0) this.closeGate(nd);
+      // (A squad at the finale has opened the north's trenches.)
+      this.layout.gates.forEach((g, i) => { if (g.kind === 'gate' && g.id.endsWith('-north')) this.openGate(i); });
+    }
+    this.crateSpot = this.pickCrate(true);
+    this.crateUsed.clear();
+    this.saveCheckpoint(id);
+    this.host.resume();
+    return true;
   }
 
   /** Give (or take, if negative) points; tells that player (the HUD shows the change). */
@@ -729,6 +931,11 @@ export class ZombieTest {
     for (const [id, v] of this.hitPts) {
       const n = Math.floor(v);
       if (n > 0) { this.award(id, n); this.hitPts.set(id, v - n); }
+    }
+    // A checkpoint reached last tick (sealSouth, the barrage): saved now, with the tick's changes done.
+    if (this.saveCheckpointSoon && this.over < 0) {
+      this.saveCheckpoint(this.saveCheckpointSoon);
+      this.saveCheckpointSoon = null;
     }
     // Targets: standing players.
     this.tgt = this.fin === FIN_WON ? [] : this.host.targets(); // (aboard: the dead lose interest)
@@ -1310,6 +1517,7 @@ export class ZombieTest {
       this.breakT = SEAL_LULL;
       this.ready.clear();
       this.peaceRespawnT = PEACE_RESPAWN;
+      this.saveCheckpointSoon = 'north'; // (once this tick's sealing is done: the gates, the crate)
     }
     else if (this.wave === this.crossWave) this.planWave(this.waveSize(), this.waveT + SEAL_LULL);
     else this.lullUntil = this.waveT + SEAL_LULL;
@@ -1591,6 +1799,7 @@ export class ZombieTest {
         this.barrageHits.length = 0;
         this.barrageAfter = -1;
         if (this.phase === 'break') this.peaceRespawnT = PEACE_RESPAWN;
+        if (this.phase === 'break' && this.fin === FIN_GEN) this.saveCheckpointSoon = 'finale';
       }
     }
     if (this.barrageT < 0) return;
@@ -2121,7 +2330,8 @@ export class ZombieTest {
   /** /finale (cheats): straight to the finale; 'boss' straight to the Major. */
   cheatFinale(arg: string): boolean {
     if (this.over >= 0) return false;
-    this.devFinale(arg === 'boss' ? 'boss' : undefined);
+    if (arg === 'north' || arg === 'finale') return this.cheatCheckpoint(arg);
+    this.devFinale('boss');
     return true;
   }
 

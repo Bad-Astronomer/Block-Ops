@@ -36,6 +36,8 @@ export interface ResultsData {
   /** Zombies (owner, 2026-12-18): the squad's game instead of the two teams' (names by player id). */
   z?: ZResults;
   names?: Map<number, string>;
+  /** Zombies: you're the host (you can resume from the checkpoint). */
+  host?: boolean;
 }
 
 const ESC: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -57,6 +59,8 @@ export class ResultsTablet {
   private shownSecs = -1;
   /** Map vote: picked a card (the host game sends it to the server). */
   onVote: (variantId: string) => void = () => {};
+  /** Zombies: the host pressed "resume from the checkpoint". */
+  onResume: () => void = () => {};
   private variants: MapVariant[] = mapVariants();
   private data: ResultsData | null = null;
   private tally: VotesMsg = {};
@@ -183,12 +187,20 @@ export class ResultsTablet {
       line(z.extracted ? 'Extracted' : 'Overrun at', z.extracted ? `after ${z.wave} waves` : `wave ${z.wave}`) +
       line('Time', time) +
       line('Zombies put down', z.kills.toLocaleString('en-US')) +
+      (z.retries ? line('Back to a checkpoint', `×${z.retries}`) : '') +
       `<h3>THE SQUAD</h3>` +
       line('Points', sum((r) => r.pts).toLocaleString('en-US')) +
       line('Headshot kills', String(sum((r) => r.hs))) +
       line('Times downed', String(sum((r) => r.downs))) +
       line('Picked each other up', String(sum((r) => r.revives))) +
-      `</div></div>`;
+      `</div></div>` +
+      // The line fell after a checkpoint: the host can go back to it (owner, 2026-12-19: as often as they like).
+      (!z.extracted && z.checkpoint
+        ? `<div class="res-cp"><div><small>CHECKPOINT</small><b>${esc(z.checkpoint.toUpperCase())}</b></div>` +
+          (d.host ? `<button type="button" class="res-cp-go">RESUME FROM ${esc(z.checkpoint.toUpperCase())}</button>` : `<span>The host can resume from here</span>`) +
+          `</div>`
+        : '');
+    this.main.querySelector('.res-cp-go')?.addEventListener('click', () => this.onResume());
     this.next = this.info.querySelector('.res-next');
     this.data = d;
     this.tally = {};
