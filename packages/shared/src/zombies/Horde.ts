@@ -98,6 +98,12 @@ export interface HordeTarget {
 export type LosFn = (ax: number, ay: number, az: number, bx: number, by: number, bz: number) => boolean;
 
 export const HORDE_GRAVITY = 22;
+/**
+ * Committed to a barricade (owner, 2026-12-19: opening a door or getting on and off a gun turned the whole crowd round,
+ * back and forth): once a zombie's way goes through a barricade within `r` m of it, it sees that one through (tears
+ * it, drops in) even if a shorter way opens up, unless it can walk straight at someone, or after `max` s.
+ */
+const COMMIT = { r: 10, max: 25 } as const;
 const GRAVITY = HORDE_GRAVITY;
 const RISE_TIME = 1.6;
 const COIL_TIME = 0.38;
@@ -215,6 +221,10 @@ export class Horde {
     this.stuckT = f32(); this.lastX = f32(); this.lastZ = f32(); this.jx = f32(); this.jz = f32(); this.jitterT = f32();
     this.hold = new Uint8Array(cap);
     this.focus = new Int16Array(cap).fill(-1);
+    this.commitA = new Int32Array(cap).fill(-1);
+    this.commitM = new Int32Array(cap);
+    this.commitB = new Int16Array(cap);
+    this.commitT = new Float32Array(cap);
     for (let i = cap - 1; i >= 0; i--) this.free.push(i);
     this.flow = new FlowField(nav);
     this.goals = new Int32Array(8).fill(-1);
@@ -242,7 +252,13 @@ export class Horde {
    * nearest (everyone else). Out of sight it walks a path of its own to them (focusPath), not the shared flow field.
    */
   readonly focus: Int16Array;
-  private focusPaths = new Map<number, { nodes: number[]; t: number }>();
+  private focusPaths = new Map<number, { nodes: number[]; t: number; goal: number }>();
+  /** The barricade a zombie's committed to (COMMIT): the lip node, the node it drops to, the breach; −1: none. */
+  private commitA: Int32Array;
+  private commitM: Int32Array;
+  private commitB: Int16Array;
+  private commitT: Float32Array;
+  private breachPts: readonly { x: number; z: number }[] = [];
 
   /** Zombie i moves `speedMul` times as fast and attacks again `coolMul` times as soon (the Major's second phase). */
   pace(i: number, speedMul: number, coolMul: number) {
@@ -275,6 +291,7 @@ export class Horde {
     this.hold[i] = hold ? 1 : 0;
     this.focus[i] = -1;
     this.focusPaths.delete(i);
+    this.commitA[i] = -1;
     this.x[i] = this.nav.px[k]!; this.y[i] = this.nav.py[k]!; this.z[i] = this.nav.pz[k]!;
     this.node[i] = k;
     this.hp[i] = st.hp;
@@ -636,7 +653,23 @@ export class Horde {
     let gx = tg.x, gz = tg.z;
     const cur = this.node[i]!;
     if (!this.sight[i] && cur >= 0) {
-      const fp = f === t && f >= 0 ? this.focusPath(i, cur, tg, dt) : null;
+      // Committed to a barricade (COMMIT): straight there, whatever the field says now.
+      let fp: number[] | null = null;
+      if (this.commitA[i]! >= 0) {
+        const a = this.commitA[i]!, b = this.commitB[i]!;
+        this.commitT[i]! += dt;
+        if (this.commitT[i]! > COMMIT.max) this.commitA[i] = -1;
+        else if (cur === a) {
+          const m = this.commitM[i]!;
+          if (this.planks[b]! > 0) this.tear(i, b, m, st, dt, t);
+          else { this.commitA[i] = -1; this.startDrop(i, m); }
+          return;
+        } else {
+          fp = this.nodePath(i, cur, a, dt);
+          if (!fp) this.commitA[i] = -1;
+        }
+      }
+      if (!fp && f === t && f >= 0) fp = this.focusPath(i, cur, tg, dt);
       const nextOf = fp ? (n: number) => { const k = fp.indexOf(n); return k >= 0 && k + 1 < fp.length ? fp[k + 1]! : -1; } : (n: number) => this.flow.next(n);
       let n = cur;
       let steps = 0;
@@ -645,6 +678,14 @@ export class Horde {
         if (m < 0) break;
         const how = this.flow.how(n, m);
         if (how !== NAV_WALK && Math.abs(nav.py[m]! - nav.py[n]!) > HOP) {
+          // A barricade on the way, close by: committed to it (COMMIT).
+          if (how === NAV_DROP && this.commitA[i]! < 0 && this.breachOf) {
+            const b = this.breachOf[this.flow.edgeIndex(n, m)] ?? -1;
+            const bp = b >= 0 ? this.breachPts[b] : undefined;
+            if (bp && Math.hypot(bp.x - px, bp.z - pz) < COMMIT.r) {
+              this.commitA[i] = n; this.commitM[i] = m; this.commitB[i] = b; this.commitT[i] = 0;
+            }
+          }
           if (n === cur) {
             // The edge starts here: take the ledge now (a boarded breach: tear at the planks instead).
             if (how === NAV_JUMP) this.startClimb(i, m, st);
@@ -702,15 +743,20 @@ export class Horde {
    * there's none that avoids shut gates (then the shared flow field it is).
    */
   private focusPath(i: number, cur: number, tg: HordeTarget, dt: number): number[] | null {
+    let b = this.nav.nodeAt(tg.x, tg.z, tg.y, 0.6, 1.5);
+    if (b < 0) b = this.nav.nearest(tg.x, tg.y, tg.z);
+    return this.nodePath(i, cur, b, dt);
+  }
+
+  /** A path of zombie i's own from `cur` to node `goal` (cached, recomputed a couple of times a second or off it). */
+  private nodePath(i: number, cur: number, goal: number, dt: number): number[] | null {
     let e = this.focusPaths.get(i);
     if (e) e.t -= dt;
-    if (!e || e.t <= 0 || !e.nodes.includes(cur)) {
+    if (!e || e.t <= 0 || e.goal !== goal || (e.nodes.length && !e.nodes.includes(cur))) {
       const nav = this.nav;
-      let b = nav.nodeAt(tg.x, tg.z, tg.y, 0.6, 1.5);
-      if (b < 0) b = nav.nearest(tg.x, tg.y, tg.z);
-      const p = nav.findPath(cur, b, 20000);
+      const p = nav.findPath(cur, goal, 20000);
       const ok = !!p && !p.some((k) => this.blockedNodes?.[k]);
-      e = { nodes: ok ? p! : [], t: 0.6 };
+      e = { nodes: ok ? p! : [], t: 0.6, goal };
       this.focusPaths.set(i, e);
     }
     return e.nodes.length > 1 ? e.nodes : null;
@@ -745,6 +791,7 @@ export class Horde {
   defineBreaches(points: readonly { x: number; z: number }[], planks: number, r = 1.1) {
     const nav = this.nav;
     this.breachOf = new Int16Array(nav.edgeTo.length).fill(-1);
+    this.breachPts = points;
     this.planks = new Int8Array(points.length).fill(planks);
     for (let k = 0; k < nav.count; k++) {
       const y = nav.py[k]!;
@@ -880,6 +927,7 @@ export class Horde {
 
   private startDrop(i: number, m: number) {
     const nav = this.nav;
+    this.commitA[i] = -1; // (in: whatever barricade it was set on, it's through)
     const dx = nav.px[m]! - this.x[i]!, dz = nav.pz[m]! - this.z[i]!;
     const d = Math.hypot(dx, dz) || 1;
     const sp = Math.max(2.5, this.speedOf(i));

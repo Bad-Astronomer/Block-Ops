@@ -40,11 +40,15 @@ plus the unified tablet UI). **v1.5** is reserved for Zombies leaving beta.
 
 On `main`, not yet on the playtest server.
 
-- Zombies: the north's machine guns swing 80° either way (was 62°): the dead queuing at the corner barricades were out
-  of reach, off to the gun's side (an offline sim, scripts/zombie-mg-funnel-sim.ts, checks both guns). Their kills pay
-  30% of the usual points.
+- Zombies: wire along the trench's edge either side of each north machine gun (gaps at the exits): the dead walked along
+  the edge in a single file to the gunner's side, out of the gun's swing, and hit them from there; now they come at it
+  from in front. An offline sim (scripts/zombie-mg-funnel-sim.ts) checks both guns: no zombie more than 1.5 s close and
+  out of the swing (it was up to 7 s, both guns). Machine gun kills pay 30% of the usual points.
 - Zombies: the north is unrelenting: while a wave's coming, packs climb out far off in no-man's-land every 7 s, bigger
-  for every player on a gun, easing off as the dead fill the trenches.
+  for every player on a gun, easing off as the dead fill the trenches (none once there are 10 down there solo, 14 with
+  two alive, 17, 19, 20 with five or more).
+- Zombies: a zombie close to a barricade it's going for sees it through: opening a door or getting on and off a gun no
+  longer turns the crowd round and back (scripts/zombie-bait-sim.ts).
 - Zombies: zombies the shelling kills mid-wave mostly come back later as loners (the first waves got thin).
 - Zombies: a crowd at a barricade tears it faster than one player can nail it back (solo about 8, with two players
   about 5), every swipe counts; a Brute smashes it and nobody can nail it back for a moment. Scripts/

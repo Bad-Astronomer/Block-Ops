@@ -966,11 +966,16 @@ Owner, 2026-12-16 (the break and the surface):
     nearest; only players within 8 m of the nearest count. The horde's `focus` sends him at them (his own path when
     they're out of sight); the second phase's lunges go for him too, the spin for whoever's close. **His slam's sound**:
     `Sfx.majorSlam` (bang, shockwave, tail).
-112. Owner, 2026-12-19: **the north's pressure**. The wire wasn't funnelling the dead (the belt only stops players):
-    they walk along the line to the corner barricades, ~12 m off each gun's side, outside a 62° swing; `MG.arc` is 80°
-    (zombie-mg-funnel-sim: no time close and out of the swing, both guns). MG kills pay `MG_POINTS` (30%).
-    `MG_PRESSURE`: every 7 s in a north wave a pack of 3 + 5 per gunner far out in no-man's-land, × (1 − dead in the
-    trenches / (5 × players standing)). `SHELL_REFUND`: 80% of the shelling's mid-wave kills come back as loners.
+112. Owner, 2026-12-19: **the north's pressure**. The guns keep their 62° swing (owner: wider made a barricade too easy
+    to hold). The dead walked along the trench's edge to the gunner's side (a single file out of the swing) and hit
+    them from there: `MG_FLANK_BLOCK` / `MG_FLANK_WIRE`, wire on the lip either side of each gun (x ±4.7…±20.3, gaps at
+    the exits) they can't cross, so they come at the gun from in front (zombie-mg-funnel-sim: no zombie over 1.5 s
+    close and out of the swing, none at the gun from the side; the corner barricades' 4.5 m don't count, no gun covers
+    its own line's corner). MG kills pay `MG_POINTS` (30%). `MG_PRESSURE`: every 7 s in a north wave a pack of 3 + 5
+    per gunner far out in no-man's-land, × (1 − dead in the trenches / full), full 10 / 14 / 17 / 19 / 20 by players
+    alive. **Committed to a barricade** (Horde `COMMIT`): a zombie whose way goes through a barricade within 10 m sees
+    it through, unless it can walk straight at someone or 25 s pass (zombie-bait-sim: a door opened and shut doesn't
+    pull them off). `SHELL_REFUND`: 80% of the shelling's mid-wave kills come back as loners.
     `TEAR`: each extra zombie on a barricade shortens the wait between planks (crowd 0.2 solo, 0.35 for two, 0.45
     more), swipes that come too soon are banked, not lost; a Brute's smash locks repairs 1.2 / 2 / 2.5 s
     (zombie-barricade-sim: solo ~8 Shamblers break through one player holding E, two players ~5).

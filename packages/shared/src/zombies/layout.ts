@@ -423,9 +423,7 @@ if (MUDLINE_ZOMBIES.gates.length > 31) throw new Error(`${MUDLINE_ZOMBIES.gates.
 export const MG = {
   fromWave: 6, repairCost: 750, repairHold: 1.5, rpm: 600, damage: 50, headMul: 2, pierce: 2, falloff: 0.75, spread: 0.012, range: 90,
   heatPerShot: 1 / 45, cool: 0.35, coolDelay: 0.25, overCool: 0.45,
-  // (arc 80°, owner 2026-12-19: at 62° the dead queuing at the corner barricade, ~12 m off to the gun's side, were out
-  // of its swing: scripts/zombie-mg-funnel-sim.ts.)
-  arc: (80 * Math.PI) / 180, pitch: [(-25 * Math.PI) / 180, (18 * Math.PI) / 180] as const,
+  arc: (62 * Math.PI) / 180, pitch: [(-25 * Math.PI) / 180, (18 * Math.PI) / 180] as const,
   /**
    * How close to its seat (m) you have to be to use it, and how far you can be pushed off it before you're off.
    * (2.4: anywhere on the trench floor behind it: one tap of E from down there puts you on it, owner 2026-12-18.)
@@ -874,6 +872,28 @@ export const FRONT_BELT: readonly number[] = (() => {
     if (!CUT.some(([a, b, c, d]) => x0 >= a && x1 <= b && z0 >= c && z1 <= d)) kept.push(...grounded.slice(i, i + 6));
   }
   return kept;
+})();
+
+/**
+ * Wire along the lip either side of each north gun (owner, 2026-12-19: the dead walked along the trench's edge to the
+ * gunner's side, a single file the gun couldn't swing onto, and hit them from there). The dead can't cross it
+ * (`MG_FLANK_BLOCK`, the horde's grid), so they come at the gun from in front, in its swing; the corner barricades
+ * still take the rest. Gaps where the north exits come up (x ±8…±10). Checked by scripts/zombie-mg-funnel-sim.ts.
+ * Mirrored: [x0, x1] east of the middle, the west's are the same flipped.
+ */
+const MG_FLANK_X: readonly (readonly [number, number])[] = [[4.7, 7.3], [10.7, 11.1], [14.3, 20.3]];
+const MG_FLANK_Z = [-22.4, -19.5] as const;
+export const MG_FLANK_BLOCK: readonly (readonly [number, number, number, number, number, number])[] = [1, -1].flatMap((s) =>
+  MG_FLANK_X.map(([a, b]) => [Math.min(s * a, s * b), -1, MG_FLANK_Z[0], Math.max(s * a, s * b), 1, MG_FLANK_Z[1]] as const),
+);
+/** …drawn as two rows of coils across it (solid for players too, like the other wire), on the ground only. */
+export const MG_FLANK_WIRE: readonly number[] = (() => {
+  const out: number[] = [];
+  for (const [x0, , , x1] of MG_FLANK_BLOCK) {
+    if (x1 - x0 < 1) continue;
+    for (const z of [-21.0, -19.85]) wireOnGround([x0 + 0.2, 0, z - 0.15, x1 - 0.2, 2.4, z + 0.15], out);
+  }
+  return out;
 })();
 
 /** The exit gates' indices in a layout's gate list, in order. */

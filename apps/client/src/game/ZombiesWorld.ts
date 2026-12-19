@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { STIMS, atMedPack, MG_WIRE_GAP, NORTH_FLANKS, NORTH_BRIDGE_BLOCKS, MG, MG_POSTS, mgAt, gateCost, CROSSING, atGenerator, POWER_DEAD, POWER_READY, POWER_ON, GENERATOR, FRONT_BELT, exitGates, groundHeight, useDistance, AIRDROP, BREACH, CRATE, BUNKER_CRATE, FIRE_STEPS, zombieKit, crateCost, aimedWallBuy, wallGunCentre, MUDLINE, MUDLINE_LIP_WIRE, MUDLINE_LIP_WIRE_BRIDGE, MUDLINE_LIP_WIRE_LOW, MUDLINE_ZOMBIES, RAPIER, USE_RANGE, WEAPONS, addLipWire, addZombieMapPieces, breachToRepair, gateGroups, type BreachDef, type GateDef, type WallBuyDef, type ZombiesLayout } from '@blockops/shared';
+import { STIMS, atMedPack, MG_WIRE_GAP, MG_FLANK_WIRE, NORTH_FLANKS, NORTH_BRIDGE_BLOCKS, MG, MG_POSTS, mgAt, gateCost, CROSSING, atGenerator, POWER_DEAD, POWER_READY, POWER_ON, GENERATOR, FRONT_BELT, exitGates, groundHeight, useDistance, AIRDROP, BREACH, CRATE, BUNKER_CRATE, FIRE_STEPS, zombieKit, crateCost, aimedWallBuy, wallGunCentre, MUDLINE, MUDLINE_LIP_WIRE, MUDLINE_LIP_WIRE_BRIDGE, MUDLINE_LIP_WIRE_LOW, MUDLINE_ZOMBIES, RAPIER, USE_RANGE, WEAPONS, addLipWire, addZombieMapPieces, breachToRepair, gateGroups, type BreachDef, type GateDef, type WallBuyDef, type ZombiesLayout } from '@blockops/shared';
 import { WEAPON_MATERIAL, loadWeaponModel } from '../render/WeaponModels.ts';
 import { visualFor } from './WeaponCatalog.ts';
 import { enableFlashlights, pointLights } from '../render/Flashlights.ts';
@@ -238,6 +238,8 @@ export class ZombiesWorld {
     this.group.add(gasFx.group);
     // The fortress front line: a second wire belt out in front of the parapet (solid for players, like the lip wire).
     for (const m of buildWire(FRONT_BELT, new Set(), new Set(), wood, [], MG_GAPS)) this.group.add(m);
+    // …and either side of the north guns, where the dead can't get through (MG_FLANK_WIRE).
+    for (const m of buildWire(MG_FLANK_WIRE, new Set(), new Set(), wood, [], MG_GAPS)) this.group.add(m);
     // The ammo crates (buildAmmoCrate): one fixed spot on each front line, both always there (their light is baked);
     // the one in use is this game's spot (setCrateSpot).
     for (const c of this.layout.ammoCrates) {
@@ -284,11 +286,13 @@ export class ZombiesWorld {
     this.world = world;
     this.wireBody = addLipWire(world, MUDLINE_LIP_WIRE);
     this.beltBody = addLipWire(world, FRONT_BELT);
+    this.flankBody = addLipWire(world, MG_FLANK_WIRE);
     this.stepBody = addZombieMapPieces(world);
     this.layout.gates.forEach((_, i) => { if (this.solid(i)) this.addBody(i); });
   }
 
   private beltBody: RAPIER.RigidBody | null = null;
+  private flankBody: RAPIER.RigidBody | null = null;
 
   /** Is gate i solid for players right now? (Exit gates: wired shut, or closed with wire left on it.) */
   private solid(i: number): boolean {
@@ -762,6 +766,8 @@ export class ZombiesWorld {
     this.stepBody = null;
     if (this.beltBody && this.world) this.world.removeRigidBody(this.beltBody);
     this.beltBody = null;
+    if (this.flankBody && this.world) this.world.removeRigidBody(this.flankBody);
+    this.flankBody = null;
     for (let i = 0; i < this.gateBodies.length; i++) {
       const b = this.gateBodies[i];
       if (b && this.world) this.world.removeRigidBody(b);

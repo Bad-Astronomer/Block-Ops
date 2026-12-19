@@ -13,7 +13,7 @@ import { NORTH_SPAWN, MG, MG_POSTS, atMg, mgAt, mgStep, mgCool, mgClampAim, gate
   type ZombiesLayout,
   zombieKindIndex,
   type MapDef,
-  type Vec3, WEAPONS, crateCost, wallGunCentre, aimedWallBuy, PLAYER, ZSNAP_FULL_EVERY, ZSNAP_REC, writeZRec, zsnapWants, MUDLINE_LIP_WIRE, addLipWire, gateGroups, BREACH, ZOMBIES_SOLO, addZombieMapPieces, breachToRepair, zombieNavFor, inFire, type GrenadeArea, AIRDROP, BUY_HOLD, exitGates, useDistance, DEEP_MUD, FRONT_BELT, type ZResults } from '@blockops/shared';
+  type Vec3, WEAPONS, crateCost, wallGunCentre, aimedWallBuy, PLAYER, ZSNAP_FULL_EVERY, ZSNAP_REC, writeZRec, zsnapWants, MUDLINE_LIP_WIRE, addLipWire, gateGroups, BREACH, ZOMBIES_SOLO, addZombieMapPieces, breachToRepair, zombieNavFor, inFire, type GrenadeArea, AIRDROP, BUY_HOLD, exitGates, useDistance, DEEP_MUD, FRONT_BELT, MG_FLANK_WIRE, MG_FLANK_BLOCK, type ZResults } from '@blockops/shared';
 
 /**
  * Zombies **test mode** (dev server only, TRD-006): the shared horde engine running for real in a room — waves on
@@ -196,9 +196,10 @@ const MG_POINTS = 0.3;
  * The north's guns draw more of the dead (owner, 2026-12-19: unrelenting, soloing it was easy): while a wave's still
  * coming, every `every` s a pack of `base` + `per` for each gunner climbs out far off in no-man's-land (`z` band, out
  * in front of the guns), on top of the wave. It eases off by how many of the dead are already down in the trenches
- * (owner: that's what says the line's in trouble): none once there are `full` of them per player standing.
+ * (owner: that's what says the line's in trouble): none once there are `full` of them (by how many players are alive).
  */
-const MG_PRESSURE = { every: 7, base: 3, per: 5, z: [-8, 10] as const, full: 5 } as const;
+const MG_PRESSURE = { every: 7, base: 3, per: 5, z: [-8, 10] as const, full: [10, 14, 17, 19, 20] as const } as const;
+// (full: the dead in the trenches that stop the packs, by players alive: 1, 2, 3, 4, 5 or more. Owner, 2026-12-19.)
 /**
  * Shells cut the waves down (owner, 2026-12-19: the first waves got thin): this share of the dead the shelling kills
  * mid-wave come back as loners later in it.
@@ -1081,6 +1082,9 @@ export class ZombieTest {
     for (let i = 0; i < this.layout.gates.length; i++) this.closeGate(i);
     addLipWire(this.world, MUDLINE_LIP_WIRE); // barbed wire along every trench lip (players only; owner, round 4)
     addLipWire(this.world, FRONT_BELT); // and a belt out in front of the front lines (players only; 2026-12-15)
+    // The wire either side of the north guns: the dead can't cross it either (MG_FLANK_BLOCK).
+    addLipWire(this.world, MG_FLANK_WIRE);
+    for (const b of MG_FLANK_BLOCK) this.horde.setBlocked(b, true);
     addZombieMapPieces(this.world); // fire steps
   }
 
@@ -2128,7 +2132,8 @@ export class ZombieTest {
       const gunners = this.mgs.filter((m) => m.gunner && this.tgt.some((t) => t.id === m.gunner)).length;
       let down = 0;
       for (let i = 0; i < h.cap; i++) if (h.state[i] !== ZState.Free && h.state[i] !== ZState.Dead && !this.upTop(i)) down++;
-      const ease = Math.max(0, 1 - down / (MG_PRESSURE.full * Math.max(1, this.tgt.length)));
+      const alive = Math.max(1, this.host.humans().filter((p) => p.alive).length);
+      const ease = Math.max(0, 1 - down / MG_PRESSURE.full[Math.min(alive, MG_PRESSURE.full.length) - 1]!);
       const n = Math.round((MG_PRESSURE.base + MG_PRESSURE.per * gunners) * ease);
       if (n > 0) {
         const nav = h.nav;

@@ -6,12 +6,13 @@
  * longest any one zombie stays close and outside it. Fails if either is too much.
  *   npx tsx scripts/zombie-mg-funnel-sim.ts [wave=8] [seconds=150]
  */
-import { MUDLINE, MG, MG_POSTS, RAPIER, ZState, createMapWorld, initPhysics } from '@blockops/shared';
+import { MUDLINE, MUDLINE_ZOMBIES, MG, MG_POSTS, RAPIER, ZState, createMapWorld, initPhysics } from '@blockops/shared';
 import { ZombieTest, type ZPlayer } from '../apps/server/src/rooms/ZombieTest.ts';
 
 const [waveArg = '8', secsArg = '150'] = process.argv.slice(2);
 await initPhysics();
-const NEAR = 18, DT = 1 / 30;
+const NEAR = 12, DT = 1 / 30;
+const BREACHES = MUDLINE_ZOMBIES.breaches.filter((b) => b.z < -20);
 const ARC = process.env.ARC ? (Number(process.env.ARC) * Math.PI) / 180 : MG.arc;
 let fails = 0;
 for (let gi = 0; gi < MG_POSTS.length; gi++) {
@@ -47,6 +48,7 @@ for (let gi = 0; gi < MG_POSTS.length; gi++) {
   let inSec = 0, outSec = 0, worst = 0, reached = 0;
   const steps = Math.round(Number(secsArg) / DT);
   const cells = new Map<string, number>();
+  const occ = new Map<string, number>();
   let shotT = 0, killed = 0;
   const los = (z as unknown as { los(ax: number, ay: number, az: number, bx: number, by: number, bz: number): boolean }).los.bind(z);
   for (let s = 0; s < steps; s++) {
@@ -67,10 +69,13 @@ for (let gi = 0; gi < MG_POSTS.length; gi++) {
     }
     for (let i = 0; i < h.cap; i++) {
       if (h.state[i] === ZState.Free || h.state[i] === ZState.Dead) { outT.delete(i); continue; }
+      if (h.y[i]! > -1.2) { const key = `${Math.floor(h.x[i]!)},${Math.floor(h.z[i]!)}`; occ.set(key, (occ.get(key) ?? 0) + DT); }
       const dx = h.x[i]! - G.seat[0], dz = h.z[i]! - G.seat[2];
       const d = Math.hypot(dx, dz);
       if (d > NEAR || h.y[i]! < -1.5) { outT.delete(i); continue; } // (far, or down in the trench: past the gun)
       if (d < 3) { reached += DT; outT.delete(i); continue; } // (at the gun: in your face)
+      // (At a barricade: tearing at it, for the others to deal with: no gun covers its own line's corner.)
+      if (BREACHES.some((b) => Math.hypot(h.x[i]! - b.x, h.z[i]! - b.z) < 4.5)) { outT.delete(i); continue; }
       // Angle off the gun's line (yaw π: it looks along +z).
       const off = Math.abs(Math.atan2(dx, dz));
       if (off <= ARC) { inSec += DT; outT.delete(i); continue; }
@@ -82,8 +87,30 @@ for (let gi = 0; gi < MG_POSTS.length; gi++) {
       worst = Math.max(worst, t);
     }
   }
+  if (process.env.MAP) {
+    // Where the dead walked (all of them, up top), 1 m cells, x −32…32 (left→right), z −26 (top) … 4: . a few, o more,
+    // O lots; # blocked for them; G the gun; B a barricade; x out of the gun's swing (only if busy).
+    const nav = h.nav;
+    const rows: string[] = [];
+    for (let zc = -26; zc <= 4; zc++) {
+      let row = '';
+      for (let xc = -32; xc <= 32; xc++) {
+        const v = occ.get(`${xc},${zc}`) ?? 0;
+        const k = nav.nodeAt(xc + 0.5, zc + 0.5, 0, 1.2, 1.2);
+        const blocked = k < 0 || (h as unknown as { blockedNodes: Uint8Array | null }).blockedNodes?.[k];
+        const gun = Math.abs(xc + 0.5 - G.seat[0]) < 0.8 && Math.abs(zc + 0.5 - G.seat[2]) < 0.8;
+        const brc = BREACHES.some((b) => Math.abs(xc + 0.5 - b.x) < 1 && Math.abs(zc + 0.5 - b.z) < 0.8);
+        const off = Math.abs(Math.atan2(xc + 0.5 - G.seat[0], zc + 0.5 - G.seat[2])) > ARC && Math.hypot(xc + 0.5 - G.seat[0], zc + 0.5 - G.seat[2]) < NEAR;
+        row += gun ? 'G' : brc ? 'B' : v > 40 ? (off ? 'X' : 'O') : v > 8 ? (off ? 'x' : 'o') : v > 0.5 ? '.' : blocked ? '#' : ' ';
+      }
+      rows.push(`${String(zc).padStart(4)} ${row}`);
+    }
+    console.log(rows.join(String.fromCharCode(10)));
+  }
   const share = outSec / Math.max(1e-6, inSec + outSec);
-  const ok = share < 0.3 && worst < 6;
+  // (Owner, 2026-12-19: no single file out of the swing at all: no zombie more than 1.5 s close and outside it, none
+  // reaching the gun from the side. The share is shown but noisy: crowds cross briefly at the barricades.)
+  const ok = worst < 1.5 && reached < 1;
   if (!ok) fails++;
   console.log(`  killed ${killed}; where they were, close and outside the swing (x,z: s): ${[...cells].sort((p, q) => q[1] - p[1]).slice(0, 8).map(([k, v]) => `${k}: ${v.toFixed(0)}`).join('  ')}`);
   console.log(`${ok ? 'PASS' : 'FAIL'}: gun ${gi} (x ${G.seat[0]}): ${(share * 100).toFixed(0)}% of the zombie-time within ${NEAR} m is outside its swing; the longest one zombie spent close and outside it: ${worst.toFixed(1)} s; zombie-seconds right at the gun (< 3 m): ${reached.toFixed(0)}`);
