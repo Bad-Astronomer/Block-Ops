@@ -691,7 +691,7 @@ export class Game {
       document.body.append(el);
     }
     el.hidden = false;
-    const line = `Trying to get back in. Back to the menu in ${secs}s if not.`;
+    const line = `Reconnecting. Returning to the menu in ${secs}s`;
     const span = el.querySelector('span')!;
     if (span.textContent !== line) span.textContent = line;
   }

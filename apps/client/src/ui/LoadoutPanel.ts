@@ -569,7 +569,7 @@ export class LoadoutPanel {
     this.offline = document.createElement('div');
     this.offline.className = 'tab-offline';
     this.offline.hidden = true;
-    this.offline.innerHTML = `${ICON.signalOff}<b>CONNECTING<i>.</i><i>.</i><i>.</i></b><span>Can't reach the game server right now. We'll keep trying.</span>`;
+    this.offline.innerHTML = `${ICON.signalOff}<b>CONNECTING<i>.</i><i>.</i><i>.</i></b><span>Unable to reach the game server. Retrying automatically.</span>`;
 
     const bar = document.createElement('div');
     bar.className = 'tab-bar';
