@@ -113,6 +113,8 @@ const NADE_INFO: Partial<Record<GrenadeType, string>> = {
   molotov: 'Burns the area 7 s',
 };
 
+/** How long the game server can be out of reach before the CONNECTING cover goes up (ms): not for a blip, or boot. */
+const OFFLINE_GRACE = 1500;
 const SLOT_LABEL: Record<AttSlot, string> = { optic: 'Optic', barrel: 'Barrel', underbarrel: 'Underbarrel', rail: 'Rail' };
 const NONE_LABEL: Record<AttSlot, string> = { optic: 'Iron sights', barrel: 'None', underbarrel: 'None', rail: 'None' };
 
@@ -246,6 +248,12 @@ export class LoadoutPanel {
     window.addEventListener(
       'keydown',
       (e) => {
+        // Offline on the menu: the tablet is behind the CONNECTING cover, so its keys do nothing either.
+        if (this.open && this.offline && !this.offline.hidden && !e.ctrlKey && !e.metaKey && e.code !== 'F11' && e.code !== 'F12') {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          return;
+        }
         const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
         if (this.open && !typing && this.tab === 'loadout' && this.onLoadoutKey(e)) {
           e.preventDefault();
@@ -308,12 +316,34 @@ export class LoadoutPanel {
     this.host.unlock();
   }
 
-  /** The signal icon in the corner: bars while connected to the game server, crossed out when not. */
+  /** The cover over the whole tablet while the game server can't be reached (menu only). */
+  private offline: HTMLElement | null = null;
+  private offlineTimer = 0;
+
+  /**
+   * Connected to the game server? The signal icon in the corner shows it (bars, or crossed out), and on the menu,
+   * after OFFLINE_GRACE ms without a connection, a dark CONNECTING cover goes over the whole tablet (owner, 2026-12-19:
+   * nothing to click until it's back). In a match the match's own watchdog (Game) handles a lost connection.
+   */
   setOnline(on: boolean) {
     const el = this.screen.querySelector<HTMLElement>('.tab-net');
-    if (!el || el.classList.contains('off') === !on) return;
-    el.classList.toggle('off', !on);
-    el.title = on ? 'Online' : 'Offline: no connection to the game server';
+    if (el && el.classList.contains('off') !== !on) {
+      el.classList.toggle('off', !on);
+      el.title = on ? 'Online' : 'Offline: no connection to the game server';
+    }
+    const cover = this.offline;
+    if (!cover) return;
+    if (on || this.host.match()) {
+      window.clearTimeout(this.offlineTimer);
+      this.offlineTimer = 0;
+      cover.hidden = true;
+    } else if (cover.hidden && !this.offlineTimer) {
+      this.offlineTimer = window.setTimeout(() => {
+        this.offlineTimer = 0;
+        cover.hidden = false;
+        (document.activeElement as HTMLElement | null)?.blur?.();
+      }, OFFLINE_GRACE);
+    }
   }
 
   /** MATCH's first button: FULLSCREEN until the game is fullscreen (where the browser can be), then RESUME. */
@@ -536,6 +566,10 @@ export class LoadoutPanel {
     tablet.innerHTML = `<i class="tab-cam"></i><i class="tab-screw s1"></i><i class="tab-screw s2"></i><i class="tab-screw s3"></i><i class="tab-screw s4"></i>`;
     this.screen = document.createElement('div');
     this.screen.className = 'tab-screen';
+    this.offline = document.createElement('div');
+    this.offline.className = 'tab-offline';
+    this.offline.hidden = true;
+    this.offline.innerHTML = `${ICON.signalOff}<b>CONNECTING<i>.</i><i>.</i><i>.</i></b><span>Can't reach the game server right now. We'll keep trying.</span>`;
 
     const bar = document.createElement('div');
     bar.className = 'tab-bar';
@@ -763,7 +797,7 @@ export class LoadoutPanel {
     this.settingsView = document.createElement('div');
     this.settingsView.className = 'tab-settings';
     this.settingsView.hidden = true;
-    this.screen.append(bar, this.matchView, this.home, this.picker, this.custom, this.settingsView);
+    this.screen.append(bar, this.matchView, this.home, this.picker, this.custom, this.settingsView, this.offline);
     tablet.append(this.screen);
     this.root.append(tablet);
   }

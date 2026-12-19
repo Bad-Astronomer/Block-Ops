@@ -71,10 +71,13 @@ export class Lobby {
   readonly client = new Client(serverUrl());
   rooms = new Map<string, RoomInfo>();
   onChange: () => void = () => {};
+  /** The lobby connection was lost (server down, network gone): main.ts tries again. */
+  onLost: () => void = () => {};
   private lobbyRoom: Room | null = null;
 
   async connect(): Promise<void> {
     if (this.lobbyRoom) return;
+    this.dropped = false;
     const room = await this.client.joinOrCreate(ROOM_LOBBY, { filter: { name: ROOM_MATCH } });
     this.lobbyRoom = room;
     room.onMessage('rooms', (rooms: RoomInfo[]) => {
@@ -89,15 +92,28 @@ export class Lobby {
       this.rooms.delete(roomId);
       this.onChange();
     });
+    // Dropped: offline while the SDK tries to get back in (onReconnect), not only once it gives up (onLeave).
+    room.onDrop(() => {
+      this.dropped = true;
+      this.onChange();
+    });
+    room.onReconnect(() => {
+      this.dropped = false;
+      this.onChange();
+    });
     room.onLeave(() => {
+      this.dropped = false;
       this.lobbyRoom = null;
       this.rooms.clear();
       this.onChange();
+      this.onLost();
     });
   }
 
+  private dropped = false;
+
   get connected() {
-    return this.lobbyRoom !== null;
+    return this.lobbyRoom !== null && !this.dropped;
   }
 
   async create(opts: CreateRoomOptions): Promise<NetSession> {
@@ -233,7 +249,7 @@ export class NetSession {
   onClosed: (code: number) => void = () => {};
 
   private pingTimer: number;
-  private closed = false;
+  closed = false;
 
   constructor(readonly room: Room) {
     skinStore.clear();
@@ -337,6 +353,12 @@ export class NetSession {
       // Tell the server every other second, for everyone's scoreboard.
       if (++this.pongs % 2 === 1) this.send('rtt', Math.round(this.pingMs));
     });
+    // The socket dropped: the SDK tries to get back in by itself; Game's watchdog shows it and gives up in time.
+    room.onDrop(() => (this.dropped = true));
+    room.onReconnect(() => {
+      this.dropped = false;
+      this.lastHeard = performance.now();
+    });
     room.onLeave((code: number) => {
       this.closed = true;
       clearInterval(this.pingTimer);
@@ -348,10 +370,19 @@ export class NetSession {
 
   private lastIn = 0;
   private lastOut = 0;
+  /** When the server was last heard from (performance.now ms): snapshots come many times a second, a pong every second. */
+  lastHeard = performance.now();
+  /** The connection dropped and the SDK is trying to reconnect. */
+  dropped = false;
+  /** How long the server has been quiet (ms). */
+  get silentMs() {
+    return performance.now() - this.lastHeard;
+  }
 
   /** Message handler, optionally delayed by the simulated latency (one way). */
   private on<T>(type: string, cb: (m: T) => void) {
     this.room.onMessage(type, (m: T) => {
+      this.lastHeard = performance.now();
       if (!SIM.lag && !SIM.jitter) return cb(m);
       this.lastIn = this.later(this.lastIn, () => cb(m));
     });

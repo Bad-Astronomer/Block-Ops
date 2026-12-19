@@ -236,6 +236,7 @@ function showMenu() {
   syncStageWeapon();
   playTablet.refresh();
   loadoutPanel.openTab(loadoutPanel.open ? loadoutPanel.tab : 'play');
+  syncOnline(); // back on the menu: the CONNECTING cover if the server's out of reach
 }
 
 function showError(msg: string) {
@@ -441,17 +442,36 @@ function syncOnline() {
 window.addEventListener('online', syncOnline);
 window.addEventListener('offline', syncOnline);
 
+let lobbyRetry = 0;
+/** Connect to the lobby (the live room list), and keep at it every few seconds while the server can't be reached. */
 async function connectLobby() {
+  window.clearTimeout(lobbyRetry);
+  lobbyRetry = 0;
   try {
-    await lobby.connect();
+    await withTimeout(lobby.connect(), 8000);
     serverStatus.textContent = 'online';
     serverStatus.className = 'status ok';
   } catch {
     serverStatus.textContent = 'offline, retrying…';
     serverStatus.className = 'status bad';
-    setTimeout(connectLobby, 3000);
+    lobbyRetry = window.setTimeout(connectLobby, 3000);
   }
   renderRooms();
+}
+// Lost later on (server restarted, network gone): back to trying; and right away when the browser's network returns.
+lobby.onLost = () => {
+  if (!lobbyRetry) lobbyRetry = window.setTimeout(connectLobby, 2000);
+};
+window.addEventListener('online', () => {
+  if (!lobby.connected) void connectLobby();
+});
+
+/** `p`, or a rejection after `ms` (a request to a server that's gone can hang for a long time). */
+function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const t = window.setTimeout(() => reject(new Error('Could not reach the game server (timed out).')), ms);
+    p.then((v) => { window.clearTimeout(t); resolve(v); }, (e) => { window.clearTimeout(t); reject(e); });
+  });
 }
 
 // ------------------------------------------------------------------ loading a match (docs/design/LOADING.md)
@@ -506,6 +526,9 @@ async function lockOrPause() {
   }
 }
 
+/** How long joining a game may take before we give up (ms). */
+const JOIN_TIMEOUT = 15000;
+
 async function enterOnline(open: () => Promise<NetSession>, mode: ModeId | null = null, where: Where | null = null) {
   if (busy) return;
   setBusy(true);
@@ -517,12 +540,18 @@ async function enterOnline(open: () => Promise<NetSession>, mode: ModeId | null 
     // Everything the match needs comes down before we're in the room (where we'd stand still while it loads).
     if (where) await runJobs(game.matchJobs(where, zombies), bar(0, 0.55), 30_000);
     loading?.step(0.56, 'Joining the game');
-    const net = await open();
-    if (!where) {
-      const w = await net.welcome;
-      loading?.info(loadCard(mode, w));
+    const join = open();
+    let net: NetSession;
+    try {
+      net = await withTimeout(join, JOIN_TIMEOUT);
+      if (!where) loading?.info(loadCard(mode, await withTimeout(net.welcome, JOIN_TIMEOUT)));
+    } catch (err) {
+      void join.then((n) => n.leave()).catch(() => {}); // it may still get in later: leave it then
+      throw err;
     }
     await game.startOnline(net, bar(0.58, 1), zombies);
+    // The connection died while the match was loading (the watchdog took us out): nothing to go into.
+    if (!game.inMatch) throw new Error('Lost the connection to the game server.');
     net.sendSkin(locker.choice());
     history.replaceState(null, '', `?room=${net.code}`);
     loadoutPanel.setOpen(false); // in a game now: the menu tablet goes away (Esc brings it back on MATCH)

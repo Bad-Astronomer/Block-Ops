@@ -1198,10 +1198,33 @@ select.dd-native { position: absolute; width: 1px; height: 1px; opacity: 0; poin
 .pt[hidden] { display: none; }
 .pt-bar { display: flex; align-items: center; gap: 10px; min-height: 30px; margin-bottom: 12px; }
 .pt-bar .tab-back[hidden] { display: none; }
-.pt-status { margin-left: auto; display: flex; align-items: center; gap: 6px; color: var(--dim); font-size: 10px; font-weight: 800; letter-spacing: 0.18em; }
-.pt-status::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: #6a6c72; }
-.pt-status.on { color: var(--ink); }
-.pt-status.on::before { background: #4fb06a; }
+/* No game server (owner, 2026-12-19): a dark cover over the whole tablet, CONNECTING, nothing to click under it. */
+.tab-offline { position: absolute; inset: 0; z-index: 60; display: grid; place-content: center; justify-items: center; gap: 10px;
+  background: rgba(9, 9, 11, 0.84); backdrop-filter: blur(3px) grayscale(0.6); -webkit-backdrop-filter: blur(3px) grayscale(0.6);
+  animation: tab-offline-in 0.3s ease-out; cursor: default; }
+.tab-offline[hidden] { display: none; }
+.tab-offline > svg { width: 46px; height: 46px; opacity: 0.85; }
+.tab-offline > svg .bars { opacity: 0.45; }
+.tab-offline > svg .x { stroke: #e0533f; }
+.tab-offline b { font-size: 30px; font-weight: 800; letter-spacing: 0.22em; color: var(--ink); }
+.tab-offline b i { font-style: normal; animation: net-dot 1.2s infinite; }
+.tab-offline b i:nth-child(2) { animation-delay: 0.2s; }
+.tab-offline b i:nth-child(3) { animation-delay: 0.4s; }
+.tab-offline span { font-size: 13px; color: var(--dim); }
+@keyframes tab-offline-in { from { opacity: 0; } }
+@keyframes net-dot { 0%, 100% { opacity: 0.2; } 40% { opacity: 1; } }
+/* In a match, the server gone quiet: the same, over the game, with how long until it gives up. */
+#net-lost { position: fixed; inset: 0; z-index: 44; display: grid; place-content: center; justify-items: center; gap: 10px; pointer-events: none;
+  background: rgba(9, 9, 11, 0.62); color: #ecebe8; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6); animation: tab-offline-in 0.3s ease-out; }
+#net-lost[hidden] { display: none; }
+#net-lost svg { width: 46px; height: 46px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+#net-lost svg .bars { opacity: 0.45; }
+#net-lost svg .x { stroke: #e0533f; }
+#net-lost b { font-size: 30px; font-weight: 800; letter-spacing: 0.22em; }
+#net-lost b i { font-style: normal; animation: net-dot 1.2s infinite; }
+#net-lost b i:nth-child(2) { animation-delay: 0.2s; }
+#net-lost b i:nth-child(3) { animation-delay: 0.4s; }
+#net-lost span { font-size: 13px; opacity: 0.7; }
 .pt-error { margin: -4px 0 10px; padding: 8px 12px; border-radius: 4px; background: rgba(216, 66, 58, 0.15); color: #f0b4ae; font-size: 13px; font-weight: 600; }
 .pt-error[hidden] { display: none; }
 .pt-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }

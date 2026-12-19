@@ -82,7 +82,6 @@ export class PlayTablet {
   readonly root: HTMLDivElement;
   private title!: HTMLElement;
   private backBtn!: HTMLButtonElement;
-  private status!: HTMLElement;
   private errorEl!: HTMLElement;
   private body!: HTMLDivElement;
   private view: Screen = 'home';
@@ -103,11 +102,10 @@ export class PlayTablet {
     this.root.className = 'pt';
     const bar = document.createElement('div');
     bar.className = 'pt-bar';
-    bar.innerHTML = `<button class="tab-back" title="Back">${ICON.back}</button><b class="pt-title"></b><span class="pt-status"></span>`;
+    bar.innerHTML = `<button class="tab-back" title="Back">${ICON.back}</button><b class="pt-title"></b>`;
     this.backBtn = bar.querySelector('.tab-back')!;
     this.backBtn.addEventListener('click', () => this.back());
     this.title = bar.querySelector('.pt-title')!;
-    this.status = bar.querySelector('.pt-status')!;
     this.errorEl = document.createElement('p');
     this.errorEl.className = 'pt-error';
     this.errorEl.hidden = true;
@@ -173,9 +171,6 @@ export class PlayTablet {
     if (fresh && view !== this.view) this.setError('');
     this.view = view;
     this.backBtn.hidden = view === 'home';
-    const on = this.host.connected();
-    this.status.className = 'pt-status' + (on ? ' on' : '');
-    this.status.textContent = on ? 'ONLINE' : 'OFFLINE';
     const beta = this.mode.beta ? ' <span class="pt-beta">BETA</span>' : '';
     if (view === 'home' && this.flavor === 'host') { this.title.textContent = 'CUSTOM GAMES'; this.renderBrowse(); }
     else if (view === 'home') { this.title.textContent = 'CHOOSE A MODE'; this.renderHome(); }

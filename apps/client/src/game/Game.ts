@@ -198,6 +198,11 @@ function smokeBaseOf(map: MapDef): number {
  * a Session (practice or online) is created per match.
  * Loop: fixed 60 Hz simulation + render every animation frame with interpolation.
  */
+/** The match's server quiet this long (ms): CONNECTION LOST goes up. Snapshots come many times a second. */
+const NET_QUIET_MS = 2500;
+/** …and this long: give up, leave the room, back to the menu. */
+const NET_GIVE_UP_MS = 15000;
+
 export class Game {
   readonly input: Input;
   readonly renderer: Renderer;
@@ -646,6 +651,50 @@ export class Game {
   onTuning: (overrides: Record<string, number>) => void = () => {};
   /** Your look for the first-person arms (set by main.ts; returns the same object until something changes). */
   armsLook: () => { tex: THREE.Texture; slim: boolean } | null = () => null;
+
+  private netWatch = 0;
+  private netLostEl: HTMLElement | null = null;
+
+  /**
+   * The match's connection watchdog (owner, 2026-12-19: a dead connection left the game half there, frozen players
+   * and missing pieces). The server talks many times a second; quiet for NET_QUIET_MS (or the socket dropped while the
+   * SDK tries to get back in) puts CONNECTION LOST over the game, and NET_GIVE_UP_MS of it leaves the room, back to
+   * the menu with a line saying why.
+   */
+  private watchConnection(s: Session, net: NetSession) {
+    window.clearInterval(this.netWatch);
+    this.netWatch = window.setInterval(() => {
+      if (this.s !== s || net.closed) return this.netLost(null);
+      const quiet = net.silentMs;
+      if (!net.dropped && quiet < NET_QUIET_MS) return this.netLost(null);
+      if (quiet >= NET_GIVE_UP_MS && !document.hidden) {
+        void this.leave(); // (leaves the room too, which stops the SDK's retries)
+        this.onDisconnected('Lost the connection to the game server.');
+        return;
+      }
+      this.netLost(Math.max(0, Math.ceil((NET_GIVE_UP_MS - quiet) / 1000)));
+    }, 250);
+  }
+
+  /** CONNECTION LOST over the game, with the seconds until it gives up; null hides it (and stops the watchdog). */
+  private netLost(secs: number | null) {
+    if (secs === null) {
+      if (!this.s) window.clearInterval(this.netWatch);
+      if (this.netLostEl) this.netLostEl.hidden = true;
+      return;
+    }
+    let el = this.netLostEl;
+    if (!el) {
+      el = this.netLostEl = document.createElement('div');
+      el.id = 'net-lost';
+      el.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path class="bars" d="M4 20v-3M9 20v-7M14 20v-3"/><path class="x" d="M15 5l6 6M21 5l-6 6"/></svg><b>CONNECTION LOST<i>.</i><i>.</i><i>.</i></b><span></span>`;
+      document.body.append(el);
+    }
+    el.hidden = false;
+    const line = `Trying to get back in. Back to the menu in ${secs}s if not.`;
+    const span = el.querySelector('span')!;
+    if (span.textContent !== line) span.textContent = line;
+  }
 
   /** Called when an online session ends unexpectedly (server closed / kicked). */
   onDisconnected: (reason: string) => void = () => {};
@@ -1270,6 +1319,7 @@ export class Game {
         if (!net.migrating) this.onDisconnected(code === 1000 ? '' : code === KICKED_CODE ? 'The host removed you from the game.' : code === 4003 ? "Lost the connection to the game and couldn't get back in." : `Disconnected from server (code ${code}).`);
       }
     };
+    this.watchConnection(s, net);
     this.hud.setMode('online');
     this.selectSlot(this.wantSlot, true);
     this.hud.setRoom(net.roomName, net.code);
@@ -1573,6 +1623,7 @@ export class Game {
     const s = this.s;
     if (!s) return;
     this.s = null;
+    this.netLost(null);
     this.cheat = noCheats();
     this.hud.setCheats([]);
     this.matchPhase = null;
