@@ -24,6 +24,8 @@ Owner decisions, 2026-12-17.
   - The WATCHING card (who, the keys) sits in the bottom-right corner, in first person and the bodycam (owner).
 - **Alone and watching** (owner, 2026-12-17): playing and watching both count as someone being in the room, so the
   bots keep every slot and play on while the host watches; the room stays open.
+- **No forced fullscreen** (owner, 2026-12-19): a click only takes the mouse, and Esc's first button is RESUME.
+  Fullscreen exists for Keyboard Lock (Ctrl+W while crouching), which a watcher never needs. F11 still works.
 - **Ghosting** (a watcher calling out positions) is accepted for now; the host switch is the answer.
 - Everyone sees "Name is watching" in the event log. The Tab board lists watchers under the teams. They get no awards.
 

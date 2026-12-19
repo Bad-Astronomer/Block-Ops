@@ -520,6 +520,7 @@ export class LoadoutPanel {
     spec.querySelector('small')!.textContent = m.watching ? 'Play, if there is a free slot' : 'Watch without playing';
     v.querySelector<HTMLElement>('[data-a="restart"]')!.hidden = !m.online || !m.isHost;
     v.querySelector('[data-a="leave"] b')!.textContent = m.online ? 'LEAVE ROOM' : 'BACK TO MENU';
+    this.syncResume(); // (watching: RESUME, not FULLSCREEN)
   }
 
   /** Step grenade tile `i` to the next (dir 1) or previous (−1) type, skipping the other tiles' types. */

@@ -253,6 +253,9 @@ function setBusy(b: boolean) {
   hostTablet.root.classList.toggle('busy', b);
 }
 
+// Watchers aren't pushed into fullscreen (Input.skipFullscreen).
+game.input.skipFullscreen = () => !!game.session?.spectating;
+
 const lock = () => {
   game.sfx.unlock();
   void game.input.lock();

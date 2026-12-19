@@ -81,9 +81,16 @@ export class Input {
    */
   async lock(): Promise<void> {
     const locking = this.requestLock();
-    this.goFullscreen();
+    if (!this.skipFullscreen()) this.goFullscreen();
     await locking;
   }
+
+  /**
+   * True while fullscreen isn't needed (owner, 2026-12-19: watchers aren't forced into it). Fullscreen is only there
+   * for Keyboard Lock (Ctrl+W while crouch-walking); someone watching never crouches, so a click just takes the mouse.
+   * They can still go fullscreen themselves (F11). main.ts sets it.
+   */
+  skipFullscreen: () => boolean = () => false;
 
   private async requestLock(): Promise<void> {
     try {
@@ -111,7 +118,7 @@ export class Input {
    */
   get wantsFullscreen(): boolean {
     const kb = (navigator as Navigator & { keyboard?: { lock?: unknown } }).keyboard;
-    return !!kb?.lock && !document.fullscreenElement;
+    return !!kb?.lock && !document.fullscreenElement && !this.skipFullscreen();
   }
 
   /** Fullscreen only (the pause menu's FULLSCREEN button): the mouse stays free; RESUME takes it after. */
