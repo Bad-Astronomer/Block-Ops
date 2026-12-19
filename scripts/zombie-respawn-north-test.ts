@@ -1,6 +1,6 @@
 /**
  * Zombies: the dead come back on the north side in the side room off the tunnel by the bunker's north door (owner,
- * 2026-12-18), keeping the Twins. A private cheats room on the dev server: /checkpoint finale (the south sealed), /give twins,
+ * 2026-12-18), keeping the Twins. A private cheats room on the dev server: /checkpoint north (the south sealed), /give twins,
  * /kill (a second player stays up), then /wave 9 (the next wave brings the dead back): the spawn must be in the side room, the loadout with Twins.
  *   npx tsx scripts/zombie-respawn-north-test.ts [port=2568]
  */
@@ -23,7 +23,7 @@ const room2 = await client.joinById(room.roomId, { playerName: 'B' });
 room2.onMessage('*', () => {});
 await sleep(1500);
 const cmd = (c: string) => room.send('cmd', c);
-cmd('/checkpoint finale'); await sleep(1500);
+cmd('/checkpoint north'); await sleep(1500);
 cmd('/give twins'); await sleep(800);
 console.log('loadout after /give', loadout.join(','));
 cmd('/kill'); await sleep(1500);

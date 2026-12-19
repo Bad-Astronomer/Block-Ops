@@ -953,13 +953,13 @@ Owner, 2026-12-16 (the break and the surface):
     lull after the seal had no countdown). The break waits (objective 9, "GET TO THE NORTH SIDE") until the south is
     sealed, then runs SEAL_LULL with the ready vote, and the dead come back 3 s in. After the telephone the barricade,
     gate and MG markers go.
-110. Owner, 2026-12-19: **checkpoints** (`CHECKPOINTS`): `north` when the south seals (the break before wave VI),
-    `finale` when wave X's barrage is over (the second generator). Saved in memory (a few KB, once): the wave, power,
+110. Owner, 2026-12-19: **checkpoints** (`CHECKPOINTS`): `south` when the south seals (the break before wave VI),
+    `north` when wave X's barrage is over (the second generator). Saved in memory (a few KB, once): the wave, power,
     the Crossing, doors and gates, exits, planks, the crate, the MGs, the finale stage, and per player points, stats,
     stims, self-revive, and their kit (guns, ammo, grenades; the dead at that moment come back with the start kit).
     After the line falls the results tablet shows the checkpoint; the host resumes ('zresume'), unlimited; the results
     count the retries. A player who joined later gets the start kit and the squad's lowest points. Cheats:
-    `/checkpoint north|finale` (sets the game up as if reached, saves, resumes), `/boss`.
+    `/checkpoint south|north` (sets the game up as if reached, saves, resumes), `/boss`.
 71. **No way up during the break.** An exit gate can't be opened between waves ("The way up stays shut between
     waves"); closing one still works. The surface is only ever reached during a wave, under the guns. (Setting a new
     gate in the break is allowed since decision 89.)

@@ -40,11 +40,11 @@ plus the unified tablet UI). **v1.5** is reserved for Zombies leaving beta.
 
 On `main`, not yet on the playtest server.
 
-- Zombies: checkpoints. Two: **The North** (the south sealed, before wave VI) and **The Finale** (wave X's barrage
+- Zombies: checkpoints. Two: **The South** (the south sealed, before wave VI) and **The North** (wave X's barrage
   over, the second generator to start). If the line falls after one, the results tablet shows it and the host can
   resume from it, as often as they like: the game as it was there, everyone's points, guns, ammo, grenades and
   stims as they were. The results count how many times the run went back. Someone who joined since gets the start kit
-  and the squad's lowest points. The cheat `/finale` is now `/checkpoint north|finale`, and `/boss` goes straight to
+  and the squad's lowest points. The cheat `/finale` is now `/checkpoint south|north`, and `/boss` goes straight to
   the Major.
 - Zombies: wave VI no longer starts with the gas. The run through the bunker has its own card (GET TO THE NORTH
   SIDE); once the south is sealed the break's countdown and the ready vote show, and the dead come back in it.

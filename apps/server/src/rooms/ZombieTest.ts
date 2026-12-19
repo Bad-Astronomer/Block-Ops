@@ -106,10 +106,10 @@ export interface ZKit {
 
 /**
  * The campaign's checkpoints (owner, 2026-12-19): if the line falls after one, the host can resume from it as many
- * times as they like. `north`: the south just sealed, the break before wave VI. `finale`: wave X's barrage over, the
+ * times as they like. `south`: the south just sealed, the break before wave VI. `north`: wave X's barrage over, the
  * second generator to start.
  */
-export const CHECKPOINTS = { north: 'The North', finale: 'The Finale' } as const;
+export const CHECKPOINTS = { south: 'The South', north: 'The North' } as const;
 export type CheckpointId = keyof typeof CHECKPOINTS;
 
 /** Everything a checkpoint brings back (see saveCheckpoint). */
@@ -699,7 +699,7 @@ export class ZombieTest {
     for (const id of c.medTaken) this.medTaken.add(id);
     // The break: before wave VI (its clock and the vote), or waiting on the second generator.
     this.phase = 'break';
-    this.breakT = c.id === 'north' ? SEAL_LULL : BREAK;
+    this.breakT = c.id === 'south' ? SEAL_LULL : BREAK;
     // The players, by id (or name, if they rejoined); anyone new gets the squad's lowest points (owner).
     const low = c.players.length ? Math.min(...c.players.map((q) => q.points)) : START_POINTS;
     for (const p of this.host.humans()) {
@@ -756,7 +756,7 @@ export class ZombieTest {
     const south = gi('bunker');
     if (south >= 0) this.closeGate(south);
     const nd = gi('bunker-north');
-    if (id === 'north') {
+    if (id === 'south') {
       this.wave = 5;
       this.fin = FIN_NONE;
       this.northShut = true;
@@ -1517,7 +1517,7 @@ export class ZombieTest {
       this.breakT = SEAL_LULL;
       this.ready.clear();
       this.peaceRespawnT = PEACE_RESPAWN;
-      this.saveCheckpointSoon = 'north'; // (once this tick's sealing is done: the gates, the crate)
+      this.saveCheckpointSoon = 'south'; // (once this tick's sealing is done: the gates, the crate)
     }
     else if (this.wave === this.crossWave) this.planWave(this.waveSize(), this.waveT + SEAL_LULL);
     else this.lullUntil = this.waveT + SEAL_LULL;
@@ -1799,7 +1799,7 @@ export class ZombieTest {
         this.barrageHits.length = 0;
         this.barrageAfter = -1;
         if (this.phase === 'break') this.peaceRespawnT = PEACE_RESPAWN;
-        if (this.phase === 'break' && this.fin === FIN_GEN) this.saveCheckpointSoon = 'finale';
+        if (this.phase === 'break' && this.fin === FIN_GEN) this.saveCheckpointSoon = 'north';
       }
     }
     if (this.barrageT < 0) return;
@@ -2330,7 +2330,7 @@ export class ZombieTest {
   /** /finale (cheats): straight to the finale; 'boss' straight to the Major. */
   cheatFinale(arg: string): boolean {
     if (this.over >= 0) return false;
-    if (arg === 'north' || arg === 'finale') return this.cheatCheckpoint(arg);
+    if (arg === 'south' || arg === 'north') return this.cheatCheckpoint(arg);
     this.devFinale('boss');
     return true;
   }

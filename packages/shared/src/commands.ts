@@ -52,7 +52,7 @@ export const COMMANDS: readonly CommandDef[] = [
   { name: 'points', usage: '<amount>', desc: 'Give yourself points', scope: 'host', arg: 'number', mode: 'zombies' },
   { name: 'wave', usage: '<number>', desc: 'Jump to a wave', scope: 'host', arg: 'number', mode: 'zombies' },
   { name: 'killall', usage: '', desc: 'Kill every zombie', scope: 'host', mode: 'zombies' },
-  { name: 'checkpoint', usage: '<north|finale>', desc: 'Skip to a checkpoint: north (before wave 6) or finale (after wave 10)', scope: 'host', mode: 'zombies' },
+  { name: 'checkpoint', usage: '<south|north>', desc: 'Skip to a checkpoint: south (before wave 6) or north (after wave 10)', scope: 'host', mode: 'zombies' },
   { name: 'boss', usage: '', desc: 'Straight to the Major', scope: 'host', mode: 'zombies' },
 ];
 

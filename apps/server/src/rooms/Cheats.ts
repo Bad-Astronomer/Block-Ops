@@ -57,7 +57,7 @@ export interface CheatHost {
   killAll(): number;
   /** Zombies: one more stim (up to the most you can carry); how many they have, or −1 if they were full. */
   stim(p: CheatPlayer): number;
-  /** Zombies: skip to a checkpoint ('north' / 'finale'), or 'boss': straight to the Major. */
+  /** Zombies: skip to a checkpoint ('south' / 'north'), or 'boss': straight to the Major. */
   finale(arg: string): boolean;
 }
 
@@ -153,9 +153,9 @@ export class Cheats {
       case 'checkpoint': {
         if (!mustPlay()) return;
         const arg = cmd.rest.trim().toLowerCase();
-        if (arg !== 'north' && arg !== 'finale') return this.reply(p, false, 'Which one? /checkpoint north or /checkpoint finale');
+        if (arg !== 'south' && arg !== 'north') return this.reply(p, false, 'Which one? /checkpoint south or /checkpoint north');
         if (!h.finale(arg)) return this.reply(p, false, "Can't do that now");
-        return this.log(p, arg === 'north' ? '/checkpoint north: the south is sealed, wave 6 is next' : '/checkpoint finale: wave 10 is over, start the generator');
+        return this.log(p, arg === 'south' ? '/checkpoint south: the south is sealed, wave 6 is next' : '/checkpoint north: wave 10 is over, start the generator');
       }
       case 'boss': {
         if (!mustPlay()) return;
