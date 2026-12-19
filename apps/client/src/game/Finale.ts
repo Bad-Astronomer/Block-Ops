@@ -314,12 +314,9 @@ export class Finale {
     const z = this.lz;
     z.g.visible = this.lzOn > 0.01;
     if (z.g.visible) {
-      const pulse = 0.75 + 0.25 * Math.sin(this.t * 4);
-      z.ring.opacity = 0.75 * this.lzOn * pulse;
-      z.inner.opacity = 0.22 * this.lzOn * pulse;
-      z.beam.opacity = 0.16 * this.lzOn;
-      z.wave.scale.setScalar(0.3 + ((this.t * 0.6) % 1) * 0.7); // a ring closing in on the spot, again and again
-      z.waveMat.opacity = 0.5 * this.lzOn * (1 - ((this.t * 0.6) % 1));
+      const pulse = 0.8 + 0.2 * Math.sin(this.t * 3);
+      z.ring.opacity = 0.35 * this.lzOn * pulse;
+      z.edge.opacity = 0.3 * this.lzOn * pulse;
     }
   }
 
@@ -440,54 +437,37 @@ export class Finale {
 // ---- the landing zone ------------------------------------------------------------------------------------------------
 
 /**
- * Where to board the helicopter (owner, 2026-12-19): a ring the size of the boarding reach (FINALE.board) laid on the
- * ground (each point at the ground's height there), a faint disc inside it, a ring closing in on the spot over and over,
- * and a soft column of light you can see from across the map. Additive, unlit, no light of its own.
+ * Where to board the helicopter (owner, 2026-12-19: a faint circle on the ground and a short glow round it, no pillar):
+ * a ring the size of the boarding reach (FINALE.board) laid on the ground (each point at the ground's height there), and
+ * a half-metre band standing up from it that fades out upwards. Additive, unlit, no light of its own.
  */
 function buildLandingZone() {
   const g = new THREE.Group();
   const [lx, lz] = FINALE.land;
   const R = FINALE.board, N = 72;
-  const mat = (o: number) => new THREE.MeshBasicMaterial({ color: 0xf2efe6, transparent: true, opacity: o, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
-  // A band following the ground between radii r0 and r1.
-  const band = (r0: number, r1: number) => {
-    const pos: number[] = [], idx: number[] = [];
+  const mat = () => new THREE.MeshBasicMaterial({ color: 0xf2efe6, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false, vertexColors: true });
+  // A strip round the circle: `inner`/`outer` radii and heights over the ground, and how bright each edge is.
+  const strip = (r0: number, h0: number, c0: number, r1: number, h1: number, c1: number) => {
+    const pos: number[] = [], col: number[] = [], idx: number[] = [];
     for (let k = 0; k <= N; k++) {
       const a = (k / N) * Math.PI * 2;
-      for (const r of [r0, r1]) {
+      for (const [r, h, c] of [[r0, h0, c0], [r1, h1, c1]] as const) {
         const x = lx + Math.cos(a) * r, z = lz + Math.sin(a) * r;
-        pos.push(x, groundHeight(x, z) + 0.08, z);
+        pos.push(x, groundHeight(x, z) + h, z);
+        col.push(c, c, c);
       }
       if (k < N) { const b = k * 2; idx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2); }
     }
-    const geo = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    const geo = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)).setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     geo.setIndex(idx);
     return geo;
   };
-  const ringMat = mat(0.7), innerMat = mat(0.2), beamMat = mat(0.15);
-  g.add(new THREE.Mesh(band(R - 0.22, R), ringMat));
-  g.add(new THREE.Mesh(band(0.2, R - 0.22), innerMat));
-  // The ring closing in: a flat ring round the spot, scaled down over and over.
-  const waveMat = mat(0.5);
-  const wave = new THREE.Mesh(new THREE.RingGeometry(R - 0.3, R - 0.1, N), waveMat);
-  wave.rotation.x = -Math.PI / 2;
-  const holder = new THREE.Group();
-  holder.position.set(lx, groundHeight(lx, lz) + 0.12, lz);
-  holder.add(wave);
-  g.add(holder);
-  // The column of light: an open cylinder, brighter at the bottom.
-  const beamGeo = new THREE.CylinderGeometry(R * 0.9, R, 26, 32, 1, true).toNonIndexed();
-  const p = beamGeo.getAttribute('position');
-  const col = new Float32Array(p.count * 3);
-  for (let k = 0; k < p.count; k++) { const f = Math.max(0, 1 - (p.getY(k) + 13) / 26); col.set([f, f, f], k * 3); }
-  beamGeo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  beamMat.vertexColors = true;
-  const beam = new THREE.Mesh(beamGeo, beamMat);
-  beam.position.set(lx, groundHeight(lx, lz) + 13, lz);
-  g.add(beam);
+  const ring = mat(), edge = mat();
+  g.add(new THREE.Mesh(strip(R - 0.18, 0.06, 1, R, 0.06, 1), ring)); // the circle on the ground
+  g.add(new THREE.Mesh(strip(R, 0.06, 1, R, 0.55, 0), edge)); // the glow standing up from it, gone by half a metre
   g.visible = false;
   g.renderOrder = 2;
-  return { g, ring: ringMat, inner: innerMat, beam: beamMat, wave: holder, waveMat };
+  return { g, ring, edge };
 }
 
 // ---- the field telephone -----------------------------------------------------------------------------------------------

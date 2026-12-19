@@ -42,9 +42,8 @@ On `main`, not yet on the playtest server.
 
 - Zombies: the map vote after a game offers only Mudline in the rain (the one map Zombies is made for, for now).
 - Zombies: THE MAJOR's title comes up after his scream, as the music kicks in (it came as the crater started to stir).
-- Zombies: where to board the helicopter: once it's coming down, a glowing ring on the ground the size of the boarding
-  reach (a ring closing in on it, over and over) and a soft column of light seen from across the map, brightest once
-  it's down. The marker says BOARD, and the card counts who's in the ring (1 / 2).
+- Zombies: where to board the helicopter: once it's coming down, a faint circle on the ground the size of the boarding
+  reach, with a short glow round its edge fading out by half a metre, brightest once it's down. The marker says BOARD, and the card counts who's in the ring (1 / 2).
 - Zombies: the Major no longer always goes for whoever's nearest. A threat table, as co-op bosses keep: who's hurt him
   lately and who's near, looked at again every 6 to 12 s (sooner if his target goes down or falls back), and whoever
   he's been after for a while counts for less, so he moves on. He only picks between players near the nearest one:
