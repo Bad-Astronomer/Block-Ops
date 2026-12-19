@@ -39,7 +39,9 @@ room.onMessage('zwin', () => { won = true; log('EXTRACTED'); });
 const entrance: number[] = [];
 const entranceAt: number[] = [];
 room.onMessage('zmajor', (m: number[]) => { entrance.push(m[0]!); entranceAt.push(Date.now()); log(`zmajor ${JSON.stringify(m)} (${live} alive)`); });
+let sendOff = 0, liveAtWin = -1;
 room.onMessage('zheli', (m: number[]) => {
+  if (m[0] === 1 && won) sendOff++;
   if (m[0] === 0 && m[8] !== heliStage) { heliStage = m[8]!; log(`heli stage ${heliStage} at ${m[1]}, ${m[2]}, ${m[3]}`); if (heliStage === 2) landedAt = Date.now(); }
 });
 room.onMessage('zsnap', (b: Uint8Array) => {
@@ -95,6 +97,9 @@ check(landedAt > 0, `the helicopter landed ${((landedAt - killedAt) / 1000).toFi
 room.send('zfinale', 'heli');
 for (let i = 0; i < 20 && !won; i++) await wait(0.25);
 check(won, 'aboard: EXTRACTED at once');
+liveAtWin = live;
+await wait(FINALE.sendOff.hold + 0.5);
+check(sendOff > 0 && live <= Math.max(2, liveAtWin * 0.3), `the send-off: the door gun clears the field before it lifts (${sendOff} rounds, ${liveAtWin} → ${live} alive)`);
 for (let i = 0; i < 60 && !results; i++) await wait(0.25);
 const zr = results?.zres;
 check(!!zr && zr.extracted && zr.rows.length === 1 && zr.rows[0]!.length === 7, `then the results tablet, with everyone's stats (${JSON.stringify(zr?.rows)})`);

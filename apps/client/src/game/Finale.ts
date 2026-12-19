@@ -227,11 +227,14 @@ export class Finale {
     return true;
   }
 
-  /** The cutscene's flight: spool up on the ground, lift off turning north, nose down and away, climbing. */
+  /**
+   * The cutscene's flight: on the ground while its door gun clears the field (FINALE.sendOff.hold), then spool up, lift
+   * off turning north, nose down and away, climbing.
+   */
   private cutPath(dt: number) {
     const c = this.cut!, s = this.shown;
     c.t += dt;
-    const t = c.t;
+    const t = Math.max(0, c.t - FINALE.sendOff.hold);
     const sm = (x: number) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
     const turn = sm((t - 1.0) / 2.6);
     const dyaw = Math.atan2(Math.sin(0 - c.yaw0), Math.cos(0 - c.yaw0));

@@ -926,6 +926,11 @@ export const FINALE = {
    */
   bossCap: { hit: 120, minFight: 150, burst: 3 },
   /**
+   * The send-off (owner, 2026-12-19): everyone aboard, the helicopter holds on the ground `hold` s while its door gun
+   * sweeps round and cuts down every one of the dead within `r` m of it (`rate` rounds a second), then lifts off.
+   */
+  sendOff: { hold: 2.6, r: 40, rate: 28 },
+  /**
    * His entrance (owner, 2026-12-18: he just popped in): the crater rumbles and shakes for `stir` s (a sound from where he
    * is, so everyone looks), he climbs out over `rise` s, then screams (`scream` s, standing there). The horde starts
    * `hordeAfter` s after the scream. ('zmajor' [0 stir, x, y, z] / [1 rise, slot] / [2 scream, slot].)

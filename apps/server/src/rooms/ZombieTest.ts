@@ -698,6 +698,7 @@ export class ZombieTest {
     if (this.over >= 0) {
       // The end screen's moment (the helicopter flying off, or the squad down), then the results tablet.
       this.over -= dt;
+      if (this.extractedWon) this.tickSendOff(dt);
       if (this.over < 0) this.finish(this.extractedWon);
     } else if (this.fin >= FIN_QUIET) this.tickFinale(dt);
     else if (this.phase === 'break') this.tickBreak(dt);
@@ -2413,9 +2414,42 @@ export class ZombieTest {
   }
 
   /** Everyone standing is aboard: EXTRACTED ('zwin' [waves, kills, seconds, id, points, ...]); a new game after. */
+  /** The send-off's sweep (FINALE.sendOff): s left of it, and the time to its next round. */
+  private sendOffT = 0;
+  private sendOffShot = 0;
+  /** The door gun's last word: the dead round the landing spot cut down one after another, swept round in order. */
+  private tickSendOff(dt: number) {
+    if (this.sendOffT <= 0) return;
+    this.sendOffT -= dt;
+    const S = FINALE.sendOff, h = this.horde, [lx, lz] = FINALE.land;
+    this.sendOffShot -= dt;
+    while (this.sendOffShot <= 0) {
+      this.sendOffShot += 1 / S.rate;
+      // The next along the sweep: the one whose bearing from the helicopter is the least turn on from the last.
+      let best = -1, bestTurn = Infinity;
+      for (let i = 0; i < h.cap; i++) {
+        const st = h.state[i];
+        if (st === ZState.Free || st === ZState.Dead || h.underground(i)) continue;
+        if (Math.hypot(h.x[i]! - lx, h.z[i]! - lz) > S.r) continue;
+        const b = Math.atan2(h.x[i]! - lx, h.z[i]! - lz);
+        const turn = (b - this.sendOffAim + Math.PI * 4) % (Math.PI * 2);
+        if (turn < bestTurn) { bestTurn = turn; best = i; }
+      }
+      if (best < 0) { this.sendOffT = 0; return; }
+      const x = h.x[best]!, y = h.y[best]!, z = h.z[best]!;
+      this.sendOffAim = Math.atan2(x - lx, z - lz);
+      this.host.broadcast('zheli', [1, round(x), round(y + 0.9), round(z)]);
+      this.damage(best, 99999, false, 0, { x, y: y + 1, z });
+    }
+  }
+  private sendOffAim = 0;
+
   private extracted() {
     this.fin = FIN_WON;
-    this.over = 9.5; // (the helicopter flying off, about 9 s, then the results tablet)
+    this.over = 9.5 + FINALE.sendOff.hold; // (the send-off, the helicopter flying off about 9 s, then the results tablet)
+    this.sendOffT = FINALE.sendOff.hold - 0.3;
+    this.sendOffShot = 0.35; // (a beat before it opens up)
+    this.sendOffAim = Math.random() * Math.PI * 2;
     this.extractedWon = true;
     this.plan = [];
     this.host.broadcast('zfin', this.finMsg());
