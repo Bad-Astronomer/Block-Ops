@@ -580,6 +580,8 @@ export class MatchRoom extends Room {
 
     this.onMessage('vote', (client, id: unknown) => {
       if (this.phase !== 'results' || typeof id !== 'string' || !VARIANT_IDS.has(id) || !this.players.has(client.sessionId)) return;
+      // (Zombies: only Mudline in the rain for now, owner 2026-12-19.)
+      if (this.zombies && !(id.startsWith('mudline-') && id.endsWith('-rain'))) return;
       this.votes.set(client.sessionId, id);
       this.sendVotes();
       // Every human has voted: no need to wait out the results, start in 3 s (owner).

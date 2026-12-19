@@ -175,7 +175,7 @@ export class ResultsTablet {
     const sum = (f: (r: Row) => number) => rows.reduce((t, r) => t + f(r), 0);
     const line = (label: string, value: string) => `<div class="res-zline"><span>${label}</span><b>${value}</b></div>`;
     this.info.innerHTML = `<span class="res-map">${esc(d.map)}</span><span class="tab-chip res-next"></span>`;
-    this.vote.querySelector('.res-vote-hint')!.textContent = 'Vote for the next map. Same room, same settings; ties keep this map.';
+    this.vote.querySelector('.res-vote-hint')!.textContent = 'Zombies is only on Mudline in the rain for now.';
     this.main.innerHTML =
       `<div class="res-head"><div><h2 class="res-title ${z.extracted ? 'won' : 'lost'}">${z.extracted ? 'EXTRACTED' : 'OVERRUN'}</h2>` +
       `<div class="res-score"><span class="me">WAVE ${z.wave}</span><i>·</i><span>${time}</span><i>·</i><span class="foe">${z.kills.toLocaleString('en-US')} KILLED</span></div></div>` +
@@ -231,7 +231,9 @@ export class ResultsTablet {
     if (!d || !grid) return;
     const mine = Object.entries(this.tally).find(([, ids]) => ids.includes(d.myId))?.[0];
     const max = Math.max(0, ...Object.values(this.tally).map((ids) => ids.length));
+    // (Zombies: only Mudline in the rain for now, owner 2026-12-19: the one map it's made for.)
     grid.innerHTML = this.variants
+      .filter((v) => !d.z || (v.map === 'mudline' && v.weather === 'rain'))
       .map((v) => {
         const ids = this.tally[v.id] ?? [];
         const lead = ids.length > 0 && ids.length === max;
