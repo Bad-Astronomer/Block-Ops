@@ -907,7 +907,9 @@ export class ZombieTest {
       // The quiet: how many of them are up top (slot 3). The Major's fight: seconds until air support (0: it's here).
       const up = this.tgt.filter((t) => upTopAt(t.x, t.y, t.z)).length;
       const air = this.fin === FIN_BOSS && !this.heli ? Math.max(1, Math.ceil(FINALE.heliAfter - this.finT)) : 0;
-      return [this.wave, this.fin >= FIN_BOSS ? 1 : 0, air, this.fin === FIN_QUIET ? up : ready, standing, this.fin - FIN_QUIET + 5];
+      // (The extraction: how many are in the boarding ring, slot 3.)
+      const aboard = this.tgt.filter((t) => Math.hypot(t.x - FINALE.land[0], t.z - FINALE.land[1]) <= FINALE.board && t.y > -1.2).length;
+      return [this.wave, this.fin >= FIN_BOSS ? 1 : 0, air, this.fin === FIN_QUIET ? up : this.fin === FIN_EXTRACT ? aboard : ready, standing, this.fin - FIN_QUIET + 5];
     }
     // (9: the Crossing, through the bunker before the gas; the break's clock starts on the other side.)
     const obj = this.cross === 1 && this.phase === 'break' ? 9 : this.barrageT >= 0 && this.phase === 'break' ? 2 : this.fin === FIN_GEN && this.phase === 'break' ? 3 : this.fin === FIN_PHONE && this.phase === 'break' ? 4 : this.waitingOnGenerator() ? 1 : 0;

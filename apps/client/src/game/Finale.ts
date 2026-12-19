@@ -94,6 +94,9 @@ export class Finale {
   private gen: GeneratorParts;
   private phone: PhoneParts;
   private heli: HeliParts | null = null;
+  /** Where to board (owner, 2026-12-19): a ring on the ground the size of the boarding reach, and a soft column of light. */
+  private lz = buildLandingZone();
+  private lzOn = 0;
   /** Server truth for the helicopter: where, which way, what the light's on, 0 flying / 1 landing / 2 down. */
   private hs = { has: false, x: 0, y: 0, z: 0, yaw: 0, tx: 0, ty: 0, tz: 0, st: 0 };
   /** Shown: eased towards hs, with its velocity (for the tilt). */
@@ -127,6 +130,7 @@ export class Finale {
     this.group.add(this.gen.g);
     this.phone = buildPhone();
     this.group.add(this.phone.g);
+    this.group.add(this.lz.g);
     this.applyStage();
   }
 
@@ -304,6 +308,19 @@ export class Finale {
       p.crank.rotation.x -= dt * 4 * Math.min(1, p.ring);
     } else p.clapper.rotation.z = 0;
     this.updateHeli(dt);
+    // The landing zone: up once it's coming down for you, brightest when it's down; pulsing.
+    const want = this.stage === FIN_EXTRACT && this.heli && !this.cut ? (this.hs.st === 2 ? 1 : 0.45) : 0;
+    this.lzOn += (want - this.lzOn) * Math.min(1, dt * 3);
+    const z = this.lz;
+    z.g.visible = this.lzOn > 0.01;
+    if (z.g.visible) {
+      const pulse = 0.75 + 0.25 * Math.sin(this.t * 4);
+      z.ring.opacity = 0.75 * this.lzOn * pulse;
+      z.inner.opacity = 0.22 * this.lzOn * pulse;
+      z.beam.opacity = 0.16 * this.lzOn;
+      z.wave.scale.setScalar(0.3 + ((this.t * 0.6) % 1) * 0.7); // a ring closing in on the spot, again and again
+      z.waveMat.opacity = 0.5 * this.lzOn * (1 - ((this.t * 0.6) % 1));
+    }
   }
 
   private updateHeli(dt: number) {
@@ -409,7 +426,7 @@ export class Finale {
     if (this.stage === FIN_QUIET) return { x: 0, y: 0.6, z: -3, label: 'EXTRACTION' };
     if (this.stage === FIN_EXTRACT && this.heli) {
       const [x, z] = FINALE.land;
-      return { x, y: groundHeight(x, z) + 2.6, z, label: 'HELICOPTER' };
+      return { x, y: groundHeight(x, z) + 2.6, z, label: this.hs.st === 2 ? 'BOARD' : 'HELICOPTER' };
     }
     return null;
   }
@@ -418,6 +435,59 @@ export class Finale {
   get bossOn(): boolean {
     return this.stage === FIN_BOSS;
   }
+}
+
+// ---- the landing zone ------------------------------------------------------------------------------------------------
+
+/**
+ * Where to board the helicopter (owner, 2026-12-19): a ring the size of the boarding reach (FINALE.board) laid on the
+ * ground (each point at the ground's height there), a faint disc inside it, a ring closing in on the spot over and over,
+ * and a soft column of light you can see from across the map. Additive, unlit, no light of its own.
+ */
+function buildLandingZone() {
+  const g = new THREE.Group();
+  const [lx, lz] = FINALE.land;
+  const R = FINALE.board, N = 72;
+  const mat = (o: number) => new THREE.MeshBasicMaterial({ color: 0xf2efe6, transparent: true, opacity: o, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+  // A band following the ground between radii r0 and r1.
+  const band = (r0: number, r1: number) => {
+    const pos: number[] = [], idx: number[] = [];
+    for (let k = 0; k <= N; k++) {
+      const a = (k / N) * Math.PI * 2;
+      for (const r of [r0, r1]) {
+        const x = lx + Math.cos(a) * r, z = lz + Math.sin(a) * r;
+        pos.push(x, groundHeight(x, z) + 0.08, z);
+      }
+      if (k < N) { const b = k * 2; idx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2); }
+    }
+    const geo = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setIndex(idx);
+    return geo;
+  };
+  const ringMat = mat(0.7), innerMat = mat(0.2), beamMat = mat(0.15);
+  g.add(new THREE.Mesh(band(R - 0.22, R), ringMat));
+  g.add(new THREE.Mesh(band(0.2, R - 0.22), innerMat));
+  // The ring closing in: a flat ring round the spot, scaled down over and over.
+  const waveMat = mat(0.5);
+  const wave = new THREE.Mesh(new THREE.RingGeometry(R - 0.3, R - 0.1, N), waveMat);
+  wave.rotation.x = -Math.PI / 2;
+  const holder = new THREE.Group();
+  holder.position.set(lx, groundHeight(lx, lz) + 0.12, lz);
+  holder.add(wave);
+  g.add(holder);
+  // The column of light: an open cylinder, brighter at the bottom.
+  const beamGeo = new THREE.CylinderGeometry(R * 0.9, R, 26, 32, 1, true).toNonIndexed();
+  const p = beamGeo.getAttribute('position');
+  const col = new Float32Array(p.count * 3);
+  for (let k = 0; k < p.count; k++) { const f = Math.max(0, 1 - (p.getY(k) + 13) / 26); col.set([f, f, f], k * 3); }
+  beamGeo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  beamMat.vertexColors = true;
+  const beam = new THREE.Mesh(beamGeo, beamMat);
+  beam.position.set(lx, groundHeight(lx, lz) + 13, lz);
+  g.add(beam);
+  g.visible = false;
+  g.renderOrder = 2;
+  return { g, ring: ringMat, inner: innerMat, beam: beamMat, wave: holder, waveMat };
 }
 
 // ---- the field telephone -----------------------------------------------------------------------------------------------

@@ -200,7 +200,7 @@ export class ZombiesHud {
         4: '<span class="obj">CRANK THE FIELD TELEPHONE<small>In the command dugout. Call for extraction</small></span>',
         5: `<span class="obj">GET UP TOP <b>${ready} / ${standing}</b><small>The shelling has stopped. Everyone has to be out</small></span>`,
         6: left > 0 ? `<span class="obj">KILL THE MAJOR<small>Air support in ${left} s</small></span>` : '<span class="obj">KILL THE MAJOR<small>Air support is here</small></span>',
-        7: '<span class="obj">GET TO THE HELICOPTER<small>Everyone standing has to be aboard</small></span>',
+        7: `<span class="obj">GET TO THE HELICOPTER <b>${ready} / ${standing}</b><small>Everyone standing has to be in the ring</small></span>`,
         9: '<span class="obj">GET TO THE NORTH SIDE<small>Through the bunker, before the gas</small></span>',
       };
       this.brk.innerHTML = card[objective] ?? '';

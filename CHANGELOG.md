@@ -40,6 +40,9 @@ plus the unified tablet UI). **v1.5** is reserved for Zombies leaving beta.
 
 On `main`, not yet on the playtest server.
 
+- Zombies: where to board the helicopter: once it's coming down, a glowing ring on the ground the size of the boarding
+  reach (a ring closing in on it, over and over) and a soft column of light seen from across the map, brightest once
+  it's down. The marker says BOARD, and the card counts who's in the ring (1 / 2).
 - Zombies: the Major no longer always goes for whoever's nearest. A threat table, as co-op bosses keep: who's hurt him
   lately and who's near, looked at again every 6 to 12 s (sooner if his target goes down or falls back), and whoever
   he's been after for a while counts for less, so he moves on. He only picks between players near the nearest one:
