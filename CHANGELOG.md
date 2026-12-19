@@ -59,7 +59,7 @@ On `main`, not yet on the playtest server.
   bandages, bottles and a rack of stims).
 - **Zombies: the guns, reshuffled.** The Buzz-5 (1,000) is back for the early game, on the Home Trench's front wall
   right where you start. On the south front line: the BX Bullpup (1,500) and the Breacher
-  (2,000). On the north front line, just two: the KV-47 (1,500) and the Auto-12 (2,000). The BX does a touch less to
+  (2,000). On the north front line, just two: the KV-47 (2,000) and the Auto-12 (2,500). The BX does a touch less to
   the dead than the KV-47 (30 a round against 36). Whoever dies on the north side comes back with the next wave in the
   side room off the tunnel by the bunker's north door, keeping the Twins if they had them.
 - **Zombies: readable in the dark without your torch.** The wall guns and the medical cabinet have the ammo crate's
@@ -85,6 +85,8 @@ On `main`, not yet on the playtest server.
   (you and the Major caught on it): its cover lies flush with the roof, and the dead never path into the hole.
 - Zombies: the generators rumble while they run: a low-revving engine's chug and hum, heard close by (sound lab:
   Generator running).
+- Zombies: the north's doors dearer: the comm trench doors 3,000, 3,500, 4,000 (were 1,500, 2,500, 4,000), the doors
+  into the spawn trench 5,000 (were 6,000). The second generator starts in half the time (a 2.5 s hold).
 - Zombies: the field telephone is bigger and off to the left of the lantern, with no chest or mug crowding it, its
   line flat along the table's back edge and down its leg; it rings like an army
   field set: a harsh call buzzer in short bursts, not a house phone's bells (in the sound lab: Field telephone).

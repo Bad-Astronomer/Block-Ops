@@ -297,8 +297,8 @@ const exitWire = (x: number, row: number, n: number, used = true): GateDef => us
  * The north's doors (owner, 2026-12-16): each comm trench door off the north front line costs more than the last one
  * opened (NORTH_DOORS), and the doors on into the north spawn trench are the dearest of all (the last unlock).
  */
-export const NORTH_DOORS: readonly number[] = [1500, 2500, 4000];
-export const NORTH_SPAWN_DOOR = 6000;
+export const NORTH_DOORS: readonly number[] = [3000, 3500, 4000]; // (owner, 2026-12-19: from 3,000, was 1,500)
+export const NORTH_SPAWN_DOOR = 5000; // (owner, 2026-12-19: was 6,000)
 const northGates: GateDef[] = SIDES.flatMap(([name, x0]) => [
   { id: name + '-front-north', kind: 'gate', prompt: `Open the ${name} trench`, done: `opened the ${name} trench on the north side`, cost: NORTH_DOORS[0]!, ladder: NORTH_DOORS, box: [x0, -2, -28.65, x0 + 2, 0, -28.35] },
   { id: name + '-north', kind: 'gate', prompt: 'Open the way to the north spawn trench', done: 'opened the north spawn trench', cost: NORTH_SPAWN_DOOR, box: [x0, -2, -35.65, x0 + 2, 0, -35.35] },
@@ -326,7 +326,7 @@ export const MUDLINE_ZOMBIES: ZombiesLayout = {
     { id: 'bunker-north', kind: 'iron', prompt: '', done: '', cost: 0, fixed: true, box: [-1, -4, -6.65, 1, -1.6, -6.35] },
     // The collapse in the bunker's roof, sandbagged over (owner, 2026-12-16: the dead only ever come in at a
     // barricade, and this was a way down into the bunker). The finale opens it.
-    { id: 'collapse', kind: 'sandbags', prompt: '', done: '', cost: 0, fixed: true, box: [-4, -1.45, -1, 4, -1.0, 1] }, // (its top flush with the roof round the hole, −1.0: no rail round it, owner 2026-12-19)
+    { id: 'collapse', kind: 'sandbags', prompt: '', done: '', cost: 0, fixed: true, box: [-4, -1.45, -1, 4, -0.9, 1] }, // (its top just over the roof round the hole, −1.0: no rail round it, owner 2026-12-19)
     // The north side (the mirror of the south), played after the Crossing (owner, 2026-12-16): the two middle exits
     // can be cut there too, dearer (1,500); the outer two stay wired shut.
     ...[1, 2, 3, 4].map((n) => {
@@ -376,8 +376,8 @@ export const MUDLINE_ZOMBIES: ZombiesLayout = {
     { weapon: 'twins', cost: 0, p: [-3.2, -2.9, -5.98], yaw: Math.PI },
     // The north side (owner, 2026-12-18): two guns on the north front line's back wall either side of the middle comm
     // trench, the KV-47 and the Auto-12, the one shotgun (the Major's fight is at mid range: close in, his slams get you).
-    { weapon: 'kv47', cost: 1500, p: [-4.5, -0.9, -26.98], yaw: Math.PI },
-    { weapon: 'auto12', cost: 2000, p: [4.5, -0.9, -26.98], yaw: Math.PI },
+    { weapon: 'kv47', cost: 2000, p: [-4.5, -0.9, -26.98], yaw: Math.PI }, // (owner, 2026-12-19: 2,000)
+    { weapon: 'auto12', cost: 2500, p: [4.5, -0.9, -26.98], yaw: Math.PI }, // (owner, 2026-12-19: 2,500)
   ],
 };
 
@@ -909,7 +909,7 @@ export const FINALE = {
   wave: 10,
   // (Owner, 2026-12-18: inside the command dugout with the telephone, its panel facing out of the doorway; it stood
   // side-on out in the trench before.)
-  gen: { box: [-3.85, -2, -42.85, -2.45, -0.9, -41.95] as const, lamp: [-3.35, -0.55, -41.75] as const, hold: 5, reach: 1.5 },
+  gen: { box: [-3.85, -2, -42.85, -2.45, -0.9, -41.95] as const, lamp: [-3.35, -0.55, -41.75] as const, hold: 2.5, reach: 1.5 }, // (hold halved: owner, 2026-12-19)
   phone: { p: [-0.5, -1.2, -42.4] as const, hold: 5, reach: 1.7 }, // (on the table left of the lantern, not against it: owner 2026-12-19)
   quiet: 45,
   /** (Owner, after playing it 2026-12-18: 200 with plenty of runners was too much; mostly Shamblers and crawlers now.) */

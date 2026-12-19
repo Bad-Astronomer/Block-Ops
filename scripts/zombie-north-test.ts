@@ -6,8 +6,8 @@
  *   - the south is sealed: the ammo crate moves north (a north spot, free again);
  *   - repairs the east machine gun on the north front line (750) from the trench floor behind it, gets on it (up on
  *     its platform), holds the trigger out over no-man's-land until it locks up too hot, waits for it to cool, gets off;
- *   - opens the middle north comm trench (1,500), the door on to the spawn trench (6,000) and the west comm trench
- *     (2,500: dearer each time);
+ *   - opens the middle north comm trench (3,000), the door on to the spawn trench (5,000) and the west comm trench
+ *     (3,500: dearer each time);
  *   - back on the gun for 40 s; every zombie seen after the seal must have shown up south of the north wire (Gassers
  *     out of the gas).
  *   npx tsx scripts/zombie-north-test.ts [port=2568]
@@ -191,17 +191,17 @@ await walk(behindGun.x, -26.5);
 await walk(0, -26.5);
 await walk(0, -27.6);
 await holdE('the middle north comm trench door');
-check('first north door costs 1,500', spends[spends.length - 1] === 1500);
+check('first north door costs 3,000', spends[spends.length - 1] === 3000);
 await walk(0, -30);
 await walk(0, -34.9);
 await holdE('the door on to the north spawn trench');
-check('spawn trench door costs 6,000', spends[spends.length - 1] === 6000);
+check('spawn trench door costs 5,000', spends[spends.length - 1] === 5000);
 await walk(0, -30);
 await walk(0, -26.5);
 await walk(-13, -26.5);
 await walk(-13, -27.6);
 await holdE('the west north comm trench door');
-check('second north door costs 2,500', spends[spends.length - 1] === 2500);
+check('second north door costs 3,500', spends[spends.length - 1] === 3500);
 // Back on the middle gun: bursts out over no-man's-land while the wave comes in.
 await walk(-13, -26.5);
 await walk(behindGun.x, -26.5);
