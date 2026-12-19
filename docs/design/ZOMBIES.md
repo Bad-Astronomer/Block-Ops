@@ -953,7 +953,7 @@ Owner, 2026-12-16 (the break and the surface):
     lull after the seal had no countdown). The break waits (objective 9, "GET TO THE NORTH SIDE") until the south is
     sealed, then runs SEAL_LULL with the ready vote, and the dead come back 3 s in. After the telephone the barricade,
     gate and MG markers go.
-110. Owner, 2026-12-19: **checkpoints** (`CHECKPOINTS`): `south` when the south seals (the break before wave VI),
+110. Owner, 2026-12-19: **checkpoints** (`CHECKPOINTS`): both at "start the generator": `south` when wave V's barrage is over (no gas yet),
     `north` when wave X's barrage is over (the second generator). Saved in memory (a few KB, once): the wave, power,
     the Crossing, doors and gates, exits, planks, the crate, the MGs, the finale stage, and per player points, stats,
     stims, self-revive, and their kit (guns, ammo, grenades; the dead at that moment come back with the start kit).

@@ -105,9 +105,9 @@ export interface ZKit {
 }
 
 /**
- * The campaign's checkpoints (owner, 2026-12-19): if the line falls after one, the host can resume from it as many
- * times as they like. `south`: the south just sealed, the break before wave VI. `north`: wave X's barrage over, the
- * second generator to start.
+ * The campaign's checkpoints (owner, 2026-12-19), both at "start the generator": if the line falls after one, the host
+ * can resume from it as many times as they like. `south`: wave V's barrage over, the bunker's generator to start (no
+ * gas yet). `north`: wave X's barrage over, the second generator to start.
  */
 export const CHECKPOINTS = { south: 'The South', north: 'The North' } as const;
 export type CheckpointId = keyof typeof CHECKPOINTS;
@@ -699,7 +699,7 @@ export class ZombieTest {
     for (const id of c.medTaken) this.medTaken.add(id);
     // The break: before wave VI (its clock and the vote), or waiting on the second generator.
     this.phase = 'break';
-    this.breakT = c.id === 'south' ? SEAL_LULL : BREAK;
+    this.breakT = BREAK; // (waiting on its generator)
     // The players, by id (or name, if they rejoined); anyone new gets the squad's lowest points (owner).
     const low = c.players.length ? Math.min(...c.players.map((q) => q.points)) : START_POINTS;
     for (const p of this.host.humans()) {
@@ -757,10 +757,15 @@ export class ZombieTest {
     if (south >= 0) this.closeGate(south);
     const nd = gi('bunker-north');
     if (id === 'south') {
+      // Wave V over: the generator to start, the way to it open (the middle trenches, the tunnel), no gas yet.
       this.wave = 5;
+      this.power = POWER_READY;
+      this.cross = 0;
+      this.crossWave = 0;
       this.fin = FIN_NONE;
-      this.northShut = true;
+      this.northShut = false;
       if (nd >= 0) this.closeGate(nd);
+      this.layout.gates.forEach((g, i) => { if ((g.kind === 'gate' && !g.id.includes('north')) || g.id === 'tunnel') this.openGate(i); });
     } else {
       this.wave = FINALE.wave;
       this.fin = FIN_GEN;
@@ -769,7 +774,7 @@ export class ZombieTest {
       // (A squad at the finale has opened the north's trenches.)
       this.layout.gates.forEach((g, i) => { if (g.kind === 'gate' && g.id.endsWith('-north')) this.openGate(i); });
     }
-    this.crateSpot = this.pickCrate(true);
+    this.crateSpot = this.pickCrate(id === 'north');
     this.crateUsed.clear();
     this.saveCheckpoint(id);
     this.host.resume();
@@ -1517,7 +1522,6 @@ export class ZombieTest {
       this.breakT = SEAL_LULL;
       this.ready.clear();
       this.peaceRespawnT = PEACE_RESPAWN;
-      this.saveCheckpointSoon = 'south'; // (once this tick's sealing is done: the gates, the crate)
     }
     else if (this.wave === this.crossWave) this.planWave(this.waveSize(), this.waveT + SEAL_LULL);
     else this.lullUntil = this.waveT + SEAL_LULL;
@@ -1799,7 +1803,9 @@ export class ZombieTest {
         this.barrageHits.length = 0;
         this.barrageAfter = -1;
         if (this.phase === 'break') this.peaceRespawnT = PEACE_RESPAWN;
+        // The checkpoints: at each "start the generator", once its wave's barrage is over.
         if (this.phase === 'break' && this.fin === FIN_GEN) this.saveCheckpointSoon = 'north';
+        else if (this.phase === 'break' && this.power === POWER_READY && this.fin === FIN_NONE) this.saveCheckpointSoon = 'south';
       }
     }
     if (this.barrageT < 0) return;

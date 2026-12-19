@@ -155,7 +155,7 @@ export class Cheats {
         const arg = cmd.rest.trim().toLowerCase();
         if (arg !== 'south' && arg !== 'north') return this.reply(p, false, 'Which one? /checkpoint south or /checkpoint north');
         if (!h.finale(arg)) return this.reply(p, false, "Can't do that now");
-        return this.log(p, arg === 'south' ? '/checkpoint south: the south is sealed, wave 6 is next' : '/checkpoint north: wave 10 is over, start the generator');
+        return this.log(p, arg === 'south' ? '/checkpoint south: wave 5 is over, start the generator' : '/checkpoint north: wave 10 is over, start the generator');
       }
       case 'boss': {
         if (!mustPlay()) return;
