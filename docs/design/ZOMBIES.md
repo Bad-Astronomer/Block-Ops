@@ -926,6 +926,11 @@ Owner, 2026-12-16 (the break and the surface):
     him. **No crawlers from wave VI on** (from the machine guns they were just annoying); the finale's mix keeps them.
     The bunker's crate stands against the rubble's north face, facing the north door; no handrail round the collapse
     (gen-zombie-wire leaves its rim out).
+105. Owner, 2026-12-19: **the Major's fight has a pace** (`FINALE.bossCap`): each hit on him at most 120, and the damage
+    he can take comes from a budget refilling at his whole health over 150 s (3 s of it banked), so the fight runs
+    about 2.5 minutes at least whatever the squad's firepower; scripted kills (99999) skip it. **The Auto-12 is the
+    Breacher made faster**: `ZOMBIE_GUN_MUL_BY_ID.auto12` 2.4 so 6 pellets do what the Breacher's 9 do at 1.6, the
+    same pierce. **Wall guns show their Zombies kit** (zombieKit: holo, flashlight, foregrip).
 71. **No way up during the break.** An exit gate can't be opened between waves ("The way up stays shut between
     waves"); closing one still works. The surface is only ever reached during a wave, under the guns. (Setting a new
     gate in the break is allowed since decision 89.)

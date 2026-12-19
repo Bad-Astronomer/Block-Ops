@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { STIMS, atMedPack, MG_WIRE_GAP, NORTH_FLANKS, NORTH_BRIDGE_BLOCKS, MG, MG_POSTS, mgAt, gateCost, CROSSING, atGenerator, POWER_DEAD, POWER_READY, POWER_ON, GENERATOR, FRONT_BELT, exitGates, groundHeight, useDistance, AIRDROP, BREACH, CRATE, BUNKER_CRATE, FIRE_STEPS, crateCost, aimedWallBuy, wallGunCentre, MUDLINE, MUDLINE_LIP_WIRE, MUDLINE_LIP_WIRE_BRIDGE, MUDLINE_LIP_WIRE_LOW, MUDLINE_ZOMBIES, RAPIER, USE_RANGE, WEAPONS, addLipWire, addZombieMapPieces, breachToRepair, gateGroups, type BreachDef, type GateDef, type WallBuyDef, type ZombiesLayout } from '@blockops/shared';
+import { STIMS, atMedPack, MG_WIRE_GAP, NORTH_FLANKS, NORTH_BRIDGE_BLOCKS, MG, MG_POSTS, mgAt, gateCost, CROSSING, atGenerator, POWER_DEAD, POWER_READY, POWER_ON, GENERATOR, FRONT_BELT, exitGates, groundHeight, useDistance, AIRDROP, BREACH, CRATE, BUNKER_CRATE, FIRE_STEPS, zombieKit, crateCost, aimedWallBuy, wallGunCentre, MUDLINE, MUDLINE_LIP_WIRE, MUDLINE_LIP_WIRE_BRIDGE, MUDLINE_LIP_WIRE_LOW, MUDLINE_ZOMBIES, RAPIER, USE_RANGE, WEAPONS, addLipWire, addZombieMapPieces, breachToRepair, gateGroups, type BreachDef, type GateDef, type WallBuyDef, type ZombiesLayout } from '@blockops/shared';
 import { WEAPON_MATERIAL, loadWeaponModel } from '../render/WeaponModels.ts';
 import { visualFor } from './WeaponCatalog.ts';
 import { enableFlashlights, pointLights } from '../render/Flashlights.ts';
@@ -9,6 +9,7 @@ import type { Effects } from '../render/Effects.ts';
 import { MachineGuns } from './MachineGuns.ts';
 import { ModelBuilder } from '../render/ModelBuilder.ts';
 import { propMesh } from '../render/MapBuilder.ts';
+import { mountGrip, mountOptic, mountRail } from '../render/Optics.ts';
 
 /**
  * Zombies map pieces on the client (TRD-006): gates, wire, sandbags and barricades (drawn, and solid in the client's
@@ -1022,6 +1023,13 @@ function hangGun(w: WallBuyDef, wood: THREE.Material): WallGun {
     const thick = (wm.box.max.x - wm.box.min.x) / 2;
     gun.position.set(0, 0, -(thick + 0.1)); // resting on the hooks, clear of the board
     holder.add(gun);
+    // With the kit it comes with in Zombies (owner, 2026-12-19: the same fixed attachments as in your hands).
+    const def = WEAPONS[w.weapon];
+    const kit = def?.kind === 'gun' ? zombieKit(def.slots) : {};
+    const k = len / v.length, m = v.mounts;
+    if (kit.optic && m?.optic) void mountOptic(kit.optic, m.optic, k, false, v.attTheme).then((o) => { if (o) gun.add(o.group); });
+    if (kit.underbarrel && m?.underbarrel) void mountGrip(kit.underbarrel, m.underbarrel, k, v.attTheme).then((g) => { if (g) gun.add(g); });
+    if (kit.rail && m?.rail) void mountRail(kit.rail, m.rail, k, v.attTheme).then((r) => { if (r) gun.add(r.group); });
     // Outline: the same gun, back faces only, pushed out along smoothed normals (shown while you aim at it).
     const hull = mergeVertices(new THREE.BufferGeometry().setAttribute('position', wm.geometry.getAttribute('position').clone()), 1e-4);
     hull.computeVertexNormals();

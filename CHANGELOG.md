@@ -85,6 +85,11 @@ On `main`, not yet on the playtest server.
   (you and the Major caught on it): its cover lies flush with the roof, and the dead never path into the hole.
 - Zombies: the generators rumble while they run: a low-revving engine's chug and hum, heard close by (sound lab:
   Generator running).
+- **Zombies: the Major's fight has a pace.** No hit on him does more than 120, and the damage he can take refills at
+  his whole health over 150 s (3 s of it banked for a good volley), so the fight lasts about two and a half minutes
+  at least, however many of you pour fire into him.
+- Zombies: the Auto-12 does what the Breacher does per blast, and pierces the same: it's the Breacher made faster.
+- Zombies: the guns on the walls show the kit they come with (holo sight, flashlight, foregrip).
 - Zombies: the north's doors dearer: the comm trench doors 3,000, 3,500, 4,000 (were 1,500, 2,500, 4,000), the doors
   into the spawn trench 5,000 (were 6,000). The second generator starts in half the time (a 2.5 s hold).
 - Zombies: the field telephone is bigger and off to the left of the lantern, with no chest or mug crowding it, its

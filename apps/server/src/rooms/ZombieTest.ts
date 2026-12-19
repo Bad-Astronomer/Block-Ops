@@ -319,6 +319,9 @@ export class ZombieTest {
   private majorIn = 0;
   /** His health when he came up (the second phase starts at MAJOR_P2.at of it). */
   private finMajorMax = 1;
+  /** The finale Major's damage budget (FINALE.bossCap) and when it was last topped up (finT). */
+  private bossBudget = 0;
+  private bossBudgetT = 0;
   /** Second phase: blows so far (odd: a wide slash, even: the combo), the combo's cuts still to come, the lunge. */
   private majorBlows = 0;
   private comboQ: { t: number; k: number }[] = [];
@@ -2002,6 +2005,15 @@ export class ZombieTest {
     const h = this.horde;
     if (h.state[i] === ZState.Free || h.state[i] === ZState.Dead || h.underground(i)) return false;
     if (i === this.finMajor && (this.majorIn < 2 || this.majorIn === 4)) return false; // climbing out, or changing weapons
+    // The finale Major's pace (FINALE.bossCap): a cap on each hit and a budget that refills over the fight. (Not the
+    // scripted kills, 99999: the dev's clear.)
+    if (i === this.finMajor && amount < 99999) {
+      const c = FINALE.bossCap, rate = this.finMajorMax / c.minFight;
+      this.bossBudget = Math.min(rate * c.burst, this.bossBudget + rate * Math.max(0, this.finT - this.bossBudgetT));
+      this.bossBudgetT = this.finT;
+      amount = Math.min(amount, c.hit, this.bossBudget);
+      this.bossBudget -= amount;
+    }
     const dealt = Math.min(amount, Math.max(0, h.hp[i]!));
     h.hp[i]! -= amount;
     this.host.broadcast('zev', [10, i, round(at.x), round(at.y), round(at.z), head ? 1 : 0]);
@@ -2235,6 +2247,8 @@ export class ZombieTest {
     this.seeds[i] = 40000 + Math.floor(Math.random() * 25000); // (the snapshot carries 16 bits; ordinary seeds count up from 1)
     this.horde.hp[i] = this.horde.hp[i]! * FINALE.majorHp;
     this.finMajorMax = this.horde.hp[i]!;
+    this.bossBudget = 0;
+    this.bossBudgetT = this.finT;
     if (this.majorIn < 2) this.horde.stand(i, FINALE.entrance.rise);
   }
 

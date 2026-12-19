@@ -713,7 +713,9 @@ export const ZOMBIE_GUN_MUL: Record<string, number> = { smg: 0.7, shotgun: 1.6, 
  * Per gun, over its class (owner, 2026-12-16): the Twins (endless ammo in Zombies) one body shot more on every small
  * zombie than at 30 a round, still a one-shot headshot on all of them: 30 × 0.56 ≈ 17 (×4 on the head ≈ 67).
  */
-export const ZOMBIE_GUN_MUL_BY_ID: Record<string, number> = { twins: 0.56, bx: 0.94 };
+export const ZOMBIE_GUN_MUL_BY_ID: Record<string, number> = { twins: 0.56, bx: 0.94, auto12: 2.4 };
+// (auto12, owner 2026-12-19: a blast does what the Breacher's does, 6 pellets × 2.4 = 9 × 1.6, and pierces the same
+// (SHOTGUN_PIERCE, by class): the Auto-12 is the Breacher made faster, an upgrade.)
 // (bx, owner 2026-12-18: the BX Bullpup a touch under the KV-47 and the R4 on the dead: 32 × 0.94 ≈ 30, the R4 32, the
 // KV-47 36.)
 export const SHOTGUN_PIERCE = { pierce: 4, falloff: 0.75 } as const;
@@ -917,6 +919,12 @@ export const FINALE = {
   /** The finale's Major has this many times his usual health (owner, 2026-12-18: 4-5 shotgun blasts killed him; 4x
    *  was too much, 2x with headshots on him only 2x). */
   majorHp: 2,
+  /**
+   * The fight's pace (owner, 2026-12-19: he died far too fast): no one hit on him does more than `hit`, and the damage
+   * he can take comes from a budget that refills at his full health over `minFight` s, `burst` s of it banked (so a
+   * good volley still tells, but the fight can't be over in less than about `minFight` s however many shoot him).
+   */
+  bossCap: { hit: 120, minFight: 150, burst: 3 },
   /**
    * His entrance (owner, 2026-12-18: he just popped in): the crater rumbles and shakes for `stir` s (a sound from where he
    * is, so everyone looks), he climbs out over `rise` s, then screams (`scream` s, standing there). The horde starts
